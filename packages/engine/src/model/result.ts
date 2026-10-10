@@ -1,0 +1,48 @@
+// What one comparison produces: a result the display can show, or a refusal.
+
+import type { AreaCard, ChangeCard } from './change.ts';
+import type { FileDetails } from './file.ts';
+import type { NoticeMessage, RefusalMessage } from './messages.ts';
+
+export interface ComparisonResult {
+  readonly kind: 'result';
+  /** Every change, in document or reading order. These and only these are counted (RES-1). */
+  readonly changes: readonly ChangeCard[];
+  /** SVG only: the areas the picture view draws. A view onto the source changes, never counted (3.9). */
+  readonly pictureView?: { readonly areas: readonly AreaCard[] };
+  /** SPEC 3.11, old and new side by side. */
+  readonly fileDetails: { readonly old: FileDetails; readonly new: FileDetails };
+  readonly notices: readonly NoticeMessage[];
+}
+
+export interface Refusal {
+  readonly kind: 'refused';
+  /** Which file caused it. */
+  readonly file: 'old' | 'new' | 'both';
+  readonly message: RefusalMessage;
+}
+
+export type ComparisonOutcome = ComparisonResult | Refusal;
+
+/** The summary line (RES-1): "12 changes detected · 6 added · 4 removed · 2 modified". */
+export interface Summary {
+  readonly total: number;
+  readonly added: number;
+  readonly removed: number;
+  readonly modified: number;
+}
+
+/**
+ * Count the changes being shown. Counts individual changes: groups are display
+ * only and never change the numbers; filters do, by changing what is passed in
+ * (SPEC section 4, NAV-8).
+ */
+export function summarize(changes: readonly ChangeCard[]): Summary {
+  const count = (type: ChangeCard['type']) => changes.filter((c) => c.type === type).length;
+  return { total: changes.length, added: count('Added'), removed: count('Removed'), modified: count('Modified') };
+}
+
+/** RES-1 wording, from the mockup. */
+export function summaryLine(s: Summary): string {
+  return `${s.total} changes detected · ${s.added} added · ${s.removed} removed · ${s.modified} modified`;
+}

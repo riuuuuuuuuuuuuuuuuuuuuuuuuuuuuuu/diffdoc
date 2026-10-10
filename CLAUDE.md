@@ -31,9 +31,10 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 1 (plan on paper): done. Spec and answer key reviewed.**
-Stage 2 is next. Do not start it until the user says so. Decisions the key
-makes where the spec is silent are listed in `answer-key/README.md`.
+**Stage 2 (shared language and workshop): built, waiting for review.**
+Stage 1 is signed off. Do not start Stage 3 until the user says so.
+Decisions the answer key makes where the spec is silent are listed in
+`answer-key/README.md`.
 
 ## Locked V1 decisions (ROADMAP.md, Stage 1)
 
@@ -76,8 +77,25 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
 - `scripts/build-oversized-pdf.mjs`: builds the one answer-key file too big
   to keep in the repo (the 53 MB, 412-page PDF). Eval runs it first.
 
+## Toolchain
+
+- npm workspaces, TypeScript 7 (strict, `exactOptionalPropertyTypes`),
+  Node 22.18+ (runs `.ts` tests directly with `node --test`).
+- `apps/web`: Vite + React, built to static files. No server, no CDN: the
+  production build sets a Content-Security-Policy allowing only our own origin.
+- The shared language lives in `packages/engine/src/model/`. Build every
+  reader and comparer on those types; never add a label, field or location
+  form the spec does not describe.
+- Reader libraries are chosen in `packages/engine/README.md` and installed
+  when their stage starts.
+- A pre-commit hook (`.githooks/pre-commit`, enabled by `npm install`) runs
+  `npm run check` and blocks the commit if it fails. Do not bypass it.
+
 ## Commands
 
-- `npm run eval`: run the answer key.
+- `npm run dev`: local dev server for the website.
+- `npm run build`: static build in `apps/web/dist/`.
+- `npm run check`: typecheck, engine tests and answer key. Runs on every commit.
+- `npm run typecheck`, `npm test`, `npm run eval`: the three parts on their own.
 - Regenerate the answer key:
   `python3 -m venv tools/answer-key/.venv && tools/answer-key/.venv/bin/pip install -r tools/answer-key/requirements.txt && tools/answer-key/.venv/bin/python tools/answer-key/generate.py`

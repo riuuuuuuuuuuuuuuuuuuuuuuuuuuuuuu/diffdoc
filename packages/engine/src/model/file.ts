@@ -1,0 +1,33 @@
+// Formats, file details and the small value types shared by every model.
+
+/** The eight V1 formats (locked decision 2). JPG and JPEG are one format. */
+export const DOCUMENT_FORMATS = ['pdf', 'docx', 'txt', 'md'] as const;
+export const RASTER_FORMATS = ['png', 'jpg', 'webp'] as const;
+export type DocumentFormat = (typeof DOCUMENT_FORMATS)[number];
+export type RasterFormat = (typeof RASTER_FORMATS)[number];
+export type FileFormat = DocumentFormat | RasterFormat | 'svg';
+
+export interface Size { readonly width: number; readonly height: number }
+
+/** A rectangle. Pixels on a picture, points (1/72 inch) on a document page. */
+export interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+
+/** RGBA pixels, row by row. Same layout as the browser's ImageData, so it can move between workers. */
+export interface Raster { readonly width: number; readonly height: number; readonly data: Uint8ClampedArray }
+
+/**
+ * SPEC 3.11 File details: shown side by side, never counted as changes.
+ * Image dimensions, resolution and format are also reported as changes (3.8).
+ */
+export interface FileDetails {
+  readonly name: string;
+  /** Bytes. MB means 1,000,000 bytes (SPEC section 7). */
+  readonly sizeBytes: number;
+  readonly format: FileFormat;
+  /** Documents only. */
+  readonly pageCount?: number;
+  /** Images only. */
+  readonly dimensions?: Size;
+  /** Images only, in DPI, where the file stores it. */
+  readonly resolution?: { readonly x: number; readonly y: number };
+}

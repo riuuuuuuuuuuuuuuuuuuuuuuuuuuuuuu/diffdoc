@@ -1,0 +1,113 @@
+// The change catalogue, SPEC.md section 3, as data the type system can read.
+//
+// Every label DiffDoc can report is a key here. Each entry fixes the label's
+// change type (section 2), the content types it may carry (section 4) and the
+// location forms it may use (section 5). The change card type in change.ts is
+// built from this table, so a label that is not here, a wrong change type, a
+// wrong content type or a wrong kind of location is a compile error.
+
+/** SPEC section 2. There is no fourth type. */
+export const CHANGE_TYPES = ['Added', 'Removed', 'Modified'] as const;
+export type ChangeType = (typeof CHANGE_TYPES)[number];
+
+/** SPEC section 4: what the content filters use (NAV-6). */
+export const CONTENT_TYPES = ['Text', 'Formatting', 'Image', 'Table', 'Page', 'Metadata', 'SVG element'] as const;
+export type ContentType = (typeof CONTENT_TYPES)[number];
+
+/** Location forms from SPEC section 5. The shapes live in location.ts. */
+export type LocationKind =
+  | 'page' | 'line' | 'underHeading' | 'header' | 'footer'
+  | 'tableRow' | 'area' | 'svgElement' | 'wholeFile';
+
+interface LabelSpec {
+  readonly type: ChangeType;
+  readonly section: string;
+  readonly contentTypes: readonly ContentType[];
+  readonly locations: readonly LocationKind[];
+}
+
+/** Where a block in a document sits: PDF page, Word page or heading, text line. */
+const IN_DOCUMENT = ['page', 'underHeading', 'line'] as const;
+
+export const CATALOGUE = {
+  // 3.1 Text in documents. Text changed is also the SVG text label (3.9).
+  'Paragraph added': { type: 'Added', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+  'Paragraph removed': { type: 'Removed', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+  'Text changed': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: [...IN_DOCUMENT, 'svgElement'] },
+  'Paragraph moved': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+  'Heading added': { type: 'Added', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+  'Heading removed': { type: 'Removed', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+  'Heading changed': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+  'Heading moved': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+  'List item added': { type: 'Added', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+  'List item removed': { type: 'Removed', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+  'List item changed': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+  'List item moved': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+
+  // 3.2 Formatting
+  'Formatting changed': { type: 'Modified', section: '3.2', contentTypes: ['Formatting'], locations: IN_DOCUMENT },
+  'Style changed': { type: 'Modified', section: '3.2', contentTypes: ['Formatting'], locations: IN_DOCUMENT },
+
+  // 3.3 Tables
+  'Table added': { type: 'Added', section: '3.3', contentTypes: ['Table'], locations: IN_DOCUMENT },
+  'Table removed': { type: 'Removed', section: '3.3', contentTypes: ['Table'], locations: IN_DOCUMENT },
+  'Table row added': { type: 'Added', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] },
+  'Table row removed': { type: 'Removed', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] },
+  'Table row changed': { type: 'Modified', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] },
+  'Table row moved': { type: 'Modified', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] },
+
+  // 3.4 Images inside documents
+  'Image added': { type: 'Added', section: '3.4', contentTypes: ['Image'], locations: IN_DOCUMENT },
+  'Image removed': { type: 'Removed', section: '3.4', contentTypes: ['Image'], locations: IN_DOCUMENT },
+  'Image changed': { type: 'Modified', section: '3.4', contentTypes: ['Image'], locations: IN_DOCUMENT },
+  'Image moved': { type: 'Modified', section: '3.4', contentTypes: ['Image'], locations: IN_DOCUMENT },
+  'Image resized': { type: 'Modified', section: '3.4', contentTypes: ['Image'], locations: IN_DOCUMENT },
+
+  // 3.5 Pages and layout. Page count is a file detail (3.11), not a label.
+  'Page added': { type: 'Added', section: '3.5', contentTypes: ['Page'], locations: ['page'] },
+  'Page removed': { type: 'Removed', section: '3.5', contentTypes: ['Page'], locations: ['page'] },
+  'Page moved': { type: 'Modified', section: '3.5', contentTypes: ['Page'], locations: ['page'] },
+  'Page layout changed': { type: 'Modified', section: '3.5', contentTypes: ['Page'], locations: ['page'] },
+
+  // 3.6 Headers and footers
+  'Header added': { type: 'Added', section: '3.6', contentTypes: ['Text'], locations: ['header'] },
+  'Header removed': { type: 'Removed', section: '3.6', contentTypes: ['Text'], locations: ['header'] },
+  'Header changed': { type: 'Modified', section: '3.6', contentTypes: ['Text'], locations: ['header'] },
+  'Footer added': { type: 'Added', section: '3.6', contentTypes: ['Text'], locations: ['footer'] },
+  'Footer removed': { type: 'Removed', section: '3.6', contentTypes: ['Text'], locations: ['footer'] },
+  'Footer changed': { type: 'Modified', section: '3.6', contentTypes: ['Text'], locations: ['footer'] },
+
+  // 3.7 Document properties. File size is a file detail (3.11), not a label.
+  'Document property changed': { type: 'Modified', section: '3.7', contentTypes: ['Metadata'], locations: ['wholeFile'] },
+
+  // 3.8 Image files
+  'Area added': { type: 'Added', section: '3.8', contentTypes: ['Image'], locations: ['area'] },
+  'Area removed': { type: 'Removed', section: '3.8', contentTypes: ['Image'], locations: ['area'] },
+  'Area changed': { type: 'Modified', section: '3.8', contentTypes: ['Image'], locations: ['area'] },
+  'Image shifted': { type: 'Modified', section: '3.8', contentTypes: ['Image'], locations: ['wholeFile'] },
+  'Image scaled': { type: 'Modified', section: '3.8', contentTypes: ['Image'], locations: ['wholeFile'] },
+  'Image rotated': { type: 'Modified', section: '3.8', contentTypes: ['Image'], locations: ['wholeFile'] },
+  'Dimensions changed': { type: 'Modified', section: '3.8', contentTypes: ['Metadata'], locations: ['wholeFile'] },
+  'Resolution changed': { type: 'Modified', section: '3.8', contentTypes: ['Metadata'], locations: ['wholeFile'] },
+  'Format changed': { type: 'Modified', section: '3.8', contentTypes: ['Metadata'], locations: ['wholeFile'] },
+  'Metadata changed': { type: 'Modified', section: '3.8', contentTypes: ['Metadata'], locations: ['wholeFile'] },
+
+  // 3.9 SVG, inside the file. Text inside an SVG uses Text changed (section 4).
+  'Element added': { type: 'Added', section: '3.9', contentTypes: ['SVG element'], locations: ['svgElement'] },
+  'Element removed': { type: 'Removed', section: '3.9', contentTypes: ['SVG element'], locations: ['svgElement'] },
+  'Element changed': { type: 'Modified', section: '3.9', contentTypes: ['SVG element'], locations: ['svgElement'] },
+  'Element moved': { type: 'Modified', section: '3.9', contentTypes: ['SVG element'], locations: ['svgElement'] },
+} as const satisfies Record<string, LabelSpec>;
+
+export type ChangeLabel = keyof typeof CATALOGUE;
+export type TypeOf<L extends ChangeLabel> = (typeof CATALOGUE)[L]['type'];
+export type ContentTypeOf<L extends ChangeLabel> = (typeof CATALOGUE)[L]['contentTypes'][number];
+export type LocationKindOf<L extends ChangeLabel> = (typeof CATALOGUE)[L]['locations'][number];
+
+/** Labels whose card links an old and a new position (locked decision 1, DOC-3). */
+export type MovedLabel =
+  | 'Paragraph moved' | 'Heading moved' | 'List item moved' | 'Table row moved'
+  | 'Image moved' | 'Page moved' | 'Element moved';
+
+/** Labels drawn as numbered areas on a picture (3.8). */
+export type AreaLabel = 'Area added' | 'Area removed' | 'Area changed';

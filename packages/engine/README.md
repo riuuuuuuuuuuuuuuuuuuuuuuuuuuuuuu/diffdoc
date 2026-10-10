@@ -3,13 +3,43 @@
 The comparison engine. It never imports anything from `apps/web`. The web app
 only sees the shared language and the change cards this package produces.
 
-Empty until Stage 2. Layout, following the four desks in `docs/ROADMAP.md`:
-
 | Folder | Desk | What goes here |
 | --- | --- | --- |
-| `src/intake/` | Front desk | Real file type check, pairing rules (locked decision 6), limits (locked decision 5) |
-| `src/model/` | Shared language | Document, image and SVG descriptions, and the change card (SPEC section 4). Stage 2 |
+| `src/intake/` | Front desk | Real file type check, pairing rules (locked decision 6), limits (locked decision 5). Stage 3 |
+| `src/model/` | Shared language | Done in Stage 2. See below |
 | `src/readers/<format>/` | Translators | One reader per format: `txt`, `md`, `docx`, `pdf`, `png`, `jpg`, `webp`, `svg` |
-| `src/compare/` | Comparers | Text, table, image and SVG comparers that write change cards |
+| `src/compare/` | Comparers | Text, table, image and SVG comparers that write change cards. Stage 3 on |
 
 Adding a format means adding one folder under `src/readers/`. Nothing else changes.
+
+## The shared language (`src/model/`)
+
+| File | SPEC | What it holds |
+| --- | --- | --- |
+| `catalogue.ts` | 2, 3 | Every label, its change type, allowed content types and location forms |
+| `change.ts` | 4 | `ChangeCard`: one union member per label, so a wrong label, type, content type or location kind, a missing location or a move without its old position does not compile |
+| `location.ts` | 5 | Location forms and `formatLocation`, which writes them exactly as section 5 does |
+| `document.ts` | ROADMAP | `DocumentModel`: the story as ordered blocks, headers and footers apart, pages |
+| `picture.ts` | 3.8, 3.9 | `ImageModel` and `SvgModel` |
+| `file.ts` | 3.11 | Formats, file details, boxes, raster pixels |
+| `result.ts` | 3.9, 4, RES-1 | `ComparisonOutcome`, `summarize`, the summary line |
+| `messages.ts` | 8 | Every user message, word for word |
+| `limits.ts` | 7 | Every limit, in one place |
+
+`change.type-test.ts` holds cards that must and must not compile; `npm run
+typecheck` enforces both.
+
+## Reader libraries (chosen in Stage 2, installed when their stage starts)
+
+All are bundled and served from our own site; none is loaded from a CDN (PRV-2).
+
+| Format | Library | Why |
+| --- | --- | --- |
+| TXT | none | `TextDecoder` is enough |
+| MD | `mdast-util-from-markdown` + `mdast-util-gfm` / `micromark-extension-gfm` | Gives a syntax tree with line positions, needed for "Line 12" locations and Style/Formatting changes |
+| DOCX | `fflate` + the browser's `DOMParser`, reading WordprocessingML directly | mammoth drops headers, footers and most formatting (DOC-4, DOC-8). fflate reports each entry's unpacked size before inflating, which is how the zip-bomb pair is refused |
+| PDF | `pdfjs-dist` | Text with positions and fonts for reading order (DOC-10), page rendering for Stage 6, runs in a worker |
+| OCR | `tesseract.js` with English data, worker and wasm core served from our site | English, word boxes and confidence (OCR-2); language is a setting (locked decision 4) |
+| PNG, JPG, WEBP | browser `createImageBitmap` + canvas; `exifr` for metadata | Native decoding in every target browser; exifr reads EXIF, orientation and DPI |
+| SVG | `dompurify` (SVG profile) then `DOMParser`; drawn via canvas | SVG-1 cleaning before anything else |
+| Word-level diff | `diff` (jsdiff) | Word diffs for Text changed (Stage 3) |

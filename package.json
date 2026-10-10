@@ -3,7 +3,26 @@
   "version": "0.0.0",
   "private": true,
   "description": "DiffDoc: see what changed between two versions of a file, entirely in the browser.",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "eval": "node scripts/eval.mjs"
+    "dev": "npm run dev -w @diffdoc/web",
+    "build": "npm run build -w @diffdoc/web",
+    "preview": "npm run preview -w @diffdoc/web",
+    "typecheck": "tsc -p packages/engine && tsc -p packages/engine/tsconfig.test.json && tsc -p apps/web",
+    "test": "node --test \"packages/engine/src/**/*.test.ts\"",
+    "eval": "node scripts/eval.mjs",
+    "check": "npm run typecheck && npm test && npm run eval",
+    "prepare": "git config core.hooksPath .githooks"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^7.0.2"
   }
 }

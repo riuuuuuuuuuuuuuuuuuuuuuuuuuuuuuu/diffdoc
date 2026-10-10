@@ -8,3 +8,6 @@ answer-key/pairs/unsafe-05-over-every-limit/new.pdf
 
 # Local state of the token-optimizer Claude Code plugin
 .token-optimizer/
+
+# Build output
+apps/web/dist/

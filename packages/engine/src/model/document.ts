@@ -1,0 +1,111 @@
+// The shared language for documents (ROADMAP "How DiffDoc works on the inside").
+//
+// Every reader turns a PDF, Word, text or Markdown file into a DocumentModel:
+// an ordered list of headings, paragraphs, list items, tables and images, with
+// headers and footers kept apart from the main text. Each piece notes where it
+// sits, so the comparers can write section 5 locations without the original file.
+
+import type { Box, DocumentFormat, FileDetails, Size } from './file.ts';
+
+/** SPEC 3.2: the properties a Formatting changed card can name. */
+export interface RunFormat {
+  readonly bold: boolean;
+  readonly italic: boolean;
+  readonly underline: boolean;
+  readonly font?: string;
+  /** Points. */
+  readonly size?: number;
+  /** "#RRGGBB". Absent means the document's automatic colour. */
+  readonly colour?: string;
+}
+
+/** A stretch of text with one format. */
+export interface TextRun {
+  readonly kind: 'text';
+  readonly text: string;
+  readonly format: RunFormat;
+  /** Where the words sit on the page (PDF and scans, OCR-2). */
+  readonly box?: Box;
+  /** 0 to 1, for text read from a scan (OCR-2). Low values become the "Unsure" marker. */
+  readonly confidence?: number;
+}
+
+/** A page number or page total written by the file itself. Counting up is not a change (3.6). */
+export interface PageField {
+  readonly kind: 'field';
+  readonly field: 'page' | 'pageCount';
+  /** What the file shows for it, for display only. */
+  readonly shown: string;
+}
+
+export type Inline = TextRun | PageField;
+
+/** Where a block sits. Locations (section 5) are written from these facts. */
+export interface Placement {
+  /** PDF page, or Word page when known (DOC-12). Counted from 1. */
+  readonly page?: number;
+  /** TXT and Markdown, counted from 1. */
+  readonly line?: number;
+  /** Word without a known page: the nearest heading above. */
+  readonly underHeading?: string;
+  /** Position on the page, in points (Page layout changed, 3.5). */
+  readonly box?: Box;
+  /** The text came from reading a picture of the page (3.10). */
+  readonly readFromScan?: boolean;
+}
+
+export interface Heading { readonly kind: 'heading'; readonly level: number; readonly inlines: readonly Inline[]; readonly placement: Placement }
+export interface Paragraph { readonly kind: 'paragraph'; readonly inlines: readonly Inline[]; readonly placement: Placement }
+export interface ListItem {
+  readonly kind: 'listItem';
+  readonly ordered: boolean;
+  /** Nesting depth, counted from 0. */
+  readonly level: number;
+  readonly inlines: readonly Inline[];
+  readonly placement: Placement;
+}
+export interface TableCell { readonly inlines: readonly Inline[] }
+export interface TableRow { readonly cells: readonly TableCell[] }
+export interface Table { readonly kind: 'table'; readonly rows: readonly TableRow[]; readonly placement: Placement }
+export interface DocumentImage {
+  readonly kind: 'image';
+  /** The picture's file bytes as stored in the document. */
+  readonly bytes: Uint8Array;
+  readonly mediaType: string;
+  /** Size on the page, in points (Image resized, 3.4). */
+  readonly displaySize: Size;
+  readonly placement: Placement;
+}
+
+export type Block = Heading | Paragraph | ListItem | Table | DocumentImage;
+
+/** A header or footer, kept apart from the main text (DOC-8). */
+export interface HeaderFooter {
+  readonly kind: 'header' | 'footer';
+  /** The page it was read from; absent when the reader cannot know pages (Word). */
+  readonly page?: number;
+  readonly inlines: readonly Inline[];
+}
+
+export interface PageInfo {
+  /** Counted from 1. */
+  readonly number: number;
+  /** Points. */
+  readonly size: Size;
+  /** No text layer: the page is a picture of paper (OCR-1). */
+  readonly scanned: boolean;
+}
+
+export interface DocumentModel {
+  readonly kind: 'document';
+  readonly format: DocumentFormat;
+  readonly details: FileDetails;
+  /** Title, author, subject and similar (3.7). */
+  readonly properties: Readonly<Record<string, string>>;
+  /** The main text as one continuous story, in reading order (DOC-10, DOC-11). */
+  readonly story: readonly Block[];
+  readonly headers: readonly HeaderFooter[];
+  readonly footers: readonly HeaderFooter[];
+  /** PDF pages. Empty for formats without fixed pages. */
+  readonly pages: readonly PageInfo[];
+}

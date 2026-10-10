@@ -5,4 +5,16 @@ original files (to show their name and size and to offer them for download,
 as the mockup does) but never parses them. Reading file contents is the
 engine's job; the website only reads change cards from `@diffdoc/engine`.
 
-Empty until Stage 3. The framework is chosen in Stage 2.
+Vite + React + TypeScript, built to static files in `dist/`. No server.
+
+- `npm run dev` (from the repo root): local dev server.
+- `npm run build`: static build in `apps/web/dist/`.
+- `npm run preview`: serve the build locally.
+
+The production build carries a Content-Security-Policy meta tag
+(`vite.config.ts`) that only allows the site's own origin, so a library
+fetched from a CDN, or file content sent anywhere, fails in the browser
+(PRV-1, PRV-2). Fonts are the system's; icons are inline SVG.
+
+Stage 2 state: the home screen shell only. The upload boxes and the
+Compare Files button do nothing yet.
