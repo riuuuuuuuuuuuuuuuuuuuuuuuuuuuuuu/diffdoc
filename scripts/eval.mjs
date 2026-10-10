@@ -58,7 +58,8 @@ for (const pair of index.pairs) {
   if (exp.kind === 'leave-alone' && exp.changes.length) {
     problems.push(`${pair.id}: leave-alone pair lists changes`);
   }
-  for (const c of exp.changes) {
+  // SPEC 3.9: SVG picture-side areas are a view, checked like changes but never counted.
+  for (const c of [...exp.changes, ...(exp.pictureAreas ?? [])]) {
     const type = LABEL_TYPE.get(c.label);
     if (!type) problems.push(`${pair.id}: label "${c.label}" is not in SPEC section 3`);
     else if (type !== c.type) problems.push(`${pair.id}: "${c.label}" must be ${type}, not ${c.type}`);
@@ -73,7 +74,13 @@ for (const pair of index.pairs) {
       problems.push(`${pair.id}: content type "${c.contentType}" is not in SPEC section 4`);
     }
   }
+  for (const c of exp.pictureAreas ?? []) {
+    if (c.contentType !== 'Image' || !c.label.startsWith('Area ')) {
+      problems.push(`${pair.id}: picture view may only hold Area entries with content type Image`);
+    }
+  }
   // SPEC section 4: the summary counts individual changes; grouping never changes it.
+  // pictureAreas are left out on purpose (SPEC 3.9).
   if (exp.outcome === 'compare') {
     const count = (t) => exp.changes.filter((c) => c.type === t).length;
     const want = { total: exp.changes.length, added: count('Added'), removed: count('Removed'), modified: count('Modified') };

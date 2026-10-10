@@ -31,9 +31,9 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 1 (plan on paper): answer key built, waiting for review.**
-Do not start Stage 2 until the user says so. Open questions about the spec
-are listed in `answer-key/README.md`.
+**Stage 1 (plan on paper): done. Spec and answer key reviewed.**
+Stage 2 is next. Do not start it until the user says so. Decisions the key
+makes where the spec is silent are listed in `answer-key/README.md`.
 
 ## Locked V1 decisions (ROADMAP.md, Stage 1)
 

@@ -62,9 +62,10 @@ Top-level fields:
 | `message` | For `refuse`: the exact user message from SPEC section 8. MB means 1,000,000 bytes (SPEC section 7) |
 | `notices` | Section 8 messages shown alongside a result (for example the scan notice) |
 | `changes` | Every change DiffDoc must report. Anything else it reports is a false alarm |
+| `pictureAreas` | SVG pairs only: the area boxes the picture view must draw. A view onto the source edit, never counted in the summary (SPEC 3.9). `[]` means the picture view says the two look identical |
 | `ordered` | `true` when changes must appear in this order (reading order, area numbering) |
 | `unscored` | Parts the eval skips, by an approved decision below |
-| `summary` | For `compare`: the summary counts with default filters and switches (plus any in `options`). It counts individual changes; grouping never changes it (SPEC section 4) |
+| `summary` | For `compare`: the summary counts with default filters and switches (plus any in `options`). It counts individual changes in `changes`; grouping never changes it (SPEC section 4), and `pictureAreas` never add to it (SPEC 3.9) |
 | `mustStrip`, `mustRender`, `detectedType` | Extra safety checks |
 | `decisions` | IDs from the decisions list below that affect this pair |
 
@@ -98,20 +99,17 @@ Conventions:
   `bottom centre`, `bottom right`.
 - Table rows count from the top, header row included.
 - Inside an SVG file, attribute, style and geometry changes use content type
-  `SVG element`; text changes use `Text` (SPEC section 4). Changes in the
-  drawn SVG picture use `Image` and area locations.
+  `SVG element`; text changes use `Text` (SPEC section 4). Picture-view areas
+  use `Image` and area locations.
+- A page added or removed is one change; the content on it is not listed
+  separately (SPEC 3.5).
 
 ## Decisions
 
 Choices the key makes where the spec is silent. IDs keep their numbers;
 questions the spec now answers are removed.
 
-Open, waiting for review:
-
-| ID | Question | What the key does now | Pairs |
-| --- | --- | --- | --- |
-| OQ-3 | Should text on an added page also produce Paragraph added / Heading added, or fold into Page added? | Folded into one Page added | `pdf-04-page-added` |
-| OQ-18 | In an SVG pair, the summary counts individual changes. Does it count the source change and the picture change separately? | Yes: a colour change counts 2 (Element changed + Area changed) | `svg-01`, `svg-02`, `svg-04` |
+Open, waiting for review: none.
 
 Approved by the user:
 

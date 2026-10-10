@@ -35,7 +35,5 @@
   "notes": [
     "Old has 3 pages, new has 4. The new page 3 is inserted between the old pages 2 and 3."
   ],
-  "decisions": [
-    "OQ-3"
-  ]
+  "decisions": []
 }

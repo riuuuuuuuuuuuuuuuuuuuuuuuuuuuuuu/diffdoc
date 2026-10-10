@@ -5,3 +5,6 @@ __pycache__/
 
 # Built on demand by scripts/build-oversized-pdf.mjs (about 53 MB)
 answer-key/pairs/unsafe-05-over-every-limit/new.pdf
+
+# Local state of the token-optimizer Claude Code plugin
+.token-optimizer/

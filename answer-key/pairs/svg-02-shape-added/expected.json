@@ -22,7 +22,9 @@
       "contentType": "SVG element",
       "location": "g#logo › ellipse",
       "newValue": "<ellipse cx=\"300\" cy=\"190\" rx=\"40\" ry=\"20\" fill=\"#444444\"/>"
-    },
+    }
+  ],
+  "pictureAreas": [
     {
       "type": "Added",
       "label": "Area added",
@@ -39,13 +41,13 @@
   "outcome": "compare",
   "unscored": [],
   "summary": {
-    "total": 2,
-    "added": 2,
+    "total": 1,
+    "added": 1,
     "removed": 0,
     "modified": 0
   },
-  "notes": [],
-  "decisions": [
-    "OQ-18"
-  ]
+  "notes": [
+    "The picture comparison is a view onto the source edit: it draws the area box but never adds to the summary (SPEC 3.9)."
+  ],
+  "decisions": []
 }

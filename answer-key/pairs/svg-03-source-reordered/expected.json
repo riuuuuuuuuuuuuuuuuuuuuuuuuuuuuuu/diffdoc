@@ -25,6 +25,7 @@
       "newValue": "child 4 of g#logo"
     }
   ],
+  "pictureAreas": [],
   "outcome": "compare",
   "unscored": [],
   "summary": {
@@ -35,7 +36,7 @@
   },
   "notes": [
     "Attribute order and indentation change everywhere; those are not changes. circle#dot moves from second to last child of g#logo. It overlaps nothing, so the picture is identical.",
-    "Source answer: one Element moved. Visual answer: no changes."
+    "Source answer: one Element moved, the only counted change. Picture view: no areas, so it says the two look identical (SPEC 3.9)."
   ],
   "decisions": []
 }

@@ -24,7 +24,9 @@
       "attribute": "fill",
       "oldValue": "#1e6fd9",
       "newValue": "#d93a1e"
-    },
+    }
+  ],
+  "pictureAreas": [
     {
       "type": "Modified",
       "label": "Area changed",
@@ -41,13 +43,13 @@
   "outcome": "compare",
   "unscored": [],
   "summary": {
-    "total": 2,
+    "total": 1,
     "added": 0,
     "removed": 0,
-    "modified": 2
+    "modified": 1
   },
-  "notes": [],
-  "decisions": [
-    "OQ-18"
-  ]
+  "notes": [
+    "The picture comparison is a view onto the source edit: it draws the area box but never adds to the summary (SPEC 3.9)."
+  ],
+  "decisions": []
 }

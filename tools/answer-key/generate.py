@@ -896,8 +896,7 @@ def gen_pdf():
          ("old.pdf", build_pdf(paged(three))),
          ("new.pdf", build_pdf(paged(three[:2] + [extra] + three[2:]))),
          {"changes": [change("Page added", "Page", "Page 3", newValue=extra[0])]},
-         notes=["Old has 3 pages, new has 4. The new page 3 is inserted between the old pages 2 and 3."],
-         decisions=["OQ-3"])
+         notes=["Old has 3 pages, new has 4. The new page 3 is inserted between the old pages 2 and 3."])
 
     # 5. Pages reordered: old A B C D, new A D B C
     reordered = [sections[0], sections[3], sections[1], sections[2]]
@@ -1223,18 +1222,20 @@ def gen_svg():
          ("old.svg", base), ("new.svg", svg(badge="#d93a1e")),
          {"changes": [
              change("Element changed", "SVG element", "g#logo › rect#badge",
-                    attribute="fill", oldValue="#1e6fd9", newValue="#d93a1e"),
-             area("Area changed", 1, (40, 40, 120, 80), SVG_SIZE)]},
-         decisions=["OQ-18"])
+                    attribute="fill", oldValue="#1e6fd9", newValue="#d93a1e")],
+          "pictureAreas": [area("Area changed", 1, (40, 40, 120, 80), SVG_SIZE)]},
+         notes=["The picture comparison is a view onto the source edit: it draws the area box "
+                "but never adds to the summary (SPEC 3.9)."])
 
     ellipse = '    <ellipse cx="300" cy="190" rx="40" ry="20" fill="#444444"/>\n'
     emit("svg-02-shape-added", cat, "Shape added", "Elements", "find-it",
          ("old.svg", base), ("new.svg", svg(extra=ellipse)),
          {"changes": [
              change("Element added", "SVG element", "g#logo › ellipse",
-                    newValue=ellipse.strip()),
-             area("Area added", 1, (260, 170, 80, 40), SVG_SIZE)]},
-         decisions=["OQ-18"])
+                    newValue=ellipse.strip())],
+          "pictureAreas": [area("Area added", 1, (260, 170, 80, 40), SVG_SIZE)]},
+         notes=["The picture comparison is a view onto the source edit: it draws the area box "
+                "but never adds to the summary (SPEC 3.9)."])
 
     reordered = (
         '<svg viewBox="0 0 400 300" height="300" width="400" xmlns="http://www.w3.org/2000/svg">\n'
@@ -1250,27 +1251,29 @@ def gen_svg():
     emit("svg-03-source-reordered", cat, "Source reordered, looks identical", "Both answers",
          "find-it", ("old.svg", base), ("new.svg", reordered),
          {"changes": [change("Element moved", "SVG element", "g#logo › circle#dot",
-                             oldValue="child 2 of g#logo", newValue="child 4 of g#logo")]},
+                             oldValue="child 2 of g#logo", newValue="child 4 of g#logo")],
+          "pictureAreas": []},
          notes=["Attribute order and indentation change everywhere; those are not changes. "
                 "circle#dot moves from second to last child of g#logo. It overlaps nothing, "
                 "so the picture is identical.",
-                "Source answer: one Element moved. Visual answer: no changes."])
+                "Source answer: one Element moved, the only counted change. Picture view: "
+                "no areas, so it says the two look identical (SPEC 3.9)."])
 
     emit("svg-04-text-edited", cat, "Text edited", "SVG text", "find-it",
          ("old.svg", base), ("new.svg", svg(caption="Version 2")),
          {"changes": [
              change("Text changed", "Text", "text#caption", oldValue="Version 1",
-                    newValue="Version 2", wordsRemoved=["1"], wordsAdded=["2"]),
-             area("Area changed", 1, (260, 228, 110, 28), SVG_SIZE)]},
-         notes=["The visual area box covers the whole caption; a reported box that overlaps "
-                "it matches."],
-         decisions=["OQ-18"])
+                    newValue="Version 2", wordsRemoved=["1"], wordsAdded=["2"])],
+          "pictureAreas": [area("Area changed", 1, (260, 228, 110, 28), SVG_SIZE)]},
+         notes=["The picture comparison is a view onto the source edit: it draws the area box "
+                "but never adds to the summary (SPEC 3.9).",
+                "The area box covers the whole caption; a reported box that overlaps it matches."])
 
     emit("svg-05-shape-moved", cat, "Shape moved", "Position", "find-it",
          ("old.svg", base), ("new.svg", svg(dot=(300, 160))),
          {"changes": [change("Element moved", "SVG element", "g#logo › circle#dot",
                              oldValue="cx=300 cy=80", newValue="cx=300 cy=160")],
-          "unscored": ["visual answer"]},
+          "unscored": ["pictureAreas"]},
          notes=["circle#dot moves 80 px down the canvas. Its place in the file is unchanged."],
          decisions=["OQ-14"])
 

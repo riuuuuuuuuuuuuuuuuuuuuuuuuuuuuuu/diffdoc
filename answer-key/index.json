@@ -405,7 +405,7 @@
       "old": "pairs/svg-01-colour-changed/old.svg",
       "new": "pairs/svg-01-colour-changed/new.svg",
       "expected": "pairs/svg-01-colour-changed/expected.json",
-      "changeCount": 2
+      "changeCount": 1
     },
     {
       "id": "svg-02-shape-added",
@@ -415,7 +415,7 @@
       "old": "pairs/svg-02-shape-added/old.svg",
       "new": "pairs/svg-02-shape-added/new.svg",
       "expected": "pairs/svg-02-shape-added/expected.json",
-      "changeCount": 2
+      "changeCount": 1
     },
     {
       "id": "svg-03-source-reordered",
@@ -435,7 +435,7 @@
       "old": "pairs/svg-04-text-edited/old.svg",
       "new": "pairs/svg-04-text-edited/new.svg",
       "expected": "pairs/svg-04-text-edited/expected.json",
-      "changeCount": 2
+      "changeCount": 1
     },
     {
       "id": "svg-05-shape-moved",

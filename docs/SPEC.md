@@ -113,6 +113,8 @@ Formatting changes can be hidden with one switch (requirement NAV-6), because th
 
 A different number of pages is **not** a change of its own. It is already explained by the pages that were added or removed, and reporting it again would double-count. The page count is shown in file details (section 3.11).
 
+**A page added or removed is one change.** The headings, paragraphs and images on it are **not** listed separately. A new twenty-paragraph appendix is one *Page added*, not twenty-one changes, and its card shows what is on the page. Search covers that text, so the new content is still findable. The trade-off is deliberate and worth stating: filtering by Text will not surface a wholly new page, while filtering by Page will. This is the same principle as the repeated header in 3.6 — report the unit the user actually changed.
+
 ### 3.6 Headers and footers
 
 | Label | Type | When it appears |
@@ -170,6 +172,8 @@ Areas are **numbered** (Area 1, Area 2…) in reading order, top to bottom. Each
 | Text changed | Modified | Text inside the SVG changed |
 
 An SVG that looks identical but is written differently inside produces **source changes and no visual changes**. Both answers are shown, and they are allowed to disagree. That is the point of comparing an SVG both ways.
+
+**The count comes from the source comparison.** One edit should read as one change: a fill changed from blue to red is one *Element changed*, not an Element changed plus an Area changed. The picture comparison is a **view** onto that edit — it draws the area boxes so the user can see where it landed, and those boxes are never added to the summary. When the two answers disagree, the picture view says so in plain words ("these look identical", or "3 areas look different"), which is exactly the reordered-source case above.
 
 ### 3.10 Scanned pages
 
