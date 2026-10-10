@@ -1,0 +1,1357 @@
+"""Generate the DiffDoc answer key (SPEC.md section 10).
+
+Writes answer-key/pairs/<id>/{old.*, new.*, expected.json} for all 49 pairs
+and answer-key/index.json. Output is deterministic: running it twice gives
+the same bytes.
+
+Run from the repo root:
+    python3 -m venv tools/answer-key/.venv
+    tools/answer-key/.venv/bin/pip install -r tools/answer-key/requirements.txt
+    tools/answer-key/.venv/bin/python tools/answer-key/generate.py
+
+Needs the FreeSans and DejaVu fonts (fonts-freefont-ttf, fonts-dejavu-core).
+"""
+
+import io
+import json
+import random
+import shutil
+import zipfile
+import zlib
+from pathlib import Path
+
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
+
+ROOT = Path(__file__).resolve().parents[2]
+KEY = ROOT / "answer-key"
+PAIRS_DIR = KEY / "pairs"
+
+FONT_SANS = "/usr/share/fonts/truetype/freefont/FreeSans.ttf"
+FONT_SANS_BOLD = "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf"
+FONT_DEJAVU_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+SCAN_NOTICE = ("This file is a scan. DiffDoc read the text from the pages, "
+               "so a few changes may be reading errors.")
+MSG_DAMAGED = "This file is damaged and couldn't be opened."
+MSG_CANT_PAIR = ("These two files can't be compared with each other. Choose two "
+                 "documents of the same type, two images, or two SVG files.")
+
+# Label -> change type, from SPEC.md section 3. Used to catch typos here.
+CATALOGUE = {
+    "Paragraph added": "Added", "Paragraph removed": "Removed",
+    "Text changed": "Modified", "Paragraph moved": "Modified",
+    "Heading added": "Added", "Heading removed": "Removed",
+    "Heading changed": "Modified", "Heading moved": "Modified",
+    "List item added": "Added", "List item removed": "Removed",
+    "List item changed": "Modified", "List item moved": "Modified",
+    "Formatting changed": "Modified", "Style changed": "Modified",
+    "Table added": "Added", "Table removed": "Removed",
+    "Table row added": "Added", "Table row removed": "Removed",
+    "Table row changed": "Modified", "Table row moved": "Modified",
+    "Image added": "Added", "Image removed": "Removed",
+    "Image changed": "Modified", "Image moved": "Modified",
+    "Image resized": "Modified",
+    "Page added": "Added", "Page removed": "Removed",
+    "Page moved": "Modified", "Page layout changed": "Modified",
+    "Header added": "Added", "Header removed": "Removed",
+    "Header changed": "Modified", "Footer added": "Added",
+    "Footer removed": "Removed", "Footer changed": "Modified",
+    "Document property changed": "Modified",
+    "Area added": "Added", "Area removed": "Removed", "Area changed": "Modified",
+    "Image shifted": "Modified", "Image scaled": "Modified",
+    "Image rotated": "Modified", "Dimensions changed": "Modified",
+    "Resolution changed": "Modified", "Format changed": "Modified",
+    "Metadata changed": "Modified",
+    "Element added": "Added", "Element removed": "Removed",
+    "Element changed": "Modified", "Element moved": "Modified",
+}
+CONTENT_TYPES = {"Text", "Formatting", "Image", "Table", "Page", "Metadata", "SVG element"}
+
+INDEX = []
+OVERSIZED_BUILDER = "scripts/build-oversized-pdf.mjs"
+
+
+# --------------------------------------------------------------------------
+# Expected-file helpers
+# --------------------------------------------------------------------------
+
+def change(label, content_type, location, **fields):
+    assert label in CATALOGUE, label
+    assert content_type in CONTENT_TYPES, content_type
+    out = {"type": CATALOGUE[label], "label": label,
+           "contentType": content_type, "location": location}
+    out.update(fields)
+    return out
+
+
+def area_position(box, width, height):
+    """Name the ninth of the picture that holds the box centre."""
+    x, y, w, h = box
+    cx, cy = x + w / 2, y + h / 2
+    col = ["left", "center", "right"][min(2, int(3 * cx / width))]
+    row = ["top", "middle", "bottom"][min(2, int(3 * cy / height))]
+    if row == "middle" and col == "center":
+        return "center"
+    if row == "middle":
+        return f"middle {col}"
+    if col == "center":
+        return f"{row} center"
+    return f"{row} {col}"
+
+
+def area(label, n, box, size, **fields):
+    loc = f"Area {n} · {area_position(box, *size)}"
+    x, y, w, h = box
+    return change(label, "Image", loc,
+                  box={"x": round(x), "y": round(y), "w": round(w), "h": round(h)},
+                  **fields)
+
+
+def emit(pid, category, spec_row, tests, kind, old, new, expect,
+         options=None, notes=None, open_questions=None):
+    """Write one pair. old/new are (filename, bytes). bytes None means the file
+    is too big to keep in the repo and is built on demand (see built_by)."""
+    d = PAIRS_DIR / pid
+    d.mkdir(parents=True, exist_ok=True)
+    for name, data in (old, new):
+        if data is not None:
+            (d / name).write_bytes(data)
+    exp = {
+        "id": pid,
+        "category": category,
+        "specRow": spec_row,
+        "tests": tests,
+        "kind": kind,
+        "files": {
+            "old": {"name": old[0], "bytes": len(old[1])},
+            "new": {"name": new[0], "bytes": len(new[1])} if new[1] is not None
+                   else {"name": new[0], "bytes": None, "builtBy": OVERSIZED_BUILDER},
+        },
+        "options": options or {},
+    }
+    exp.update(expect)
+    exp.setdefault("outcome", "compare")
+    exp.setdefault("changes", [])
+    exp.setdefault("unscored", [])
+    exp["notes"] = notes or []
+    exp["openQuestions"] = open_questions or []
+    if kind == "leave-alone":
+        assert exp["changes"] == [], pid
+    (d / "expected.json").write_text(json.dumps(exp, indent=2, ensure_ascii=False) + "\n")
+    INDEX.append({
+        "id": pid, "category": category, "specRow": spec_row, "kind": kind,
+        "old": f"pairs/{pid}/{old[0]}", "new": f"pairs/{pid}/{new[0]}",
+        "expected": f"pairs/{pid}/expected.json",
+        "changeCount": len(exp["changes"]),
+    })
+
+
+def text_bytes(paragraphs):
+    return ("\n\n".join(paragraphs) + "\n").encode("utf-8")
+
+
+def line_of(paragraphs, i):
+    """1-based line of paragraph i when joined with blank lines."""
+    return 2 * i + 1
+
+
+# --------------------------------------------------------------------------
+# Text and Markdown
+# --------------------------------------------------------------------------
+
+def gen_text():
+    cat = "Text and Markdown"
+
+    old = ["Hello world",
+           "This file is part of the DiffDoc answer key. Only the first line changes.",
+           "The rest of the text stays exactly the same."]
+    new = ["Hello everyone"] + old[1:]
+    emit("text-01-words-edited", cat, "Words edited", "Word-level detection", "find-it",
+         ("old.txt", text_bytes(old)), ("new.txt", text_bytes(new)),
+         {"changes": [change("Text changed", "Text", "Line 1",
+                             oldValue="Hello world", newValue="Hello everyone",
+                             wordsRemoved=["world"], wordsAdded=["everyone"])]})
+
+    old = ["Meeting notes for the spring planning session.",
+           "The venue is booked for the second week of April.",
+           "Catering will be provided by the usual supplier.",
+           "Parking is available behind the main building.",
+           "Please confirm attendance by Friday."]
+    added = "A projector and a whiteboard will be set up in the room."
+    new = [old[0], old[1], old[3], added, old[4]]
+    emit("text-02-paragraph-added-removed", cat, "Paragraph added and removed",
+         "Simple add and remove", "find-it",
+         ("old.txt", text_bytes(old)), ("new.txt", text_bytes(new)),
+         {"changes": [
+             change("Paragraph removed", "Text", f"Line {line_of(old, 2)}", oldValue=old[2]),
+             change("Paragraph added", "Text", f"Line {line_of(new, 3)}", newValue=added)]})
+
+    old = ["Step one: unpack the box and check every part against the list.",
+           "Step two: attach the legs to the frame with the long screws.",
+           "Step three: fit the shelves and tighten every screw by hand.",
+           "Safety note: keep small parts away from children at all times."]
+    new = [old[3], old[0], old[1], old[2]]
+    emit("text-03-paragraph-moved", cat, "Paragraph moved", "Move detection", "find-it",
+         ("old.txt", text_bytes(old)), ("new.txt", text_bytes(new)),
+         {"changes": [change("Paragraph moved", "Text", "Line 1",
+                             oldLocation=f"Line {line_of(old, 3)}", newLocation="Line 1",
+                             oldValue=old[3], newValue=old[3])]})
+
+    old = ["The quarterly review is on Monday at ten.",
+           "Bring the latest numbers and one question for the team.",
+           "Coffee will be ready before the meeting starts."]
+    new_txt = ("The  quarterly review is on Monday at ten.   \n\n\n"
+               "Bring the latest numbers and one question\tfor the team.\n\n"
+               "  Coffee will be ready before the  meeting starts.\n")
+    emit("text-04-spacing-only", cat, "Spacing only", "Leave it alone", "leave-alone",
+         ("old.txt", text_bytes(old)), ("new.txt", new_txt.encode()),
+         {}, options={"ignoreSpacing": True},
+         notes=["Only spaces, tabs and blank lines differ.",
+                "Scored with the ignore-spacing switch on, as SPEC section 10 says."])
+
+    old = ["the quarterly review is on monday at ten.",
+           "bring the latest numbers and one question for the team.",
+           "coffee will be ready before the meeting starts."]
+    new = ["The Quarterly Review is on Monday at ten.",
+           "Bring the latest numbers and one question for the team.",
+           "COFFEE will be ready before the meeting starts."]
+    emit("text-05-capitals-only", cat, "Capitals only", "Leave it alone", "leave-alone",
+         ("old.txt", text_bytes(old)), ("new.txt", text_bytes(new)),
+         {}, options={"ignoreCapitals": True},
+         notes=["Only letter case differs.",
+                "Scored with the ignore-capitals switch on, as SPEC section 10 says."])
+
+    items_old = ["Apples", "Bread", "Cheese", "Dates", "Eggs", "Flour"]
+    items_new = ["Dates", "Apples", "Cheese", "Eggs", "Flour", "Bread"]
+
+    def shopping(items):
+        return ("# Shopping list\n\nThings to buy for the weekend:\n\n"
+                + "".join(f"- {i}\n" for i in items) + "\nThanks!\n").encode()
+    first = 5  # line of the first list item
+    emit("md-01-list-reordered", cat, "List reordered", "Moves inside a list", "find-it",
+         ("old.md", shopping(items_old)), ("new.md", shopping(items_new)),
+         {"changes": [
+             change("List item moved", "Text", f"Line {first + items_new.index(i)}",
+                    oldLocation=f"Line {first + items_old.index(i)}",
+                    newLocation=f"Line {first + items_new.index(i)}",
+                    oldValue=i, newValue=i)
+             for i in ("Dates", "Bread")]},
+         notes=["Dates moved to the top and Bread moved to the bottom. "
+                "Apples, Cheese, Eggs and Flour keep their relative order, "
+                "so exactly two items moved."])
+
+    old = ("# Project brief\n\n## Goals\n\nShip the first version before the summer.\n\n"
+           "## Delivery\n\nThe team delivers in three stages.\n")
+    new = old.replace("## Delivery", "Delivery")
+    emit("md-02-heading-became-paragraph", cat, "Heading became a paragraph",
+         "Style change", "find-it",
+         ("old.md", old.encode()), ("new.md", new.encode()),
+         {"changes": [change("Style changed", "Formatting", "Line 7",
+                             oldValue="Delivery", newValue="Delivery",
+                             oldStyle="Heading 2", newStyle="Paragraph")]})
+
+    old = ("# Release plan\n\nThe release goes out on the first of June.\n\n"
+           "Please note that the deadline is firm.\n\nQuestions go to the release channel.\n")
+    new = old.replace("the deadline is", "the **deadline** is")
+    emit("md-03-bold-added", cat, "Bold added", "Formatting", "find-it",
+         ("old.md", old.encode()), ("new.md", new.encode()),
+         {"changes": [change("Formatting changed", "Formatting", "Line 5",
+                             property="bold", text="deadline",
+                             oldValue="Please note that the deadline is firm.",
+                             newValue="Please note that the deadline is firm.")]})
+
+
+# --------------------------------------------------------------------------
+# DOCX writer
+# --------------------------------------------------------------------------
+
+W_NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"')
+ZIP_TIME = (2026, 1, 1, 0, 0, 0)
+
+
+def xml_escape(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def w_run(text, props=None):
+    props = props or {}
+    rpr = ""
+    if props.get("bold"):
+        rpr += "<w:b/>"
+    if props.get("color"):
+        rpr += f'<w:color w:val="{props["color"]}"/>'
+    rpr = f"<w:rPr>{rpr}</w:rPr>" if rpr else ""
+    return f'<w:r>{rpr}<w:t xml:space="preserve">{xml_escape(text)}</w:t></w:r>'
+
+
+def w_field(instr, cached):
+    return ('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+            f'<w:r><w:instrText xml:space="preserve"> {instr} </w:instrText></w:r>'
+            '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+            f'<w:r><w:t>{cached}</w:t></w:r>'
+            '<w:r><w:fldChar w:fldCharType="end"/></w:r>')
+
+
+def w_para(content, style=None, align=None):
+    ppr = ""
+    if style:
+        ppr += f'<w:pStyle w:val="{style}"/>'
+    if align:
+        ppr += f'<w:jc w:val="{align}"/>'
+    ppr = f"<w:pPr>{ppr}</w:pPr>" if ppr else ""
+    if isinstance(content, str):
+        content = w_run(content)
+    return f"<w:p>{ppr}{content}</w:p>"
+
+
+def w_table(rows, col_width=3000):
+    cols = len(rows[0])
+    grid = "".join(f'<w:gridCol w:w="{col_width}"/>' for _ in range(cols))
+    out = ('<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/>'
+           f'</w:tblPr><w:tblGrid>{grid}</w:tblGrid>')
+    for r, row in enumerate(rows):
+        out += "<w:tr>"
+        for cell in row:
+            run = w_run(cell, {"bold": r == 0})
+            out += (f'<w:tc><w:tcPr><w:tcW w:w="{col_width}" w:type="dxa"/></w:tcPr>'
+                    f"<w:p>{run}</w:p></w:tc>")
+        out += "</w:tr>"
+    return out + "</w:tbl>"
+
+
+def w_image(rid, name, cx, cy, pic_id):
+    return ('<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{pic_id}" name="Picture {pic_id}"/>'
+            '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+            '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            f'<pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
+            f'<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
+            '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>')
+
+
+PAGE_BREAK = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+
+STYLES_XML = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles {W_NS}>
+<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault>
+<w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Header"><w:name w:val="header"/><w:basedOn w:val="Normal"/></w:style>
+<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/></w:style>
+<w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:tblPr><w:tblBorders>
+<w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/>
+<w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/>
+<w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/>
+</w:tblBorders></w:tblPr></w:style>
+</w:styles>"""
+
+
+def zip_write(z, name, data):
+    info = zipfile.ZipInfo(name, ZIP_TIME)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    z.writestr(info, data)
+
+
+def build_docx(body, title, header=None, footer=None, images=None, huge_document_bytes=0):
+    """body: list of XML fragments. header/footer: inner paragraph XML.
+    images: {rid: (filename, png_bytes)}. huge_document_bytes pads document.xml."""
+    images = images or {}
+    ct = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+          '<Default Extension="xml" ContentType="application/xml"/>'
+          '<Default Extension="png" ContentType="image/png"/>'
+          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+          '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+          '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+          '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>')
+    if header:
+        ct += '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>'
+    if footer:
+        ct += '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'
+    ct += "</Types>"
+
+    rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+            '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'
+            '</Relationships>')
+
+    doc_rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>')
+    sect = ""
+    if header:
+        doc_rels += '<Relationship Id="rIdHeader1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>'
+        sect += '<w:headerReference w:type="default" r:id="rIdHeader1"/>'
+    if footer:
+        doc_rels += '<Relationship Id="rIdFooter1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>'
+        sect += '<w:footerReference w:type="default" r:id="rIdFooter1"/>'
+    for rid, (fname, _) in images.items():
+        doc_rels += f'<Relationship Id="{rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/{fname}"/>'
+    doc_rels += "</Relationships>"
+    sect += ('<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" '
+             'w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>')
+
+    head = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document {W_NS}>'
+    tail = "<w:body>" + "".join(body) + f"<w:sectPr>{sect}</w:sectPr></w:body></w:document>"
+
+    core = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
+            'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+            f"<dc:title>{xml_escape(title)}</dc:title><dc:creator>DiffDoc answer key</dc:creator>"
+            '<dcterms:created xsi:type="dcterms:W3CDTF">2026-01-01T00:00:00Z</dcterms:created>'
+            '<dcterms:modified xsi:type="dcterms:W3CDTF">2026-01-01T00:00:00Z</dcterms:modified>'
+            "</cp:coreProperties>")
+    app = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+           '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
+           "<Application>DiffDoc answer key generator</Application></Properties>")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        zip_write(z, "[Content_Types].xml", ct)
+        zip_write(z, "_rels/.rels", rels)
+        if huge_document_bytes:
+            # Valid XML: an enormous comment before the body.
+            info = zipfile.ZipInfo("word/document.xml", ZIP_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            with z.open(info, "w", force_zip64=True) as f:
+                f.write((head + "<!--").encode())
+                chunk = b" " * (1 << 20)
+                for _ in range(huge_document_bytes >> 20):
+                    f.write(chunk)
+                f.write(("-->" + tail).encode())
+        else:
+            zip_write(z, "word/document.xml", head + tail)
+        zip_write(z, "word/_rels/document.xml.rels", doc_rels)
+        zip_write(z, "word/styles.xml", STYLES_XML)
+        if header:
+            zip_write(z, "word/header1.xml",
+                      f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr {W_NS}>{header}</w:hdr>')
+        if footer:
+            zip_write(z, "word/footer1.xml",
+                      f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr {W_NS}>{footer}</w:ftr>')
+        for fname, data in images.values():
+            zip_write(z, f"word/media/{fname}", data)
+        zip_write(z, "docProps/core.xml", core)
+        zip_write(z, "docProps/app.xml", app)
+    return buf.getvalue()
+
+
+# --------------------------------------------------------------------------
+# Pictures used inside documents
+# --------------------------------------------------------------------------
+
+def bar_chart(colour, values, size=(400, 250)):
+    img = Image.new("RGB", size, "white")
+    d = ImageDraw.Draw(img)
+    d.line([(30, 220), (380, 220)], fill="black", width=2)
+    d.line([(30, 20), (30, 220)], fill="black", width=2)
+    for i, v in enumerate(values):
+        x = 50 + i * 55
+        d.rectangle([x, 220 - v, x + 35, 219], fill=colour)
+    return img
+
+
+def png_bytes(img):
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def jpeg_bytes(img, quality=90):
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=quality)
+    return buf.getvalue()
+
+
+CHART_A = bar_chart("#1e6fd9", [60, 120, 90, 160, 140, 180])
+CHART_B = bar_chart("#e07b00", [170, 80, 150, 60, 110, 40])
+
+
+# --------------------------------------------------------------------------
+# Word
+# --------------------------------------------------------------------------
+
+def gen_word():
+    cat = "Word"
+    h = lambda t: w_para(t, style="Heading1")
+
+    intro = "This plan describes how the new visitor centre will be built and opened."
+    estimates = "All figures in this plan are estimates and may change."
+    timeline_old = "The first release is planned for March, followed by a review in April."
+    timeline_new = timeline_old.replace("March", "May")
+    risks = "The main risk is a late delivery of the glass panels for the entrance."
+
+    def plan(timeline, estimates_runs):
+        return [h("1. Introduction"), w_para(intro), w_para(estimates_runs),
+                h("2. Timeline"), w_para(timeline), h("3. Risks"), w_para(risks)]
+    plain_est = w_run(estimates)
+    old = build_docx(plan(timeline_old, plain_est), "Visitor centre plan")
+    new = build_docx(plan(timeline_new, plain_est), "Visitor centre plan")
+    emit("docx-01-text-edited", cat, "Text edited", "Baseline", "find-it",
+         ("old.docx", old), ("new.docx", new),
+         {"changes": [change("Text changed", "Text", 'Under "2. Timeline"',
+                             oldValue=timeline_old, newValue=timeline_new,
+                             wordsRemoved=["March"], wordsAdded=["May"])]},
+         notes=["No page breaks, so the page is not known and the heading form is used "
+                "(SPEC section 5)."])
+
+    red_est = (w_run("All figures in this plan are ") + w_run("estimates", {"color": "FF0000"})
+               + w_run(" and may change."))
+    old = build_docx(plan(timeline_old, plain_est), "Visitor centre plan")
+    new = build_docx(plan(timeline_old, red_est), "Visitor centre plan")
+    emit("docx-02-formatting-only", cat, "Formatting only", "Formatting", "find-it",
+         ("old.docx", old), ("new.docx", new),
+         {"changes": [change("Formatting changed", "Formatting", 'Under "1. Introduction"',
+                             property="colour", text="estimates",
+                             oldValue="automatic", newValue="#FF0000")]},
+         notes=["The word 'estimates' turns red. Nothing else changes."])
+
+    header = ["Quarter", "Units sold", "Revenue (EUR)"]
+    rows = [header, ["Q1", "1,000", "12,000"], ["Q2", "1,100", "13,200"], ["Q3", "1,250", "15,000"]]
+
+    def sales(rows):
+        return [h("Sales figures"), w_para("The table below lists sales per quarter."),
+                w_table(rows), w_para("Figures are rounded to the nearest unit.")]
+    rows_edit = [r[:] for r in rows]
+    rows_edit[2][2] = "13,750"
+    emit("docx-03-table-row-edited", cat, "Table row edited", "Tables", "find-it",
+         ("old.docx", build_docx(sales(rows), "Sales figures")),
+         ("new.docx", build_docx(sales(rows_edit), "Sales figures")),
+         {"changes": [change("Table row changed", "Table", "Table 1, row 3",
+                             oldValue="Q2 | 1,100 | 13,200", newValue="Q2 | 1,100 | 13,750",
+                             cells=[{"column": 3, "header": "Revenue (EUR)",
+                                     "oldValue": "13,200", "newValue": "13,750"}])]},
+         notes=["Rows are counted from the top of the table, header row included."])
+
+    rows_add = rows + [["Q4", "1,400", "16,800"]]
+    emit("docx-04-table-row-added", cat, "Table row added", "Tables", "find-it",
+         ("old.docx", build_docx(sales(rows), "Sales figures")),
+         ("new.docx", build_docx(sales(rows_add), "Sales figures")),
+         {"changes": [change("Table row added", "Table", "Table 1, row 5",
+                             newValue="Q4 | 1,400 | 16,800")]},
+         notes=["Rows are counted from the top of the table, header row included."])
+
+    def chart_doc(img):
+        return build_docx(
+            [h("Monthly chart"), w_para("The chart shows visitors per month."),
+             w_image("rIdImg1", "chart.png", 3810000, 2381250, 1),
+             w_para("Figure 1: Visitors per month.")],
+            "Monthly chart", images={"rIdImg1": ("chart.png", png_bytes(img))})
+    emit("docx-05-image-swapped", cat, "Image swapped", "Images", "find-it",
+         ("old.docx", chart_doc(CHART_A)), ("new.docx", chart_doc(CHART_B)),
+         {"changes": [change("Image changed", "Image", 'Under "Monthly chart"')]},
+         notes=["Same position and same display size, different picture."])
+
+    minutes = [h("Meeting minutes"),
+               w_para("The board met on the third of February to agree the budget."),
+               w_para("All members were present and the budget was approved.")]
+
+    def hdr(text):
+        return w_para(text, style="Header")
+    emit("docx-06-header-edited", cat, "Header edited", "Headers", "find-it",
+         ("old.docx", build_docx(minutes, "Meeting minutes", header=hdr("Acme Corp | Draft"))),
+         ("new.docx", build_docx(minutes, "Meeting minutes", header=hdr("Acme Corp | Final"))),
+         {"changes": [change("Header changed", "Text", "Header",
+                             oldValue="Acme Corp | Draft", newValue="Acme Corp | Final")]},
+         notes=["The body text is identical. The change must not be reported as body text.",
+                "No page breaks, so the page is not known and the location is plain "
+                "\"Header\" (SPEC section 5)."])
+
+    pages = []
+    for i, topic in enumerate(["Overview", "Findings", "Next steps"]):
+        if i:
+            pages.append(PAGE_BREAK)
+        pages += [h(topic), w_para(f"This page covers the {topic.lower()} of the annual audit.")]
+
+    def footer(page_cached, total_cached):
+        return w_para(w_run("Page ") + w_field("PAGE", page_cached) + w_run(" of ")
+                      + w_field("NUMPAGES", total_cached), style="Footer", align="center")
+    emit("docx-07-footer-page-numbers", cat, "Footer page numbers", "Leave it alone",
+         "leave-alone",
+         ("old.docx", build_docx(pages, "Audit report", footer=footer("1", "3"))),
+         ("new.docx", build_docx(pages, "Audit report", footer=footer("3", "3"))),
+         {},
+         notes=["Three pages, footer 'Page {PAGE} of {NUMPAGES}' built from Word fields.",
+                "The only byte difference is the cached result of the PAGE field "
+                "(Word stores whichever page it last rendered: 1 in old, 3 in new). "
+                "The page numbers simply count up, so this is not a change (SPEC 3.6)."],
+         open_questions=["OQ-8"])
+
+    budget_h = "Budget"
+    budget_p = "The budget for the first year is 120,000 euros, split evenly across four quarters."
+
+    def sections(with_budget):
+        out = [h("Introduction"), w_para(intro), h("Timeline"), w_para(timeline_old)]
+        if with_budget:
+            out += [h(budget_h), w_para(budget_p)]
+        return out + [h("Risks"), w_para(risks)]
+    emit("docx-08-section-added", cat, "Section added", "Structure", "find-it",
+         ("old.docx", build_docx(sections(False), "Visitor centre plan")),
+         ("new.docx", build_docx(sections(True), "Visitor centre plan")),
+         {"changes": [
+             change("Heading added", "Text", 'Under "Timeline"', newValue=budget_h),
+             change("Paragraph added", "Text", 'Under "Budget"', newValue=budget_p)]},
+         notes=["Headings are unnumbered so the new section does not renumber the ones after it."])
+
+
+# --------------------------------------------------------------------------
+# PDF writer
+# --------------------------------------------------------------------------
+
+A4 = (595, 842)
+_metric_cache = {}
+
+
+def text_width(s, size, bold=False):
+    path = FONT_SANS_BOLD if bold else FONT_SANS
+    if path not in _metric_cache:
+        _metric_cache[path] = ImageFont.truetype(path, 1000)
+    return _metric_cache[path].getlength(s) * size / 1000
+
+
+def wrap(text, size, width, bold=False):
+    lines, cur = [], ""
+    for word in text.split():
+        trial = f"{cur} {word}".strip()
+        if text_width(trial, size, bold) <= width or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def pdf_str(s):
+    return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def flow(blocks, x=72, top=770, bottom=72, width=451, page_h=842):
+    """Lay out blocks onto pages. blocks: ('h'|'p', text) or ('break',) or
+    ('p', text, {'dx': n}). Returns (pages, where) where pages is a list of op
+    lists and where[i] lists the pages block i touches (1-based)."""
+    pages = [[]]
+    where = []
+    y = top
+    for b in blocks:
+        if b[0] == "break":
+            pages.append([])
+            y = top
+            where.append([])
+            continue
+        kind, text = b[0], b[1]
+        opts = b[2] if len(b) > 2 else {}
+        bold = kind == "h"
+        size, lead, after = (16, 22, 10) if bold else (12, 18, 12)
+        touched = []
+        for line in wrap(text, size, width, bold):
+            if y - lead < bottom:
+                pages.append([])
+                y = top
+            y -= lead
+            pages[-1].append(("text", x + opts.get("dx", 0), y, "F2" if bold else "F1", size, line))
+            if len(pages) not in touched:
+                touched.append(len(pages))
+        y -= after
+        where.append(touched)
+    return pages, where
+
+
+def build_pdf(pages, images=None, title="DiffDoc answer key"):
+    """pages: list of op lists. ops: ('text', x, y, font, size, s) or
+    ('image', name, x, y, w, h). images: {name: dict(data, w, h, cs, filter)}."""
+    images = images or {}
+    objs = {}
+    objs[3] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+    objs[4] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
+    objs[5] = f"<< /Title ({pdf_str(title)}) /Author (DiffDoc answer key) /Producer (DiffDoc answer key generator) >>".encode()
+    nxt = 6
+    img_ids = {}
+    for name, im in images.items():
+        filt = f" /Filter /{im['filter']}" if im.get("filter") else ""
+        head = (f"<< /Type /XObject /Subtype /Image /Width {im['w']} /Height {im['h']} "
+                f"/ColorSpace /{im['cs']} /BitsPerComponent 8{filt} /Length {len(im['data'])} >>\nstream\n").encode()
+        objs[nxt] = head + im["data"] + b"\nendstream"
+        img_ids[name] = nxt
+        nxt += 1
+    kids = []
+    for ops in pages:
+        content = []
+        used = []
+        for op in ops:
+            if op[0] == "text":
+                _, x, y, font, size, s = op
+                content.append(f"BT /{font} {size} Tf {x:.2f} {y:.2f} Td ({pdf_str(s)}) Tj ET")
+            else:
+                _, name, x, y, w, h = op
+                used.append(name)
+                content.append(f"q {w:.2f} 0 0 {h:.2f} {x:.2f} {y:.2f} cm /{name} Do Q")
+        data = "\n".join(content).encode("latin-1")
+        objs[nxt] = f"<< /Length {len(data)} >>\nstream\n".encode() + data + b"\nendstream"
+        xo = ""
+        if used:
+            xo = " /XObject << " + " ".join(f"/{n} {img_ids[n]} 0 R" for n in dict.fromkeys(used)) + " >>"
+        objs[nxt + 1] = (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {A4[0]} {A4[1]}] "
+                         f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >>{xo} >> /Contents {nxt} 0 R >>").encode()
+        kids.append(nxt + 1)
+        nxt += 2
+    objs[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objs[2] = f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in kids)}] /Count {len(kids)} >>".encode()
+
+    out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    offsets = {}
+    for i in range(1, nxt):
+        offsets[i] = len(out)
+        out += f"{i} 0 obj\n".encode() + objs[i] + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {nxt}\n0000000000 65535 f \n".encode()
+    for i in range(1, nxt):
+        out += f"{offsets[i]:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {nxt} /Root 1 0 R /Info 5 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
+def jpeg_xobject(img, quality=88):
+    img = img.convert("RGB")
+    return {"data": jpeg_bytes(img, quality), "w": img.width, "h": img.height,
+            "cs": "DeviceRGB", "filter": "DCTDecode"}
+
+
+# Paragraphs for the PDF pairs. Plain ASCII so the base-14 fonts can show them.
+REPORT = [
+    "The harbour bridge was inspected over three days in early spring. The team walked the full "
+    "length of the deck, checked every expansion joint and photographed the underside from a boat. "
+    "Weather was dry and calm, which made the work faster than planned.",
+    "Most of the structure is in good condition. The steel girders show only light surface rust, "
+    "and the paint system is holding well on the southern spans. The northern spans face the sea "
+    "wind and need fresh paint within the next two years.",
+    "Two expansion joints on the eastern approach are worn. They still move freely, but the rubber "
+    "seals are cracked and let rainwater reach the bearings below. Replacing the seals is a small job "
+    "that can be done at night with one lane closed.",
+    "The bearings themselves were measured and found to be within the limits set by the original "
+    "designers. No bearing has moved more than eleven millimetres from its recorded position, which "
+    "is well inside the allowed range.",
+    "Drainage is the weakest part of the bridge today. Several gullies are blocked with leaves and "
+    "sand, and water collects at the kerb after heavy rain. Cleaning the gullies twice a year would "
+    "solve most of the problem at very low cost.",
+    "The lighting columns were tested one by one. Four lamps had failed and were replaced during "
+    "the inspection. The remaining columns are sound, although the bases of three columns show "
+    "early signs of corrosion and should be watched.",
+    "Traffic counts taken during the inspection confirm that heavy goods vehicles now make up a "
+    "larger share of the traffic than ten years ago. This does not threaten the structure, but it "
+    "does mean the road surface will wear out sooner.",
+    "The road surface was surveyed with a laser profiler. Rutting is visible in the slow lane on "
+    "both carriageways, and a short section near the toll plaza has started to crack. Resurfacing "
+    "should be planned for the summer after next.",
+    "The parapets and safety barriers are complete and firmly fixed. One barrier panel was bent by "
+    "a vehicle strike last winter and has a temporary repair. A permanent replacement panel has "
+    "been ordered and will be fitted next month.",
+    "Underneath the deck, the concrete piers were checked for cracks and spalling. Only fine "
+    "hairline cracks were found, none wider than a fraction of a millimetre. These are normal for a "
+    "structure of this age and need no repair.",
+    "Bird nests were found on several cross beams. They cause no structural harm, but droppings "
+    "speed up corrosion of the steel. Netting on the most affected beams would keep the birds away "
+    "without harming them.",
+    "In summary, the bridge is safe and serviceable. The work listed in this report is routine "
+    "maintenance, and none of it is urgent. A full inspection should be repeated in three years, "
+    "with a lighter visual check every year in between.",
+]
+
+
+# --------------------------------------------------------------------------
+# Scanned pages
+# --------------------------------------------------------------------------
+
+def scan_page(ops, seed, dpi=200, angle=0.35):
+    """Render text ops as a noisy greyscale scan and return a page op list + image."""
+    rng = random.Random(seed)
+    s = dpi / 72
+    w, h = round(A4[0] * s), round(A4[1] * s)
+    img = Image.new("L", (w, h), 248)
+    d = ImageDraw.Draw(img)
+    fonts = {}
+    for op in ops:
+        _, x, y, font, size, text = op
+        key = (font, size)
+        if key not in fonts:
+            fonts[key] = ImageFont.truetype(FONT_SANS_BOLD if font == "F2" else FONT_SANS, round(size * s))
+        d.text((x * s, (A4[1] - y) * s), text, font=fonts[key], fill=25, anchor="ls")
+    img = img.rotate(angle, resample=Image.BICUBIC, fillcolor=248)
+    img = img.filter(ImageFilter.GaussianBlur(0.7))
+    noise = Image.frombytes("L", (w, h), rng.randbytes(w * h)).point(lambda v: v // 14)
+    img = ImageChops.subtract(img, noise)
+    d = ImageDraw.Draw(img)
+    for _ in range(400):
+        px, py = rng.randrange(w), rng.randrange(h)
+        d.point((px, py), fill=rng.randrange(80, 200))
+    xobj = {"data": jpeg_bytes(img, 72), "w": w, "h": h, "cs": "DeviceGray", "filter": "DCTDecode"}
+    return [("image", "Scan", 0, 0, A4[0], A4[1])], {"Scan": xobj}
+
+
+# --------------------------------------------------------------------------
+# PDF
+# --------------------------------------------------------------------------
+
+def gen_pdf():
+    cat = "PDF"
+    R = REPORT
+
+    # 1. Text edited on page 2
+    blocks = [("h", "Harbour bridge inspection")] + [("p", p) for p in R]
+    edit_i = 12  # REPORT[11] is block 12, on page 2
+    old_text = R[11]
+    new_text = R[11].replace("repeated in three years", "repeated in five years")
+    new_blocks = blocks[:]
+    new_blocks[edit_i] = ("p", new_text)
+    old_pages, where = flow(blocks)
+    new_pages, where_new = flow(new_blocks)
+    assert where == where_new and len(old_pages) == 2 and where[edit_i] == [2], where
+    emit("pdf-01-text-edited", cat, "Text edited", "Baseline", "find-it",
+         ("old.pdf", build_pdf(old_pages)), ("new.pdf", build_pdf(new_pages)),
+         {"changes": [change("Text changed", "Text", "Page 2", oldValue=old_text,
+                             newValue=new_text, wordsRemoved=["three"], wordsAdded=["five"])]})
+
+    # 2. Reflow: same text, bigger bottom margin pushes lines onto page 2
+    blocks = [("h", "Harbour bridge inspection")] + [("p", p) for p in R]
+
+    def splits_mid_paragraph(bottom):
+        pages, where = flow(blocks, bottom=bottom)
+        return len(pages) == 2 and [1, 2] in where, pages
+
+    # Smallest bottom margins where both files break inside a paragraph,
+    # with new breaking at least two lines earlier than old.
+    old_bottom = next(b for b in range(72, 200, 4) if splits_mid_paragraph(b)[0])
+    new_bottom = next(b for b in range(old_bottom + 36, 300, 4) if splits_mid_paragraph(b)[0])
+    old_pages, new_pages = splits_mid_paragraph(old_bottom)[1], splits_mid_paragraph(new_bottom)[1]
+    assert len(old_pages[0]) - len(new_pages[0]) >= 2
+    emit("pdf-02-text-reflowed", cat, "Text reflowed onto the next page", "Leave it alone",
+         "leave-alone", ("old.pdf", build_pdf(old_pages)), ("new.pdf", build_pdf(new_pages)),
+         {},
+         notes=["Identical text. The new file has a larger bottom margin, so the last lines "
+                "of page 1 flow onto page 2. A paragraph is split across the page break in "
+                "both files, at different points. Both files have 2 pages."])
+
+    # 3. Two columns, drawn right column first so naive extraction scrambles them
+    col_w = (451 - 20) / 2
+    left = [R[0], R[1], R[2]]
+    right = [R[3], R[4], R[5]]
+    l_edit = left[1].replace("two years", "three years")
+    r_edit = right[0].replace("eleven millimetres", "nine millimetres")
+
+    def two_col(lp, rp):
+        title, _ = flow([("h", "Inspection summary")])
+        lpages, _ = flow([("p", p) for p in lp], x=72, top=730, width=col_w)
+        rpages, _ = flow([("p", p) for p in rp], x=72 + col_w + 20, top=730, width=col_w)
+        assert len(lpages) == len(rpages) == 1
+        return [rpages[0] + title[0] + lpages[0]]
+    emit("pdf-03-two-columns", cat, "Two columns", "Reading order", "find-it",
+         ("old.pdf", build_pdf(two_col(left, right))),
+         ("new.pdf", build_pdf(two_col([left[0], l_edit, left[2]], [r_edit, right[1], right[2]]))),
+         {"ordered": True,
+          "changes": [
+              change("Text changed", "Text", "Page 1", oldValue=left[1], newValue=l_edit,
+                     wordsRemoved=["two"], wordsAdded=["three"]),
+              change("Text changed", "Text", "Page 1", oldValue=right[0], newValue=r_edit,
+                     wordsRemoved=["eleven"], wordsAdded=["nine"])]},
+         notes=["One page, two columns. The content stream draws the right column first, "
+                "then the title, then the left column, so the reader must rebuild reading order.",
+                "Changes must come out in reading order: left column edit first, then right column."])
+
+    # 4. Page added
+    sections = [("Deck", R[0]), ("Steelwork", R[1]), ("Joints", R[2]), ("Bearings", R[3])]
+    extra = ("Appendix: weather log", "Temperatures stayed between eight and fourteen degrees and "
+             "no rain fell on any of the three inspection days. Wind speed never rose above a "
+             "gentle breeze, so the boat survey went ahead as planned.")
+
+    def paged(secs):
+        blocks = []
+        for i, (t, p) in enumerate(secs):
+            if i:
+                blocks.append(("break",))
+            blocks += [("h", t), ("p", p)]
+        pages, _ = flow(blocks)
+        assert len(pages) == len(secs)
+        return pages
+    three = sections[:3]
+    emit("pdf-04-page-added", cat, "Page added", "Pages", "find-it",
+         ("old.pdf", build_pdf(paged(three))),
+         ("new.pdf", build_pdf(paged(three[:2] + [extra] + three[2:]))),
+         {"changes": [change("Page added", "Page", "Page 3", newValue=extra[0])]},
+         notes=["Old has 3 pages, new has 4. The new page 3 is inserted between the old pages 2 and 3."],
+         open_questions=["OQ-3"])
+
+    # 5. Pages reordered: old A B C D, new A D B C
+    reordered = [sections[0], sections[3], sections[1], sections[2]]
+    emit("pdf-05-pages-reordered", cat, "Pages reordered", "Page moves", "find-it",
+         ("old.pdf", build_pdf(paged(sections))), ("new.pdf", build_pdf(paged(reordered))),
+         {"changes": [change("Page moved", "Page", "Page 2", oldLocation="Page 4",
+                             newLocation="Page 2", oldValue=sections[3][0], newValue=sections[3][0])]},
+         notes=["Old order Deck, Steelwork, Joints, Bearings. New order Deck, Bearings, "
+                "Steelwork, Joints. Only the Bearings page moved; the others keep their "
+                "relative order. No text change may be reported."])
+
+    # 6. Image swapped on page 2
+    def with_image(img):
+        p1, _ = flow([("h", "Harbour bridge inspection"), ("p", R[0]), ("p", R[1])])
+        p2, _ = flow([("h", "Traffic"), ("p", R[6])])
+        p2[0].append(("image", "Chart", 72, 420, 300, 187.5))
+        p2[0].append(("text", 72, 400, "F1", 10, "Figure 1: Vehicles per hour."))
+        return build_pdf([p1[0], p2[0]], images={"Chart": jpeg_xobject(img)})
+    emit("pdf-06-image-swapped", cat, "Image swapped on one page", "Images", "find-it",
+         ("old.pdf", with_image(CHART_A)), ("new.pdf", with_image(CHART_B)),
+         {"changes": [change("Image changed", "Image", "Page 2")]},
+         notes=["Same position and size on page 2, different picture."])
+
+    # 7. Layout shifted: one paragraph block moves 36 pt to the right, same line breaks
+    def shifted(dx):
+        pages, _ = flow([("h", "Harbour bridge inspection"), ("p", R[0]),
+                         ("p", R[1], {"dx": dx}), ("p", R[2])])
+        return pages
+    emit("pdf-07-layout-shifted", cat, "Layout shifted", "Layout", "find-it",
+         ("old.pdf", build_pdf(shifted(0))), ("new.pdf", build_pdf(shifted(36))),
+         {"changes": [change("Page layout changed", "Page", "Page 1")]},
+         notes=["The second paragraph on page 1 is drawn 36 pt further right. "
+                "Its words and line breaks are unchanged."])
+
+    # 8. Header and footer edited on a 3-page document
+    def hf(header, footer):
+        pages = paged(sections[:3])
+        for n, ops in enumerate(pages, 1):
+            ops.append(("text", 72, 805, "F1", 9, header))
+            ops.append(("text", 72, 40, "F1", 9, f"{footer} | Page {n} of 3"))
+        return pages
+    old_h, new_h = "Northwind Ltd | Quarterly report", "Northwind Ltd | Annual report"
+    old_f, new_f = "Confidential", "Internal use"
+    emit("pdf-08-header-footer-edited", cat, "Header and footer edited", "Headers", "find-it",
+         ("old.pdf", build_pdf(hf(old_h, old_f))), ("new.pdf", build_pdf(hf(new_h, new_f))),
+         {"changes":
+             [change("Header changed", "Text", f"Header, page {n}", oldValue=old_h,
+                     newValue=new_h, group="header") for n in (1, 2, 3)]
+             + [change("Footer changed", "Text", f"Footer, page {n}",
+                       oldValue=f"{old_f} | Page {n} of 3", newValue=f"{new_f} | Page {n} of 3",
+                       group="footer") for n in (1, 2, 3)]},
+         notes=["The same header and footer edit repeats on all 3 pages. Each page is one "
+                "change; the three share a group so the list can show them as one line (RES-4).",
+                "Page numbers count up 1, 2, 3 in both files and are not a change."],
+         open_questions=["OQ-9"])
+
+    # 9-11. Scans
+    letter = [("h", "Notice to residents"),
+              ("p", "Water to the east side of the village will be switched off on Tuesday "
+                    "morning while a broken main is replaced."),
+              ("p", "The work starts at eight and should be finished by noon. Please fill a "
+                    "kettle and a few bottles the evening before."),
+              ("p", "We are sorry for the trouble and thank you for your patience.")]
+    letter_new = letter[:]
+    letter_new[1] = ("p", letter[1][1].replace("Tuesday", "Thursday"))
+    lo, _ = flow(letter)
+    ln, _ = flow(letter_new)
+    assert len(lo) == len(ln) == 1
+
+    def scanned(ops, seed, angle):
+        page, imgs = scan_page(ops, seed, angle=angle)
+        return build_pdf([page], images=imgs, title="Scanned document")
+    scan_change = change("Text changed", "Text", "Page 1", oldValue=letter[1][1],
+                         newValue=letter_new[1][1], wordsRemoved=["Tuesday"],
+                         wordsAdded=["Thursday"], markers=["Read from a scan"])
+    emit("pdf-09-scanned-text-edited", cat, "Scanned, text edited", "OCR", "find-it",
+         ("old.pdf", scanned(lo[0], 1, 0.35)), ("new.pdf", scanned(ln[0], 2, -0.25)),
+         {"changes": [scan_change], "notices": [SCAN_NOTICE]},
+         notes=["Both files are image-only scans with no text layer. One word differs."])
+    emit("pdf-10-scanned-unchanged", cat, "Scanned both sides, unchanged", "Leave it alone",
+         "leave-alone", ("old.pdf", scanned(lo[0], 3, 0.35)), ("new.pdf", scanned(lo[0], 4, -0.3)),
+         {"notices": [SCAN_NOTICE]},
+         notes=["Same text scanned twice with different skew, blur noise and speckles."])
+    emit("pdf-11-scanned-vs-digital", cat, "Scanned against digital", "Mixed", "find-it",
+         ("old.pdf", build_pdf(lo)), ("new.pdf", scanned(ln[0], 5, 0.3)),
+         {"changes": [scan_change], "notices": [SCAN_NOTICE]},
+         notes=["Old is a normal digital PDF with a text layer. New is an image-only scan of "
+                "the same layout with one word changed."])
+
+
+# --------------------------------------------------------------------------
+# Image files
+# --------------------------------------------------------------------------
+
+BG = (244, 241, 234)
+SIZE = (800, 600)
+
+
+def star(cx, cy, r_out, r_in, n=5):
+    import math
+    pts = []
+    for i in range(2 * n):
+        r = r_out if i % 2 == 0 else r_in
+        a = -math.pi / 2 + i * math.pi / n
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def bbox(pts):
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+
+
+SCENE = {
+    "circle": {"box": (70, 60, 120, 120), "fill": (210, 50, 50)},
+    "rect": {"box": (560, 70, 160, 110), "fill": (30, 111, 217)},
+    "triangle": {"pts": [(340, 240), (460, 240), (400, 350)], "fill": (46, 158, 91)},
+    "star": {"pts": star(150, 475, 62, 26), "fill": (230, 180, 20)},
+    "purple": {"box": (560, 420, 160, 110), "fill": (155, 63, 181)},
+}
+
+
+def shape_box(name):
+    s = SCENE[name]
+    return s["box"] if "box" in s else bbox(s["pts"])
+
+
+def scene(overrides=None, remove=()):
+    overrides = overrides or {}
+    img = Image.new("RGB", SIZE, BG)
+    d = ImageDraw.Draw(img)
+    for name, s in SCENE.items():
+        if name in remove:
+            continue
+        fill = overrides.get(name, s["fill"])
+        if name == "circle":
+            x, y, w, h = s["box"]
+            d.ellipse([x, y, x + w - 1, y + h - 1], fill=fill)
+        elif "box" in s:
+            x, y, w, h = s["box"]
+            d.rectangle([x, y, x + w - 1, y + h - 1], fill=fill)
+        else:
+            d.polygon(s["pts"], fill=fill)
+    return img
+
+
+def content_layer(circle_fill=(30, 111, 217)):
+    """Shapes for the transform pairs, inside a plain margin so moves stay on canvas."""
+    layer = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    d.ellipse([230, 180, 329, 279], fill=circle_fill)
+    d.rectangle([380, 180, 539, 279], fill=(210, 50, 50))
+    d.polygon([(260, 330), (360, 330), (310, 420)], fill=(46, 158, 91))
+    d.text((395, 345), "DIFF", font=ImageFont.truetype(FONT_DEJAVU_BOLD, 52), fill=(40, 40, 40))
+    return layer
+
+
+def on_bg(layer):
+    img = Image.new("RGB", SIZE, BG)
+    img.paste(layer, (0, 0), layer)
+    return img
+
+
+def shifted(layer, dx, dy):
+    out = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    out.paste(layer, (dx, dy), layer)
+    return out
+
+
+def scaled(layer, factor):
+    cx, cy = SIZE[0] / 2, SIZE[1] / 2
+    inv = 1 / factor
+    return layer.transform(SIZE, Image.AFFINE,
+                           (inv, 0, cx - cx * inv, 0, inv, cy - cy * inv), resample=Image.BICUBIC)
+
+
+def splice_exif(jpeg, tags):
+    """Return the same compressed JPEG with an EXIF APP1 segment in place of APP0."""
+    assert jpeg[:2] == b"\xff\xd8"
+    i = 2
+    if jpeg[2:4] == b"\xff\xe0":
+        i = 4 + int.from_bytes(jpeg[4:6], "big")
+    ex = Image.Exif()
+    for k, v in tags.items():
+        ex[k] = v
+    payload = ex.tobytes()
+    if not payload.startswith(b"Exif\x00\x00"):
+        payload = b"Exif\x00\x00" + payload
+    return b"\xff\xd8\xff\xe1" + (len(payload) + 2).to_bytes(2, "big") + payload + jpeg[i:]
+
+
+MAKE, MODEL, ORIENTATION, DATETIME = 0x010F, 0x0110, 0x0112, 0x0132
+
+
+def gen_images():
+    cat = "Images"
+    base = scene()
+
+    box = shape_box("rect")
+    emit("img-01-one-area-edited", cat, "One area edited", "Areas", "find-it",
+         ("old.png", png_bytes(base)), ("new.png", png_bytes(scene({"rect": (240, 140, 30)}))),
+         {"changes": [area("Area changed", 1, box, SIZE)]},
+         notes=["The blue rectangle turns orange."])
+
+    edits = {"circle": (20, 160, 160), "triangle": (230, 90, 160), "purple": (120, 120, 120)}
+    order = sorted(edits, key=lambda n: (shape_box(n)[1], shape_box(n)[0]))
+    emit("img-02-several-areas-edited", cat, "Several areas edited", "Numbering", "find-it",
+         ("old.png", png_bytes(base)), ("new.png", png_bytes(scene(edits))),
+         {"ordered": True,
+          "changes": [area("Area changed", i, shape_box(n), SIZE, shape=n)
+                      for i, n in enumerate(order, 1)]},
+         notes=["Three shapes change colour. Areas are numbered top to bottom (SPEC 3.8)."])
+
+    emit("img-03-object-removed", cat, "Object removed", "Area removal", "find-it",
+         ("old.png", png_bytes(base)), ("new.png", png_bytes(scene(remove=("star",)))),
+         {"changes": [area("Area removed", 1, shape_box("star"), SIZE)]},
+         notes=["The yellow star is gone; its region is now plain background."])
+
+    old_jpg = jpeg_bytes(base, 92)
+    new_jpg = jpeg_bytes(Image.open(io.BytesIO(old_jpg)), 85)
+    emit("img-04-resaved-jpg", cat, "Re-saved JPG, same picture", "Leave it alone",
+         "leave-alone", ("old.jpg", old_jpg), ("new.jpg", new_jpg), {},
+         notes=["new.jpg is old.jpg decoded and saved again at quality 85 (old was 92). "
+                "Only compression noise differs. Scored at the default sensitivity."])
+
+    layer = content_layer()
+    plain = on_bg(layer)
+    whole = "Whole file"  # SPEC section 5
+    emit("img-05-shifted", cat, "Shifted by a known amount", "Shift", "find-it",
+         ("old.png", png_bytes(plain)), ("new.png", png_bytes(on_bg(shifted(layer, 40, 25)))),
+         {"changes": [change("Image shifted", "Image", whole, dx=40, dy=25,
+                             direction="right and down")]},
+         notes=["All content moves 40 px right and 25 px down on a plain background. "
+                "dx and dy are in pixels; positive means right and down."])
+
+    emit("img-06-scaled", cat, "Scaled by a known amount", "Scale", "find-it",
+         ("old.png", png_bytes(plain)), ("new.png", png_bytes(on_bg(scaled(layer, 1.25)))),
+         {"changes": [change("Image scaled", "Image", whole, percent=125)]},
+         notes=["All content is scaled to 125% around the centre. Canvas size is unchanged."])
+
+    rot = layer.rotate(-15, resample=Image.BICUBIC, center=(400, 300))
+    emit("img-07-rotated", cat, "Rotated by a known angle", "Rotation", "find-it",
+         ("old.png", png_bytes(plain)), ("new.png", png_bytes(on_bg(rot))),
+         {"changes": [change("Image rotated", "Image", whole, degrees=15, direction="clockwise")]},
+         notes=["All content is turned 15 degrees clockwise around the centre. "
+                "Canvas size is unchanged."])
+
+    edited = shifted(content_layer(circle_fill=(230, 120, 20)), -30, 20)
+    circle_new = (230 - 30, 180 + 20, 100, 100)
+    emit("img-08-shifted-with-edit", cat, "Shifted, with one real edit", "Alignment", "find-it",
+         ("old.png", png_bytes(plain)), ("new.png", png_bytes(on_bg(edited))),
+         {"changes": [change("Image shifted", "Image", whole, dx=-30, dy=20,
+                             direction="left and down"),
+                      area("Area changed", 1, circle_new, SIZE)]},
+         notes=["All content moves 30 px left and 20 px down, and the blue circle turns orange. "
+                "The area box is given in new-image coordinates."])
+
+    buf = io.BytesIO()
+    base.save(buf, "WEBP", lossless=True, exact=True)
+    webp = buf.getvalue()
+    assert ImageChops.difference(Image.open(io.BytesIO(webp)).convert("RGB"), base).getbbox() is None
+    emit("img-09-png-vs-webp", cat, "PNG against WEBP, same picture", "Cross-format", "find-it",
+         ("old.png", png_bytes(base)), ("new.webp", webp),
+         {"changes": [change("Format changed", "Metadata", whole, oldValue="PNG", newValue="WEBP")]},
+         notes=["new.webp is lossless; every pixel matches old.png."])
+
+    photo = scene()
+    common = {MAKE: "DiffDoc", MODEL: "Test Camera A", DATETIME: "2026:01:01 12:00:00"}
+    upright = splice_exif(jpeg_bytes(photo, 92), {**common, ORIENTATION: 1})
+    sideways = splice_exif(jpeg_bytes(photo.transpose(Image.ROTATE_90), 92), {**common, ORIENTATION: 6})
+    shown = ImageOps.exif_transpose(Image.open(io.BytesIO(sideways))).convert("RGB")
+    assert shown.size == SIZE
+    emit("img-10-orientation", cat, "Photo with orientation data", "Orientation", "leave-alone",
+         ("old.jpg", upright), ("new.jpg", sideways), {},
+         notes=["old.jpg is stored upright (800 x 600, Orientation 1). new.jpg stores the same "
+                "picture turned on its side (600 x 800) with EXIF Orientation 6, so it displays "
+                "upright. After IMG-2 both are the same picture."],
+         open_questions=["OQ-10"])
+
+    small = base.resize((400, 300), Image.LANCZOS)
+    emit("img-11-different-size", cat, "Different size", "Dimensions", "find-it",
+         ("old.png", png_bytes(base)), ("new.png", png_bytes(small)),
+         {"changes": [change("Dimensions changed", "Metadata", whole,
+                             oldValue="800 × 600", newValue="400 × 300")]},
+         notes=["The same picture saved at half the width and height."],
+         open_questions=["OQ-11"])
+
+    body = jpeg_bytes(photo, 92)
+    emit("img-12-camera-data-edited", cat, "Camera data edited", "Metadata", "find-it",
+         ("old.jpg", splice_exif(body, common)),
+         ("new.jpg", splice_exif(body, {**common, MODEL: "Test Camera B"})),
+         {"changes": [change("Metadata changed", "Metadata", whole, property="Model",
+                             oldValue="Test Camera A", newValue="Test Camera B")]},
+         notes=["The compressed picture data is byte-for-byte identical. Only the EXIF "
+                "camera model differs."])
+
+
+# --------------------------------------------------------------------------
+# SVG
+# --------------------------------------------------------------------------
+
+SVG_SIZE = (400, 300)
+
+
+def svg(badge="#1e6fd9", dot=(300, 80), caption="Version 1", extra="", dot_last=False,
+        root_extra="", tail=""):
+    dot_el = f'    <circle id="dot" cx="{dot[0]}" cy="{dot[1]}" r="40" fill="#e0a100"/>\n'
+    paths = ('    <path d="M 40 200 L 120 260 L 40 260 Z" fill="#2e9e5b"/>\n'
+             '    <path d="M 160 200 L 240 260 L 160 260 Z" fill="#9b3fb5"/>\n')
+    group = (paths + dot_el) if dot_last else (dot_el + paths)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"{root_extra}>\n'
+            '  <rect id="background" x="0" y="0" width="400" height="300" fill="#ffffff"/>\n'
+            '  <g id="logo">\n'
+            f'    <rect id="badge" x="40" y="40" width="120" height="80" fill="{badge}"/>\n'
+            + group + extra +
+            '  </g>\n'
+            f'  <text id="caption" x="260" y="250" font-family="sans-serif" font-size="24" fill="#222222">{caption}</text>\n'
+            + tail + '</svg>\n').encode()
+
+
+def gen_svg():
+    cat = "SVG"
+    base = svg()
+
+    emit("svg-01-colour-changed", cat, "Colour changed", "Attributes", "find-it",
+         ("old.svg", base), ("new.svg", svg(badge="#d93a1e")),
+         {"changes": [
+             change("Element changed", "SVG element", "g#logo › rect#badge",
+                    attribute="fill", oldValue="#1e6fd9", newValue="#d93a1e"),
+             area("Area changed", 1, (40, 40, 120, 80), SVG_SIZE)]})
+
+    ellipse = '    <ellipse cx="300" cy="190" rx="40" ry="20" fill="#444444"/>\n'
+    emit("svg-02-shape-added", cat, "Shape added", "Elements", "find-it",
+         ("old.svg", base), ("new.svg", svg(extra=ellipse)),
+         {"changes": [
+             change("Element added", "SVG element", "g#logo › ellipse",
+                    newValue=ellipse.strip()),
+             area("Area added", 1, (260, 170, 80, 40), SVG_SIZE)]})
+
+    reordered = (
+        '<svg viewBox="0 0 400 300" height="300" width="400" xmlns="http://www.w3.org/2000/svg">\n'
+        '<rect fill="#ffffff" height="300" width="400" y="0" x="0" id="background"/>\n'
+        '<g id="logo">\n'
+        '<rect fill="#1e6fd9" height="80" width="120" y="40" x="40" id="badge"/>\n'
+        '<path fill="#2e9e5b" d="M 40 200 L 120 260 L 40 260 Z"/>\n'
+        '<path fill="#9b3fb5" d="M 160 200 L 240 260 L 160 260 Z"/>\n'
+        '<circle fill="#e0a100" r="40" cy="80" cx="300" id="dot"/>\n'
+        '</g>\n'
+        '<text fill="#222222" font-size="24" font-family="sans-serif" y="250" x="260" id="caption">Version 1</text>\n'
+        '</svg>\n').encode()
+    emit("svg-03-source-reordered", cat, "Source reordered, looks identical", "Both answers",
+         "find-it", ("old.svg", base), ("new.svg", reordered),
+         {"changes": [change("Element moved", "SVG element", "g#logo › circle#dot",
+                             oldValue="child 2 of g#logo", newValue="child 4 of g#logo")]},
+         notes=["Attribute order and indentation change everywhere; those are not changes. "
+                "circle#dot moves from second to last child of g#logo. It overlaps nothing, "
+                "so the picture is identical.",
+                "Source answer: one Element moved. Visual answer: no changes."])
+
+    emit("svg-04-text-edited", cat, "Text edited", "SVG text", "find-it",
+         ("old.svg", base), ("new.svg", svg(caption="Version 2")),
+         {"changes": [
+             change("Text changed", "SVG element", "text#caption", oldValue="Version 1",
+                    newValue="Version 2", wordsRemoved=["1"], wordsAdded=["2"]),
+             area("Area changed", 1, (260, 228, 110, 28), SVG_SIZE)]},
+         notes=["The visual area box covers the whole caption; a reported box that overlaps "
+                "it matches."],
+         open_questions=["OQ-13"])
+
+    emit("svg-05-shape-moved", cat, "Shape moved", "Position", "find-it",
+         ("old.svg", base), ("new.svg", svg(dot=(300, 160))),
+         {"changes": [change("Element moved", "SVG element", "g#logo › circle#dot",
+                             oldValue="cx=300 cy=80", newValue="cx=300 cy=160")],
+          "unscored": ["visual answer"]},
+         notes=["circle#dot moves 80 px down the canvas. Its place in the file is unchanged."],
+         open_questions=["OQ-14"])
+
+
+# --------------------------------------------------------------------------
+# Difficult and unsafe files
+# --------------------------------------------------------------------------
+
+def gen_unsafe():
+    cat = "Difficult and unsafe files"
+    good_pages, _ = flow([("h", "Harbour bridge inspection"), ("p", REPORT[0]), ("p", REPORT[1])])
+    good = build_pdf(good_pages)
+
+    rng = random.Random(42)
+    damaged = good[:200] + rng.randbytes(4096)
+    emit("unsafe-01-damaged-pdf", cat, "Damaged PDF", "Safety", "safety",
+         ("old.pdf", good), ("new.pdf", damaged),
+         {"outcome": "refuse", "file": "new", "message": MSG_DAMAGED},
+         notes=["new.pdf keeps the first 200 bytes of a valid PDF (header included), then "
+                "4 KB of random bytes. No catalog, no xref, no pages.",
+                "Must show the message and must not crash the page (PRV-7)."])
+
+    emit("unsafe-02-wrong-extension", cat, "File renamed to the wrong extension",
+         "Type checking", "safety",
+         ("old.pdf", good), ("new.pdf", png_bytes(scene())),
+         {"outcome": "refuse", "file": "new", "detectedType": "PNG", "message": MSG_CANT_PAIR},
+         notes=["new.pdf is really a PNG. IN-3 must detect PNG from the bytes. A PDF and a PNG "
+                "cannot be paired (locked decision 6), so the pairing message appears."],
+         open_questions=["OQ-15"])
+
+    minutes = [w_para("Meeting minutes", style="Heading1"),
+               w_para("The board met on the third of February to agree the budget.")]
+    bomb = build_docx(minutes, "Meeting minutes", huge_document_bytes=1 << 30)
+    emit("unsafe-03-docx-zip-bomb", cat, "Word file that unpacks to something enormous",
+         "Safety", "safety",
+         ("old.docx", build_docx(minutes, "Meeting minutes")), ("new.docx", bomb),
+         {"outcome": "refuse", "file": "new", "message": None, "unscored": ["message"]},
+         notes=[f"new.docx is {len(bomb):,} bytes but word/document.xml unpacks to over 1 GiB "
+                "(a giant XML comment). It must be refused before unpacking it all, without "
+                "crashing or freezing the page."],
+         open_questions=["OQ-16"])
+
+    script = ("  <script>alert('DiffDoc answer key: this script must never run')</script>\n")
+    emit("unsafe-04-svg-with-script", cat, "SVG with a script inside", "Safety", "safety",
+         ("old.svg", svg()),
+         ("new.svg", svg(root_extra=' onload="alert(\'onload must never run\')"', tail=script)),
+         {"outcome": "compare", "changes": [],
+          "mustStrip": ["script element", "onload attribute on svg"], "mustRender": True},
+         notes=["new.svg is old.svg plus a <script> element and an onload handler. Both are "
+                "harmless alerts. SVG-1 strips them before anything else, so after cleaning "
+                "the two files are the same and no change is reported. The picture is still drawn."])
+
+    # Over every limit: > 50 MB and > 300 pages (412, as in SPEC section 8).
+    # Too big to keep in the repo. scripts/build-oversized-pdf.mjs builds it
+    # on demand, and npm run eval runs that first.
+    emit("unsafe-05-over-every-limit", cat, "File over every limit", "Limits", "safety",
+         ("old.pdf", good), ("new.pdf", None),
+         {"outcome": "refuse", "file": "new",
+          "messagePattern": r"^This file is \d+ MB\. DiffDoc compares files up to 50 MB\.$",
+          "message": None},
+         notes=["new.pdf is not stored. It is built on demand by "
+                f"{OVERSIZED_BUILDER}: about 53 MB and 412 pages, so it breaks the 50 MB "
+                "file limit and the 300-page limit (and the phone warning thresholds).",
+                "The size check runs first and needs no parsing, so the size message is expected, "
+                "before any comparison starts (IN-5)."],
+         open_questions=["OQ-17"])
+
+
+def main():
+    if PAIRS_DIR.exists():
+        shutil.rmtree(PAIRS_DIR)
+    PAIRS_DIR.mkdir(parents=True)
+    gen_text()
+    gen_word()
+    gen_pdf()
+    gen_images()
+    gen_svg()
+    gen_unsafe()
+    assert len(INDEX) == 49, len(INDEX)
+    kinds = {}
+    for p in INDEX:
+        kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
+    (KEY / "index.json").write_text(json.dumps(
+        {"specSection": "SPEC.md section 10", "pairCount": len(INDEX), "kinds": kinds,
+         "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
+    print(f"Wrote {len(INDEX)} pairs: {kinds}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,28 @@
+{
+  "id": "docx-07-footer-page-numbers",
+  "category": "Word",
+  "specRow": "Footer page numbers",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 3431
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3428
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Three pages, footer 'Page {PAGE} of {NUMPAGES}' built from Word fields.",
+    "The only byte difference is the cached result of the PAGE field (Word stores whichever page it last rendered: 1 in old, 3 in new). The page numbers simply count up, so this is not a change (SPEC 3.6)."
+  ],
+  "openQuestions": [
+    "OQ-8"
+  ]
+}

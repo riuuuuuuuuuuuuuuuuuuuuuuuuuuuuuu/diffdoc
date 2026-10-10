@@ -1,0 +1,413 @@
+# DiffDoc: the master roadmap
+
+## What DiffDoc is
+
+DiffDoc is a simple website that answers one question: **what changed between two versions of a file?**
+
+You upload the **old** file, upload the **new** file, click **Compare**, and DiffDoc shows exactly what changed:
+
+- 🟢 **Green = Added.** Something new was put in.
+- 🔴 **Red = Removed.** Something was taken out.
+- 🟡 **Yellow = Modified.** Something that was already there was changed.
+
+**V1 supports 8 formats:**
+- Documents: PDF, DOCX, TXT, MD
+- Images: PNG, JPG/JPEG, WEBP
+- Vector: SVG
+
+**Our principle:** simple outside, powerful inside. The website stays clean and easy. The hard work happens out of sight, in the comparison engine.
+
+**Our privacy promise:** files are compared on your own device. No upload, no account, no tracking. A server is only used when a browser genuinely can't do the job, and only if you agree.
+
+---
+
+## What we learned from existing tools
+
+We studied Diffchecker, Draftable, Adobe Acrobat, Litera Compare, FileDuel, FileDiffs, Beyond Compare, WinMerge and doff. We are not copying them. We took only the ideas that make comparing easier, and every one fits inside our existing plan.
+
+**Ideas we're taking:**
+- **Moved content shown as one move**, not as something deleted in one place and added in another (Diffchecker, Litera).
+- **Pages put in a different order shown as "Page moved"**, not as everything changing (Adobe, Diffchecker).
+- **Scanned files detected automatically**, so the user never has to choose a "scan mode" (Adobe).
+- **Image changes listed as numbered areas, each with a small crop from the old and new image** (Diffchecker).
+- **Filters by type of change and by type of content**: text, formatting, image, table, page (Draftable, Adobe).
+- **A simple switch to hide formatting-only changes** (Adobe, Litera).
+- **A summary page at the start of the PDF report**, linking to the first change (Adobe).
+- **Basic document details compared**: page count, file size, document properties (Diffchecker).
+- **Accuracy as the main promise:** no missed changes and no false alarms (Litera).
+- **The privacy promise in plain words**: no upload, no account, no tracking (FileDuel, FileDiffs, doff).
+
+**Smaller extras for later in V1 if time allows:**
+- A change-marker strip beside the scrollbar (Draftable).
+- Minor image noise shown faintly and real changes shown strongly (Beyond Compare).
+- Manual nudging when automatic image alignment is slightly off (Diffchecker, Beyond Compare).
+- A custom ignore list for words, dates or codes the user doesn't care about (Diffchecker, FileDuel).
+
+**What we're deliberately not taking:**
+- Extra formats (PowerPoint, Excel, CSV, folders, emails).
+- Word tracked-changes or CSV exports.
+- Bulk comparing, AI analysis, desktop apps, integrations.
+
+Accounts, saved comparisons and share links stay in "Later".
+
+**Where DiffDoc stands:** each of those tools is strong in one area. None combines documents, images and SVG (compared both visually and inside the file) in one simple tool that runs entirely on your device. That combination is DiffDoc's angle.
+
+---
+
+## How DiffDoc works on the inside
+
+Picture DiffDoc as a small office with four desks:
+
+1. **The front desk** takes the two files, checks they're real and the same kind, and passes them on.
+2. **The translators** turn every file into the same simple internal language. A PDF, a Word file and a text file all come out as an ordered list of headings, paragraphs, tables, images and pages. Each piece notes where it sits and what kind of content it is.
+3. **The comparers** look at the old and new translations side by side and write a short card for every difference: *what changed, where, what kind of content it was, and how* (added, removed or modified).
+4. **The display** turns those cards into what you see: the counts, the change list, the comparison views, the navigation and the exports.
+
+**The key idea:** the comparers and the display only ever see the shared language, never the original file. Adding a new format means writing one new translator. Everything else is built once.
+
+That decides the build order. We build a simple version of all four desks first, then add the harder file types one at a time.
+
+---
+
+## Stage 1. Plan on paper
+
+**What we do**
+- Write down the full product: every feature, every change label ("Text changed — Page 4", "Image changed — Page 7", "Page moved — Page 3"), and the V1 limits.
+- Write down the locked V1 decisions below, so nobody re-opens them mid-build.
+- Collect real example file pairs for every format, each with a note of exactly what *should* be detected. This is our **answer key**. It must include tricky cases:
+  - text that flows onto the next page
+  - reordered pages
+  - scanned PDFs
+  - re-saved JPGs that look identical
+  - rotated and resized images
+  - SVGs that look the same but are written differently inside
+  - deliberately broken or harmful files
+
+**Why**
+If these decisions change later, built work has to be redone. The answer key is how we keep the accuracy promise: no missed changes and no false alarms.
+
+**Done when:** the decisions below are written into the project and every format has example pairs with expected answers.
+
+### Locked V1 decisions
+
+These are final for V1. They change only if real testing proves one of them wrong.
+
+**1. Moved content.** Counts as **Modified** (yellow), labelled "Moved", with its old and new positions linked.
+
+**2. Formats.** V1 supports only the 8 formats. The mockup's format cards are cut down to match. The extra formats it shows (PSD, RAW, EPUB…) are not in V1.
+
+**3. Mockup tabs.** The "Text View" and "Raw Changes" tabs are kept as V1 views.
+
+**4. OCR language: English only.** The OCR step is built so the language is a setting, not something hard-wired. Adding Hindi or any other language later means adding that language's file, with no changes to the rest of DiffDoc.
+
+**5. File and page limits.** Everything runs inside the user's browser, which has limited memory, especially on phones. These limits keep comparisons fast and stop the browser tab from crashing:
+
+- **Any file:** up to **50 MB**.
+- **PDF and Word:** up to **300 pages** per document.
+- **Scanned pages (OCR):** up to **50 scanned pages** per document. Reading a scanned page takes a few seconds, so 50 pages is already a few minutes of work.
+- **Images:** up to **50 megapixels** (roughly 8000 × 6000). Anything larger is compared at a reduced size, and DiffDoc says so.
+- **TXT and Markdown:** up to **10 MB** of text.
+- **SVG:** up to **10 MB**.
+- **On phones:** DiffDoc warns before starting a very heavy comparison (above about 100 pages or 25 megapixels).
+
+If a file is over a limit, DiffDoc says so clearly before starting, instead of failing halfway. All limits live in one settings file, so they can be raised after real-world testing.
+
+**6. What can be compared with what.** The V1 rules:
+- Documents are compared with the **same format**: PDF with PDF, Word with Word, TXT with TXT, MD with MD.
+- **Raster images can be compared with each other** (PNG, JPG/JPEG, WEBP in any mix), because they all become plain pixels inside DiffDoc. This is reliable and adds no complexity. A format switch is simply reported as "Format changed".
+- SVG is compared with SVG.
+- **Word ↔ PDF is not in V1.** A PDF and a Word file describe the same content very differently, so the comparison would show many false changes. That breaks our accuracy promise. It moves to "Later".
+
+**7. Server helper.** V1 is **browser-first and local-first**. Every must-have feature works entirely on the user's device. The optional server helper is built only after all must-haves are done. It is used only when the browser genuinely can't do the job, and only after the user agrees each time.
+
+---
+
+## Stage 2. Design the shared language and set up the workshop
+
+**What we do**
+- Define exactly what the shared language looks like (how a document, an image and an SVG are described).
+- Define exactly what goes on a change card:
+  - added, removed or modified
+  - the label ("Paragraph added")
+  - the location (page, area or SVG element)
+  - the content type (text, formatting, image, table, page, metadata, SVG element)
+  - the old and new values
+- Choose the tools: one modern website framework, plus ready-made libraries that read PDFs, read Word files and read text out of scans. We don't reinvent those.
+- Set up the project so every change is automatically checked against the answer key and gets a preview link.
+
+**Why**
+Every later step plugs into this. Recording the content type now is what makes the content filters in Stage 8 possible.
+
+**Done when:** the shared language and change card are written down, and an empty project runs and deploys.
+
+---
+
+## Stage 3. The first tiny version that works (plain text only)
+
+**What we do**
+- Build the home page from the mockup: two upload boxes (Old and New), drag and drop, the Compare button, and the V1 format cards.
+- Build the front desk:
+  - checks the real file type, not just the name
+  - makes sure the two files can be compared with each other (locked decision 6)
+  - checks the size and page limits before starting (locked decision 5)
+  - shows clear, friendly errors
+- Make the comparing happen in the background, so the page never freezes. Add progress and a cancel option.
+- Build the core text comparer:
+  - lines up the paragraphs of both files and finds what was added or removed
+  - for edited paragraphs, finds the exact words that changed ("world" removed, "everyone" added)
+  - shows **moved paragraphs as one "Moved" change** that links the old spot and the new spot
+- Build the first result page:
+  - the summary (*27 changes · 12 added · 8 removed · 7 modified*)
+  - the change list
+  - the side-by-side view and the redline view
+  - click a change to jump to it, and previous/next buttons
+  - old and new scrolling together
+
+**Why plain text first?**
+It's the simplest format. It proves the whole journey (upload → compare → result) before taking on harder files. Every later format reuses this comparer and this result page.
+
+**Done when:** you can compare two text files and move through every change comfortably.
+
+---
+
+## Stage 4. Teach it real documents (Markdown, Word, PDF)
+
+Now we add translators. The comparer and result page from Stage 3 stay the same.
+
+**Markdown.** The easiest. It also teaches DiffDoc to notice **formatting changes** (something became bold, a heading became a paragraph).
+
+**Word (DOCX).** Read:
+- text and formatting (bold, size, colour…)
+- headings, lists and tables
+- images
+- **headers and footers**, kept separate from the main text
+- page and section breaks
+
+**PDF.** The hardest. A PDF only knows "these letters sit at this spot on the page", so DiffDoc has to rebuild sentences, paragraphs, reading order and columns. It also has to work out which repeated lines are headers and footers. We compare the whole document as one continuous story, so text that simply flowed onto the next page isn't reported as a change. Every change still remembers its page number.
+
+**Document details.** For every document we also compare the basics: page count, file size and document properties (title, author and so on).
+
+**Why this order?** Each one is harder than the last and builds on what the previous one taught.
+
+**Done when:** all four document formats pass their answer-key examples, with page, location and content type on every change.
+
+---
+
+## Stage 5. Teach it to see (images)
+
+Documents are about words. Images need eyes. We build this once and reuse it later for PDF pages and SVG.
+
+**What we do**
+- **Open the images properly:** PNG, JPG/JPEG and WEBP, turning phone photos the right way up and making colours consistent.
+- **Compare metadata** such as size, resolution and camera info, and report what changed.
+- **Compare pixels and find areas.** Group the changed pixels into **numbered areas**, so DiffDoc can say "this exact area changed" and draw a box around it. Each area is marked added, removed or modified. In the change list, each area shows **a small crop from the old and new image**, so you can see the change without hunting for it.
+- **Handle movement automatically.** Detect whether the new image is **shifted, scaled or rotated**, report that, and line the images up so only real content changes are highlighted. Without this, a slightly moved image would look 100% different.
+- **Add sensitivity:** a slider to ignore tiny pixel noise, such as JPG compression.
+- **Build the viewing modes:**
+  - side-by-side
+  - overlay
+  - slider
+  - fade
+  - flicker
+  - difference
+
+  All of them zoom and move in sync.
+
+**Done when:** image pairs show the right areas, moves, rotations and metadata changes, and every view works.
+
+---
+
+## Stage 6. Reuse the eyes everywhere
+
+With the eyes built, we connect them to the other formats.
+
+**PDF pages and layout.** DiffDoc now also looks at each page as a picture, which catches what the text alone misses:
+- a page added or removed
+- **pages put in a different order**, shown as "Page moved", not as everything changing
+- an image swapped ("Image changed — Page 7")
+- content shifted on the page (a layout change)
+
+All the image views work page by page too.
+
+**Word images and layout.** Compare images inside Word files, plus structural layout (breaks, page orientation, tables). Exact Word page layout needs the file turned into pages, which a browser can't do faithfully. That goes to the optional server helper in Stage 10.
+
+**SVG, both ways.** Before anything else, we clean the SVG, because SVG files can hide harmful code.
+- **Inside the file:** which elements, attributes, styles, positions and text changed.
+- **Visually:** draw the SVG as a picture and run it through the eyes.
+
+**Done when:** all 8 formats work.
+
+---
+
+## Stage 7. Read scanned pages (OCR)
+
+Some PDFs are just photos of paper, with no real text inside. OCR means **reading the text out of a picture**.
+
+**What we do**
+- **Detect scanned pages automatically.** The user never has to choose a "scan mode".
+- Read their text in **English** (locked decision 4), keeping where each word sits on the page and how confident the reading is.
+- Stay within the **50 scanned pages** limit (locked decision 5), with a progress bar while pages are read.
+- Feed that text into the same comparer from Stage 3.
+- Make sure small reading mistakes don't show up as fake changes, and mark changes the reader was unsure about.
+- Support a scanned file on one side and a normal digital file on the other.
+
+**Why now?** OCR needs both the page pictures (Stage 6) and the text comparer (Stage 3), so it can only come after them.
+
+**Done when:** scanned examples compare correctly without a flood of false changes.
+
+---
+
+## Stage 8. Make the results smart and easy to move through
+
+Now every format produces changes. This stage makes 100 changes feel manageable.
+
+- **Clear labels** for every change across all formats.
+- **Group related changes.** If "Q4" became "Q1" in twelve places, show one group, not twelve lines.
+- **Filters**, two ways:
+  - by type of change: added, removed, modified
+  - by type of content: text, formatting, image, table, page, metadata, SVG element
+- **Ignore minor differences**, each with its own switch:
+  - spaces, capital letters and punctuation
+  - **formatting-only changes**
+  - tiny pixel noise
+- **Search** across the changes and the document text.
+- **Navigation everywhere:** click to jump, previous/next, keyboard shortcuts, synced scrolling in every view.
+
+**Done when:** a file with 100 changes is easy to work through and no switch hides a real change by accident.
+
+---
+
+## Stage 9. Exports
+
+Turn the result into files people can keep or send:
+
+1. **JSON** (data for other tools; easiest, so first)
+2. **HTML result** (opens in any browser)
+3. **PNG visual diff** (a picture of old, new and the differences)
+4. **PDF report:**
+   - **starts with a summary page:** files compared, date, total changes and counts by category, and a link to the first change
+   - then every change with its location, plus thumbnails
+
+All created on the user's device.
+
+**Done when:** all four match what's on screen.
+
+**At this point DiffDoc V1 does everything in the plan.**
+
+---
+
+## Stage 10. Make it private, safe and fast
+
+**Privacy.** Prove that files never leave the user's device:
+- nothing is uploaded
+- every tool DiffDoc needs loads from our own website
+- no tracking of file contents
+
+Add a visible "Processed on your device" message and a plain-language privacy page: no upload, no account, no tracking.
+
+**Optional server helper (locked decision 7).** V1 launches fully browser-based. The helper is added afterwards, only for the few cases a browser genuinely can't handle:
+- exact Word page layout
+- files above the V1 limits
+- heavy OCR on slow phones
+
+It only runs if the user agrees, every time. Files are processed and deleted straight away, and nothing is stored. Without the helper, those cases get a clear message instead of a broken result.
+
+**Speed.** Show the first changes quickly, keep long lists smooth, load heavy tools only when needed, and set clear limits for phones.
+
+**Safety.** Protect against broken or harmful files: fake file types, booby-trapped Word files, SVGs with hidden code. Files DiffDoc can't open — damaged files and password-protected PDFs, which are out of scope for V1 — get a clear message naming the reason.
+
+**Done when:** no file data leaves the device, harmful test files are handled safely, and speed targets are met.
+
+---
+
+## Stage 11. Test, polish and launch
+
+- **Testing:**
+  - Run the full answer key and measure accuracy: missed changes and false alarms.
+  - Try every major browser and phone.
+  - Check it works with a keyboard and a screen reader.
+  - Show changes with a symbol as well as colour, for colour-blind users.
+- **Polish:** match the mockup, finish dark mode, and add friendly loading, empty and error screens plus About and Privacy pages.
+- **Launch:**
+  - Put it online and run a beta with real users.
+  - Collect feedback, then open it to everyone.
+  - Lead the launch message with the privacy promise and the all-in-one angle.
+
+---
+
+## What the finished product feels like
+
+A user opens DiffDoc and sees **"Compare your files"** with two boxes. They drop in the old file and the new file and click **Compare**. Nothing is uploaded; it all happens on their device. If a file is scanned, DiffDoc notices and reads it automatically.
+
+A few seconds later they see:
+
+> **27 changes · 🟢 12 added · 🔴 8 removed · 🟡 7 modified**
+
+Below that:
+- **A change list** where each entry shows its location ("Text changed — Page 4", "Page moved — Page 3"). Image changes show small crops of before and after.
+- **View tabs:**
+  - documents: side-by-side, redline/unified, text view and raw changes
+  - images, PDF pages and SVG: side-by-side, overlay, slider, fade, flicker and difference
+  - SVG: a source view of what changed inside the file
+- **Previous/next, search, filters by change and by content type, groups**, a **hide formatting changes** switch, **ignore minor differences** switches and an **image sensitivity** slider.
+- **Export** as a PDF report (with a summary page first), PNG, HTML or JSON.
+
+Simple outside. Powerful inside.
+
+---
+
+## What's in V1 and what's later
+
+**V1 must-have:**
+- All 8 formats: documents compared with the same format, raster images (PNG, JPG/JPEG, WEBP) with each other, SVG with SVG.
+- Clear file and page limits, checked before comparing.
+- **Documents:**
+  - text, formatting, images, layout, pages
+  - page reordering
+  - moved content
+  - headers and footers
+  - document details
+  - OCR (English), with scans detected automatically
+- **Images:**
+  - numbered change areas with before/after crops
+  - pixel changes
+  - automatic alignment (shift, scale, rotation)
+  - metadata
+- **SVG:** visual comparison and inside-the-file comparison.
+- **Views:** side-by-side, overlay, slider, fade, flicker, difference and redline, plus text view and raw changes from the mockup.
+- **Navigation:**
+  - change list, jump to change, previous/next
+  - search
+  - filters by change type and content type
+  - grouping
+  - ignore minor differences (including formatting-only), image sensitivity
+  - synced scrolling
+- Summary counts and locations.
+- **Exports:** PDF report with a summary page, PNG, HTML, JSON.
+- Fully browser-based (local-first) processing and the privacy promise, plus security, speed and dark mode.
+
+**V1 nice-to-have:**
+- The optional server helper (exact Word layout, files above the limits, heavy OCR), built only after every must-have is done.
+- Offline install.
+- A change-marker strip beside the scrollbar.
+- Minor image noise shown faintly, real changes strongly.
+- Manual nudging of image alignment.
+- A custom ignore list for words, dates or codes.
+
+**Later:**
+- Saved comparisons and private share links.
+- Merge and review, comments, accept/reject.
+- Three-way comparison.
+- API and collaboration.
+- The extra formats shown in the mockup.
+- More OCR languages (the OCR step is already built for this).
+- Comparing a Word file with a PDF.
+
+---
+
+## How this fits CloudCLI
+
+- Each stage becomes a set of small, clear tasks, and each task has a "done when" check.
+- The answer key from Stage 1 lets CloudCLI test its own work automatically, including accuracy.
+- This roadmap, the decisions and the shared-language description sit in the project, so every build session starts from the same blueprint.
+- V1 nice-to-haves are built as optional switches, so they never hold up the must-haves.

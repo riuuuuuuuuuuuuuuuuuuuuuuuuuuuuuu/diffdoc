@@ -1,0 +1,43 @@
+{
+  "id": "svg-02-shape-added",
+  "category": "SVG",
+  "specRow": "Shape added",
+  "tests": "Elements",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 631
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Element added",
+      "contentType": "SVG element",
+      "location": "g#logo › ellipse",
+      "newValue": "<ellipse cx=\"300\" cy=\"190\" rx=\"40\" ry=\"20\" fill=\"#444444\"/>"
+    },
+    {
+      "type": "Added",
+      "label": "Area added",
+      "contentType": "Image",
+      "location": "Area 1 · middle right",
+      "box": {
+        "x": 260,
+        "y": 170,
+        "w": 80,
+        "h": 40
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [],
+  "openQuestions": []
+}

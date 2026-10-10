@@ -1,0 +1,54 @@
+{
+  "id": "svg-04-text-edited",
+  "category": "SVG",
+  "specRow": "Text edited",
+  "tests": "SVG text",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 567
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "SVG element",
+      "location": "text#caption",
+      "oldValue": "Version 1",
+      "newValue": "Version 2",
+      "wordsRemoved": [
+        "1"
+      ],
+      "wordsAdded": [
+        "2"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · bottom right",
+      "box": {
+        "x": 260,
+        "y": 228,
+        "w": 110,
+        "h": 28
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "The visual area box covers the whole caption; a reported box that overlaps it matches."
+  ],
+  "openQuestions": [
+    "OQ-13"
+  ]
+}

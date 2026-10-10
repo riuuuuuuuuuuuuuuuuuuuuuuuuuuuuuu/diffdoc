@@ -1,0 +1,28 @@
+{
+  "id": "unsafe-01-damaged-pdf",
+  "category": "Difficult and unsafe files",
+  "specRow": "Damaged PDF",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 1635
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 4296
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.pdf keeps the first 200 bytes of a valid PDF (header included), then 4 KB of random bytes. No catalog, no xref, no pages.",
+    "Must show the message and must not crash the page (PRV-7)."
+  ],
+  "openQuestions": []
+}

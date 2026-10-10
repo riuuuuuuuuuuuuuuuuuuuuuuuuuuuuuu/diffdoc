@@ -1,0 +1,56 @@
+{
+  "id": "pdf-03-two-columns",
+  "category": "PDF",
+  "specRow": "Two columns",
+  "tests": "Reading order",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 3755
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 3755
+    }
+  },
+  "options": {},
+  "ordered": true,
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Most of the structure is in good condition. The steel girders show only light surface rust, and the paint system is holding well on the southern spans. The northern spans face the sea wind and need fresh paint within the next two years.",
+      "newValue": "Most of the structure is in good condition. The steel girders show only light surface rust, and the paint system is holding well on the southern spans. The northern spans face the sea wind and need fresh paint within the next three years.",
+      "wordsRemoved": [
+        "two"
+      ],
+      "wordsAdded": [
+        "three"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "The bearings themselves were measured and found to be within the limits set by the original designers. No bearing has moved more than eleven millimetres from its recorded position, which is well inside the allowed range.",
+      "newValue": "The bearings themselves were measured and found to be within the limits set by the original designers. No bearing has moved more than nine millimetres from its recorded position, which is well inside the allowed range.",
+      "wordsRemoved": [
+        "eleven"
+      ],
+      "wordsAdded": [
+        "nine"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "One page, two columns. The content stream draws the right column first, then the title, then the left column, so the reader must rebuild reading order.",
+    "Changes must come out in reading order: left column edit first, then right column."
+  ],
+  "openQuestions": []
+}

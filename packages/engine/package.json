@@ -1,0 +1,6 @@
+{
+  "name": "@diffdoc/engine",
+  "version": "0.0.0",
+  "private": true,
+  "description": "DiffDoc comparison engine. No UI code. Tooling is chosen in Stage 2."
+}

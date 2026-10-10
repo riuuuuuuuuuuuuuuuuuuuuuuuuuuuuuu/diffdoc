@@ -1,0 +1,40 @@
+{
+  "id": "docx-01-text-edited",
+  "category": "Word",
+  "specRow": "Text edited",
+  "tests": "Baseline",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 3052
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3051
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Under \"2. Timeline\"",
+      "oldValue": "The first release is planned for March, followed by a review in April.",
+      "newValue": "The first release is planned for May, followed by a review in April.",
+      "wordsRemoved": [
+        "March"
+      ],
+      "wordsAdded": [
+        "May"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "No page breaks, so the page is not known and the heading form is used (SPEC section 5)."
+  ],
+  "openQuestions": []
+}

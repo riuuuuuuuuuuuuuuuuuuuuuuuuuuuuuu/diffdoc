@@ -1,0 +1,35 @@
+{
+  "id": "svg-03-source-reordered",
+  "category": "SVG",
+  "specRow": "Source reordered, looks identical",
+  "tests": "Both answers",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 543
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Element moved",
+      "contentType": "SVG element",
+      "location": "g#logo › circle#dot",
+      "oldValue": "child 2 of g#logo",
+      "newValue": "child 4 of g#logo"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "Attribute order and indentation change everywhere; those are not changes. circle#dot moves from second to last child of g#logo. It overlaps nothing, so the picture is identical.",
+    "Source answer: one Element moved. Visual answer: no changes."
+  ],
+  "openQuestions": []
+}

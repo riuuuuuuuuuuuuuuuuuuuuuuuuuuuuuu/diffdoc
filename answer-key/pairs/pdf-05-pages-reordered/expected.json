@@ -1,0 +1,36 @@
+{
+  "id": "pdf-05-pages-reordered",
+  "category": "PDF",
+  "specRow": "Pages reordered",
+  "tests": "Page moves",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 3139
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 3139
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Page moved",
+      "contentType": "Page",
+      "location": "Page 2",
+      "oldLocation": "Page 4",
+      "newLocation": "Page 2",
+      "oldValue": "Bearings",
+      "newValue": "Bearings"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "Old order Deck, Steelwork, Joints, Bearings. New order Deck, Bearings, Steelwork, Joints. Only the Bearings page moved; the others keep their relative order. No text change may be reported."
+  ],
+  "openQuestions": []
+}

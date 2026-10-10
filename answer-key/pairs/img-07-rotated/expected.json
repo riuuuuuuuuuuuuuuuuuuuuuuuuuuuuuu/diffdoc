@@ -1,0 +1,34 @@
+{
+  "id": "img-07-rotated",
+  "category": "Images",
+  "specRow": "Rotated by a known angle",
+  "tests": "Rotation",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4690
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 19908
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Image rotated",
+      "contentType": "Image",
+      "location": "Whole file",
+      "degrees": 15,
+      "direction": "clockwise"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "All content is turned 15 degrees clockwise around the centre. Canvas size is unchanged."
+  ],
+  "openQuestions": []
+}

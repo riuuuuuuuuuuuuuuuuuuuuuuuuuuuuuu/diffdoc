@@ -1,0 +1,9 @@
+{
+  "name": "diffdoc",
+  "version": "0.0.0",
+  "private": true,
+  "description": "DiffDoc: see what changed between two versions of a file, entirely in the browser.",
+  "scripts": {
+    "eval": "node scripts/eval.mjs"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "id": "text-03-paragraph-moved",
+  "category": "Text and Markdown",
+  "specRow": "Paragraph moved",
+  "tests": "Move detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 252
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 252
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 1",
+      "oldLocation": "Line 7",
+      "newLocation": "Line 1",
+      "oldValue": "Safety note: keep small parts away from children at all times.",
+      "newValue": "Safety note: keep small parts away from children at all times."
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [],
+  "openQuestions": []
+}

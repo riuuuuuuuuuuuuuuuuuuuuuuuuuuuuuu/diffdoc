@@ -1,0 +1,38 @@
+{
+  "id": "text-01-words-edited",
+  "category": "Text and Markdown",
+  "specRow": "Words edited",
+  "tests": "Word-level detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 133
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 136
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 1",
+      "oldValue": "Hello world",
+      "newValue": "Hello everyone",
+      "wordsRemoved": [
+        "world"
+      ],
+      "wordsAdded": [
+        "everyone"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [],
+  "openQuestions": []
+}

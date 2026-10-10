@@ -1,0 +1,42 @@
+{
+  "id": "docx-03-table-row-edited",
+  "category": "Word",
+  "specRow": "Table row edited",
+  "tests": "Tables",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 3073
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3075
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Table row changed",
+      "contentType": "Table",
+      "location": "Table 1, row 3",
+      "oldValue": "Q2 | 1,100 | 13,200",
+      "newValue": "Q2 | 1,100 | 13,750",
+      "cells": [
+        {
+          "column": 3,
+          "header": "Revenue (EUR)",
+          "oldValue": "13,200",
+          "newValue": "13,750"
+        }
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "Rows are counted from the top of the table, header row included."
+  ],
+  "openQuestions": []
+}

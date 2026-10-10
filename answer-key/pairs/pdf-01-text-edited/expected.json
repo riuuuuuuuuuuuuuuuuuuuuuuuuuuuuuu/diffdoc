@@ -1,0 +1,38 @@
+{
+  "id": "pdf-01-text-edited",
+  "category": "PDF",
+  "specRow": "Text edited",
+  "tests": "Baseline",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 5259
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 5258
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 2",
+      "oldValue": "In summary, the bridge is safe and serviceable. The work listed in this report is routine maintenance, and none of it is urgent. A full inspection should be repeated in three years, with a lighter visual check every year in between.",
+      "newValue": "In summary, the bridge is safe and serviceable. The work listed in this report is routine maintenance, and none of it is urgent. A full inspection should be repeated in five years, with a lighter visual check every year in between.",
+      "wordsRemoved": [
+        "three"
+      ],
+      "wordsAdded": [
+        "five"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [],
+  "openQuestions": []
+}

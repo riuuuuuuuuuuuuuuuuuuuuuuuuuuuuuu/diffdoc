@@ -1,0 +1,28 @@
+{
+  "id": "text-04-spacing-only",
+  "category": "Text and Markdown",
+  "specRow": "Spacing only",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 148
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 156
+    }
+  },
+  "options": {
+    "ignoreSpacing": true
+  },
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Only spaces, tabs and blank lines differ.",
+    "Scored with the ignore-spacing switch on, as SPEC section 10 says."
+  ],
+  "openQuestions": []
+}

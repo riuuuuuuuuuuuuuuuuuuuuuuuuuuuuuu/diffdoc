@@ -1,0 +1,5 @@
+Hello world
+
+This file is part of the DiffDoc answer key. Only the first line changes.
+
+The rest of the text stays exactly the same.

@@ -1,0 +1,7 @@
+node_modules/
+tools/answer-key/.venv/
+__pycache__/
+*:Zone.Identifier
+
+# Built on demand by scripts/build-oversized-pdf.mjs (about 53 MB)
+answer-key/pairs/unsafe-05-over-every-limit/new.pdf

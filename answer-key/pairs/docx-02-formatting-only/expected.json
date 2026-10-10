@@ -1,0 +1,36 @@
+{
+  "id": "docx-02-formatting-only",
+  "category": "Word",
+  "specRow": "Formatting only",
+  "tests": "Formatting",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 3052
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3083
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Formatting changed",
+      "contentType": "Formatting",
+      "location": "Under \"1. Introduction\"",
+      "property": "colour",
+      "text": "estimates",
+      "oldValue": "automatic",
+      "newValue": "#FF0000"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "The word 'estimates' turns red. Nothing else changes."
+  ],
+  "openQuestions": []
+}

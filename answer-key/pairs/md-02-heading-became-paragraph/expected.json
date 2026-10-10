@@ -1,0 +1,34 @@
+{
+  "id": "md-02-heading-became-paragraph",
+  "category": "Text and Markdown",
+  "specRow": "Heading became a paragraph",
+  "tests": "Style change",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.md",
+      "bytes": 118
+    },
+    "new": {
+      "name": "new.md",
+      "bytes": 115
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Style changed",
+      "contentType": "Formatting",
+      "location": "Line 7",
+      "oldValue": "Delivery",
+      "newValue": "Delivery",
+      "oldStyle": "Heading 2",
+      "newStyle": "Paragraph"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [],
+  "openQuestions": []
+}

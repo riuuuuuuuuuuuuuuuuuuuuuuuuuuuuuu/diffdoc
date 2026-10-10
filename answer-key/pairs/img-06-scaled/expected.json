@@ -1,0 +1,33 @@
+{
+  "id": "img-06-scaled",
+  "category": "Images",
+  "specRow": "Scaled by a known amount",
+  "tests": "Scale",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4690
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 14284
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Image scaled",
+      "contentType": "Image",
+      "location": "Whole file",
+      "percent": 125
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "All content is scaled to 125% around the centre. Canvas size is unchanged."
+  ],
+  "openQuestions": []
+}

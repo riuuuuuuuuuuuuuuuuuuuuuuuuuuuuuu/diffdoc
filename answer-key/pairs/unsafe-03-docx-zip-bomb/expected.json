@@ -1,0 +1,31 @@
+{
+  "id": "unsafe-03-docx-zip-bomb",
+  "category": "Difficult and unsafe files",
+  "specRow": "Word file that unpacks to something enormous",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 2873
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 1046610
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": null,
+  "unscored": [
+    "message"
+  ],
+  "changes": [],
+  "notes": [
+    "new.docx is 1,046,610 bytes but word/document.xml unpacks to over 1 GiB (a giant XML comment). It must be refused before unpacking it all, without crashing or freezing the page."
+  ],
+  "openQuestions": [
+    "OQ-16"
+  ]
+}

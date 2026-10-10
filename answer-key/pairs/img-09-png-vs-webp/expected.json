@@ -1,0 +1,34 @@
+{
+  "id": "img-09-png-vs-webp",
+  "category": "Images",
+  "specRow": "PNG against WEBP, same picture",
+  "tests": "Cross-format",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4400
+    },
+    "new": {
+      "name": "new.webp",
+      "bytes": 970
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Format changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "oldValue": "PNG",
+      "newValue": "WEBP"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "new.webp is lossless; every pixel matches old.png."
+  ],
+  "openQuestions": []
+}

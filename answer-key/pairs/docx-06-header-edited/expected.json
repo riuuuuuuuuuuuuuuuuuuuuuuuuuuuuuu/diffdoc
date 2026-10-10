@@ -1,0 +1,35 @@
+{
+  "id": "docx-06-header-edited",
+  "category": "Word",
+  "specRow": "Header edited",
+  "tests": "Headers",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 3323
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3323
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Header changed",
+      "contentType": "Text",
+      "location": "Header",
+      "oldValue": "Acme Corp | Draft",
+      "newValue": "Acme Corp | Final"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "The body text is identical. The change must not be reported as body text.",
+    "No page breaks, so the page is not known and the location is plain \"Header\" (SPEC section 5)."
+  ],
+  "openQuestions": []
+}

@@ -1,0 +1,30 @@
+{
+  "id": "unsafe-02-wrong-extension",
+  "category": "Difficult and unsafe files",
+  "specRow": "File renamed to the wrong extension",
+  "tests": "Type checking",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 1635
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 4400
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "detectedType": "PNG",
+  "message": "These two files can't be compared with each other. Choose two documents of the same type, two images, or two SVG files.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.pdf is really a PNG. IN-3 must detect PNG from the bytes. A PDF and a PNG cannot be paired (locked decision 6), so the pairing message appears."
+  ],
+  "openQuestions": [
+    "OQ-15"
+  ]
+}

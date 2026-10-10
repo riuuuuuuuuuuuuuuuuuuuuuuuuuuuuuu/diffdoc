@@ -1,0 +1,27 @@
+{
+  "id": "img-10-orientation",
+  "category": "Images",
+  "specRow": "Photo with orientation data",
+  "tests": "Orientation",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 18057
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 18064
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "old.jpg is stored upright (800 x 600, Orientation 1). new.jpg stores the same picture turned on its side (600 x 800) with EXIF Orientation 6, so it displays upright. After IMG-2 both are the same picture."
+  ],
+  "openQuestions": [
+    "OQ-10"
+  ]
+}

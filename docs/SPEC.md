@@ -1,0 +1,592 @@
+# DiffDoc V1 specification
+
+## What this document is
+
+This is **Stage 1 of the roadmap**: the product written down on paper, before any code exists.
+
+The roadmap says *what order we build in*. This document says *exactly what V1 must do*. Together they are the blueprint. Every later stage is checked against this document, and CloudCLI builds from it.
+
+It covers five things:
+
+1. Every change DiffDoc must be able to find, and the exact words it uses to describe it.
+2. Every feature V1 must have, as a numbered list so each one can become a build task.
+3. The limits, and what the user sees when a limit is hit.
+4. What is deliberately out of scope for V1.
+5. The answer key: the test files that prove DiffDoc is accurate.
+
+The locked decisions live in the roadmap and are not repeated here. Where this document relies on one, it says so.
+
+---
+
+## 1. The product
+
+DiffDoc answers one question: **what changed between two versions of a file?**
+
+Upload the **old** file, upload the **new** file, click **Compare Files**, and DiffDoc shows exactly what changed.
+
+**V1 formats:** PDF, DOCX, TXT, MD, PNG, JPG/JPEG, WEBP, SVG.
+
+**Everything happens on the user's own device.** No upload, no account, no tracking.
+
+---
+
+## 2. The three change types
+
+Every single change DiffDoc reports is exactly one of these three. There is no fourth type.
+
+| Type | Colour | Meaning |
+| --- | --- | --- |
+| Added | 🟢 Green | Something exists in the new file that wasn't in the old one |
+| Removed | 🔴 Red | Something was in the old file and isn't in the new one |
+| Modified | 🟡 Yellow | Something existed in both, but is different |
+
+**Moved content is Modified** (locked decision 1). It is never reported as a removal plus an addition.
+
+**Where the colours appear.** Yellow marks a modified change in the change list, the summary counts and the exports. Inside the document itself, a modification is drawn the way the mockup draws it: the old wording struck through in red on the old side, the new wording highlighted in green on the new side. One modified change, two halves of the same picture. Yellow is not painted over body text.
+
+**Colour is never the only signal**, so the result works for colour-blind users:
+
+- In the change list and the exports, each entry carries its type as a symbol as well as a colour: **+** added, **−** removed, **~** modified.
+- Inside the document, removed text is struck through and added text is underlined or highlighted, which reads correctly with no colour at all.
+
+---
+
+## 3. The change catalogue
+
+This is the complete list of what DiffDoc can find and the exact label it uses. Nothing outside this list gets reported, and everything on it must be found.
+
+### 3.1 Text in documents
+
+| Label | Type | When it appears |
+| --- | --- | --- |
+| Paragraph added | Added | A paragraph exists in the new file with no match in the old one |
+| Paragraph removed | Removed | A paragraph was in the old file with no match in the new one |
+| Text changed | Modified | The same paragraph, with different words. The card shows exactly which words |
+| Paragraph moved | Modified | The same paragraph, in a different place |
+| Heading added | Added | A new heading |
+| Heading removed | Removed | A heading is gone |
+| Heading changed | Modified | The heading's words changed |
+| Heading moved | Modified | A heading sits somewhere else |
+| List item added | Added | A new bullet or numbered item |
+| List item removed | Removed | An item is gone |
+| List item changed | Modified | The item's words changed |
+| List item moved | Modified | The item sits somewhere else, including reordering within the same list |
+
+### 3.2 Formatting
+
+| Label | Type | When it appears |
+| --- | --- | --- |
+| Formatting changed | Modified | The same words, with different bold, italic, underline, font, size or colour. The card names which property changed |
+| Style changed | Modified | The kind of block changed: a paragraph became a heading, a list item became a paragraph, and so on |
+
+Formatting changes can be hidden with one switch (requirement NAV-6), because they are often noise.
+
+### 3.3 Tables
+
+| Label | Type | When it appears |
+| --- | --- | --- |
+| Table added | Added | A whole new table |
+| Table removed | Removed | A table is gone |
+| Table row added | Added | A new row in an existing table |
+| Table row removed | Removed | A row is gone |
+| Table row changed | Modified | A row's contents changed. The card names which cells |
+| Table row moved | Modified | A row sits somewhere else in the table |
+
+### 3.4 Images inside documents
+
+| Label | Type | When it appears |
+| --- | --- | --- |
+| Image added | Added | A picture that wasn't there before |
+| Image removed | Removed | A picture is gone |
+| Image changed | Modified | The picture in the same place is a different picture |
+| Image moved | Modified | The same picture, in a different place |
+| Image resized | Modified | The same picture, at a different size |
+
+### 3.5 Pages and layout
+
+| Label | Type | When it appears |
+| --- | --- | --- |
+| Page added | Added | A new page |
+| Page removed | Removed | A page is gone |
+| Page moved | Modified | The same page, in a different position. Not reported as the whole document changing (locked decision from the research) |
+| Page layout changed | Modified | The same content, sitting in a different position on the page |
+
+A different number of pages is **not** a change of its own. It is already explained by the pages that were added or removed, and reporting it again would double-count. The page count is shown in file details (section 3.11).
+
+### 3.6 Headers and footers
+
+| Label | Type | When it appears |
+| --- | --- | --- |
+| Header added | Added | A header where there was none |
+| Header removed | Removed | The header is gone |
+| Header changed | Modified | The header's contents changed |
+| Footer added | Added | A footer where there was none |
+| Footer removed | Removed | The footer is gone |
+| Footer changed | Modified | The footer's contents changed |
+
+Page numbers that simply count up are not a change. A footer reading "Page 3 of 10" that becomes "Page 3 of 12" is a change, because the total changed.
+
+### 3.7 Document properties
+
+| Label | Type | When it appears |
+| --- | --- | --- |
+| Document property changed | Modified | Title, author, subject or similar changed. The card names the property |
+
+A different file size is **not** a change. Almost every pair of files differs in size, including pairs whose correct answer is "nothing changed", so reporting it would bury the real changes and fail the leave-alone tests. File size is shown in file details (section 3.11).
+
+### 3.8 Image files
+
+| Label | Type | When it appears |
+| --- | --- | --- |
+| Area added | Added | A region that was empty or plain now has content |
+| Area removed | Removed | A region that had content is now empty or plain |
+| Area changed | Modified | A region that had content has different content |
+| Image shifted | Modified | The whole picture moved sideways or up and down |
+| Image scaled | Modified | The whole picture is larger or smaller |
+| Image rotated | Modified | The whole picture is turned |
+| Dimensions changed | Modified | Different width or height in pixels |
+| Resolution changed | Modified | Different DPI |
+| Format changed | Modified | For example PNG became WEBP (allowed by locked decision 6) |
+| Metadata changed | Modified | Camera, date or other stored information changed |
+
+Areas are **numbered** (Area 1, Area 2…) in reading order, top to bottom. Each one shows **a small crop from the old and new image** in the change list.
+
+### 3.9 SVG, inside the file
+
+| Label | Type | When it appears |
+| --- | --- | --- |
+| Element added | Added | A new shape, group or text element |
+| Element removed | Removed | An element is gone |
+| Element changed | Modified | An element's attributes, styles or geometry changed. The card names exactly which |
+| Element moved | Modified | The same element, in a different place in the file or on the canvas |
+| Text changed | Modified | Text inside the SVG changed |
+
+An SVG that looks identical but is written differently inside produces **source changes and no visual changes**. Both answers are shown, and they are allowed to disagree. That is the point of comparing an SVG both ways.
+
+### 3.10 Scanned pages
+
+Scanned pages use the same labels as everything else. Two extra markers are added to the change card:
+
+- **Read from a scan.** Shown on every change that came from reading a picture of text.
+- **Unsure.** Shown when the reading confidence was low, so the user knows to check it themselves.
+
+### 3.11 File details
+
+Some facts about a file are worth showing but are not changes. They are never counted in the summary, never appear in the change list, and never fail a leave-alone test. They sit in a small **File details** panel on the result screen, which shows the old and new value side by side:
+
+- File name
+- File size
+- Format
+- Page count, for documents
+- Dimensions and resolution, for images
+
+The mockup already shows file name and size on each pane. This panel is that idea, extended.
+
+**What belongs here, and what is a change instead.** A fact goes in File details and is *not* a change when either of these is true:
+
+- **Another change already reports it.** A different page count is already explained by the pages that were added or removed.
+- **It differs in almost every pair**, including pairs whose correct answer is "nothing changed". File size does this.
+
+Everything else that differs is a change, even though the panel also shows its before and after values. An image's **dimensions, resolution and format are real changes**: each is meaningful on its own, and none of them fires spuriously. The panel shows the values; the change list makes the same fact navigable, filterable and exportable. That overlap is deliberate, and it is not the double-counting that page count was.
+
+---
+
+## 4. How each change is described
+
+Every change, in every format, carries the same set of fields. This is what the change list, the views, the filters and all four exports are built on.
+
+| Field | What it holds |
+| --- | --- |
+| Type | Added, Removed or Modified |
+| Label | One of the labels in section 3 |
+| Location | Where it is, written in the forms below |
+| Content type | Text, Formatting, Image, Table, Page, Metadata or SVG element. This is what the content filters use |
+| Old value | What was there before, where that makes sense |
+| New value | What is there now, where that makes sense |
+| Significance | Major or minor. Minor changes are what the "ignore minor differences" switches hide |
+| Group | Changes that belong together share a group, so they can be shown as one line |
+| Markers | "Read from a scan" and "Unsure", where they apply |
+
+---
+
+## 5. How locations are written
+
+| Where | Written as |
+| --- | --- |
+| PDF | Page 4 |
+| Word, when the page is known | Page 4 |
+| Word, when it isn't | Under "2. Timeline" (the nearest heading above) |
+| Plain text and Markdown | Line 12 |
+| Headers and footers | Header, page 4 |
+| Tables | Table 2, row 5 |
+| Image files and SVG pictures | Area 3 · top right |
+| Inside an SVG file | The element's path, for example `g#logo › path (2nd)` |
+| A header or footer when the page isn't known | `Header`, or `Footer`. Just the one word, with no page number |
+| Anything that applies to the whole file | Whole file |
+
+**Whole file** is the right location for every change that has no single spot: image shift, scale and rotation, dimensions, resolution, format and metadata, and document property changes. These changes still carry a location, so nothing in the result is ever left blank.
+
+The on-screen change list shows the short form ("Text changed — Page 4"). The exports carry the full form.
+
+---
+
+## 6. V1 requirements
+
+Each requirement has an ID so it can become a build task and be ticked off. **Must** items are V1. **Nice** items are built only after every Must is done.
+
+### Taking the files in (IN)
+
+| ID | Requirement |
+| --- | --- |
+| IN-1 | Two upload boxes, Old and New, matching the mockup |
+| IN-2 | Click to choose a file, and drag and drop onto either box |
+| IN-3 | The real file type is checked by looking inside the file, not by trusting its name |
+| IN-4 | The two files are checked against the pairing rules in locked decision 6 before comparing |
+| IN-5 | Size and page limits are checked before comparing, never halfway through |
+| IN-6 | Each box shows the chosen file's name, size and type, and can be cleared |
+| IN-7 | The Compare button is only active once both files are chosen |
+| IN-8 | A swap control exchanges the old and new file |
+| IN-9 | Comparing runs in the background with a progress indicator and a working cancel button |
+
+### Documents (DOC)
+
+| ID | Requirement |
+| --- | --- |
+| DOC-1 | Compare PDF with PDF, Word with Word, text with text, Markdown with Markdown |
+| DOC-2 | Find every text change in section 3.1, down to the exact words inside a paragraph |
+| DOC-3 | Find moved content and report it as one move with both positions linked |
+| DOC-4 | Find the formatting and style changes in section 3.2 |
+| DOC-5 | Find the table changes in section 3.3 |
+| DOC-6 | Find the image changes in section 3.4 |
+| DOC-7 | Find the page changes in section 3.5, including reordered pages |
+| DOC-8 | Compare headers and footers separately from the main text (section 3.6) |
+| DOC-9 | Compare document properties (section 3.7). File details (section 3.11) are shown but never counted as changes |
+| DOC-10 | Rebuild correct reading order from a PDF, including multi-column pages |
+| DOC-11 | Treat the document as one continuous story, so text that merely flows onto the next page is not a change |
+| DOC-12 | Record a page number on every change in a paged document |
+
+### Images (IMG)
+
+| ID | Requirement |
+| --- | --- |
+| IMG-1 | Open PNG, JPG/JPEG and WEBP, and compare any of them against any other |
+| IMG-2 | Turn photos the right way up using their stored orientation before comparing |
+| IMG-3 | Find changed areas, number them, and draw a box around each one |
+| IMG-4 | Show a small crop from the old and new image for every area, in the change list |
+| IMG-5 | Detect shift, scale and rotation automatically, and report each as a change |
+| IMG-6 | Line the two images up using what IMG-5 found, so only real content changes are highlighted |
+| IMG-7 | A sensitivity slider, so small pixel noise can be ignored |
+| IMG-8 | Compare metadata and report what changed (section 3.8) |
+
+### SVG (SVG)
+
+| ID | Requirement |
+| --- | --- |
+| SVG-1 | Clean every SVG of scripts and outside references before anything else happens to it |
+| SVG-2 | Compare the file's insides and report the changes in section 3.9 |
+| SVG-3 | Draw both SVGs as pictures and compare them with the image engine |
+| SVG-4 | Show both answers, with a source view for what changed inside the file |
+
+### Scanned pages (OCR)
+
+| ID | Requirement |
+| --- | --- |
+| OCR-1 | Detect a scanned page automatically. The user never chooses a mode |
+| OCR-2 | Read the text in English, keeping each word's position and a confidence score |
+| OCR-3 | Feed that text into the same comparer the other formats use |
+| OCR-4 | Do not report small reading errors as changes |
+| OCR-5 | Mark changes that came from a scan, and mark the ones the reader was unsure about |
+| OCR-6 | Handle a scanned file on one side and a normal file on the other |
+
+### The result (RES)
+
+| ID | Requirement |
+| --- | --- |
+| RES-1 | A summary line in the mockup's wording: "12 changes detected · 6 added · 4 removed · 2 modified" |
+| RES-2 | A change list where every entry shows its label and location |
+| RES-3 | Every change carries all the fields in section 4 |
+| RES-4 | Related changes are grouped, so one repeated edit is one line, not twelve |
+| RES-5 | A clear "no differences found" state when the files match |
+
+### Views (VIEW)
+
+| ID | Requirement |
+| --- | --- |
+| VIEW-1 | Documents: side by side, with the two sides scrolling together |
+| VIEW-2 | Documents: redline, showing insertions and deletions in one combined view |
+| VIEW-3 | Documents: text view, the plain wording with no formatting |
+| VIEW-4 | Documents: raw changes, a plain table of every change |
+| VIEW-5 | Pictures (images, PDF pages, SVG): side by side |
+| VIEW-6 | Pictures: overlay |
+| VIEW-7 | Pictures: slider |
+| VIEW-8 | Pictures: fade |
+| VIEW-9 | Pictures: flicker |
+| VIEW-10 | Pictures: difference |
+| VIEW-11 | SVG: source view |
+| VIEW-12 | Every picture view zooms and pans, and both sides stay in step |
+| VIEW-13 | PDF pages can be viewed one page at a time in any of the picture views |
+| VIEW-14 | The picture views are offered only where a picture of the content exists: images, SVG and PDF pages. Word, text and Markdown get the document views only |
+
+### Moving through the changes (NAV)
+
+| ID | Requirement |
+| --- | --- |
+| NAV-1 | Click any change to jump straight to it, in whichever view is open |
+| NAV-2 | Previous and next change buttons |
+| NAV-3 | Keyboard shortcuts for previous and next |
+| NAV-4 | Search across the changes and the document text |
+| NAV-5 | Filter by change type: added, removed, modified |
+| NAV-6 | Filter by content type: text, formatting, image, table, page, metadata, SVG element |
+| NAV-7 | Switches to ignore minor differences: spacing, capitals, punctuation, formatting-only changes, and small pixel noise |
+| NAV-8 | The counts in the summary always match what the current filters and switches are showing |
+| NAV-9 | A change-marker strip beside the scrollbar (Nice) |
+| NAV-10 | A custom ignore list for chosen words, dates or codes (Nice) |
+
+### Exports (EXP)
+
+| ID | Requirement |
+| --- | --- |
+| EXP-1 | JSON: every change with all its fields |
+| EXP-2 | HTML: a single self-contained file that opens in any browser |
+| EXP-3 | PNG: a picture of old, new and the differences |
+| EXP-4 | PDF report, opening with a summary page: the files compared, the date, the totals by category, and a link to the first change |
+| EXP-5 | The PDF report then lists every change with its location, plus thumbnails |
+| EXP-6 | Every export is produced on the user's device |
+| EXP-7 | Exports contain exactly what is on screen, including any active filters |
+
+### Privacy and safety (PRV)
+
+| ID | Requirement |
+| --- | --- |
+| PRV-1 | No file content ever leaves the device in V1 |
+| PRV-2 | Everything DiffDoc needs is served from our own site, never from somebody else's |
+| PRV-3 | No accounts, and no tracking of what people compare |
+| PRV-4 | A visible "Processed on your device" message on the result screen |
+| PRV-5 | A privacy page in plain words |
+| PRV-6 | Memory is released after each comparison |
+| PRV-7 | Damaged, disguised or booby-trapped files are handled safely and never crash the page |
+| PRV-8 | SVGs are cleaned before being drawn or shown |
+
+### Speed and reach (PERF)
+
+| ID | Requirement |
+| --- | --- |
+| PERF-1 | The page never freezes while comparing |
+| PERF-2 | The first changes appear before the whole job is finished, on long documents |
+| PERF-3 | Long change lists and long documents stay smooth to scroll |
+| PERF-4 | Heavy parts load only when the format in hand needs them |
+| PERF-5 | Works on current Chrome, Firefox, Safari and Edge, on desktop and phone |
+
+### Look and feel (UI)
+
+| ID | Requirement |
+| --- | --- |
+| UI-1 | Matches the approved mockup, with the format cards cut down to the eight V1 formats |
+| UI-2 | Light and dark mode |
+| UI-3 | Works at phone width, with no sideways scrolling of the page |
+| UI-4 | Fully usable with a keyboard, with visible focus |
+| UI-5 | Works with a screen reader. Colour is never the only signal: symbols in the change list and exports, strikethrough and highlight inside the document (section 2) |
+| UI-6 | Friendly loading, empty and error states |
+| UI-7 | An About page and a Privacy page |
+
+---
+
+## 7. Limits
+
+These come from locked decision 5. They are checked before a comparison starts, and they all live in one settings file so they can be raised after real testing.
+
+| What | Limit |
+| --- | --- |
+| Any file | 50 MB |
+| PDF and Word | 300 pages |
+| Scanned pages read by OCR | 50 pages |
+| Images | 50 megapixels. Larger images are compared at reduced size, and DiffDoc says so |
+| Text and Markdown | 10 MB |
+| SVG | 10 MB |
+| Phones | A warning before anything above about 100 pages or 25 megapixels, with Continue and Cancel |
+
+---
+
+## 8. What the user is told
+
+Plain, specific, and never blaming the user. Each message says what happened and what to do next.
+
+| Situation | Message |
+| --- | --- |
+| File too large | "This file is 82 MB. DiffDoc compares files up to 50 MB." |
+| Too many pages | "This PDF has 412 pages. DiffDoc compares up to 300 pages." |
+| Files can't be paired | "These two files can't be compared with each other. Choose two documents of the same type, two images, or two SVG files." |
+| Unsupported format | "DiffDoc doesn't support .pptx files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." |
+| Password-protected PDF | "This PDF is password-protected, so DiffDoc can't open it. Remove the password and try again." |
+| Damaged file | "This file is damaged and couldn't be opened." |
+| Identical files | "These two files are identical." |
+| No changes found | "No differences found." |
+| Very large image | "This image is larger than 50 megapixels, so it was compared at reduced size. Very small changes may not show." |
+| Scanned file | "This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors." |
+| Heavy job on a phone | "This is a big comparison for a phone and may take a few minutes." — Continue / Cancel |
+| Cancelled | "Comparison cancelled. Nothing was uploaded." |
+
+---
+
+## 9. Out of scope for V1
+
+Naming these now stops them creeping in mid-build.
+
+- **Password-protected PDFs.** Clear message instead.
+- **Any format outside the eight.** The mockup's extra cards (PSD, RAW, EPUB, PPTX…) are removed.
+- **Word compared with PDF** (locked decision 6).
+- **OCR in any language but English** (locked decision 4). The step is built so a language can be added later.
+- **Handwriting.**
+- **Exact Word page layout.** Needs the server helper, which is a nice-to-have.
+- **Accounts, saved comparisons, share links.**
+- **Merge, accept and reject, comments.**
+- **Three-way comparison, an API, collaboration.**
+- **Comparing more than two files at once.**
+
+---
+
+## 10. The answer key
+
+The answer key is a set of file pairs, each with a written list of exactly what DiffDoc should report. It is the only way to tell whether DiffDoc is actually right, and it is run automatically after every change for the rest of the project.
+
+Every pair is stored as three things: the old file, the new file, and the expected list of changes.
+
+Two kinds of pair matter equally:
+
+- **Find-it pairs**, where DiffDoc must report certain changes.
+- **Leave-it-alone pairs**, where the right answer is **no changes at all**. These catch false alarms, which are the quickest way to lose a user's trust.
+
+### Text and Markdown
+
+| Pair | What it tests | Expected |
+| --- | --- | --- |
+| Words edited | Word-level detection | "Hello world" → "Hello everyone": one Text changed, with "world" removed and "everyone" added |
+| Paragraph added and removed | Simple add and remove | One Paragraph added, one Paragraph removed |
+| Paragraph moved | Move detection | One Paragraph moved, not an add plus a remove |
+| List reordered | Moves inside a list | List item moved, one per item that moved |
+| Spacing only | Leave it alone | No changes when the "ignore spacing" switch is on |
+| Capitals only | Leave it alone | No changes when the "ignore capitals" switch is on |
+| Heading became a paragraph | Style change | One Style changed |
+| Bold added | Formatting | One Formatting changed, naming bold |
+
+### Word
+
+| Pair | What it tests | Expected |
+| --- | --- | --- |
+| Text edited | Baseline | Text changed, with the right page or heading |
+| Formatting only | Formatting | Formatting changed, and nothing else |
+| Table row edited | Tables | Table row changed, naming the cells |
+| Table row added | Tables | Table row added |
+| Image swapped | Images | Image changed |
+| Header edited | Headers | Header changed, not reported as body text |
+| Footer page numbers | Leave it alone | No change from the number counting up |
+| Section added | Structure | Paragraph added and Heading added, in the right place |
+
+### PDF
+
+| Pair | What it tests | Expected |
+| --- | --- | --- |
+| Text edited | Baseline | Text changed, with the right page number |
+| Text reflowed onto the next page | Leave it alone | No changes. This is the single biggest false-alarm risk |
+| Two columns | Reading order | Changes found in the right order, with no scrambling |
+| Page added | Pages | One Page added |
+| Pages reordered | Page moves | Page moved, not the whole document changing |
+| Image swapped on one page | Images | Image changed, on the right page |
+| Layout shifted | Layout | Page layout changed |
+| Header and footer edited | Headers | Header changed and Footer changed |
+| Scanned, text edited | OCR | Text changed, marked as read from a scan |
+| Scanned both sides, unchanged | Leave it alone | No changes, despite reading noise |
+| Scanned against digital | Mixed | The real change only |
+
+### Images
+
+| Pair | What it tests | Expected |
+| --- | --- | --- |
+| One area edited | Areas | One Area changed, boxed in the right place |
+| Several areas edited | Numbering | Each area found and numbered in reading order |
+| Object removed | Area removal | One Area removed |
+| Re-saved JPG, same picture | Leave it alone | No changes at the default sensitivity |
+| Shifted by a known amount | Shift | Image shifted, with the right direction and distance |
+| Scaled by a known amount | Scale | Image scaled, with the right percentage |
+| Rotated by a known angle | Rotation | Image rotated, with the right angle |
+| Shifted, with one real edit | Alignment | Image shifted, plus exactly one Area changed |
+| PNG against WEBP, same picture | Cross-format | Format changed only |
+| Photo with orientation data | Orientation | No false changes from a sideways photo |
+| Different size | Dimensions | Dimensions changed |
+| Camera data edited | Metadata | Metadata changed |
+
+### SVG
+
+| Pair | What it tests | Expected |
+| --- | --- | --- |
+| Colour changed | Attributes | Element changed, naming the fill, plus an Area changed in the picture |
+| Shape added | Elements | Element added, plus an Area added |
+| Source reordered, looks identical | Both answers | Source changes, and no visual changes |
+| Text edited | SVG text | Text changed in the source comparison, and Area changed in the picture comparison. The picture side only ever reports Area labels |
+| Shape moved | Position | Element moved |
+
+### Difficult and unsafe files
+
+| Pair | What it tests | Expected |
+| --- | --- | --- |
+| Damaged PDF | Safety | A clear message, no crash |
+| File renamed to the wrong extension | Type checking | Caught by looking inside the file |
+| Word file that unpacks to something enormous | Safety | Refused safely |
+| SVG with a script inside | Safety | Script stripped, picture still drawn |
+| File over every limit | Limits | The right message before anything starts |
+
+---
+
+## 11. How accuracy is measured
+
+After every change to the engine, the whole answer key is run and two numbers are reported:
+
+- **Missed changes:** things the answer key lists that DiffDoc didn't find.
+- **False alarms:** things DiffDoc reported that the answer key doesn't list.
+
+**Targets for launch:**
+
+- **Zero missed changes** across the whole answer key.
+- **Zero false alarms** on every leave-it-alone pair.
+- Any difference between DiffDoc's answer and the answer key has to be either fixed or deliberately written into the answer key with a reason.
+
+This is how the promise from the research — no missed changes, no false alarms — stops being a slogan and becomes a number we can check.
+
+---
+
+## 12. The mockup and this spec
+
+The mockup (`docs/mockup.jpg`) is the approved look. It is a sketch of two screens, not a finished design, so it shows less than V1 needs. Where the two disagree, these are the answers.
+
+**Where this spec wins**
+
+| Point | What the mockup shows | The answer |
+| --- | --- | --- |
+| Format cards | ODT, RTF, PPTX, KEY, EPUB, PSD, AI, INDD, HEIC, RAW, CR3, NEF, TIFF | Cut them to the eight V1 formats (locked decision 2), and change the tagline with them |
+| Redline tab | Not shown | Build it. VIEW-2 requires it |
+| Overlay on a Word file | Shown | Overlay is a picture view. It appears for images, SVG and PDF pages, never for Word, text or Markdown (VIEW-14) |
+| The results screen | Only the two panes and the tabs | The change list, previous/next, search, filters, the ignore switches and the "Processed on your device" message are all required and belong on this screen (RES-2, NAV-1 to NAV-8, PRV-4) |
+| Privacy link | Only About in the header | Add Privacy beside it (UI-7) |
+
+**Where the mockup wins**
+
+| Point | The answer |
+| --- | --- |
+| The button reads "Compare Files" | Use that wording everywhere, not "Compare" |
+| "12 changes detected · 6 added · 4 removed · 2 modified" | Use that wording for the summary (RES-1) |
+| One "Export Report" button | Keep the single button. It opens a short menu with the four exports. The clean look and all four formats both survive |
+| Red and green inside the document, yellow only in the counts | Correct. This is now written into section 2 |
+
+**Not actually a disagreement**
+
+The mockup draws "Improve loading speed by 50%" becoming "70%" as the old line struck through and the new line highlighted. That is one **List item changed** record drawn across two panes, which is exactly what section 3.1 describes. The only refinement: DiffDoc marks the words that changed ("50%" → "70%"), not the whole line.
+
+---
+
+## 13. Stage 1 is done when
+
+1. This document is approved.
+2. The answer key files exist: old file, new file and expected changes for every pair in section 10.
+3. Both are saved in the project, so every build session starts from them.
+
+Stage 2 then takes section 4 of this document and turns it into the shared language the whole engine is built on.

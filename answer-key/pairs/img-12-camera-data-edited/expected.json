@@ -1,0 +1,35 @@
+{
+  "id": "img-12-camera-data-edited",
+  "category": "Images",
+  "specRow": "Camera data edited",
+  "tests": "Metadata",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 18045
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 18045
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Metadata changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "property": "Model",
+      "oldValue": "Test Camera A",
+      "newValue": "Test Camera B"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "The compressed picture data is byte-for-byte identical. Only the EXIF camera model differs."
+  ],
+  "openQuestions": []
+}

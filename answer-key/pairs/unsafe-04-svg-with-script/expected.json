@@ -1,0 +1,30 @@
+{
+  "id": "unsafe-04-svg-with-script",
+  "category": "Difficult and unsafe files",
+  "specRow": "SVG with a script inside",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 682
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "mustStrip": [
+    "script element",
+    "onload attribute on svg"
+  ],
+  "mustRender": true,
+  "unscored": [],
+  "notes": [
+    "new.svg is old.svg plus a <script> element and an onload handler. Both are harmless alerts. SVG-1 strips them before anything else, so after cleaning the two files are the same and no change is reported. The picture is still drawn."
+  ],
+  "openQuestions": []
+}

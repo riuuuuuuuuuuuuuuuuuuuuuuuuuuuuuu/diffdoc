@@ -1,0 +1,38 @@
+{
+  "id": "svg-05-shape-moved",
+  "category": "SVG",
+  "specRow": "Shape moved",
+  "tests": "Position",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 568
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Element moved",
+      "contentType": "SVG element",
+      "location": "g#logo › circle#dot",
+      "oldValue": "cx=300 cy=80",
+      "newValue": "cx=300 cy=160"
+    }
+  ],
+  "unscored": [
+    "visual answer"
+  ],
+  "outcome": "compare",
+  "notes": [
+    "circle#dot moves 80 px down the canvas. Its place in the file is unchanged."
+  ],
+  "openQuestions": [
+    "OQ-14"
+  ]
+}

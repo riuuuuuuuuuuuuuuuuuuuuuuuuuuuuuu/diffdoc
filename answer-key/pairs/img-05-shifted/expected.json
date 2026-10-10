@@ -1,0 +1,35 @@
+{
+  "id": "img-05-shifted",
+  "category": "Images",
+  "specRow": "Shifted by a known amount",
+  "tests": "Shift",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4690
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 4626
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Image shifted",
+      "contentType": "Image",
+      "location": "Whole file",
+      "dx": 40,
+      "dy": 25,
+      "direction": "right and down"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "All content moves 40 px right and 25 px down on a plain background. dx and dy are in pixels; positive means right and down."
+  ],
+  "openQuestions": []
+}

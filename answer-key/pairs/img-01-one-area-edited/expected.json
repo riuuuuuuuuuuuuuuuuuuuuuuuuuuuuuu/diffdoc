@@ -1,0 +1,38 @@
+{
+  "id": "img-01-one-area-edited",
+  "category": "Images",
+  "specRow": "One area edited",
+  "tests": "Areas",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4400
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 4399
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · top right",
+      "box": {
+        "x": 560,
+        "y": 70,
+        "w": 160,
+        "h": 110
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "The blue rectangle turns orange."
+  ],
+  "openQuestions": []
+}

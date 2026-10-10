@@ -1,0 +1,66 @@
+{
+  "id": "img-02-several-areas-edited",
+  "category": "Images",
+  "specRow": "Several areas edited",
+  "tests": "Numbering",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4400
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 4394
+    }
+  },
+  "options": {},
+  "ordered": true,
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · top left",
+      "box": {
+        "x": 70,
+        "y": 60,
+        "w": 120,
+        "h": 120
+      },
+      "shape": "circle"
+    },
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 2 · center",
+      "box": {
+        "x": 340,
+        "y": 240,
+        "w": 120,
+        "h": 110
+      },
+      "shape": "triangle"
+    },
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 3 · bottom right",
+      "box": {
+        "x": 560,
+        "y": 420,
+        "w": 160,
+        "h": 110
+      },
+      "shape": "purple"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "Three shapes change colour. Areas are numbered top to bottom (SPEC 3.8)."
+  ],
+  "openQuestions": []
+}

@@ -1,0 +1,45 @@
+{
+  "id": "svg-01-colour-changed",
+  "category": "SVG",
+  "specRow": "Colour changed",
+  "tests": "Attributes",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 567
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Element changed",
+      "contentType": "SVG element",
+      "location": "g#logo › rect#badge",
+      "attribute": "fill",
+      "oldValue": "#1e6fd9",
+      "newValue": "#d93a1e"
+    },
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · top left",
+      "box": {
+        "x": 40,
+        "y": 40,
+        "w": 120,
+        "h": 80
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [],
+  "openQuestions": []
+}

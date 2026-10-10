@@ -1,0 +1,32 @@
+{
+  "id": "pdf-07-layout-shifted",
+  "category": "PDF",
+  "specRow": "Layout shifted",
+  "tests": "Layout",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 1986
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 1989
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Page layout changed",
+      "contentType": "Page",
+      "location": "Page 1"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "The second paragraph on page 1 is drawn 36 pt further right. Its words and line breaks are unchanged."
+  ],
+  "openQuestions": []
+}

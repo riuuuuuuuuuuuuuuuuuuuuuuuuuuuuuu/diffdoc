@@ -1,0 +1,38 @@
+{
+  "id": "img-03-object-removed",
+  "category": "Images",
+  "specRow": "Object removed",
+  "tests": "Area removal",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4400
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 3819
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Removed",
+      "label": "Area removed",
+      "contentType": "Image",
+      "location": "Area 1 · bottom left",
+      "box": {
+        "x": 91,
+        "y": 413,
+        "w": 118,
+        "h": 112
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "The yellow star is gone; its region is now plain background."
+  ],
+  "openQuestions": []
+}

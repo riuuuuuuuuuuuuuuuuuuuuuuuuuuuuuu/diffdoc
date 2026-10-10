@@ -1,0 +1,46 @@
+{
+  "id": "md-01-list-reordered",
+  "category": "Text and Markdown",
+  "specRow": "List reordered",
+  "tests": "Moves inside a list",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.md",
+      "bytes": 107
+    },
+    "new": {
+      "name": "new.md",
+      "bytes": 107
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "List item moved",
+      "contentType": "Text",
+      "location": "Line 5",
+      "oldLocation": "Line 8",
+      "newLocation": "Line 5",
+      "oldValue": "Dates",
+      "newValue": "Dates"
+    },
+    {
+      "type": "Modified",
+      "label": "List item moved",
+      "contentType": "Text",
+      "location": "Line 10",
+      "oldLocation": "Line 6",
+      "newLocation": "Line 10",
+      "oldValue": "Bread",
+      "newValue": "Bread"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "Dates moved to the top and Bread moved to the bottom. Apples, Cheese, Eggs and Flour keep their relative order, so exactly two items moved."
+  ],
+  "openQuestions": []
+}

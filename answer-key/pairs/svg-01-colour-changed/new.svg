@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
+  <rect id="background" x="0" y="0" width="400" height="300" fill="#ffffff"/>
+  <g id="logo">
+    <rect id="badge" x="40" y="40" width="120" height="80" fill="#d93a1e"/>
+    <circle id="dot" cx="300" cy="80" r="40" fill="#e0a100"/>
+    <path d="M 40 200 L 120 260 L 40 260 Z" fill="#2e9e5b"/>
+    <path d="M 160 200 L 240 260 L 160 260 Z" fill="#9b3fb5"/>
+  </g>
+  <text id="caption" x="260" y="250" font-family="sans-serif" font-size="24" fill="#222222">Version 1</text>
+</svg>

@@ -1,0 +1,32 @@
+{
+  "id": "pdf-06-image-swapped",
+  "category": "PDF",
+  "specRow": "Image swapped on one page",
+  "tests": "Images",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 11901
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 11133
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Image changed",
+      "contentType": "Image",
+      "location": "Page 2"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "Same position and size on page 2, different picture."
+  ],
+  "openQuestions": []
+}

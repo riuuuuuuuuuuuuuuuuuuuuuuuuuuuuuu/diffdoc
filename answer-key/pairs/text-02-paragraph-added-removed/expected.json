@@ -1,0 +1,38 @@
+{
+  "id": "text-02-paragraph-added-removed",
+  "category": "Text and Markdown",
+  "specRow": "Paragraph added and removed",
+  "tests": "Simple add and remove",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 234
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 242
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 5",
+      "oldValue": "Catering will be provided by the usual supplier."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 7",
+      "newValue": "A projector and a whiteboard will be set up in the room."
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [],
+  "openQuestions": []
+}

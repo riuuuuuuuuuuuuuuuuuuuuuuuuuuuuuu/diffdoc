@@ -1,0 +1,501 @@
+{
+  "specSection": "SPEC.md section 10",
+  "pairCount": 49,
+  "kinds": {
+    "find-it": 37,
+    "leave-alone": 7,
+    "safety": 5
+  },
+  "pairs": [
+    {
+      "id": "text-01-words-edited",
+      "category": "Text and Markdown",
+      "specRow": "Words edited",
+      "kind": "find-it",
+      "old": "pairs/text-01-words-edited/old.txt",
+      "new": "pairs/text-01-words-edited/new.txt",
+      "expected": "pairs/text-01-words-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "text-02-paragraph-added-removed",
+      "category": "Text and Markdown",
+      "specRow": "Paragraph added and removed",
+      "kind": "find-it",
+      "old": "pairs/text-02-paragraph-added-removed/old.txt",
+      "new": "pairs/text-02-paragraph-added-removed/new.txt",
+      "expected": "pairs/text-02-paragraph-added-removed/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "text-03-paragraph-moved",
+      "category": "Text and Markdown",
+      "specRow": "Paragraph moved",
+      "kind": "find-it",
+      "old": "pairs/text-03-paragraph-moved/old.txt",
+      "new": "pairs/text-03-paragraph-moved/new.txt",
+      "expected": "pairs/text-03-paragraph-moved/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "text-04-spacing-only",
+      "category": "Text and Markdown",
+      "specRow": "Spacing only",
+      "kind": "leave-alone",
+      "old": "pairs/text-04-spacing-only/old.txt",
+      "new": "pairs/text-04-spacing-only/new.txt",
+      "expected": "pairs/text-04-spacing-only/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "text-05-capitals-only",
+      "category": "Text and Markdown",
+      "specRow": "Capitals only",
+      "kind": "leave-alone",
+      "old": "pairs/text-05-capitals-only/old.txt",
+      "new": "pairs/text-05-capitals-only/new.txt",
+      "expected": "pairs/text-05-capitals-only/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "md-01-list-reordered",
+      "category": "Text and Markdown",
+      "specRow": "List reordered",
+      "kind": "find-it",
+      "old": "pairs/md-01-list-reordered/old.md",
+      "new": "pairs/md-01-list-reordered/new.md",
+      "expected": "pairs/md-01-list-reordered/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "md-02-heading-became-paragraph",
+      "category": "Text and Markdown",
+      "specRow": "Heading became a paragraph",
+      "kind": "find-it",
+      "old": "pairs/md-02-heading-became-paragraph/old.md",
+      "new": "pairs/md-02-heading-became-paragraph/new.md",
+      "expected": "pairs/md-02-heading-became-paragraph/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "md-03-bold-added",
+      "category": "Text and Markdown",
+      "specRow": "Bold added",
+      "kind": "find-it",
+      "old": "pairs/md-03-bold-added/old.md",
+      "new": "pairs/md-03-bold-added/new.md",
+      "expected": "pairs/md-03-bold-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-01-text-edited",
+      "category": "Word",
+      "specRow": "Text edited",
+      "kind": "find-it",
+      "old": "pairs/docx-01-text-edited/old.docx",
+      "new": "pairs/docx-01-text-edited/new.docx",
+      "expected": "pairs/docx-01-text-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-02-formatting-only",
+      "category": "Word",
+      "specRow": "Formatting only",
+      "kind": "find-it",
+      "old": "pairs/docx-02-formatting-only/old.docx",
+      "new": "pairs/docx-02-formatting-only/new.docx",
+      "expected": "pairs/docx-02-formatting-only/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-03-table-row-edited",
+      "category": "Word",
+      "specRow": "Table row edited",
+      "kind": "find-it",
+      "old": "pairs/docx-03-table-row-edited/old.docx",
+      "new": "pairs/docx-03-table-row-edited/new.docx",
+      "expected": "pairs/docx-03-table-row-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-04-table-row-added",
+      "category": "Word",
+      "specRow": "Table row added",
+      "kind": "find-it",
+      "old": "pairs/docx-04-table-row-added/old.docx",
+      "new": "pairs/docx-04-table-row-added/new.docx",
+      "expected": "pairs/docx-04-table-row-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-05-image-swapped",
+      "category": "Word",
+      "specRow": "Image swapped",
+      "kind": "find-it",
+      "old": "pairs/docx-05-image-swapped/old.docx",
+      "new": "pairs/docx-05-image-swapped/new.docx",
+      "expected": "pairs/docx-05-image-swapped/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-06-header-edited",
+      "category": "Word",
+      "specRow": "Header edited",
+      "kind": "find-it",
+      "old": "pairs/docx-06-header-edited/old.docx",
+      "new": "pairs/docx-06-header-edited/new.docx",
+      "expected": "pairs/docx-06-header-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-07-footer-page-numbers",
+      "category": "Word",
+      "specRow": "Footer page numbers",
+      "kind": "leave-alone",
+      "old": "pairs/docx-07-footer-page-numbers/old.docx",
+      "new": "pairs/docx-07-footer-page-numbers/new.docx",
+      "expected": "pairs/docx-07-footer-page-numbers/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "docx-08-section-added",
+      "category": "Word",
+      "specRow": "Section added",
+      "kind": "find-it",
+      "old": "pairs/docx-08-section-added/old.docx",
+      "new": "pairs/docx-08-section-added/new.docx",
+      "expected": "pairs/docx-08-section-added/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "pdf-01-text-edited",
+      "category": "PDF",
+      "specRow": "Text edited",
+      "kind": "find-it",
+      "old": "pairs/pdf-01-text-edited/old.pdf",
+      "new": "pairs/pdf-01-text-edited/new.pdf",
+      "expected": "pairs/pdf-01-text-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-02-text-reflowed",
+      "category": "PDF",
+      "specRow": "Text reflowed onto the next page",
+      "kind": "leave-alone",
+      "old": "pairs/pdf-02-text-reflowed/old.pdf",
+      "new": "pairs/pdf-02-text-reflowed/new.pdf",
+      "expected": "pairs/pdf-02-text-reflowed/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "pdf-03-two-columns",
+      "category": "PDF",
+      "specRow": "Two columns",
+      "kind": "find-it",
+      "old": "pairs/pdf-03-two-columns/old.pdf",
+      "new": "pairs/pdf-03-two-columns/new.pdf",
+      "expected": "pairs/pdf-03-two-columns/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "pdf-04-page-added",
+      "category": "PDF",
+      "specRow": "Page added",
+      "kind": "find-it",
+      "old": "pairs/pdf-04-page-added/old.pdf",
+      "new": "pairs/pdf-04-page-added/new.pdf",
+      "expected": "pairs/pdf-04-page-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-05-pages-reordered",
+      "category": "PDF",
+      "specRow": "Pages reordered",
+      "kind": "find-it",
+      "old": "pairs/pdf-05-pages-reordered/old.pdf",
+      "new": "pairs/pdf-05-pages-reordered/new.pdf",
+      "expected": "pairs/pdf-05-pages-reordered/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-06-image-swapped",
+      "category": "PDF",
+      "specRow": "Image swapped on one page",
+      "kind": "find-it",
+      "old": "pairs/pdf-06-image-swapped/old.pdf",
+      "new": "pairs/pdf-06-image-swapped/new.pdf",
+      "expected": "pairs/pdf-06-image-swapped/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-07-layout-shifted",
+      "category": "PDF",
+      "specRow": "Layout shifted",
+      "kind": "find-it",
+      "old": "pairs/pdf-07-layout-shifted/old.pdf",
+      "new": "pairs/pdf-07-layout-shifted/new.pdf",
+      "expected": "pairs/pdf-07-layout-shifted/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-08-header-footer-edited",
+      "category": "PDF",
+      "specRow": "Header and footer edited",
+      "kind": "find-it",
+      "old": "pairs/pdf-08-header-footer-edited/old.pdf",
+      "new": "pairs/pdf-08-header-footer-edited/new.pdf",
+      "expected": "pairs/pdf-08-header-footer-edited/expected.json",
+      "changeCount": 6
+    },
+    {
+      "id": "pdf-09-scanned-text-edited",
+      "category": "PDF",
+      "specRow": "Scanned, text edited",
+      "kind": "find-it",
+      "old": "pairs/pdf-09-scanned-text-edited/old.pdf",
+      "new": "pairs/pdf-09-scanned-text-edited/new.pdf",
+      "expected": "pairs/pdf-09-scanned-text-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-10-scanned-unchanged",
+      "category": "PDF",
+      "specRow": "Scanned both sides, unchanged",
+      "kind": "leave-alone",
+      "old": "pairs/pdf-10-scanned-unchanged/old.pdf",
+      "new": "pairs/pdf-10-scanned-unchanged/new.pdf",
+      "expected": "pairs/pdf-10-scanned-unchanged/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "pdf-11-scanned-vs-digital",
+      "category": "PDF",
+      "specRow": "Scanned against digital",
+      "kind": "find-it",
+      "old": "pairs/pdf-11-scanned-vs-digital/old.pdf",
+      "new": "pairs/pdf-11-scanned-vs-digital/new.pdf",
+      "expected": "pairs/pdf-11-scanned-vs-digital/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-01-one-area-edited",
+      "category": "Images",
+      "specRow": "One area edited",
+      "kind": "find-it",
+      "old": "pairs/img-01-one-area-edited/old.png",
+      "new": "pairs/img-01-one-area-edited/new.png",
+      "expected": "pairs/img-01-one-area-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-02-several-areas-edited",
+      "category": "Images",
+      "specRow": "Several areas edited",
+      "kind": "find-it",
+      "old": "pairs/img-02-several-areas-edited/old.png",
+      "new": "pairs/img-02-several-areas-edited/new.png",
+      "expected": "pairs/img-02-several-areas-edited/expected.json",
+      "changeCount": 3
+    },
+    {
+      "id": "img-03-object-removed",
+      "category": "Images",
+      "specRow": "Object removed",
+      "kind": "find-it",
+      "old": "pairs/img-03-object-removed/old.png",
+      "new": "pairs/img-03-object-removed/new.png",
+      "expected": "pairs/img-03-object-removed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-04-resaved-jpg",
+      "category": "Images",
+      "specRow": "Re-saved JPG, same picture",
+      "kind": "leave-alone",
+      "old": "pairs/img-04-resaved-jpg/old.jpg",
+      "new": "pairs/img-04-resaved-jpg/new.jpg",
+      "expected": "pairs/img-04-resaved-jpg/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "img-05-shifted",
+      "category": "Images",
+      "specRow": "Shifted by a known amount",
+      "kind": "find-it",
+      "old": "pairs/img-05-shifted/old.png",
+      "new": "pairs/img-05-shifted/new.png",
+      "expected": "pairs/img-05-shifted/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-06-scaled",
+      "category": "Images",
+      "specRow": "Scaled by a known amount",
+      "kind": "find-it",
+      "old": "pairs/img-06-scaled/old.png",
+      "new": "pairs/img-06-scaled/new.png",
+      "expected": "pairs/img-06-scaled/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-07-rotated",
+      "category": "Images",
+      "specRow": "Rotated by a known angle",
+      "kind": "find-it",
+      "old": "pairs/img-07-rotated/old.png",
+      "new": "pairs/img-07-rotated/new.png",
+      "expected": "pairs/img-07-rotated/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-08-shifted-with-edit",
+      "category": "Images",
+      "specRow": "Shifted, with one real edit",
+      "kind": "find-it",
+      "old": "pairs/img-08-shifted-with-edit/old.png",
+      "new": "pairs/img-08-shifted-with-edit/new.png",
+      "expected": "pairs/img-08-shifted-with-edit/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "img-09-png-vs-webp",
+      "category": "Images",
+      "specRow": "PNG against WEBP, same picture",
+      "kind": "find-it",
+      "old": "pairs/img-09-png-vs-webp/old.png",
+      "new": "pairs/img-09-png-vs-webp/new.webp",
+      "expected": "pairs/img-09-png-vs-webp/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-10-orientation",
+      "category": "Images",
+      "specRow": "Photo with orientation data",
+      "kind": "leave-alone",
+      "old": "pairs/img-10-orientation/old.jpg",
+      "new": "pairs/img-10-orientation/new.jpg",
+      "expected": "pairs/img-10-orientation/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "img-11-different-size",
+      "category": "Images",
+      "specRow": "Different size",
+      "kind": "find-it",
+      "old": "pairs/img-11-different-size/old.png",
+      "new": "pairs/img-11-different-size/new.png",
+      "expected": "pairs/img-11-different-size/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-12-camera-data-edited",
+      "category": "Images",
+      "specRow": "Camera data edited",
+      "kind": "find-it",
+      "old": "pairs/img-12-camera-data-edited/old.jpg",
+      "new": "pairs/img-12-camera-data-edited/new.jpg",
+      "expected": "pairs/img-12-camera-data-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "svg-01-colour-changed",
+      "category": "SVG",
+      "specRow": "Colour changed",
+      "kind": "find-it",
+      "old": "pairs/svg-01-colour-changed/old.svg",
+      "new": "pairs/svg-01-colour-changed/new.svg",
+      "expected": "pairs/svg-01-colour-changed/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "svg-02-shape-added",
+      "category": "SVG",
+      "specRow": "Shape added",
+      "kind": "find-it",
+      "old": "pairs/svg-02-shape-added/old.svg",
+      "new": "pairs/svg-02-shape-added/new.svg",
+      "expected": "pairs/svg-02-shape-added/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "svg-03-source-reordered",
+      "category": "SVG",
+      "specRow": "Source reordered, looks identical",
+      "kind": "find-it",
+      "old": "pairs/svg-03-source-reordered/old.svg",
+      "new": "pairs/svg-03-source-reordered/new.svg",
+      "expected": "pairs/svg-03-source-reordered/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "svg-04-text-edited",
+      "category": "SVG",
+      "specRow": "Text edited",
+      "kind": "find-it",
+      "old": "pairs/svg-04-text-edited/old.svg",
+      "new": "pairs/svg-04-text-edited/new.svg",
+      "expected": "pairs/svg-04-text-edited/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "svg-05-shape-moved",
+      "category": "SVG",
+      "specRow": "Shape moved",
+      "kind": "find-it",
+      "old": "pairs/svg-05-shape-moved/old.svg",
+      "new": "pairs/svg-05-shape-moved/new.svg",
+      "expected": "pairs/svg-05-shape-moved/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-01-damaged-pdf",
+      "category": "Difficult and unsafe files",
+      "specRow": "Damaged PDF",
+      "kind": "safety",
+      "old": "pairs/unsafe-01-damaged-pdf/old.pdf",
+      "new": "pairs/unsafe-01-damaged-pdf/new.pdf",
+      "expected": "pairs/unsafe-01-damaged-pdf/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-02-wrong-extension",
+      "category": "Difficult and unsafe files",
+      "specRow": "File renamed to the wrong extension",
+      "kind": "safety",
+      "old": "pairs/unsafe-02-wrong-extension/old.pdf",
+      "new": "pairs/unsafe-02-wrong-extension/new.pdf",
+      "expected": "pairs/unsafe-02-wrong-extension/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-03-docx-zip-bomb",
+      "category": "Difficult and unsafe files",
+      "specRow": "Word file that unpacks to something enormous",
+      "kind": "safety",
+      "old": "pairs/unsafe-03-docx-zip-bomb/old.docx",
+      "new": "pairs/unsafe-03-docx-zip-bomb/new.docx",
+      "expected": "pairs/unsafe-03-docx-zip-bomb/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-04-svg-with-script",
+      "category": "Difficult and unsafe files",
+      "specRow": "SVG with a script inside",
+      "kind": "safety",
+      "old": "pairs/unsafe-04-svg-with-script/old.svg",
+      "new": "pairs/unsafe-04-svg-with-script/new.svg",
+      "expected": "pairs/unsafe-04-svg-with-script/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-05-over-every-limit",
+      "category": "Difficult and unsafe files",
+      "specRow": "File over every limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-05-over-every-limit/old.pdf",
+      "new": "pairs/unsafe-05-over-every-limit/new.pdf",
+      "expected": "pairs/unsafe-05-over-every-limit/expected.json",
+      "changeCount": 0
+    }
+  ]
+}

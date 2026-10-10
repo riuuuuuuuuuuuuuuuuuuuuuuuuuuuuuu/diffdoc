@@ -1,0 +1,83 @@
+# DiffDoc
+
+DiffDoc is a website that answers one question: what changed between two
+versions of a file? The user drops in an old file and a new file, clicks
+"Compare Files", and sees every change as Added, Removed or Modified, with
+its location. Simple outside, powerful inside.
+
+Colour rule (SPEC section 2): in the change list, the summary counts and the
+exports, Added is green (+), Removed is red (-) and Modified is yellow (~).
+Inside the document, a modification is drawn as the mockup draws it: old
+wording struck through in red on the old side, new wording highlighted in
+green on the new side. Yellow is never painted over body text. Colour is
+never the only signal.
+
+## Source of truth
+
+- `docs/ROADMAP.md`: build order, stage by stage, and the locked V1 decisions.
+- `docs/SPEC.md`: exact V1 scope. Change labels (section 3), change card
+  fields (4), location forms (5), the 94 numbered requirements (6), limits
+  (7), user messages (8), out of scope (9), answer key (10), accuracy (11),
+  mockup conflicts settled (12).
+- `docs/mockup.jpg`: the approved UI, and the source of truth for every
+  interface. It shows the upload screen and the results screen. Open it
+  before building or changing any screen, and match it. SPEC section 12
+  says where the mockup wins and where the spec wins. Anything it does not
+  settle goes to the user.
+
+The product is planned and the decisions are locked. Do not redesign, add
+features or change scope. If something looks wrong or missing, ask the user
+instead of deciding.
+
+## Current stage
+
+**Stage 1 (plan on paper): answer key built, waiting for review.**
+Do not start Stage 2 until the user says so. Open questions about the spec
+are listed in `answer-key/README.md`.
+
+## Locked V1 decisions (ROADMAP.md, Stage 1)
+
+1. Moved content is Modified, labelled "Moved", old and new positions linked.
+   Never an add plus a remove.
+2. Only the 8 formats below. The mockup's extra format cards are cut.
+3. The mockup's "Text View" and "Raw Changes" tabs are V1 views.
+4. OCR is English only. The language is a setting, not hard-wired.
+5. Limits, all in one settings file, checked before comparing: any file
+   50 MB; PDF and Word 300 pages; OCR 50 scanned pages; images 50 megapixels
+   (larger compared at reduced size, with a notice); TXT and MD 10 MB; SVG
+   10 MB; phone warning above about 100 pages or 25 megapixels.
+6. Pairing: PDF with PDF, DOCX with DOCX, TXT with TXT, MD with MD; PNG, JPG
+   and WEBP with each other in any mix ("Format changed"); SVG with SVG.
+   No Word against PDF in V1.
+7. Browser-first. The optional server helper comes only after every Must
+   requirement is done, and runs only when the user agrees each time.
+
+## The 8 formats
+
+Documents: PDF, DOCX, TXT, MD. Images: PNG, JPG/JPEG, WEBP. Vector: SVG.
+
+## Everything runs in the browser
+
+Files are compared on the user's own device. No upload, no account, no
+tracking. Every library DiffDoc needs is served from our own site. No file
+content ever leaves the device in V1 (PRV-1 to PRV-3).
+
+## Layout
+
+- `packages/engine/`: the comparison engine, its own package with no UI code.
+  `src/intake` (front desk), `src/model` (shared language), `src/readers/<format>`
+  (one reader per format), `src/compare` (comparers).
+- `apps/web/`: the website. Only sees change cards from the engine.
+- `answer-key/`: the 49 test pairs from SPEC section 10. Format in its README.
+- `tools/answer-key/generate.py`: builds every answer-key file. Edit this, not
+  the generated files.
+- `scripts/eval.mjs`: `npm run eval`. Runs the answer key and reports missed
+  changes and false alarms. Until the engine exists it only checks the key.
+- `scripts/build-oversized-pdf.mjs`: builds the one answer-key file too big
+  to keep in the repo (the 53 MB, 412-page PDF). Eval runs it first.
+
+## Commands
+
+- `npm run eval`: run the answer key.
+- Regenerate the answer key:
+  `python3 -m venv tools/answer-key/.venv && tools/answer-key/.venv/bin/pip install -r tools/answer-key/requirements.txt && tools/answer-key/.venv/bin/python tools/answer-key/generate.py`

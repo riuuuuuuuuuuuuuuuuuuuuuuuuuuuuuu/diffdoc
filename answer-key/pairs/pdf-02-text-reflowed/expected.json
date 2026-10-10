@@ -1,0 +1,25 @@
+{
+  "id": "pdf-02-text-reflowed",
+  "category": "PDF",
+  "specRow": "Text reflowed onto the next page",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 5260
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 5261
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Identical text. The new file has a larger bottom margin, so the last lines of page 1 flow onto page 2. A paragraph is split across the page break in both files, at different points. Both files have 2 pages."
+  ],
+  "openQuestions": []
+}

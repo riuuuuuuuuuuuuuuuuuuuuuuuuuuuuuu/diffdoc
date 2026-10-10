@@ -1,0 +1,28 @@
+{
+  "id": "text-05-capitals-only",
+  "category": "Text and Markdown",
+  "specRow": "Capitals only",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 148
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 148
+    }
+  },
+  "options": {
+    "ignoreCapitals": true
+  },
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Only letter case differs.",
+    "Scored with the ignore-capitals switch on, as SPEC section 10 says."
+  ],
+  "openQuestions": []
+}

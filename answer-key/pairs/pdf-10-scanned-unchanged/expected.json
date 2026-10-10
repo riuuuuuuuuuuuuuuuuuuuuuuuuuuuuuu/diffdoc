@@ -1,0 +1,28 @@
+{
+  "id": "pdf-10-scanned-unchanged",
+  "category": "PDF",
+  "specRow": "Scanned both sides, unchanged",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 370992
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 371694
+    }
+  },
+  "options": {},
+  "notices": [
+    "This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors."
+  ],
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Same text scanned twice with different skew, blur noise and speckles."
+  ],
+  "openQuestions": []
+}

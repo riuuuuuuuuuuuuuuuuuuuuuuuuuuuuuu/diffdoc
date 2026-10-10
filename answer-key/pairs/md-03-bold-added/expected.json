@@ -1,0 +1,34 @@
+{
+  "id": "md-03-bold-added",
+  "category": "Text and Markdown",
+  "specRow": "Bold added",
+  "tests": "Formatting",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.md",
+      "bytes": 137
+    },
+    "new": {
+      "name": "new.md",
+      "bytes": 141
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Formatting changed",
+      "contentType": "Formatting",
+      "location": "Line 5",
+      "property": "bold",
+      "text": "deadline",
+      "oldValue": "Please note that the deadline is firm.",
+      "newValue": "Please note that the deadline is firm."
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [],
+  "openQuestions": []
+}

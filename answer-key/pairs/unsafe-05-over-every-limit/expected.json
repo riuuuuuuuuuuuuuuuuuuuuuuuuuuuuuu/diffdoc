@@ -1,0 +1,32 @@
+{
+  "id": "unsafe-05-over-every-limit",
+  "category": "Difficult and unsafe files",
+  "specRow": "File over every limit",
+  "tests": "Limits",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 1635
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": null,
+      "builtBy": "scripts/build-oversized-pdf.mjs"
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "messagePattern": "^This file is \\d+ MB\\. DiffDoc compares files up to 50 MB\\.$",
+  "message": null,
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.pdf is not stored. It is built on demand by scripts/build-oversized-pdf.mjs: about 53 MB and 412 pages, so it breaks the 50 MB file limit and the 300-page limit (and the phone warning thresholds).",
+    "The size check runs first and needs no parsing, so the size message is expected, before any comparison starts (IN-5)."
+  ],
+  "openQuestions": [
+    "OQ-17"
+  ]
+}

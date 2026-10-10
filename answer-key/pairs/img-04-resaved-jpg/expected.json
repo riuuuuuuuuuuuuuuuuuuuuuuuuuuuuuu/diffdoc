@@ -1,0 +1,25 @@
+{
+  "id": "img-04-resaved-jpg",
+  "category": "Images",
+  "specRow": "Re-saved JPG, same picture",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 17961
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 15747
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.jpg is old.jpg decoded and saved again at quality 85 (old was 92). Only compression noise differs. Scored at the default sensitivity."
+  ],
+  "openQuestions": []
+}

@@ -1,0 +1,36 @@
+{
+  "id": "img-11-different-size",
+  "category": "Images",
+  "specRow": "Different size",
+  "tests": "Dimensions",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4400
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 6741
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Dimensions changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "oldValue": "800 × 600",
+      "newValue": "400 × 300"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "The same picture saved at half the width and height."
+  ],
+  "openQuestions": [
+    "OQ-11"
+  ]
+}

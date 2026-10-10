@@ -1,0 +1,32 @@
+{
+  "id": "docx-05-image-swapped",
+  "category": "Word",
+  "specRow": "Image swapped",
+  "tests": "Images",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 3571
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3556
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Image changed",
+      "contentType": "Image",
+      "location": "Under \"Monthly chart\""
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "Same position and same display size, different picture."
+  ],
+  "openQuestions": []
+}

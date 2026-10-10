@@ -1,0 +1,40 @@
+{
+  "id": "docx-08-section-added",
+  "category": "Word",
+  "specRow": "Section added",
+  "tests": "Structure",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 2985
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3036
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Heading added",
+      "contentType": "Text",
+      "location": "Under \"Timeline\"",
+      "newValue": "Budget"
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Under \"Budget\"",
+      "newValue": "The budget for the first year is 120,000 euros, split evenly across four quarters."
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "Headings are unnumbered so the new section does not renumber the ones after it."
+  ],
+  "openQuestions": []
+}

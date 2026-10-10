@@ -1,0 +1,83 @@
+{
+  "id": "pdf-08-header-footer-edited",
+  "category": "PDF",
+  "specRow": "Header and footer edited",
+  "tests": "Headers",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 2918
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 2909
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Header changed",
+      "contentType": "Text",
+      "location": "Header, page 1",
+      "oldValue": "Northwind Ltd | Quarterly report",
+      "newValue": "Northwind Ltd | Annual report",
+      "group": "header"
+    },
+    {
+      "type": "Modified",
+      "label": "Header changed",
+      "contentType": "Text",
+      "location": "Header, page 2",
+      "oldValue": "Northwind Ltd | Quarterly report",
+      "newValue": "Northwind Ltd | Annual report",
+      "group": "header"
+    },
+    {
+      "type": "Modified",
+      "label": "Header changed",
+      "contentType": "Text",
+      "location": "Header, page 3",
+      "oldValue": "Northwind Ltd | Quarterly report",
+      "newValue": "Northwind Ltd | Annual report",
+      "group": "header"
+    },
+    {
+      "type": "Modified",
+      "label": "Footer changed",
+      "contentType": "Text",
+      "location": "Footer, page 1",
+      "oldValue": "Confidential | Page 1 of 3",
+      "newValue": "Internal use | Page 1 of 3",
+      "group": "footer"
+    },
+    {
+      "type": "Modified",
+      "label": "Footer changed",
+      "contentType": "Text",
+      "location": "Footer, page 2",
+      "oldValue": "Confidential | Page 2 of 3",
+      "newValue": "Internal use | Page 2 of 3",
+      "group": "footer"
+    },
+    {
+      "type": "Modified",
+      "label": "Footer changed",
+      "contentType": "Text",
+      "location": "Footer, page 3",
+      "oldValue": "Confidential | Page 3 of 3",
+      "newValue": "Internal use | Page 3 of 3",
+      "group": "footer"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "notes": [
+    "The same header and footer edit repeats on all 3 pages. Each page is one change; the three share a group so the list can show them as one line (RES-4).",
+    "Page numbers count up 1, 2, 3 in both files and are not a change."
+  ],
+  "openQuestions": [
+    "OQ-9"
+  ]
+}
