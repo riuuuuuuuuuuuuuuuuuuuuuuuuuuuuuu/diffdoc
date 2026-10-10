@@ -1,16 +1,20 @@
 // npm run eval: runs the answer key (SPEC.md section 10) and reports
 // missed changes and false alarms (SPEC.md section 11).
 //
-// The engine does not exist yet. For now this checks that every pair in
-// answer-key/index.json is present and that each expected.json only uses
+// First it checks the answer key itself: every pair in answer-key/index.json
+// is present and each expected.json only uses
 // labels, change types and content types from SPEC.md sections 3 and 4, and
 // gives every change a location (section 5). It also checks area position
 // words (3.8), summary counts (4) and that every refusal has an exact message (8).
+// Then it runs the engine on every pair it can handle and scores it. It fails
+// on any miss or false alarm, and if any pair listed in answer-key/scored.json
+// is no longer scored, so results can never quietly get worse.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureOversizedPdf } from './build-oversized-pdf.mjs';
+import { changedWords, checkFiles, compareFiles, formatLocation, summarize } from '../packages/engine/src/index.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const keyDir = join(root, 'answer-key');
@@ -99,5 +103,131 @@ if (problems.length) {
   process.exit(1);
 }
 console.log('Answer key files and labels: OK');
-console.log('\nThe comparison engine is not built yet, so there is nothing to score.');
-console.log('Missed changes: n/a   False alarms: n/a');
+
+// ---------------------------------------------------------------------------
+// Scoring (SPEC section 11): run the engine on every pair it can handle and
+// count missed changes and false alarms per pair.
+
+/** Fields the eval knows how to check. Any other field in expected.json stops the eval. */
+const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'oldStyle', 'newStyle'];
+const IDENTITY = ['label', 'location'];
+
+const scored = JSON.parse(readFileSync(join(keyDir, 'scored.json'), 'utf8'));
+const mustScore = new Set(scored.pairs);
+const results = [];
+let failed = false;
+
+const FOR_LATER = {
+  pdf: 'Stage 4', docx: 'Stage 4', md: 'Stage 4', png: 'Stage 5', jpg: 'Stage 5', webp: 'Stage 5', svg: 'Stage 6',
+};
+
+for (const pair of index.pairs) {
+  const exp = JSON.parse(readFileSync(join(keyDir, pair.expected), 'utf8'));
+  const oldFile = { name: exp.files.old.name, bytes: new Uint8Array(readFileSync(join(keyDir, pair.old))) };
+  const newFile = { name: exp.files.new.name, bytes: new Uint8Array(readFileSync(join(keyDir, pair.new))) };
+
+  // Refusals decided by the front desk are scored now; others wait for their reader.
+  let outcome;
+  const intake = checkFiles(oldFile, newFile);
+  if (intake.kind === 'refused') outcome = intake;
+  else if (intake.old === 'txt' && intake.new === 'txt') outcome = await compareFiles(oldFile, newFile, exp.options);
+  else {
+    results.push({ id: pair.id, status: 'later', reason: FOR_LATER[intake.old] ?? 'a later stage' });
+    continue;
+  }
+  results.push({ id: pair.id, kind: exp.kind, ...score(exp, outcome) });
+}
+
+/** Compare one outcome with its expected.json. */
+function score(exp, outcome) {
+  const notes = [];
+  if (exp.outcome === 'refuse') {
+    if (outcome.kind !== 'refused') return { missed: 1, falseAlarms: outcome.changes.length, notes: ['expected a refusal, got a result'] };
+    if (outcome.message !== exp.message) notes.push(`message: got "${outcome.message}", want "${exp.message}"`);
+    if (exp.file && outcome.file !== exp.file) notes.push(`file: got ${outcome.file}, want ${exp.file}`);
+    return { missed: notes.length ? 1 : 0, falseAlarms: 0, notes };
+  }
+  if (outcome.kind !== 'result') return { missed: exp.changes.length || 1, falseAlarms: 0, notes: [`refused: ${outcome.message}`] };
+
+  const actual = outcome.changes.map(describe);
+  const unmatched = new Set(actual.keys());
+  let missed = 0;
+  const order = [];
+  for (const want of exp.changes) {
+    const candidates = [...unmatched].filter((k) => actual[k].label === want.label && actual[k].location === want.location);
+    if (!candidates.length) { missed++; notes.push(`MISSED ${want.label} @ ${want.location}`); continue; }
+    const k = candidates[0];
+    unmatched.delete(k);
+    order.push(k);
+    const wrong = differences(want, actual[k]);
+    if (wrong.length) {
+      // A card in the right place with the wrong content is both missed and a false alarm.
+      missed++;
+      unmatched.add(k);
+      notes.push(`WRONG ${want.label} @ ${want.location}: ${wrong.join('; ')}`);
+    }
+  }
+  for (const k of unmatched) notes.push(`FALSE ALARM ${actual[k].label} @ ${actual[k].location}`);
+  if (exp.ordered && order.some((k, i) => i > 0 && k < order[i - 1])) notes.push('ORDER: changes not in the expected order');
+  const s = summarize(outcome.changes);
+  if (JSON.stringify(s) !== JSON.stringify(exp.summary)) notes.push(`SUMMARY: got ${JSON.stringify(s)}`);
+  return { missed: missed + (notes.some((n) => n.startsWith('ORDER')) ? 1 : 0), falseAlarms: unmatched.size, notes };
+}
+
+/** A change card in expected.json terms. */
+function describe(card) {
+  const out = { type: card.type, label: card.label, contentType: card.contentType, location: formatLocation(card.location) };
+  if (card.oldLocation) { out.oldLocation = formatLocation(card.oldLocation); out.newLocation = out.location; }
+  if (card.oldValue !== undefined) out.oldValue = card.oldValue;
+  if (card.newValue !== undefined) out.newValue = card.newValue;
+  if (card.markers) out.markers = card.markers;
+  if (card.detail?.words) {
+    out.wordsRemoved = changedWords(card.detail.words, 'removed');
+    out.wordsAdded = changedWords(card.detail.words, 'added');
+  }
+  if (card.detail?.property) out.property = card.detail.property;
+  if (card.detail?.oldStyle) { out.oldStyle = card.detail.oldStyle; out.newStyle = card.detail.newStyle; }
+  return out;
+}
+
+function differences(want, got) {
+  const wrong = [];
+  for (const [field, value] of Object.entries(want)) {
+    if (IDENTITY.includes(field)) continue;
+    if (!CHECKED.includes(field)) { wrong.push(`eval cannot check "${field}" yet`); continue; }
+    if (JSON.stringify(got[field]) !== JSON.stringify(value)) {
+      wrong.push(`${field}: got ${JSON.stringify(got[field])}, want ${JSON.stringify(value)}`);
+    }
+  }
+  return wrong;
+}
+
+// Report.
+console.log('\nScored pairs:');
+let totalMissed = 0;
+let totalFalse = 0;
+for (const r of results.filter((x) => x.status !== 'later')) {
+  const ok = r.missed === 0 && r.falseAlarms === 0 && r.notes.length === 0;
+  totalMissed += r.missed;
+  totalFalse += r.falseAlarms;
+  if (!ok) failed = true;
+  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${r.id.padEnd(34)} missed ${r.missed}  false alarms ${r.falseAlarms}${r.kind === 'leave-alone' ? '  (leave-alone)' : ''}`);
+  for (const n of r.notes) console.log(`          ${n}`);
+}
+const later = results.filter((x) => x.status === 'later');
+console.log(`\nNot scored yet: ${later.length} pairs (${[...new Set(later.map((x) => x.reason))].join(', ')})`);
+
+// The scored set may only grow (answer-key/scored.json).
+const scoredNow = new Set(results.filter((x) => x.status !== 'later').map((x) => x.id));
+for (const id of mustScore) {
+  if (!scoredNow.has(id)) { failed = true; console.log(`  FAIL  ${id} is listed in scored.json but was not scored`); }
+}
+for (const id of scoredNow) {
+  if (!mustScore.has(id)) { failed = true; console.log(`  FAIL  ${id} is now scored: add it to answer-key/scored.json`); }
+}
+
+console.log(`\nMissed changes: ${totalMissed}   False alarms: ${totalFalse}   (${scoredNow.size} pairs scored)`);
+if (failed) {
+  console.log('\nEVAL FAILED');
+  process.exit(1);
+}

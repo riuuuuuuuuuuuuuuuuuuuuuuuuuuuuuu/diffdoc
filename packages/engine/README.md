@@ -5,10 +5,12 @@ only sees the shared language and the change cards this package produces.
 
 | Folder | Desk | What goes here |
 | --- | --- | --- |
-| `src/intake/` | Front desk | Real file type check, pairing rules (locked decision 6), limits (locked decision 5). Stage 3 |
+| `src/intake/` | Front desk | Real file type from the bytes, pairing rules (locked decision 6), size limits (section 7). Page and megapixel limits are checked by the readers that open the files |
 | `src/model/` | Shared language | Done in Stage 2. See below |
-| `src/readers/<format>/` | Translators | One reader per format: `txt`, `md`, `docx`, `pdf`, `png`, `jpg`, `webp`, `svg` |
-| `src/compare/` | Comparers | Text, table, image and SVG comparers that write change cards. Stage 3 on |
+| `src/readers/<format>/` | Translators | One reader per format: `txt` (Stage 3); `md`, `docx`, `pdf`, `png`, `jpg`, `webp`, `svg` later |
+| `src/compare/` | Comparers | `text.ts`: paragraph alignment, moves, word diffs (Stage 3). Tables, images and SVG later |
+| `src/compare.ts` | | `compareFiles`: front desk, reader, comparer, start to finish |
+| `src/worker/` | | Runs `compareFiles` in a Web Worker with progress and cancel (`ComparisonWorker`) |
 
 Adding a format means adding one folder under `src/readers/`. Nothing else changes.
 

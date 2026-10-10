@@ -5,6 +5,10 @@
   "description": "DiffDoc comparison engine. No UI code.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./worker": "./src/worker/compare.worker.ts"
+  },
+  "dependencies": {
+    "diff": "^9.0.0"
   }
 }

@@ -1,0 +1,12 @@
+{
+  "note": "Pairs npm run eval must score. The list only grows: a pair leaves it only by a decision written into the answer key (SPEC section 11).",
+  "pairs": [
+    "text-01-words-edited",
+    "text-02-paragraph-added-removed",
+    "text-03-paragraph-moved",
+    "text-04-spacing-only",
+    "text-05-capitals-only",
+    "unsafe-02-wrong-extension",
+    "unsafe-05-over-every-limit"
+  ]
+}

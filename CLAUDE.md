@@ -31,8 +31,9 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 2 (shared language and workshop): built, waiting for review.**
-Stage 1 is signed off. Do not start Stage 3 until the user says so.
+**Stage 3 Part A (front desk, text comparer, worker, eval scoring): built,
+waiting for review.** Stages 1 and 2 are signed off. Do not start Part B (the
+result screen) or Stage 4 until the user says so.
 Decisions the answer key makes where the spec is silent are listed in
 `answer-key/README.md`.
 
@@ -72,8 +73,9 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
 - `answer-key/`: the 49 test pairs from SPEC section 10. Format in its README.
 - `tools/answer-key/generate.py`: builds every answer-key file. Edit this, not
   the generated files.
-- `scripts/eval.mjs`: `npm run eval`. Runs the answer key and reports missed
-  changes and false alarms. Until the engine exists it only checks the key.
+- `scripts/eval.mjs`: `npm run eval`. Checks the answer key, runs the engine
+  on every pair it can handle, and reports missed changes and false alarms per
+  pair. `answer-key/scored.json` lists the pairs it must score; that list only grows.
 - `scripts/build-oversized-pdf.mjs`: builds the one answer-key file too big
   to keep in the repo (the 53 MB, 412-page PDF). Eval runs it first.
 

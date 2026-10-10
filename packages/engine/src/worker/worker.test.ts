@@ -1,0 +1,57 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ComparisonWorker, type WorkerLike } from './client.ts';
+import { handleRequest } from './handler.ts';
+import type { FromWorker, ToWorker } from './protocol.ts';
+
+const file = (name: string, text: string) => ({ name, bytes: new TextEncoder().encode(text) });
+
+/** A stand-in Worker that runs the real handler on the next tick. */
+function fakeWorker(log: string[], { hang = false } = {}): WorkerLike {
+  const w: WorkerLike = {
+    onmessage: null,
+    onerror: null,
+    postMessage(message: ToWorker) {
+      log.push('post');
+      if (hang) return;
+      setTimeout(() => {
+        void handleRequest(message, (reply: FromWorker) => w.onmessage?.({ data: reply } as MessageEvent<FromWorker>));
+      });
+    },
+    terminate() { log.push('terminate'); },
+  };
+  return w;
+}
+
+test('runs a comparison through the worker protocol and reports progress', async () => {
+  const log: string[] = [];
+  const progress: number[] = [];
+  const client = new ComparisonWorker(() => fakeWorker(log));
+  const outcome = await client.compare(file('a.txt', 'Hello world'), file('b.txt', 'Hello everyone'), {}, (f) => progress.push(f));
+  assert.equal(outcome.kind, 'result');
+  if (outcome.kind === 'result') assert.equal(outcome.changes[0]?.label, 'Text changed');
+  assert.ok(progress.length > 0 && progress.at(-1) === 1, `progress ${progress}`);
+});
+
+test('cancel stops the worker and resolves as cancelled', async () => {
+  const log: string[] = [];
+  const client = new ComparisonWorker(() => fakeWorker(log, { hang: true }));
+  const pending = client.compare(file('a.txt', 'a'), file('b.txt', 'b'));
+  client.cancel();
+  assert.deepEqual(await pending, { kind: 'cancelled' });
+  assert.deepEqual(log, ['post', 'terminate']);
+});
+
+test('engine errors come back as failed, not as a user message', async () => {
+  const client = new ComparisonWorker(() => fakeWorker([]));
+  const png = { name: 'a.png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) };
+  const outcome = await client.compare(png, png);
+  assert.equal(outcome.kind, 'failed');
+});
+
+test('the caller keeps its bytes after transfer', async () => {
+  const client = new ComparisonWorker(() => fakeWorker([]));
+  const a = file('a.txt', 'x');
+  await client.compare(a, file('b.txt', 'y'));
+  assert.equal(a.bytes.length, 1);
+});

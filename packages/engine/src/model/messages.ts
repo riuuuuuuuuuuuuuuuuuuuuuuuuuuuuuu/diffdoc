@@ -3,8 +3,9 @@
 const MB = 1_000_000; // SPEC section 7
 
 export const MESSAGES = {
-  fileTooLarge: (bytes: number) =>
-    `This file is ${Math.round(bytes / MB)} MB. DiffDoc compares files up to 50 MB.` as const,
+  /** Section 8 shows the 50 MB case; the same wording names the limit that applies (section 7). */
+  fileTooLarge: (bytes: number, limitBytes: number) =>
+    `This file is ${Math.round(bytes / MB)} MB. DiffDoc compares files up to ${Math.round(limitBytes / MB)} MB.` as const,
   tooManyPages: (pages: number) => `This PDF has ${pages} pages. DiffDoc compares up to 300 pages.` as const,
   cannotPair:
     "These two files can't be compared with each other. Choose two documents of the same type, two images, or two SVG files.",
