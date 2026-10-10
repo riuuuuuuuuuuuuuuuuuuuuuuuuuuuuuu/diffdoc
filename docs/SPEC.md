@@ -126,6 +126,8 @@ A different number of pages is **not** a change of its own. It is already explai
 
 Page numbers that simply count up are not a change. A footer reading "Page 3 of 10" that becomes "Page 3 of 12" is a change, because the total changed.
 
+**A repeated header or footer is one change, not one per page.** When the same header appears on every page and is edited the same way everywhere, the user made one edit, so DiffDoc reports one change. Its location is the first page it appears on, and the card says it runs throughout. Reporting it per page would turn a one-word edit in a 300-page document into 300 changes. Headers that genuinely differ from page to page — chapter names, section titles — are separate headers and get separate changes.
+
 ### 3.7 Document properties
 
 | Label | Type | When it appears |
@@ -150,6 +152,12 @@ A different file size is **not** a change. Almost every pair of files differs in
 | Metadata changed | Modified | Camera, date or other stored information changed |
 
 Areas are **numbered** (Area 1, Area 2…) in reading order, top to bottom. Each one shows **a small crop from the old and new image** in the change list.
+
+**Dimensions changed and Image scaled do not overlap.** *Dimensions changed* is the plain fact that the canvas is a different pixel size. *Image scaled* means the content sits at a different scale **within its own frame**, which is what alignment had to correct. A picture simply resized from 800×600 to 1024×768 is fully explained by Dimensions changed, so Image scaled is not also reported. Image scaled is for content zoomed or shrunk inside the frame, whether or not the canvas size moved with it.
+
+**The orientation tag is consumed, not reported.** DiffDoc uses it to turn the photo upright before comparing (IMG-2). A photo stored sideways with an orientation tag, and the same photo already rotated with the tag cleared, look identical once corrected, so the right answer is no changes. Orientation never counts as Metadata changed.
+
+**Area positions** are named on a three-by-three grid: top left, top centre, top right, middle left, centre, middle right, bottom left, bottom centre, bottom right.
 
 ### 3.9 SVG, inside the file
 
@@ -206,6 +214,10 @@ Every change, in every format, carries the same set of fields. This is what the 
 | Significance | Major or minor. Minor changes are what the "ignore minor differences" switches hide |
 | Group | Changes that belong together share a group, so they can be shown as one line |
 | Markers | "Read from a scan" and "Unsure", where they apply |
+
+**Text is Text, wherever it lives.** A text edit inside an SVG carries the content type **Text**, not SVG element, so filtering by Text finds it. The SVG element content type is for attribute, style and geometry changes. On the picture side of an SVG comparison, Area changes carry the content type Image, the same as any other picture.
+
+**Counting.** The summary counts **individual changes**. Grouping is a display device in the change list — a group shows as one line with a count beside it — and never changes the numbers in the summary. Filters do change the numbers, because they change what is being shown.
 
 ---
 
@@ -405,6 +417,8 @@ These come from locked decision 5. They are checked before a comparison starts, 
 | SVG | 10 MB |
 | Phones | A warning before anything above about 100 pages or 25 megapixels, with Continue and Cancel |
 
+**MB means 1,000,000 bytes** everywhere in DiffDoc, in the limits and in every message. The 50 MB limit is 50,000,000 bytes.
+
 ---
 
 ## 8. What the user is told
@@ -419,6 +433,7 @@ Plain, specific, and never blaming the user. Each message says what happened and
 | Unsupported format | "DiffDoc doesn't support .pptx files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." |
 | Password-protected PDF | "This PDF is password-protected, so DiffDoc can't open it. Remove the password and try again." |
 | Damaged file | "This file is damaged and couldn't be opened." |
+| File that can't be opened safely | "This file couldn't be opened safely, so DiffDoc stopped." |
 | Identical files | "These two files are identical." |
 | No changes found | "No differences found." |
 | Very large image | "This image is larger than 50 megapixels, so it was compared at reduced size. Very small changes may not show." |

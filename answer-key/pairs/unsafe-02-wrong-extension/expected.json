@@ -24,7 +24,7 @@
   "notes": [
     "new.pdf is really a PNG. IN-3 must detect PNG from the bytes. A PDF and a PNG cannot be paired (locked decision 6), so the pairing message appears."
   ],
-  "openQuestions": [
+  "decisions": [
     "OQ-15"
   ]
 }

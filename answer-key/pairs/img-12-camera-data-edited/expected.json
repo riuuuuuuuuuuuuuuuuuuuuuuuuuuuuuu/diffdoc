@@ -28,8 +28,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
     "The compressed picture data is byte-for-byte identical. Only the EXIF camera model differs."
   ],
-  "openQuestions": []
+  "decisions": []
 }

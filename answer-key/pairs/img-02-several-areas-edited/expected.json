@@ -34,7 +34,7 @@
       "type": "Modified",
       "label": "Area changed",
       "contentType": "Image",
-      "location": "Area 2 · center",
+      "location": "Area 2 · centre",
       "box": {
         "x": 340,
         "y": 240,
@@ -59,8 +59,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 3,
+    "added": 0,
+    "removed": 0,
+    "modified": 3
+  },
   "notes": [
     "Three shapes change colour. Areas are numbered top to bottom (SPEC 3.8)."
   ],
-  "openQuestions": []
+  "decisions": []
 }

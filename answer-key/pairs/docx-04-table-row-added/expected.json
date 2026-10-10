@@ -26,8 +26,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
   "notes": [
     "Rows are counted from the top of the table, header row included."
   ],
-  "openQuestions": []
+  "decisions": []
 }

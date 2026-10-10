@@ -33,6 +33,7 @@ FONT_DEJAVU_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 SCAN_NOTICE = ("This file is a scan. DiffDoc read the text from the pages, "
                "so a few changes may be reading errors.")
 MSG_DAMAGED = "This file is damaged and couldn't be opened."
+MSG_UNSAFE = "This file couldn't be opened safely, so DiffDoc stopped."
 MSG_CANT_PAIR = ("These two files can't be compared with each other. Choose two "
                  "documents of the same type, two images, or two SVG files.")
 
@@ -85,17 +86,17 @@ def change(label, content_type, location, **fields):
 
 
 def area_position(box, width, height):
-    """Name the ninth of the picture that holds the box centre."""
+    """Name the ninth of the picture that holds the box centre (SPEC 3.8)."""
     x, y, w, h = box
     cx, cy = x + w / 2, y + h / 2
-    col = ["left", "center", "right"][min(2, int(3 * cx / width))]
+    col = ["left", "centre", "right"][min(2, int(3 * cx / width))]
     row = ["top", "middle", "bottom"][min(2, int(3 * cy / height))]
-    if row == "middle" and col == "center":
-        return "center"
+    if row == "middle" and col == "centre":
+        return "centre"
     if row == "middle":
         return f"middle {col}"
-    if col == "center":
-        return f"{row} center"
+    if col == "centre":
+        return f"{row} centre"
     return f"{row} {col}"
 
 
@@ -108,7 +109,7 @@ def area(label, n, box, size, **fields):
 
 
 def emit(pid, category, spec_row, tests, kind, old, new, expect,
-         options=None, notes=None, open_questions=None):
+         options=None, notes=None, decisions=None):
     """Write one pair. old/new are (filename, bytes). bytes None means the file
     is too big to keep in the repo and is built on demand (see built_by)."""
     d = PAIRS_DIR / pid
@@ -133,8 +134,14 @@ def emit(pid, category, spec_row, tests, kind, old, new, expect,
     exp.setdefault("outcome", "compare")
     exp.setdefault("changes", [])
     exp.setdefault("unscored", [])
+    if exp["outcome"] == "compare":
+        # SPEC section 4: the summary counts individual changes; groups do not
+        # change it. Default filters and switches, plus any in options.
+        types = [c["type"] for c in exp["changes"]]
+        exp["summary"] = {"total": len(types), "added": types.count("Added"),
+                          "removed": types.count("Removed"), "modified": types.count("Modified")}
     exp["notes"] = notes or []
-    exp["openQuestions"] = open_questions or []
+    exp["decisions"] = (["OQ-6"] if category == "Text and Markdown" else []) + (decisions or [])
     if kind == "leave-alone":
         assert exp["changes"] == [], pid
     (d / "expected.json").write_text(json.dumps(exp, indent=2, ensure_ascii=False) + "\n")
@@ -586,7 +593,7 @@ def gen_word():
                 "The only byte difference is the cached result of the PAGE field "
                 "(Word stores whichever page it last rendered: 1 in old, 3 in new). "
                 "The page numbers simply count up, so this is not a change (SPEC 3.6)."],
-         open_questions=["OQ-8"])
+         decisions=["OQ-8"])
 
     budget_h = "Budget"
     budget_p = "The budget for the first year is 120,000 euros, split evenly across four quarters."
@@ -890,7 +897,7 @@ def gen_pdf():
          ("new.pdf", build_pdf(paged(three[:2] + [extra] + three[2:]))),
          {"changes": [change("Page added", "Page", "Page 3", newValue=extra[0])]},
          notes=["Old has 3 pages, new has 4. The new page 3 is inserted between the old pages 2 and 3."],
-         open_questions=["OQ-3"])
+         decisions=["OQ-3"])
 
     # 5. Pages reordered: old A B C D, new A D B C
     reordered = [sections[0], sections[3], sections[1], sections[2]]
@@ -936,16 +943,15 @@ def gen_pdf():
     old_f, new_f = "Confidential", "Internal use"
     emit("pdf-08-header-footer-edited", cat, "Header and footer edited", "Headers", "find-it",
          ("old.pdf", build_pdf(hf(old_h, old_f))), ("new.pdf", build_pdf(hf(new_h, new_f))),
-         {"changes":
-             [change("Header changed", "Text", f"Header, page {n}", oldValue=old_h,
-                     newValue=new_h, group="header") for n in (1, 2, 3)]
-             + [change("Footer changed", "Text", f"Footer, page {n}",
-                       oldValue=f"{old_f} | Page {n} of 3", newValue=f"{new_f} | Page {n} of 3",
-                       group="footer") for n in (1, 2, 3)]},
-         notes=["The same header and footer edit repeats on all 3 pages. Each page is one "
-                "change; the three share a group so the list can show them as one line (RES-4).",
-                "Page numbers count up 1, 2, 3 in both files and are not a change."],
-         open_questions=["OQ-9"])
+         {"changes": [
+             change("Header changed", "Text", "Header, page 1", oldValue=old_h,
+                    newValue=new_h, runsThroughout=True),
+             change("Footer changed", "Text", "Footer, page 1",
+                    oldValue=f"{old_f} | Page 1 of 3", newValue=f"{new_f} | Page 1 of 3",
+                    runsThroughout=True)]},
+         notes=["The same header and footer edit repeats on all 3 pages. Each is one change, "
+                "located at the first page and marked as running throughout (SPEC 3.6).",
+                "Page numbers count up 1, 2, 3 in both files and are not a change."])
 
     # 9-11. Scans
     letter = [("h", "Notice to residents"),
@@ -1167,16 +1173,14 @@ def gen_images():
          ("old.jpg", upright), ("new.jpg", sideways), {},
          notes=["old.jpg is stored upright (800 x 600, Orientation 1). new.jpg stores the same "
                 "picture turned on its side (600 x 800) with EXIF Orientation 6, so it displays "
-                "upright. After IMG-2 both are the same picture."],
-         open_questions=["OQ-10"])
+                "upright. After IMG-2 both are the same picture."])
 
     small = base.resize((400, 300), Image.LANCZOS)
     emit("img-11-different-size", cat, "Different size", "Dimensions", "find-it",
          ("old.png", png_bytes(base)), ("new.png", png_bytes(small)),
          {"changes": [change("Dimensions changed", "Metadata", whole,
                              oldValue="800 × 600", newValue="400 × 300")]},
-         notes=["The same picture saved at half the width and height."],
-         open_questions=["OQ-11"])
+         notes=["The same picture saved at half the width and height."])
 
     body = jpeg_bytes(photo, 92)
     emit("img-12-camera-data-edited", cat, "Camera data edited", "Metadata", "find-it",
@@ -1220,7 +1224,8 @@ def gen_svg():
          {"changes": [
              change("Element changed", "SVG element", "g#logo › rect#badge",
                     attribute="fill", oldValue="#1e6fd9", newValue="#d93a1e"),
-             area("Area changed", 1, (40, 40, 120, 80), SVG_SIZE)]})
+             area("Area changed", 1, (40, 40, 120, 80), SVG_SIZE)]},
+         decisions=["OQ-18"])
 
     ellipse = '    <ellipse cx="300" cy="190" rx="40" ry="20" fill="#444444"/>\n'
     emit("svg-02-shape-added", cat, "Shape added", "Elements", "find-it",
@@ -1228,7 +1233,8 @@ def gen_svg():
          {"changes": [
              change("Element added", "SVG element", "g#logo › ellipse",
                     newValue=ellipse.strip()),
-             area("Area added", 1, (260, 170, 80, 40), SVG_SIZE)]})
+             area("Area added", 1, (260, 170, 80, 40), SVG_SIZE)]},
+         decisions=["OQ-18"])
 
     reordered = (
         '<svg viewBox="0 0 400 300" height="300" width="400" xmlns="http://www.w3.org/2000/svg">\n'
@@ -1253,12 +1259,12 @@ def gen_svg():
     emit("svg-04-text-edited", cat, "Text edited", "SVG text", "find-it",
          ("old.svg", base), ("new.svg", svg(caption="Version 2")),
          {"changes": [
-             change("Text changed", "SVG element", "text#caption", oldValue="Version 1",
+             change("Text changed", "Text", "text#caption", oldValue="Version 1",
                     newValue="Version 2", wordsRemoved=["1"], wordsAdded=["2"]),
              area("Area changed", 1, (260, 228, 110, 28), SVG_SIZE)]},
          notes=["The visual area box covers the whole caption; a reported box that overlaps "
                 "it matches."],
-         open_questions=["OQ-13"])
+         decisions=["OQ-18"])
 
     emit("svg-05-shape-moved", cat, "Shape moved", "Position", "find-it",
          ("old.svg", base), ("new.svg", svg(dot=(300, 160))),
@@ -1266,7 +1272,7 @@ def gen_svg():
                              oldValue="cx=300 cy=80", newValue="cx=300 cy=160")],
           "unscored": ["visual answer"]},
          notes=["circle#dot moves 80 px down the canvas. Its place in the file is unchanged."],
-         open_questions=["OQ-14"])
+         decisions=["OQ-14"])
 
 
 # --------------------------------------------------------------------------
@@ -1293,7 +1299,7 @@ def gen_unsafe():
          {"outcome": "refuse", "file": "new", "detectedType": "PNG", "message": MSG_CANT_PAIR},
          notes=["new.pdf is really a PNG. IN-3 must detect PNG from the bytes. A PDF and a PNG "
                 "cannot be paired (locked decision 6), so the pairing message appears."],
-         open_questions=["OQ-15"])
+         decisions=["OQ-15"])
 
     minutes = [w_para("Meeting minutes", style="Heading1"),
                w_para("The board met on the third of February to agree the budget.")]
@@ -1301,11 +1307,10 @@ def gen_unsafe():
     emit("unsafe-03-docx-zip-bomb", cat, "Word file that unpacks to something enormous",
          "Safety", "safety",
          ("old.docx", build_docx(minutes, "Meeting minutes")), ("new.docx", bomb),
-         {"outcome": "refuse", "file": "new", "message": None, "unscored": ["message"]},
+         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
          notes=[f"new.docx is {len(bomb):,} bytes but word/document.xml unpacks to over 1 GiB "
                 "(a giant XML comment). It must be refused before unpacking it all, without "
-                "crashing or freezing the page."],
-         open_questions=["OQ-16"])
+                "crashing or freezing the page."])
 
     script = ("  <script>alert('DiffDoc answer key: this script must never run')</script>\n")
     emit("unsafe-04-svg-with-script", cat, "SVG with a script inside", "Safety", "safety",
@@ -1323,14 +1328,13 @@ def gen_unsafe():
     emit("unsafe-05-over-every-limit", cat, "File over every limit", "Limits", "safety",
          ("old.pdf", good), ("new.pdf", None),
          {"outcome": "refuse", "file": "new",
-          "messagePattern": r"^This file is \d+ MB\. DiffDoc compares files up to 50 MB\.$",
-          "message": None},
+          "message": "This file is 53 MB. DiffDoc compares files up to 50 MB."},
          notes=["new.pdf is not stored. It is built on demand by "
-                f"{OVERSIZED_BUILDER}: about 53 MB and 412 pages, so it breaks the 50 MB "
-                "file limit and the 300-page limit (and the phone warning thresholds).",
+                f"{OVERSIZED_BUILDER}: 53,411,808 bytes (53 MB, where MB is 1,000,000 "
+                "bytes, SPEC 7) and 412 pages, so it breaks the 50 MB file limit and the "
+                "300-page limit (and the phone warning thresholds).",
                 "The size check runs first and needs no parsing, so the size message is expected, "
-                "before any comparison starts (IN-5)."],
-         open_questions=["OQ-17"])
+                "before any comparison starts (IN-5)."])
 
 
 def main():

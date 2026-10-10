@@ -25,8 +25,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
     "Same position and same display size, different picture."
   ],
-  "openQuestions": []
+  "decisions": []
 }

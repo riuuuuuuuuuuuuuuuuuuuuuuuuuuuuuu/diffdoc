@@ -48,9 +48,15 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
   "notes": [
     "One page, two columns. The content stream draws the right column first, then the title, then the left column, so the reader must rebuild reading order.",
     "Changes must come out in reading order: left column edit first, then right column."
   ],
-  "openQuestions": []
+  "decisions": []
 }

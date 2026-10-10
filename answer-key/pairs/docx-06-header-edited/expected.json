@@ -27,9 +27,15 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
     "The body text is identical. The change must not be reported as body text.",
     "No page breaks, so the page is not known and the location is plain \"Header\" (SPEC section 5)."
   ],
-  "openQuestions": []
+  "decisions": []
 }

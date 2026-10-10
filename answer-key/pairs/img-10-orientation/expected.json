@@ -18,10 +18,14 @@
   "outcome": "compare",
   "changes": [],
   "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
   "notes": [
     "old.jpg is stored upright (800 x 600, Orientation 1). new.jpg stores the same picture turned on its side (600 x 800) with EXIF Orientation 6, so it displays upright. After IMG-2 both are the same picture."
   ],
-  "openQuestions": [
-    "OQ-10"
-  ]
+  "decisions": []
 }

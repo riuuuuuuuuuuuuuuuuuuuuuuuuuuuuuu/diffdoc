@@ -26,8 +26,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
     "All content is scaled to 125% around the centre. Canvas size is unchanged."
   ],
-  "openQuestions": []
+  "decisions": []
 }

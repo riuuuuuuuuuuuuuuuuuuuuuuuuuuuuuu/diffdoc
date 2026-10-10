@@ -38,6 +38,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 2,
+    "removed": 0,
+    "modified": 0
+  },
   "notes": [],
-  "openQuestions": []
+  "decisions": [
+    "OQ-18"
+  ]
 }

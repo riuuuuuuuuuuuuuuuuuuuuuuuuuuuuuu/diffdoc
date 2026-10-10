@@ -245,7 +245,7 @@
       "old": "pairs/pdf-08-header-footer-edited/old.pdf",
       "new": "pairs/pdf-08-header-footer-edited/new.pdf",
       "expected": "pairs/pdf-08-header-footer-edited/expected.json",
-      "changeCount": 6
+      "changeCount": 2
     },
     {
       "id": "pdf-09-scanned-text-edited",

@@ -39,8 +39,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
     "Both files are image-only scans with no text layer. One word differs."
   ],
-  "openQuestions": []
+  "decisions": []
 }

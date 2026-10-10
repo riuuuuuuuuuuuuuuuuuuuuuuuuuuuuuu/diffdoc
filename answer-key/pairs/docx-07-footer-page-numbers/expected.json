@@ -18,11 +18,17 @@
   "outcome": "compare",
   "changes": [],
   "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
   "notes": [
     "Three pages, footer 'Page {PAGE} of {NUMPAGES}' built from Word fields.",
     "The only byte difference is the cached result of the PAGE field (Word stores whichever page it last rendered: 1 in old, 3 in new). The page numbers simply count up, so this is not a change (SPEC 3.6)."
   ],
-  "openQuestions": [
+  "decisions": [
     "OQ-8"
   ]
 }

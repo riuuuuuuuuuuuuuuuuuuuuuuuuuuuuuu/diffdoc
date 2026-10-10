@@ -23,8 +23,14 @@
   ],
   "mustRender": true,
   "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
   "notes": [
     "new.svg is old.svg plus a <script> element and an onload handler. Both are harmless alerts. SVG-1 strips them before anything else, so after cleaning the two files are the same and no change is reported. The picture is still drawn."
   ],
-  "openQuestions": []
+  "decisions": []
 }

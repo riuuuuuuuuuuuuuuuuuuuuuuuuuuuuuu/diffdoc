@@ -39,8 +39,16 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
   "notes": [
     "Dates moved to the top and Bread moved to the bottom. Apples, Cheese, Eggs and Flour keep their relative order, so exactly two items moved."
   ],
-  "openQuestions": []
+  "decisions": [
+    "OQ-6"
+  ]
 }

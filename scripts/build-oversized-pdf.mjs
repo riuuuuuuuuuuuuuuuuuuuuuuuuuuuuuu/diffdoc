@@ -1,6 +1,6 @@
 // Builds new.pdf for the answer-key pair "unsafe-05-over-every-limit".
 //
-// The file is about 53 MB and has 412 pages, so it breaks the 50 MB file limit
+// The file is 53 MB (53,411,808 bytes) and has 412 pages, so it breaks the 50 MB file limit
 // and the 300-page limit at once. It is too big to keep in the repo, so it is
 // built here on demand and ignored by git. Output is deterministic.
 //
@@ -15,7 +15,9 @@ export const OVERSIZED_PDF = join(root, 'answer-key/pairs/unsafe-05-over-every-l
 
 const PAGES = 412;
 const SIDE = 7300; // 7300 x 7300 greyscale image, stored uncompressed: 53,290,000 bytes
-const MIN_BYTES = 50 * 1024 * 1024;
+const MIN_BYTES = 50_000_000; // the 50 MB limit; MB is 1,000,000 bytes (SPEC section 7)
+// expected.json expects "This file is 53 MB.", so the size must round to 53 MB.
+const EXPECTED_MB = 53;
 
 function build() {
   const objects = []; // objects[i] is object number i + 1
@@ -69,7 +71,9 @@ export function ensureOversizedPdf() {
     return statSync(OVERSIZED_PDF).size;
   }
   const pdf = build();
-  if (pdf.length <= MIN_BYTES) throw new Error(`oversized PDF is only ${pdf.length} bytes`);
+  if (Math.round(pdf.length / 1_000_000) !== EXPECTED_MB) {
+    throw new Error(`oversized PDF is ${pdf.length} bytes, expected about ${EXPECTED_MB} MB`);
+  }
   writeFileSync(OVERSIZED_PDF, pdf);
   return pdf.length;
 }

@@ -29,10 +29,16 @@
     "visual answer"
   ],
   "outcome": "compare",
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
     "circle#dot moves 80 px down the canvas. Its place in the file is unchanged."
   ],
-  "openQuestions": [
+  "decisions": [
     "OQ-14"
   ]
 }

@@ -29,8 +29,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
     "Old order Deck, Steelwork, Joints, Bearings. New order Deck, Bearings, Steelwork, Joints. Only the Bearings page moved; the others keep their relative order. No text change may be reported."
   ],
-  "openQuestions": []
+  "decisions": []
 }

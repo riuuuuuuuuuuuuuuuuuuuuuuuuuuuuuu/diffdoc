@@ -18,8 +18,14 @@
   "outcome": "compare",
   "changes": [],
   "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
   "notes": [
     "new.jpg is old.jpg decoded and saved again at quality 85 (old was 92). Only compression noise differs. Scored at the default sensitivity."
   ],
-  "openQuestions": []
+  "decisions": []
 }

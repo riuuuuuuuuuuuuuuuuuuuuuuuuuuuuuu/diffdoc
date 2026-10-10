@@ -40,8 +40,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
   "notes": [
     "All content moves 30 px left and 20 px down, and the blue circle turns orange. The area box is given in new-image coordinates."
   ],
-  "openQuestions": []
+  "decisions": []
 }

@@ -21,8 +21,14 @@
   "outcome": "compare",
   "changes": [],
   "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
   "notes": [
     "Same text scanned twice with different skew, blur noise and speckles."
   ],
-  "openQuestions": []
+  "decisions": []
 }

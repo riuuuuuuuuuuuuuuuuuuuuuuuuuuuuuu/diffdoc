@@ -27,8 +27,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
     "new.webp is lossless; every pixel matches old.png."
   ],
-  "openQuestions": []
+  "decisions": []
 }

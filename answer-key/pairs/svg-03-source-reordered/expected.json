@@ -27,9 +27,15 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
     "Attribute order and indentation change everywhere; those are not changes. circle#dot moves from second to last child of g#logo. It overlaps nothing, so the picture is identical.",
     "Source answer: one Element moved. Visual answer: no changes."
   ],
-  "openQuestions": []
+  "decisions": []
 }

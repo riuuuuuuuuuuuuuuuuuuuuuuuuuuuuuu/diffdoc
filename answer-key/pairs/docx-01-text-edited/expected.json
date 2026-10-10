@@ -33,8 +33,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
     "No page breaks, so the page is not known and the heading form is used (SPEC section 5)."
   ],
-  "openQuestions": []
+  "decisions": []
 }

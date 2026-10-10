@@ -33,8 +33,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 2,
+    "removed": 0,
+    "modified": 0
+  },
   "notes": [
     "Headings are unnumbered so the new section does not renumber the ones after it."
   ],
-  "openQuestions": []
+  "decisions": []
 }

@@ -19,7 +19,7 @@
     {
       "type": "Modified",
       "label": "Text changed",
-      "contentType": "SVG element",
+      "contentType": "Text",
       "location": "text#caption",
       "oldValue": "Version 1",
       "newValue": "Version 2",
@@ -45,10 +45,16 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
   "notes": [
     "The visual area box covers the whole caption; a reported box that overlaps it matches."
   ],
-  "openQuestions": [
-    "OQ-13"
+  "decisions": [
+    "OQ-18"
   ]
 }

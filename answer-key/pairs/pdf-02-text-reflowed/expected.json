@@ -18,8 +18,14 @@
   "outcome": "compare",
   "changes": [],
   "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
   "notes": [
     "Identical text. The new file has a larger bottom margin, so the last lines of page 1 flow onto page 2. A paragraph is split across the page break in both files, at different points. Both files have 2 pages."
   ],
-  "openQuestions": []
+  "decisions": []
 }

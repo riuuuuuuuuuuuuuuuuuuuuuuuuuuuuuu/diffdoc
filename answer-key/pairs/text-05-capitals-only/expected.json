@@ -20,9 +20,17 @@
   "outcome": "compare",
   "changes": [],
   "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
   "notes": [
     "Only letter case differs.",
     "Scored with the ignore-capitals switch on, as SPEC section 10 says."
   ],
-  "openQuestions": []
+  "decisions": [
+    "OQ-6"
+  ]
 }

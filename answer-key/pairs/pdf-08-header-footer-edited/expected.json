@@ -23,25 +23,7 @@
       "location": "Header, page 1",
       "oldValue": "Northwind Ltd | Quarterly report",
       "newValue": "Northwind Ltd | Annual report",
-      "group": "header"
-    },
-    {
-      "type": "Modified",
-      "label": "Header changed",
-      "contentType": "Text",
-      "location": "Header, page 2",
-      "oldValue": "Northwind Ltd | Quarterly report",
-      "newValue": "Northwind Ltd | Annual report",
-      "group": "header"
-    },
-    {
-      "type": "Modified",
-      "label": "Header changed",
-      "contentType": "Text",
-      "location": "Header, page 3",
-      "oldValue": "Northwind Ltd | Quarterly report",
-      "newValue": "Northwind Ltd | Annual report",
-      "group": "header"
+      "runsThroughout": true
     },
     {
       "type": "Modified",
@@ -50,34 +32,20 @@
       "location": "Footer, page 1",
       "oldValue": "Confidential | Page 1 of 3",
       "newValue": "Internal use | Page 1 of 3",
-      "group": "footer"
-    },
-    {
-      "type": "Modified",
-      "label": "Footer changed",
-      "contentType": "Text",
-      "location": "Footer, page 2",
-      "oldValue": "Confidential | Page 2 of 3",
-      "newValue": "Internal use | Page 2 of 3",
-      "group": "footer"
-    },
-    {
-      "type": "Modified",
-      "label": "Footer changed",
-      "contentType": "Text",
-      "location": "Footer, page 3",
-      "oldValue": "Confidential | Page 3 of 3",
-      "newValue": "Internal use | Page 3 of 3",
-      "group": "footer"
+      "runsThroughout": true
     }
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
   "notes": [
-    "The same header and footer edit repeats on all 3 pages. Each page is one change; the three share a group so the list can show them as one line (RES-4).",
+    "The same header and footer edit repeats on all 3 pages. Each is one change, located at the first page and marked as running throughout (SPEC 3.6).",
     "Page numbers count up 1, 2, 3 in both files and are not a change."
   ],
-  "openQuestions": [
-    "OQ-9"
-  ]
+  "decisions": []
 }

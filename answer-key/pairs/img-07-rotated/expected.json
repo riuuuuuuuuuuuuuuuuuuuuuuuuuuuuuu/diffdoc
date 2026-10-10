@@ -27,8 +27,14 @@
   ],
   "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
     "All content is turned 15 degrees clockwise around the centre. Canvas size is unchanged."
   ],
-  "openQuestions": []
+  "decisions": []
 }

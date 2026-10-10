@@ -4,7 +4,8 @@
 // The engine does not exist yet. For now this checks that every pair in
 // answer-key/index.json is present and that each expected.json only uses
 // labels, change types and content types from SPEC.md sections 3 and 4, and
-// gives every change a location (section 5).
+// gives every change a location (section 5). It also checks area position
+// words (3.8), summary counts (4) and that every refusal has an exact message (8).
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -35,6 +36,9 @@ const LABEL_TYPE = new Map(
 );
 const CONTENT_TYPES = new Set(['Text', 'Formatting', 'Image', 'Table', 'Page', 'Metadata', 'SVG element']);
 const KINDS = new Set(['find-it', 'leave-alone', 'safety']);
+// SPEC 3.8: area positions on a three-by-three grid.
+const AREA_POSITIONS = new Set(['top left', 'top centre', 'top right', 'middle left', 'centre',
+  'middle right', 'bottom left', 'bottom centre', 'bottom right']);
 
 // The oversized PDF is not stored in the repo; build it if it is missing.
 ensureOversizedPdf();
@@ -61,9 +65,23 @@ for (const pair of index.pairs) {
     if (typeof c.location !== 'string' || !c.location) {
       problems.push(`${pair.id}: "${c.label}" has no location (SPEC section 5)`);
     }
+    const area = /^Area (\d+) · (.+)$/.exec(c.location ?? '');
+    if (area && !AREA_POSITIONS.has(area[2])) {
+      problems.push(`${pair.id}: area position "${area[2]}" is not on the SPEC 3.8 grid`);
+    }
     if (!CONTENT_TYPES.has(c.contentType)) {
       problems.push(`${pair.id}: content type "${c.contentType}" is not in SPEC section 4`);
     }
+  }
+  // SPEC section 4: the summary counts individual changes; grouping never changes it.
+  if (exp.outcome === 'compare') {
+    const count = (t) => exp.changes.filter((c) => c.type === t).length;
+    const want = { total: exp.changes.length, added: count('Added'), removed: count('Removed'), modified: count('Modified') };
+    if (JSON.stringify(exp.summary) !== JSON.stringify(want)) {
+      problems.push(`${pair.id}: summary does not count every individual change`);
+    }
+  } else if (typeof exp.message !== 'string' || !exp.message) {
+    problems.push(`${pair.id}: refused pair has no exact SPEC section 8 message`);
   }
 }
 
