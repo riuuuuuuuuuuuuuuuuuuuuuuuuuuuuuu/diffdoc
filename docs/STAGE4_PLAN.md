@@ -22,18 +22,16 @@ old file has no colour; docx-07's footer has real PAGE and NUMPAGES fields,
 cached "Page 1 of 3" (old) and "Page 3 of 3" (new). Expected answers are
 unchanged. Note in `answer-key/README.md`.
 
-**Still open, not changed:**
+**Also done:**
 
-- The `files.*.bytes` sizes in those three `expected.json` files still hold
-  the old file sizes (eval does not read them). Rerunning the generator
-  rewrites them; they were reverted because expected.json may not change
-  without your approval.
-- `pdf-11-scanned-vs-digital`: the old (digital) file's title is
-  "DiffDoc answer key", the new (scanned) file's is "Scanned document". With
-  titles compared (decision 41), DiffDoc would correctly report a Document
-  property changed, which the pair does not expect. It is a Stage 7 pair, so
-  it does not block Part B or C, but the generator or the pair needs a
-  decision before Stage 7.
+- The `files.*.bytes` sizes in those three `expected.json` files now match
+  the regenerated files (commit 8b24ab9, approved: a size is a fact about the
+  file, not an answer).
+- `pdf-11-scanned-vs-digital`: the digital old file now has the same title as
+  the scanned new file, "Scanned document", so no accidental Document property
+  changed can appear (commit 635e413). Every Word and PDF pair was checked for
+  differences in title, subject, author, keywords, description and category;
+  none remain in a pair that is compared.
 
 Every other docx and PDF pair was checked with python-docx and pdfminer.six
 and matches what its expected.json relies on (see the report of 2026-10-11).
@@ -307,11 +305,5 @@ Word page message and page count (38), "Start of document" (39), zip limits
 (40), document properties (41), Word pages (42), bullets and nesting (43) and
 Word rows on the result screen (44).
 
-Still open:
-
-1. The stale `files.*.bytes` sizes in `docx-01`, `docx-02` and `docx-07`
-   `expected.json` (section 0). May the generator's own output for those three
-   fields be committed? Nothing else in them changes.
-2. `pdf-11`'s differing title (section 0). Make the scanned file's title match
-   the digital one in the generator, or add the Document property changed to
-   the pair? Needed before Stage 7, not before Part B or C.
+The two answer-key points raised afterwards (stale file sizes, pdf-11's
+title) are done; see section 0. No question is open.
