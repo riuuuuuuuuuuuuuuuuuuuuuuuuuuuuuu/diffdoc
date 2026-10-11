@@ -10,4 +10,12 @@ export const LIMITS = {
   svgBytes: 10_000_000,
   phoneWarningPages: 100,
   phoneWarningMegapixels: 25,
+  // A Word file is a zip; these stop a zip bomb (SPEC Stage 4 decision 40).
+  // Checked against the sizes the zip declares and again against the real
+  // bytes while unpacking.
+  zipEntries: 2_000,
+  zipUnpackedBytes: 200_000_000,
+  zipCompressionRatio: 100,
+  /** The ratio check starts once a file has unpacked past this many bytes. */
+  zipRatioAfterBytes: 1_000_000,
 } as const;

@@ -12,28 +12,31 @@ removes what we do not use.
 
 ---
 
-## 0. Blocking: three Word answer-key pairs are broken
+## 0. Answer-key checks (done)
 
-`docx-01-text-edited`, `docx-02-formatting-only` and
-`docx-07-footer-page-numbers` contain Word markup written as **visible text**.
-In `tools/answer-key/generate.py`, `w_para(content)` wraps any string in
-`w_run(...)`, which escapes it. When a caller passes ready-made run XML (also a
-string), that XML is escaped and stored inside a `<w:t>`. Word then shows a
-paragraph that literally reads
-`<w:r><w:t xml:space="preserve">All figures in this plan are estimates…`.
+**Fixed (commit "Answer key: fix docx generator escaping").** `w_para` in the
+generator escaped ready-made run XML into visible text in `docx-01`, `docx-02`
+and `docx-07`. The generator is fixed and the six files regenerated; checked
+with python-docx: docx-02's new file has "estimates" in red (FF0000) and the
+old file has no colour; docx-07's footer has real PAGE and NUMPAGES fields,
+cached "Page 1 of 3" (old) and "Page 3 of 3" (new). Expected answers are
+unchanged. Note in `answer-key/README.md`.
 
-Effect on each pair:
+**Still open, not changed:**
 
-| Pair | What the file really contains | What a correct reader reports | Expected |
-| --- | --- | --- | --- |
-| docx-01 | The unchanged "estimates" paragraph is markup text, the same on both sides | Text changed (March to May), as expected | Passes; the file is still wrong |
-| docx-02 | Old: one markup-text paragraph. New: a different, longer markup-text paragraph. No colour anywhere | One Text changed | Formatting changed, colour, "estimates". **Cannot pass honestly** |
-| docx-07 | The footer is markup text containing `<w:t>1</w:t>` in old and `<w:t>3</w:t>` in new. No PAGE field exists | One Footer changed | No changes. **Cannot pass honestly** |
+- The `files.*.bytes` sizes in those three `expected.json` files still hold
+  the old file sizes (eval does not read them). Rerunning the generator
+  rewrites them; they were reverted because expected.json may not change
+  without your approval.
+- `pdf-11-scanned-vs-digital`: the old (digital) file's title is
+  "DiffDoc answer key", the new (scanned) file's is "Scanned document". With
+  titles compared (decision 41), DiffDoc would correctly report a Document
+  property changed, which the pair does not expect. It is a Stage 7 pair, so
+  it does not block Part B or C, but the generator or the pair needs a
+  decision before Stage 7.
 
-The expected answers are right; the files do not match them. The fix is in the
-generator (let `w_para` accept run XML without escaping it), then regenerate.
-The `expected.json` files would not change. I have not touched the answer key.
-This needs your decision before Part B (question 1).
+Every other docx and PDF pair was checked with python-docx and pdfminer.six
+and matches what its expected.json relies on (see the report of 2026-10-11).
 
 ---
 
@@ -81,20 +84,25 @@ The reader counts pages from what the file does store:
   which Word writes on every save but generated files usually lack.
 
 If the file has any of these, every block gets "Page N" (1 plus the breaks
-before it). If it has none, the page is not known and every block gets
-`Under "heading"`: the text of the nearest heading above it. `docx-01` has no
+before it). A Word page number therefore means "the page as Word last laid
+out the file" (decision 42). If it has none, the page is not known and every
+block gets `Under "heading"`: the text of the nearest heading above it, or
+"Start of document" when there is no heading above it (decision 39, a small
+extension of section 5, added to `location.ts` in Part B). `docx-01` has no
 breaks and expects `Under "2. Timeline"`; `docx-07` has two hard breaks and
-three pages. A block above the first heading in a file with no breaks has no
-heading to name (question 4).
+three pages.
 
 ### 1.4 Zip protection
 
-Done while unpacking, before any XML is read. Nothing trusts the sizes the zip
-claims: every entry is inflated in chunks of 16 KB and the real output is
-counted, so the most a single chunk can produce is about 17 MB (deflate's
+Each check runs twice: first on the sizes the zip's file list declares
+(before anything is inflated), then on the real bytes while unpacking. The
+declared numbers are never trusted alone: every entry is inflated in chunks of
+16 KB and the real output is counted, so the most a single chunk can produce is about 17 MB (deflate's
 limit is roughly 1,032 to 1).
 
-| Check | Suggested limit | Why this number |
+Approved (decision 40), and now in `limits.ts`:
+
+| Check | Limit | Why this number |
 | --- | --- | --- |
 | Files in the zip | 2,000 | A real Word file has 10 to a few hundred parts. Read from the file list at the end, before anything is inflated |
 | Total unpacked size | 200 MB | Four times the 50 MB file limit. Images do not compress, so a 50 MB file of pictures unpacks to about 50 MB; text XML for 300 pages is a few tens of MB |
@@ -104,8 +112,7 @@ Only the parts we read are inflated (document, styles, numbering, headers,
 footers, relationships, core properties; images in Stage 6). A zip refused by
 these checks gets "This file couldn't be opened safely, so DiffDoc stopped."
 (`unsafe-03`). A zip that cannot be read at all, or XML that does not parse,
-gets "This file is damaged and couldn't be opened." The limits go in
-`limits.ts` with the others (question 5).
+gets "This file is damaged and couldn't be opened." 
 
 ### 1.5 Reading the rest
 
@@ -115,7 +122,11 @@ gets "This file is damaged and couldn't be opened." The limits go in
 - Lists: paragraphs with numbering properties; level from `w:ilvl`, ordered or
   not from the numbering definition.
 - Formatting: run properties, over character style, over paragraph style, over
-  document defaults. Colour "automatic" when none is set.
+  document defaults. Colour "automatic" when none is set. Card values follow
+  decision 37: wording for bold, italic and underline; the property's own old
+  and new values for font, size and colour.
+- Lists: a bullet becoming a number, or a change of nesting depth, is not
+  reported (decision 43, a known limit).
 - Tables: rows and cells in order. The first row names the columns for Table
   row changed (`docx-03` expects "Revenue (EUR)" and its table has no
   header-row flag).
@@ -124,8 +135,13 @@ gets "This file is damaged and couldn't be opened." The limits go in
 - Headers and footers: compared apart from the body (DOC-8). Location
   "Header, page N" when pages are known, else plain "Header".
 - Page count for the 300-page limit: `docProps/app.xml` when Word stored it,
-  else the page count from 1.3. Checked right after unpacking, before any
-  comparing.
+  else the page count from 1.3. If neither gives a count, there is no page
+  check, and every other limit still applies. Checked right after unpacking,
+  before any comparing. Over 300: "This Word file has 412 pages. DiffDoc
+  compares up to 300 pages." (decision 38).
+- Document properties: title, subject, author, keywords, description and
+  category from `docProps/core.xml`. Never dates, revision numbers or "last
+  modified by" (decision 41).
 
 ---
 
@@ -217,8 +233,9 @@ pages." (IN-5: before comparing, never halfway). The 50 MB check already ran
 earlier, at the front desk. This lives in the PDF reader, the first thing it
 does after opening.
 
-Document properties come from the PDF's information dictionary (title, author,
-subject, keywords). Formatting (bold and italic from font names, size from the
+Document properties come from the PDF's information dictionary: title, author,
+subject and keywords (decision 41; a PDF has no description or category
+there). Formatting (bold and italic from font names, size from the
 text matrix) is read but treated carefully; see risks.
 
 ---
@@ -233,7 +250,7 @@ text matrix) is read but treated carefully; see risks.
 | Formatting read from PDF font names gives false Formatting changed cards (subset fonts like `ABCDEF+Arial-Bold`, synthetic bold) | PDF | No answer-key pair covers PDF formatting; every PDF find-it pair would show it as a false alarm. Unit tests on font names |
 | Style inheritance done wrong gives false or missed Formatting changed | Word | `docx-02`, and `docx-01`/`docx-08`, which must show no formatting cards |
 | Page or heading location wrong | Word | `docx-01`, `docx-05`, `docx-08` locations |
-| Fields (PAGE) compared as text | Word | `docx-07` (once its file is fixed) |
+| Fields (PAGE) compared as text | Word | `docx-07` |
 | Zip bomb inflated or page frozen | Word | `unsafe-03`, plus a test that the refusal comes after a bounded number of bytes |
 | A damaged PDF crashes the worker | PDF | `unsafe-01` |
 | pdf.js size slows the first comparison | PDF | Load pdf.js only for PDFs (PERF-4), checked in the build output |
@@ -253,16 +270,16 @@ Each step is one commit, with tests, and keeps `npm run check` green.
    document's paragraphs and runs as plain paragraphs with "Under heading" or
    "Page N" locations. Remove DOCX from NOT_BUILT_YET. `docx-01` passes.
 3. Headings and lists from styles and numbering. `docx-08` passes.
-4. Formatting from runs, styles and defaults. `docx-02` passes once its file is
-   fixed.
+4. Formatting from runs, styles and defaults. `docx-02` passes.
 5. Tables in the reader and a table comparer (Table added/removed, Table row
    added/removed/changed/moved, cells named by the first row). `docx-03`,
    `docx-04` pass.
 6. Headers, footers and page fields, and a header/footer comparer.
-   `docx-06`, `docx-07` (once fixed) pass.
+   `docx-06`, `docx-07` pass.
 7. Document properties from `docProps/core.xml`, the page count and the
-   300-page check.
-8. Word on the result screen (no line numbers; see question 9).
+   300-page check with the Word message.
+8. Word on the result screen: each row shows "p. 4" when its page is known
+   and nothing otherwise (decision 44).
 
 **Part C, PDF**
 
@@ -284,32 +301,17 @@ and C1. `pdf-04` to `pdf-07` (pages and layout) stay Stage 6 and
 
 ## 5. Questions
 
-1. **Broken Word answer-key files (section 0).** May I fix `w_para` in the
-   generator and regenerate `docx-01`, `docx-02` and `docx-07`? The expected
-   answers stay the same; only the files change.
-2. **Formatting changed values.** `md-03` gives the block's wording as old and
-   new value; `docx-02` gives the property's values ("automatic", "#FF0000").
-   Both fit one rule: for on/off properties (bold, italic, underline) the values
-   are the wording; for font, size and colour they are the property's old and
-   new values, with "automatic" for no colour set. Shall I use that rule?
-3. **Too many pages in a Word file.** The section 8 message says "This PDF has
-   412 pages." What should a Word file over 300 pages say? Suggestion: "This
-   Word file has 412 pages. DiffDoc compares up to 300 pages."
-4. **Word location before the first heading** when the page is not known.
-   There is no heading to name. Suggestion: "Page 1", since content before any
-   page break is on page 1.
-5. **Zip limits.** Are 2,000 files, 200 MB unpacked and 100 to 1 (past 1 MB)
-   right, and may they go in `limits.ts` beside the section 7 limits?
-6. **Which document properties count.** Suggestion: title, subject, author,
-   keywords, description and category. Not dates, revision number, "last
-   modified by" or the program that made the file, which change on every save
-   and would fail leave-alone pairs.
-7. **When a Word page is known.** Is it right to count pages from hard breaks,
-   page-break-before, new-page section breaks and Word's last-rendered page
-   breaks, and to use "Under heading" only when a file has none of them?
-8. **Bullets, numbers and nesting.** Markdown and Word list items changing from
-   bullets to numbers, or changing depth, are not reported (Stage 4 decision
-   29). Should they be a Style changed instead?
-9. **Word on the result screen.** Word has no line numbers. Suggestion: the
-   same Side by Side and Redline views, each row showing its page ("p. 4") when
-   known and nothing otherwise.
+Answered on 2026-10-11 and recorded as Stage 4 decisions 37 to 44 in
+`docs/SPEC.md`: the generator fix (done), Formatting changed values (37), the
+Word page message and page count (38), "Start of document" (39), zip limits
+(40), document properties (41), Word pages (42), bullets and nesting (43) and
+Word rows on the result screen (44).
+
+Still open:
+
+1. The stale `files.*.bytes` sizes in `docx-01`, `docx-02` and `docx-07`
+   `expected.json` (section 0). May the generator's own output for those three
+   fields be committed? Nothing else in them changes.
+2. `pdf-11`'s differing title (section 0). Make the scanned file's title match
+   the digital one in the generator, or add the Document property changed to
+   the pair? Needed before Stage 7, not before Part B or C.
