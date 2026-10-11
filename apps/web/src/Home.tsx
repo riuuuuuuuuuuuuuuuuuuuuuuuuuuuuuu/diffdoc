@@ -1,7 +1,7 @@
 // The home screen from docs/mockup.jpg: two upload boxes, Compare Files, the
 // V1 format cards. Runs the front desk, then the comparison in the worker.
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { MESSAGES, checkFiles, detectFormat, type InputFile } from '@diffdoc/engine';
+import { MESSAGES, checkFiles, detectFormat, readFile, type InputFile, type Refusal } from '@diffdoc/engine';
 import { comparer, formatSize } from './comparer.ts';
 import type { Shown } from './Result.tsx';
 import { CloseIcon, FileIcon, ImageIcon, PenIcon, ShieldIcon, SwapIcon, UploadIcon } from './icons.tsx';
@@ -31,10 +31,12 @@ type Phase =
   /** Every message shown here is an engine MESSAGES string, word for word. */
   | { readonly kind: 'stopped'; readonly message: string; readonly file?: Side | 'both' };
 
-export async function readChosen(file: File): Promise<Chosen> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const detected = detectFormat(bytes, file.name);
-  return { input: { name: file.name, bytes }, type: detected.supported ? detected.format.toUpperCase() : undefined };
+/** Reads a file the user picked, unless the front desk refuses it first (IN-5): a refused file is never loaded. */
+export async function readChosen(file: File, side: Side): Promise<Chosen | Refusal> {
+  const read = await readFile(file, side);
+  if (read.kind === 'refused') return read;
+  const detected = detectFormat(read.file.bytes, read.file.name);
+  return { input: read.file, type: detected.supported ? detected.format.toUpperCase() : undefined };
 }
 
 function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
@@ -108,7 +110,13 @@ export function Home({ files, setFiles, onResult }: {
   const choose = async (side: Side, file: File) => {
     setPhase({ kind: 'reading' });
     try {
-      const chosen = await readChosen(file);
+      const chosen = await readChosen(file, side);
+      if ('kind' in chosen) {
+        // Refused before it was read, so that box is left empty.
+        setFiles((f) => ({ ...f, [side]: undefined }));
+        setPhase({ kind: 'stopped', message: chosen.message, file: side });
+        return;
+      }
       setFiles((f) => ({ ...f, [side]: chosen }));
       setPhase({ kind: 'idle' });
     } catch {
@@ -175,6 +183,9 @@ export function Home({ files, setFiles, onResult }: {
         </button>
         {box('new')}
       </div>
+
+      {/* UI-6: a plain indicator while a chosen file is read. */}
+      {phase.kind === 'reading' && <p className="message" role="status">Reading file…</p>}
 
       {phase.kind === 'stopped' && (
         <p className={`message${phase.message === MESSAGES.cancelled ? '' : ' message--error'}`} role="alert">

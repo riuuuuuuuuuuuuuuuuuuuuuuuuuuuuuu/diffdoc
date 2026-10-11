@@ -11,7 +11,7 @@ export * from './model/limits.ts';
 export * from './model/result.ts';
 
 export { compareFiles, type CompareHooks } from './compare.ts';
-export { checkFiles, canPair, type InputFile, type Accepted } from './intake/intake.ts';
+export { checkFiles, canPair, readFile, type InputFile, type Accepted, type FileSource, type ReadFile } from './intake/intake.ts';
 export { detectFormat, extensionOf, type Detection } from './intake/detect.ts';
 export { normalizeText, type CompareOptions } from './compare/options.ts';
 export { changedWords } from './compare/words.ts';

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkFiles } from './intake.ts';
-import { detectFormat } from './detect.ts';
+import { checkFiles, readFile, type FileSource } from './intake.ts';
+import { HEAD_BYTES, detectFormat } from './detect.ts';
 import { MESSAGES } from '../model/messages.ts';
 
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -14,6 +14,9 @@ test('detects the real type from the bytes (IN-3)', () => {
   assert.deepEqual(detectFormat(bytes('<?xml version="1.0"?>\n<svg xmlns="x"/>'), 'a.txt'), { supported: true, format: 'svg' });
   assert.deepEqual(detectFormat(bytes('hello'), 'a.txt'), { supported: true, format: 'txt' });
   assert.deepEqual(detectFormat(bytes('# hi'), 'a.md'), { supported: true, format: 'md' });
+  assert.deepEqual(detectFormat(bytes('hello'), 'A.TXT'), { supported: true, format: 'txt' });
+  assert.deepEqual(detectFormat(bytes('a,b'), 'a.csv'), { supported: false });
+  assert.deepEqual(detectFormat(PDF, 'README'), { supported: true, format: 'pdf' });
   assert.deepEqual(detectFormat(new Uint8Array([1, 0, 2]), 'a.bin'), { supported: false });
   assert.deepEqual(detectFormat(bytes('PK\x03\x04ppt/slides/slide1.xml'), 'deck.pptx'), { supported: false });
 });
@@ -39,6 +42,84 @@ test('refuses unsupported formats with the section 8 wording', () => {
   const deck = bytes('PK\x03\x04ppt/slides/slide1.xml');
   assert.deepEqual(checkFiles({ name: 'deck.pptx', bytes: deck }, { name: 'b.txt', bytes: bytes('b') }),
     { kind: 'refused', file: 'old', message: "DiffDoc doesn't support .pptx files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." });
+});
+
+test('only .txt and .md count as text; other text files are refused, not compared (Stage 3 decision 27)', () => {
+  const refusal = (name: string) => checkFiles({ name, bytes: bytes('a,b\n1,2') }, { name: 'b.txt', bytes: bytes('b') });
+  for (const extension of ['csv', 'json', 'html', 'log']) {
+    assert.deepEqual(refusal(`data.${extension}`), { kind: 'refused', file: 'old',
+      message: `DiffDoc doesn't support .${extension} files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG.` });
+  }
+  assert.equal(refusal('notes.markdown').kind, 'refused');
+});
+
+test('extensions are case-insensitive', () => {
+  assert.deepEqual(checkFiles({ name: 'A.TXT', bytes: bytes('a') }, { name: 'b.Txt', bytes: bytes('b') }),
+    { kind: 'accepted', old: 'txt', new: 'txt' });
+  assert.deepEqual(checkFiles({ name: 'DATA.CSV', bytes: bytes('a') }, { name: 'b.txt', bytes: bytes('b') }),
+    { kind: 'refused', file: 'old', message: MESSAGES.unsupportedFormat('csv') });
+});
+
+test('a file with no extension and no known type never gets a dot before its name', () => {
+  const zip = bytes('PK\x03\x04hello.txt');
+  const r = checkFiles({ name: 'a.txt', bytes: bytes('a') }, { name: 'README', bytes: zip });
+  assert.deepEqual(r, { kind: 'refused', file: 'new',
+    message: "DiffDoc doesn't support this kind of file. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." });
+  // Plain text with no extension is not text either: only the name says a file is text.
+  assert.deepEqual(checkFiles({ name: 'README', bytes: bytes('hello') }, { name: 'b.txt', bytes: bytes('b') }),
+    { kind: 'refused', file: 'old', message: MESSAGES.unsupportedKind });
+});
+
+test('a real PDF or image with no extension is recognised from its bytes', () => {
+  assert.deepEqual(checkFiles({ name: 'scan', bytes: PDF }, { name: 'b.pdf', bytes: PDF }),
+    { kind: 'accepted', old: 'pdf', new: 'pdf' });
+  assert.deepEqual(checkFiles({ name: 'photo', bytes: PNG }, { name: 'b.png', bytes: PNG }),
+    { kind: 'accepted', old: 'png', new: 'png' });
+});
+
+test('a name claiming a V1 format on bytes that are not that format is a damaged file', () => {
+  const r = (name: string, content: Uint8Array) => checkFiles({ name, bytes: content }, { name: 'b.txt', bytes: bytes('b') });
+  assert.deepEqual(r('report.pdf', bytes('just text')), { kind: 'refused', file: 'old', message: MESSAGES.damaged });
+  assert.deepEqual(r('deck.docx', bytes('PK\x03\x04ppt/slides/slide1.xml')), { kind: 'refused', file: 'old', message: MESSAGES.damaged });
+  assert.deepEqual(r('a.txt', new Uint8Array([1, 0, 2])), { kind: 'refused', file: 'old', message: MESSAGES.damaged });
+});
+
+/** A stand-in for a browser File. Reading more than `readable` bytes of it throws. */
+function fakeFile(name: string, size: number, readable: number, fill = 0x61): FileSource & { read: number } {
+  const take = (n: number) => {
+    if (n > readable) throw new Error(`read ${n} bytes of ${name}, which must never be loaded`);
+    fake.read += n;
+    return Promise.resolve(new Uint8Array(n).fill(fill).buffer);
+  };
+  const fake = {
+    name, size, read: 0,
+    slice: (start = 0, end = size) => ({ arrayBuffer: () => take(Math.min(end, size) - start) }),
+    arrayBuffer: () => take(size),
+  };
+  return fake;
+}
+
+test('a file over 50 MB is refused from its size alone, before any byte is read (IN-5)', async () => {
+  const huge = fakeFile('huge.pdf', 9_000_000_000, 0);
+  assert.deepEqual(await readFile(huge, 'old'),
+    { kind: 'refused', file: 'old', message: 'This file is 9000 MB. DiffDoc compares files up to 50 MB.' });
+  assert.equal(huge.read, 0);
+});
+
+test('a file over its format limit is refused after reading only its first bytes (IN-5)', async () => {
+  const text = fakeFile('big.txt', 12_400_000, HEAD_BYTES);
+  assert.deepEqual(await readFile(text, 'new'),
+    { kind: 'refused', file: 'new', message: 'This file is 12 MB. DiffDoc compares files up to 10 MB.' });
+  assert.equal(text.read, HEAD_BYTES);
+  const csv = fakeFile('big.csv', 40_000_000, HEAD_BYTES);
+  assert.deepEqual(await readFile(csv, 'old'), { kind: 'refused', file: 'old', message: MESSAGES.unsupportedFormat('csv') });
+});
+
+test('a file within its limits is read whole', async () => {
+  const small = fakeFile('small.txt', 20, 20);
+  const read = await readFile(small, 'old');
+  assert.equal(read.kind, 'read');
+  assert.equal(read.kind === 'read' && read.file.bytes.length, 20);
 });
 
 test('size limits use MB = 1,000,000 bytes (SPEC section 7)', () => {

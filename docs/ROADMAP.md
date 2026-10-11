@@ -157,7 +157,7 @@ Every later step plugs into this. Recording the content type now is what makes t
   - for edited paragraphs, finds the exact words that changed ("world" removed, "everyone" added)
   - shows **moved paragraphs as one "Moved" change** that links the old spot and the new spot
 - Build the first result page:
-  - the summary (*27 changes · 12 added · 8 removed · 7 modified*)
+  - the summary (*27 changes detected · 12 added · 8 removed · 7 modified*)
   - the change list
   - the side-by-side view and the redline view
   - click a change to jump to it, and previous/next buttons

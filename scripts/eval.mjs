@@ -117,9 +117,25 @@ const mustScore = new Set(scored.pairs);
 const results = [];
 let failed = false;
 
+/**
+ * The ROADMAP stage that will make each pair not scored yet pass. Pairs are
+ * matched by id prefix; the longest match wins. Every unscored pair must have one.
+ */
 const FOR_LATER = {
-  pdf: 'Stage 4', docx: 'Stage 4', md: 'Stage 4', png: 'Stage 5', jpg: 'Stage 5', webp: 'Stage 5', svg: 'Stage 6',
+  'md-': 'Stage 4', // Markdown
+  'docx-': 'Stage 4', // Word text, formatting, tables, headers and footers
+  'docx-05-': 'Stage 6', // images inside Word files
+  'pdf-01-': 'Stage 4', 'pdf-02-': 'Stage 4', 'pdf-03-': 'Stage 4', 'pdf-08-': 'Stage 4', // PDF text, reading order, headers
+  'pdf-04-': 'Stage 6', 'pdf-05-': 'Stage 6', 'pdf-06-': 'Stage 6', 'pdf-07-': 'Stage 6', // PDF pages and layout
+  'pdf-09-': 'Stage 7', 'pdf-10-': 'Stage 7', 'pdf-11-': 'Stage 7', // scanned pages (OCR)
+  'img-': 'Stage 5',
+  'svg-': 'Stage 6',
+  'unsafe-01-': 'Stage 10', 'unsafe-03-': 'Stage 10', // damaged and booby-trapped files (Safety)
+  'unsafe-04-': 'Stage 6', // SVG cleaned before anything else
 };
+const stageFor = (id) => Object.entries(FOR_LATER)
+  .filter(([prefix]) => id.startsWith(prefix))
+  .sort(([a], [b]) => b.length - a.length)[0]?.[1];
 
 for (const pair of index.pairs) {
   const exp = JSON.parse(readFileSync(join(keyDir, pair.expected), 'utf8'));
@@ -132,7 +148,9 @@ for (const pair of index.pairs) {
   if (intake.kind === 'refused') outcome = intake;
   else if (intake.old === 'txt' && intake.new === 'txt') outcome = await compareFiles(oldFile, newFile, exp.options);
   else {
-    results.push({ id: pair.id, status: 'later', reason: FOR_LATER[intake.old] ?? 'a later stage' });
+    const stage = stageFor(pair.id);
+    if (!stage) { failed = true; console.log(`  FAIL  ${pair.id} is not scored and has no stage in FOR_LATER`); }
+    results.push({ id: pair.id, status: 'later', reason: stage ?? 'no stage' });
     continue;
   }
   results.push({ id: pair.id, kind: exp.kind, ...score(exp, outcome) });
@@ -215,7 +233,11 @@ for (const r of results.filter((x) => x.status !== 'later')) {
   for (const n of r.notes) console.log(`          ${n}`);
 }
 const later = results.filter((x) => x.status === 'later');
-console.log(`\nNot scored yet: ${later.length} pairs (${[...new Set(later.map((x) => x.reason))].join(', ')})`);
+console.log(`\nNot scored yet: ${later.length} pairs`);
+for (const stage of [...new Set(later.map((x) => x.reason))].sort((a, b) => parseInt(a.slice(6)) - parseInt(b.slice(6)))) {
+  const ids = later.filter((x) => x.reason === stage).map((x) => x.id);
+  console.log(`  ${stage} (${ids.length}): ${ids.join(', ')}`);
+}
 
 // The scored set may only grow (answer-key/scored.json).
 const scoredNow = new Set(results.filter((x) => x.status !== 'later').map((x) => x.id));

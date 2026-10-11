@@ -4,10 +4,10 @@
 // readers check those in their own stages.
 
 import { LIMITS } from '../model/limits.ts';
-import { MESSAGES } from '../model/messages.ts';
+import { MESSAGES, type RefusalMessage } from '../model/messages.ts';
 import type { FileFormat } from '../model/file.ts';
 import type { Refusal } from '../model/result.ts';
-import { detectFormat, extensionOf } from './detect.ts';
+import { HEAD_BYTES, detectFormat, extensionOf, isZip, type Detection } from './detect.ts';
 
 export interface InputFile {
   readonly name: string;
@@ -24,7 +24,7 @@ const RASTER: readonly FileFormat[] = ['png', 'jpg', 'webp'];
 
 /** The extensions a name may carry for each format. */
 const EXTENSIONS: Record<FileFormat, readonly string[]> = {
-  pdf: ['pdf'], docx: ['docx'], txt: ['txt'], md: ['md', 'markdown'],
+  pdf: ['pdf'], docx: ['docx'], txt: ['txt'], md: ['md'],
   png: ['png'], jpg: ['jpg', 'jpeg'], webp: ['webp'], svg: ['svg'],
 };
 
@@ -40,17 +40,76 @@ function formatLimit(format: FileFormat): number {
   return LIMITS.anyFileBytes;
 }
 
+/**
+ * Why a file of no supported type is refused (SPEC "Stage 3 decisions" 27). A
+ * name that claims one of the eight formats on bytes that are not that format
+ * is a damaged file. A name with no extension never gets a dot before it.
+ */
+function unsupported(name: string): RefusalMessage {
+  const extension = extensionOf(name);
+  if (Object.values(EXTENSIONS).some((list) => list.includes(extension))) return MESSAGES.damaged;
+  return extension ? MESSAGES.unsupportedFormat(extension) : MESSAGES.unsupportedKind;
+}
+
+type Started = { ok: true; detected: Detection } | { ok: false; refusal: Refusal };
+
+/**
+ * The checks one file's size and first bytes already decide (IN-3, IN-5).
+ * `bytes` may be only the start of a file of `size` bytes.
+ */
+function checkStart(name: string, size: number, bytes: Uint8Array, side: 'old' | 'new'): Started {
+  const refuse = (message: RefusalMessage): Started => ({ ok: false, refusal: { kind: 'refused', file: side, message } });
+  // The size check needs no parsing, so it runs first.
+  if (size > LIMITS.anyFileBytes) return refuse(MESSAGES.fileTooLarge(size, LIMITS.anyFileBytes));
+  const detected = detectFormat(bytes, name);
+  if (detected.supported) {
+    const limit = formatLimit(detected.format);
+    if (size > limit) return refuse(MESSAGES.fileTooLarge(size, limit));
+  } else if (!(isZip(bytes) && bytes.length < size)) {
+    // Only the whole of a zip tells a Word file from any other zip, so that one waits.
+    return refuse(unsupported(name));
+  }
+  return { ok: true, detected };
+}
+
 type Checked = { ok: true; format: FileFormat } | { ok: false; refusal: Refusal };
 
 function checkOne(file: InputFile, side: 'old' | 'new'): Checked {
-  const refuse = (message: Refusal['message']): Checked => ({ ok: false, refusal: { kind: 'refused', file: side, message } });
-  // The size check needs no parsing, so it runs first.
-  if (file.bytes.length > LIMITS.anyFileBytes) return refuse(MESSAGES.fileTooLarge(file.bytes.length, LIMITS.anyFileBytes));
-  const detected = detectFormat(file.bytes, file.name);
-  if (!detected.supported) return refuse(MESSAGES.unsupportedFormat(extensionOf(file.name) || file.name));
-  const limit = formatLimit(detected.format);
-  if (file.bytes.length > limit) return refuse(MESSAGES.fileTooLarge(file.bytes.length, limit));
-  return { ok: true, format: detected.format };
+  const start = checkStart(file.name, file.bytes.length, file.bytes, side);
+  if (!start.ok) return start;
+  // The whole file is here, so checkStart refused anything unsupported.
+  if (!start.detected.supported) return { ok: false, refusal: { kind: 'refused', file: side, message: unsupported(file.name) } };
+  return { ok: true, format: start.detected.format };
+}
+
+/** A file not read yet: a browser File, or anything shaped like one. */
+export interface FileSource {
+  readonly name: string;
+  readonly size: number;
+  slice(start?: number, end?: number): { arrayBuffer(): Promise<ArrayBuffer> };
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+export interface ReadFile {
+  readonly kind: 'read';
+  readonly file: InputFile;
+}
+
+/**
+ * Reads one file, but only once it is known to be within its limits (IN-5,
+ * SPEC "Stage 3 decisions" 25). The size comes from file.size, so a file over
+ * 50 MB is refused before any of its bytes are read. The text and SVG limits
+ * need the type, which needs only the first HEAD_BYTES, so a file over those
+ * is refused before the rest is read. A refused file is never loaded.
+ */
+export async function readFile(file: FileSource, side: 'old' | 'new'): Promise<ReadFile | Refusal> {
+  if (file.size > LIMITS.anyFileBytes) {
+    return { kind: 'refused', file: side, message: MESSAGES.fileTooLarge(file.size, LIMITS.anyFileBytes) };
+  }
+  const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
+  const start = checkStart(file.name, file.size, head, side);
+  if (!start.ok) return start.refusal;
+  return { kind: 'read', file: { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } };
 }
 
 /** Run every check that can be made before reading the files. */

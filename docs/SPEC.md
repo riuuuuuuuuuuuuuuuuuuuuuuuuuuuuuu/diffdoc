@@ -79,7 +79,7 @@ This is the complete list of what DiffDoc can find and the exact label it uses. 
 | Formatting changed | Modified | The same words, with different bold, italic, underline, font, size or colour. The card names which property changed |
 | Style changed | Modified | The kind of block changed: a paragraph became a heading, a list item became a paragraph, and so on |
 
-Formatting changes can be hidden with one switch (requirement NAV-6), because they are often noise.
+Formatting changes can be hidden with one switch (requirement NAV-7), because they are often noise.
 
 ### 3.3 Tables
 
@@ -616,8 +616,10 @@ Stage 2 then takes section 4 of this document and turns it into the shared langu
 
 Answers the user gave during Stage 3 where this spec was silent, numbered as the Stage 3 questions were.
 
+Numbers 3, 6, 7 and 8 are intentionally unused. The list is not renumbered, because code comments refer to these numbers.
+
 - **1. Size message over a limit.** The section 8 wording names the limit that applies (section 7), with the size in whole MB: "This file is 12 MB. DiffDoc compares files up to 10 MB." When rounding would make the size look no bigger than the limit, the size has one decimal, rounded up: "This file is 10.3 MB. DiffDoc compares files up to 10 MB." The 53 MB answer-key message is unchanged.
-- **2. Unsupported file with no extension.** The unsupported-format message puts the whole file name where the extension would go.
+- **2. Unsupported file with no extension.** The unsupported-format message puts the whole file name where the extension would go. Replaced by decision 27.
 - **4. When an edit is the same paragraph.** An old and a new paragraph are the same paragraph edited when at least half the words of the longer of the two are in common, and they sit in the same place relative to the unchanged paragraphs around them. The 50% lives in one named constant. Anything less is a Paragraph removed plus a Paragraph added.
 - **5. A paragraph that moved and was edited.** Two changes, never a removal plus an addition (locked decision 1): one Paragraph moved with the old and new location, and one Text changed at the new location listing the exact words. The same half-the-words test decides whether it is the same paragraph.
 - **9. Formats not built yet.** All format cards stay on the home screen. Until a format's reader is built, comparing it shows one temporary message: "This format isn't supported in this early version yet. Only TXT files can be compared right now." It is not a section 8 message. Each format's use of it is deleted in the stage that builds that format: Markdown, Word and PDF in Stage 4, PNG, JPG and WEBP in Stage 5, SVG in Stage 6. The message goes with the last one.
@@ -639,3 +641,9 @@ Decisions made while building the Stage 3 screens (Part B):
 - **22. Line numbers.** Every paragraph in the document views shows the line it starts on. In Side by Side each side shows its own file's numbers. In Redline every paragraph the new file has shows its new line number. A paragraph only the old file has (removed, or the old place of a move) shows "old line N" in red italics in a dashed box, never a plain number.
 - **23. One change.** The summary says "1 change detected · 1 added · 0 removed · 0 modified" when there is exactly one change. Every other count keeps the RES-1 wording. With no changes, the result screen shows the "no differences found" state (RES-5) without a summary line.
 - **24. Side by Side rows.** Rows are lined up by change. An unchanged paragraph, and an edited paragraph's old and new versions, share one row. A removed paragraph has the old side filled and the new side empty; an added paragraph the reverse. A moved paragraph has a row at its old place (old side only) and a row at its new place (new side only). Each side always keeps its own file's order. Between two unchanged paragraphs, removals come before additions. In the rare case where two edits swap places, the edits that cannot share a row without breaking that order each get two rows of their own.
+
+Decisions made in the Stage 3 audit fixes:
+
+- **25. Size checked before reading (IN-5).** A file's size comes from the browser without reading it, so a file over 50 MB is refused before any of its bytes are read. The text and SVG limits (10 MB) depend on the real type, which only the first 8 KB are needed to find, so a file over those is refused after reading only those 8 KB. A refused file is never loaded into memory. The one exception is a zip of 50 MB or less: only the whole zip shows whether it is a Word file, so it is read before an unsupported zip is refused. While a chosen file is being read, the home screen shows "Reading file…" (UI-6). A file refused when chosen leaves its box empty.
+- **26. Limits named in messages.** Every limit a message names ("300 pages", "50 megapixels", and the MB limits) is read from the limits settings file when the message is made. Raising a limit there changes the message with it (locked decision 5).
+- **27. Unsupported types.** Only .txt and .md files count as text. Any other file whose bytes are not one of the eight formats is refused with the section 8 message, even when it is text: "DiffDoc doesn't support .csv files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." That includes .csv, .json, .html, .log and .markdown. Extensions are case-insensitive and are shown in lowercase. A file with no extension whose bytes are no known type gets "DiffDoc doesn't support this kind of file. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." A dot is never shown before a name that is not an extension. A real PDF or image is still recognised from its bytes whatever its name, with or without an extension (IN-3). A file whose extension names one of the eight formats but whose bytes are not that format (text named .pdf, a PowerPoint zip named .docx, binary bytes named .txt) is refused as "This file is damaged and couldn't be opened."
