@@ -81,8 +81,13 @@ The reader counts pages from what the file does store:
 - Word's own marker of where it last broke the page (`<w:lastRenderedPageBreak/>`),
   which Word writes on every save but generated files usually lack.
 
-If the file has any of these, every block gets "Page N" (1 plus the breaks
-before it). A Word page number therefore means "the page as Word last laid
+Counting follows decision 45: a last-laid-out marker right after another
+boundary, with no visible content between, is the same boundary; two hard
+breaks in a row are two; page-break-before at the top of a page adds nothing;
+a continuous section break is no boundary; the body's final section
+properties are no break; headers, footers, text boxes and deleted text never
+count. If the file has any boundary, every block gets "Page N" (1 plus the
+boundaries before its first visible content). A Word page number therefore means "the page as Word last laid
 out the file" (decision 42). If it has none, the page is not known and every
 block gets `Under "heading"`: the text of the nearest heading above it, or
 "Start of document" when there is no heading above it (decision 39, a small
@@ -106,6 +111,19 @@ Approved (decision 40), and now in `limits.ts`:
 | Total unpacked size | 200 MB | Four times the 50 MB file limit. Images do not compress, so a 50 MB file of pictures unpacks to about 50 MB; text XML for 300 pages is a few tens of MB |
 | How well an entry is compressed | Over 100 to 1, once it has unpacked past 1 MB | Word XML compresses 5 to 30 to 1, rarely 60. The answer-key bomb is about 1,000 to 1 (1 MB to over 1 GiB) |
 
+Decision 49 fixes how: fflate's synchronous streaming `Inflate` only (never
+its async functions, which start workers from blob URLs), 4 KB of packed data
+at a time, and the unpacked bytes streamed through a `TextDecoder` straight
+into saxes, so no part is ever one string. Unpacking stops at the first chunk
+over any limit, or over the size the zip declared for that file. Decision 48
+adds three refusals for every part read: a DOCTYPE, nesting deeper than 256
+levels (`LIMITS.xmlMaxDepth`), and two entries with the same name.
+
+A file named .docx that is a Compound File container with an EncryptedPackage
+stream is a password-protected Word file: "This Word file is
+password-protected, so DiffDoc can't open it. Remove the password and try
+again." (decision 47, pair `unsafe-06`). Without that stream it is damaged.
+
 Only the parts we read are inflated (document, styles, numbering, headers,
 footers, relationships, core properties; images in Stage 6). A zip refused by
 these checks gets "This file couldn't be opened safely, so DiffDoc stopped."
@@ -113,6 +131,14 @@ these checks gets "This file couldn't be opened safely, so DiffDoc stopped."
 gets "This file is damaged and couldn't be opened." 
 
 ### 1.5 Reading the rest
+
+- Every piece of text is read (decision 46): hyperlinks, content controls,
+  smart tags, simple fields, inserted and moved-to text, custom XML, and the
+  first `mc:Choice` of `mc:AlternateContent` (never `mc:Fallback`). Tracked
+  changes read as if accepted; deleted and moved-from text is left out. Field
+  codes are never text; field results are. Tabs, line breaks, non-breaking
+  and soft hyphens as decision 46 says. Footnotes, endnotes, comments and text
+  boxes are not read (decision 52, a known limit).
 
 - Main document: found through `_rels/.rels`, not by name.
 - Headings: paragraph style with an outline level, or the built-in `HeadingN`
@@ -132,9 +158,10 @@ gets "This file is damaged and couldn't be opened."
   change (3.6, `docx-07`). Their cached result is shown, never compared.
 - Headers and footers: compared apart from the body (DOC-8). Location
   "Header, page N" when pages are known, else plain "Header".
-- Page count for the 300-page limit: `docProps/app.xml` when Word stored it,
-  else the page count from 1.3. If neither gives a count, there is no page
-  check, and every other limit still applies. Checked right after unpacking,
+- Page count for the 300-page limit: the larger of `docProps/app.xml`'s count
+  and the boundaries counted in 1.3 (decision 50), because app.xml is only the
+  file's own claim. If neither gives a count, there is no page check, and
+  every other limit still applies. Checked right after unpacking,
   before any comparing. Over 300: "This Word file has 412 pages. DiffDoc
   compares up to 300 pages." (decision 38).
 - Document properties: title, subject, author, keywords, description and
@@ -261,12 +288,14 @@ Each step is one commit, with tests, and keeps `npm run check` green.
 
 **Part B, Word**
 
-1. Safe unzip: install fflate; chunked, counted inflation with the three
-   limits; bad zip gives damaged, limits give unsafe. `unsafe-03` passes and is
-   scored.
-2. XML and package: install saxes; read relationships, content types, the main
-   document's paragraphs and runs as plain paragraphs with "Under heading" or
-   "Page N" locations. Remove DOCX from NOT_BUILT_YET. `docx-01` passes.
+1. Safe unzip: install fflate and saxes; chunked, counted inflation with the
+   three limits (decisions 40, 49); the XML safety rules (48); the Word
+   password check (47). `unsafe-03` and `unsafe-06` pass and are scored.
+2. XML and package: read relationships, content types, the main document's
+   paragraphs and runs as plain paragraphs with "Page N", "Under heading" or
+   "Start of document" locations. DOCX stays in NOT_BUILT_YET until all of
+   Part B is done (decision 51); the answer key reads it through
+   `compareWithUnfinishedReaders`. `docx-01` passes.
 3. Headings and lists from styles and numbering. `docx-08` passes.
 4. Formatting from runs, styles and defaults. `docx-02` passes.
 5. Tables in the reader and a table comparer (Table added/removed, Table row
@@ -291,8 +320,9 @@ Each step is one commit, with tests, and keeps `npm run check` green.
 6. Document properties and careful PDF formatting.
 7. PDF on the result screen in the document views (picture views are Stage 6).
 
-The temporary message and NOT_BUILT_YET disappear for DOCX and PDF in steps B2
-and C1. `pdf-04` to `pdf-07` (pages and layout) stay Stage 6 and
+Part B is split in two: B1 is steps 1 to 4, B2 is steps 5 to 8. The temporary
+message and NOT_BUILT_YET disappear for DOCX at the end of B2 (decision 51)
+and for PDF in step C1. `pdf-04` to `pdf-07` (pages and layout) stay Stage 6 and
 `pdf-09` to `pdf-11` (scans) Stage 7.
 
 ---
@@ -306,4 +336,5 @@ Word page message and page count (38), "Start of document" (39), zip limits
 Word rows on the result screen (44).
 
 The two answer-key points raised afterwards (stale file sizes, pdf-11's
-title) are done; see section 0. No question is open.
+title) are done; see section 0. The user's corrections before Part B are
+decisions 45 to 52. No question is open.

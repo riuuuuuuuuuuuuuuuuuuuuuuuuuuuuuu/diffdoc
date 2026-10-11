@@ -10,6 +10,8 @@
     "md-02-heading-became-paragraph",
     "md-03-bold-added",
     "unsafe-02-wrong-extension",
-    "unsafe-05-over-every-limit"
+    "unsafe-05-over-every-limit",
+    "unsafe-03-docx-zip-bomb",
+    "unsafe-06-docx-password"
   ]
 }

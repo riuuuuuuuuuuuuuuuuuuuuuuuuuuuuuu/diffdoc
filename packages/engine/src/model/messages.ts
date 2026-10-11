@@ -32,6 +32,8 @@ export const MESSAGES = {
   /** For a file with no extension whose bytes are no known type (SPEC "Stage 3 decisions" 27). */
   unsupportedKind: `DiffDoc doesn't support this kind of file. ${COMPARES}` as const,
   passwordProtected: "This PDF is password-protected, so DiffDoc can't open it. Remove the password and try again.",
+  /** The section 8 password message, for a Word file (SPEC Stage 4 decision 47). */
+  passwordProtectedWord: "This Word file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
   damaged: "This file is damaged and couldn't be opened.",
   unsafe: "This file couldn't be opened safely, so DiffDoc stopped.",
   identical: 'These two files are identical.',
@@ -56,7 +58,7 @@ type MessageText<K extends keyof typeof MESSAGES> = Text<(typeof MESSAGES)[K]>;
 /** Why a comparison stopped before producing a result. */
 export type RefusalMessage = MessageText<
   | 'fileTooLarge' | 'tooManyPages' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
-  | 'passwordProtected' | 'damaged' | 'unsafe'
+  | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe'
   | 'notBuiltYet' // TEMPORARY, see above
 >;
 

@@ -56,23 +56,68 @@ export function findCentralDirectory(tail: Uint8Array, zipSize: number): Central
   return undefined;
 }
 
-/** The names of the files a central directory lists, in order. Undefined when it is not readable. */
-export function entryNames(directory: Uint8Array): string[] | undefined {
+/** One file in a zip, as its central directory describes it. Sizes are the zip's own claims. */
+export interface ZipEntry {
+  readonly name: string;
+  readonly flags: number;
+  /** 0 stored, 8 deflate. */
+  readonly method: number;
+  readonly compressedSize: number;
+  readonly uncompressedSize: number;
+  readonly localHeaderOffset: number;
+}
+
+/**
+ * Every entry a central directory lists, in order, with ZIP64 sizes and
+ * offsets resolved. Undefined when it is not readable.
+ */
+export function readEntries(directory: Uint8Array): ZipEntry[] | undefined {
   const data = view(directory);
   const decoder = new TextDecoder('utf-8');
-  const names: string[] = [];
+  const entries: ZipEntry[] = [];
   let at = 0;
   while (at + 46 <= directory.length) {
     if (data.getUint32(at, true) !== ENTRY_SIGNATURE) return undefined;
     const nameLength = data.getUint16(at + 28, true);
     const extraLength = data.getUint16(at + 30, true);
     const commentLength = data.getUint16(at + 32, true);
-    if (at + 46 + nameLength > directory.length) return undefined;
-    names.push(decoder.decode(directory.subarray(at + 46, at + 46 + nameLength)));
+    if (at + 46 + nameLength + extraLength > directory.length) return undefined;
+    let compressedSize = data.getUint32(at + 20, true);
+    let uncompressedSize = data.getUint32(at + 24, true);
+    let localHeaderOffset = data.getUint32(at + 42, true);
+    // ZIP64: the values that do not fit are in extra field 0x0001, in this order.
+    const extra = at + 46 + nameLength;
+    for (let e = extra; e + 4 <= extra + extraLength;) {
+      const id = data.getUint16(e, true);
+      const size = data.getUint16(e + 2, true);
+      if (id === 0x0001) {
+        let f = e + 4;
+        const next = () => {
+          if (f + 8 > e + 4 + size) return undefined;
+          const value = Number(data.getBigUint64(f, true));
+          f += 8;
+          return value;
+        };
+        if (uncompressedSize === 0xffffffff) uncompressedSize = next() ?? -1;
+        if (compressedSize === 0xffffffff) compressedSize = next() ?? -1;
+        if (localHeaderOffset === 0xffffffff) localHeaderOffset = next() ?? -1;
+        if (uncompressedSize < 0 || compressedSize < 0 || localHeaderOffset < 0) return undefined;
+      }
+      e += 4 + size;
+    }
+    entries.push({
+      name: decoder.decode(directory.subarray(at + 46, at + 46 + nameLength)),
+      flags: data.getUint16(at + 8, true),
+      method: data.getUint16(at + 10, true),
+      compressedSize, uncompressedSize, localHeaderOffset,
+    });
     at += 46 + nameLength + extraLength + commentLength;
   }
-  return at === directory.length ? names : undefined;
+  return at === directory.length ? entries : undefined;
 }
+
+/** The names of the files a central directory lists, in order. Undefined when it is not readable. */
+export const entryNames = (directory: Uint8Array): string[] | undefined => readEntries(directory)?.map((e) => e.name);
 
 /** A Word file is a zip that holds word/document.xml. Other zips (pptx, xlsx, plain archives) are not supported. */
 export const isWordListing = (names: readonly string[]) => names.includes('word/document.xml');

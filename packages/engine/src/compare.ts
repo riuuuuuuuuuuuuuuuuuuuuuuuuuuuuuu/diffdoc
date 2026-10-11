@@ -3,12 +3,14 @@
 import { checkFiles, type InputFile } from './intake/intake.ts';
 import { readTxt } from './readers/txt/read.ts';
 import { readMd } from './readers/md/read.ts';
+import { readDocx } from './readers/docx/read.ts';
+import { ReadRefusal } from './readers/refusal.ts';
 import type { DocumentModel } from './model/document.ts';
 import { compareText } from './compare/text.ts';
 import { compareProperties } from './compare/properties.ts';
 import type { CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
-import type { ComparisonOutcome } from './model/result.ts';
+import type { ComparisonOutcome, Refusal } from './model/result.ts';
 import type { FileFormat } from './model/file.ts';
 
 export interface CompareHooks {
@@ -22,6 +24,11 @@ export interface CompareHooks {
  * stage reads yet, with the stage that must delete each entry when it builds
  * that format's reader. When the last entry goes, delete this table, its check
  * below and MESSAGES.notBuiltYet.
+ *
+ * A format whose reader is being built stays here until the reader is
+ * complete (Stage 4 decision 51), so the site never shows a half-built
+ * format. The answer key reaches such a reader through
+ * compareWithUnfinishedReaders.
  */
 const NOT_BUILT_YET: Partial<Record<FileFormat, string>> = {
   docx: 'Stage 4', pdf: 'Stage 4', png: 'Stage 5', jpg: 'Stage 5', webp: 'Stage 5', svg: 'Stage 6',
@@ -31,9 +38,10 @@ const NOT_BUILT_YET: Partial<Record<FileFormat, string>> = {
 const DOCUMENT_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: string) => DocumentModel>> = {
   txt: readTxt,
   md: readMd,
+  docx: readDocx, // Being built (Stage 4 Part B): still in NOT_BUILT_YET.
 };
 
-/** Read a TXT or Markdown file into the shared language. Undefined for a format with no reader yet. */
+/** Read a document file into the shared language. Undefined for a format with no reader yet. */
 export function readDocument(format: FileFormat, bytes: Uint8Array, name: string): DocumentModel | undefined {
   return DOCUMENT_READERS[format]?.(bytes, name);
 }
@@ -44,8 +52,38 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-export async function compareFiles(
+/** Read one side, turning a reader's refusal (damaged, unsafe, password) into a refusal of that file. */
+function readSide(format: FileFormat, file: InputFile, side: 'old' | 'new'): DocumentModel | Refusal {
+  try {
+    const doc = readDocument(format, file.bytes, file.name);
+    // Pairing (locked decision 6) and NOT_BUILT_YET leave only formats with a reader here.
+    if (!doc) throw new Error(`no reader for ${format}`);
+    return doc;
+  } catch (error) {
+    if (error instanceof ReadRefusal) return { kind: 'refused', file: side, message: error.refusal };
+    throw error;
+  }
+}
+
+export function compareFiles(
   oldFile: InputFile, newFile: InputFile, options: CompareOptions = {}, hooks: CompareHooks = {},
+): Promise<ComparisonOutcome> {
+  return run(oldFile, newFile, options, hooks, false);
+}
+
+/**
+ * compareFiles, but formats whose reader is still being built are read too
+ * (NOT_BUILT_YET is skipped). For the answer key (`npm run eval`) and tests
+ * only; never exported to the site.
+ */
+export function compareWithUnfinishedReaders(
+  oldFile: InputFile, newFile: InputFile, options: CompareOptions = {}, hooks: CompareHooks = {},
+): Promise<ComparisonOutcome> {
+  return run(oldFile, newFile, options, hooks, true);
+}
+
+async function run(
+  oldFile: InputFile, newFile: InputFile, options: CompareOptions, hooks: CompareHooks, unfinished: boolean,
 ): Promise<ComparisonOutcome> {
   const progress = (f: number) => {
     hooks.signal?.throwIfAborted();
@@ -56,14 +94,15 @@ export async function compareFiles(
   if (intake.kind === 'refused') return intake;
   progress(0.05);
 
-  if (intake.old in NOT_BUILT_YET || intake.new in NOT_BUILT_YET) {
+  const built = (format: FileFormat) => !(format in NOT_BUILT_YET) || (unfinished && format in DOCUMENT_READERS);
+  if (!built(intake.old) || !built(intake.new)) {
     // TEMPORARY, see NOT_BUILT_YET.
     return { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet };
   }
-  const oldDoc = readDocument(intake.old, oldFile.bytes, oldFile.name);
-  const newDoc = readDocument(intake.new, newFile.bytes, newFile.name);
-  // Pairing (locked decision 6) and NOT_BUILT_YET leave only formats with a reader here.
-  if (!oldDoc || !newDoc) throw new Error(`no reader for ${intake.old} and ${intake.new}`);
+  const oldDoc = readSide(intake.old, oldFile, 'old');
+  if (oldDoc.kind === 'refused') return oldDoc;
+  const newDoc = readSide(intake.new, newFile, 'new');
+  if (newDoc.kind === 'refused') return newDoc;
   progress(0.2);
 
   // Whole-file property changes come first, then the story in reading order.

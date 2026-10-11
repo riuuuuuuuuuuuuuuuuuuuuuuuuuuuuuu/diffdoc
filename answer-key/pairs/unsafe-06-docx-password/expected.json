@@ -1,0 +1,30 @@
+{
+  "id": "unsafe-06-docx-password",
+  "category": "Difficult and unsafe files",
+  "specRow": "Password-protected Word file",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 2873
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 14336
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This Word file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.docx is not a zip: it is the Compound File container Word writes for a password-protected file, with an EncryptedPackage stream. It must be refused with the password message, and no password is ever tried.",
+    "Built by hand by the generator (no encryption tool was available): real container and stream names, seeded random bytes in place of real ciphertext."
+  ],
+  "decisions": [
+    "Stage 4 decision 47"
+  ]
+}

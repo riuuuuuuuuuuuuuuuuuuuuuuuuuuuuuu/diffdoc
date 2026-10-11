@@ -18,4 +18,6 @@ export const LIMITS = {
   zipCompressionRatio: 100,
   /** The ratio check starts once a file has unpacked past this many bytes. */
   zipRatioAfterBytes: 1_000_000,
+  /** XML nested deeper than this is refused as unsafe (SPEC Stage 4 decision 48). */
+  xmlMaxDepth: 256,
 } as const;

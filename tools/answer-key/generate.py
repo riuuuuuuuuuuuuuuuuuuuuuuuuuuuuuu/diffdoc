@@ -12,10 +12,12 @@ Run from the repo root:
 Needs the FreeSans and DejaVu fonts (fonts-freefont-ttf, fonts-dejavu-core).
 """
 
+import base64
 import io
 import json
 import random
 import shutil
+import struct
 import zipfile
 import zlib
 from pathlib import Path
@@ -34,6 +36,9 @@ SCAN_NOTICE = ("This file is a scan. DiffDoc read the text from the pages, "
                "so a few changes may be reading errors.")
 MSG_DAMAGED = "This file is damaged and couldn't be opened."
 MSG_UNSAFE = "This file couldn't be opened safely, so DiffDoc stopped."
+# Stage 4 decision 47: the Word version of the section 8 password message.
+MSG_WORD_PASSWORD = ("This Word file is password-protected, so DiffDoc can't open it. "
+                     "Remove the password and try again.")
 MSG_CANT_PAIR = ("These two files can't be compared with each other. Choose two "
                  "documents of the same type, two images, or two SVG files.")
 
@@ -1291,6 +1296,66 @@ def gen_svg():
 # Difficult and unsafe files
 # --------------------------------------------------------------------------
 
+def encrypted_word_container(seed):
+    """An encrypted Word file as Word stores it: not a zip but a Compound File
+    (OLE2) container holding an EncryptionInfo stream and an EncryptedPackage
+    stream (MS-OFFCRYPTO). Built by hand because no encryption tool is
+    available to the generator: the container, directory and stream names are
+    real, the EncryptionInfo is a well-formed agile descriptor, and the
+    EncryptedPackage holds seeded random bytes in place of real ciphertext.
+    Only 512-byte sectors are used; both streams are 4096 bytes or more, so no
+    mini stream is needed."""
+    rng = random.Random(seed)
+    b64 = lambda n: base64.b64encode(rng.randbytes(n)).decode()
+    descriptor = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+        '<encryption xmlns="http://schemas.microsoft.com/office/2006/encryption" '
+        'xmlns:p="http://schemas.microsoft.com/office/2006/keyEncryptor/password">'
+        f'<keyData saltSize="16" blockSize="16" keyBits="256" hashSize="64" cipherAlgorithm="AES" '
+        f'cipherChaining="ChainingModeCBC" hashAlgorithm="SHA512" saltValue="{b64(16)}"/>'
+        f'<dataIntegrity encryptedHmacKey="{b64(64)}" encryptedHmacValue="{b64(64)}"/>'
+        '<keyEncryptors><keyEncryptor uri="http://schemas.microsoft.com/office/2006/keyEncryptor/password">'
+        f'<p:encryptedKey spinCount="100000" saltSize="16" blockSize="16" keyBits="256" hashSize="64" '
+        f'cipherAlgorithm="AES" cipherChaining="ChainingModeCBC" hashAlgorithm="SHA512" '
+        f'saltValue="{b64(16)}" encryptedVerifierHashInput="{b64(16)}" '
+        f'encryptedVerifierHashValue="{b64(64)}" encryptedKeyValue="{b64(32)}"/>'
+        '</keyEncryptor></keyEncryptors></encryption>')
+    info = struct.pack("<HHI", 4, 4, 0x40) + descriptor.encode()
+    info += b" " * max(0, 4096 - len(info))
+    package = struct.pack("<Q", 8192) + rng.randbytes(8192)
+
+    sector = 512
+    end, free, fatsect = 0xFFFFFFFE, 0xFFFFFFFF, 0xFFFFFFFD
+    streams = [("EncryptionInfo", info), ("EncryptedPackage", package)]
+    fat = [fatsect, end]  # sector 0: the FAT, sector 1: the directory
+    starts = []
+    for _, data in streams:
+        count = -(-len(data) // sector)
+        start = len(fat)
+        starts.append(start)
+        fat += [start + k + 1 for k in range(count - 1)] + [end]
+    assert len(fat) <= sector // 4
+    fat += [free] * (sector // 4 - len(fat))
+
+    def entry(name, kind, left, right, child, start, size):
+        n = (name + "\0").encode("utf-16-le") if name else b""
+        return (n.ljust(64, b"\0") + struct.pack("<HBB", len(n), kind, 1)
+                + struct.pack("<III", left, right, child) + b"\0" * 16 + struct.pack("<I", 0)
+                + b"\0" * 16 + struct.pack("<IQ", start, size))
+    none = 0xFFFFFFFF
+    directory = (entry("Root Entry", 5, none, none, 1, end, 0)
+                 + entry("EncryptionInfo", 2, none, 2, none, starts[0], len(info))
+                 + entry("EncryptedPackage", 2, none, none, none, starts[1], len(package))
+                 + entry("", 0, none, none, none, 0, 0))
+    header = (bytes.fromhex("D0CF11E0A1B11AE1") + b"\0" * 16
+              + struct.pack("<HHHHH", 0x3E, 3, 0xFFFE, 9, 6) + b"\0" * 6
+              + struct.pack("<IIIIIIIII", 0, 1, 1, 0, 4096, end, 0, end, 0)
+              + struct.pack("<I", 0) + struct.pack("<I", free) * 108)
+    assert len(header) == sector
+    body = b"".join(data.ljust(-(-len(data) // sector) * sector, b"\0") for _, data in streams)
+    return header + struct.pack(f"<{sector // 4}I", *fat) + directory + body
+
+
 def gen_unsafe():
     cat = "Difficult and unsafe files"
     good_pages, _ = flow([("h", "Harbour bridge inspection"), ("p", REPORT[0]), ("p", REPORT[1])])
@@ -1349,6 +1414,22 @@ def gen_unsafe():
                 "before any comparison starts (IN-5)."])
 
 
+def gen_unsafe_extra():
+    """Pairs added after Stage 1, at the request of the user (Stage 4)."""
+    cat = "Difficult and unsafe files"
+    minutes = [w_para("Meeting minutes", style="Heading1"),
+               w_para("The board met on the third of February to agree the budget.")]
+    emit("unsafe-06-docx-password", cat, "Password-protected Word file", "Safety", "safety",
+         ("old.docx", build_docx(minutes, "Meeting minutes")), ("new.docx", encrypted_word_container(6)),
+         {"outcome": "refuse", "file": "new", "message": MSG_WORD_PASSWORD},
+         notes=["new.docx is not a zip: it is the Compound File container Word writes for a "
+                "password-protected file, with an EncryptedPackage stream. It must be refused "
+                "with the password message, and no password is ever tried.",
+                "Built by hand by the generator (no encryption tool was available): real container "
+                "and stream names, seeded random bytes in place of real ciphertext."],
+         decisions=["Stage 4 decision 47"])
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -1359,7 +1440,8 @@ def main():
     gen_images()
     gen_svg()
     gen_unsafe()
-    assert len(INDEX) == 49, len(INDEX)
+    gen_unsafe_extra()
+    assert len(INDEX) == 50, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

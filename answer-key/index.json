@@ -1,10 +1,10 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 49,
+  "pairCount": 50,
   "kinds": {
     "find-it": 37,
     "leave-alone": 7,
-    "safety": 5
+    "safety": 6
   },
   "pairs": [
     {
@@ -495,6 +495,16 @@
       "old": "pairs/unsafe-05-over-every-limit/old.pdf",
       "new": "pairs/unsafe-05-over-every-limit/new.pdf",
       "expected": "pairs/unsafe-05-over-every-limit/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-06-docx-password",
+      "category": "Difficult and unsafe files",
+      "specRow": "Password-protected Word file",
+      "kind": "safety",
+      "old": "pairs/unsafe-06-docx-password/old.docx",
+      "new": "pairs/unsafe-06-docx-password/new.docx",
+      "expected": "pairs/unsafe-06-docx-password/expected.json",
       "changeCount": 0
     }
   ]

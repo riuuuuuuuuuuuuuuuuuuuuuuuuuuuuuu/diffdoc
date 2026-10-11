@@ -1,0 +1,107 @@
+// Test helpers: build Word files (and broken ones) by hand. Used by tests only.
+
+import { deflateSync } from 'fflate';
+
+export interface FixtureEntry {
+  readonly name: string;
+  readonly data: Uint8Array | string;
+  /** 8 (deflate, the default) or 0 (stored). */
+  readonly method?: 0 | 8;
+  /** Lie about the unpacked size. */
+  readonly declaredSize?: number;
+  /** Lie about the packed size (central directory only). */
+  readonly declaredPacked?: number;
+}
+
+const encoder = new TextEncoder();
+const bytesOf = (data: Uint8Array | string) => (typeof data === 'string' ? encoder.encode(data) : data);
+
+/** A zip of the entries, in order. CRCs are 0: the reader does not check them. */
+export function buildZip(entries: readonly FixtureEntry[]): Uint8Array {
+  const parts: Uint8Array[] = [];
+  const central: Uint8Array[] = [];
+  let offset = 0;
+  for (const e of entries) {
+    const raw = bytesOf(e.data);
+    const method = e.method ?? 8;
+    const packed = method === 8 ? deflateSync(raw) : raw;
+    const name = encoder.encode(e.name);
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(8, method, true);
+    local.setUint32(18, packed.length, true);
+    local.setUint32(22, e.declaredSize ?? raw.length, true);
+    local.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(local.buffer), name, packed);
+    const entry = new DataView(new ArrayBuffer(46));
+    entry.setUint32(0, 0x02014b50, true);
+    entry.setUint16(10, method, true);
+    entry.setUint32(20, e.declaredPacked ?? packed.length, true);
+    entry.setUint32(24, e.declaredSize ?? raw.length, true);
+    entry.setUint16(28, name.length, true);
+    entry.setUint32(42, offset, true);
+    central.push(new Uint8Array(entry.buffer), name);
+    offset += 30 + name.length + packed.length;
+  }
+  const size = central.reduce((n, p) => n + p.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, Math.min(entries.length, 0xffff), true);
+  end.setUint16(10, Math.min(entries.length, 0xffff), true);
+  end.setUint32(12, size, true);
+  end.setUint32(16, offset, true);
+  const all = [...parts, ...central, new Uint8Array(end.buffer)];
+  const out = new Uint8Array(all.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of all) { out.set(p, at); at += p.length; }
+  return out;
+}
+
+export const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const NAMESPACES = `xmlns:w="${W}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" `
+  + 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+  + 'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" '
+  + 'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"';
+
+/** A main document part around `body` (the inside of w:body). */
+export const documentXml = (body: string) =>
+  `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NAMESPACES}><w:body>${body}</w:body></w:document>`;
+
+/** The inside of a styles part. */
+export const stylesXml = (inner: string) =>
+  `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${NAMESPACES}>${inner}</w:styles>`;
+
+export interface DocxParts {
+  /** The inside of w:body. */
+  readonly body: string;
+  /** The inside of w:styles. */
+  readonly styles?: string;
+  /** The inside of w:numbering. */
+  readonly numbering?: string;
+  /** Extra entries, added after the usual ones. */
+  readonly extra?: readonly FixtureEntry[];
+  /** Replaces the main document's content type. */
+  readonly mainType?: string;
+}
+
+/** A small, valid Word file. */
+export function buildDocx(parts: DocxParts): Uint8Array {
+  const type = parts.mainType ?? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
+  const rels = [
+    parts.styles !== undefined ? '<Relationship Id="rS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' : '',
+    parts.numbering !== undefined ? '<Relationship Id="rN" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>' : '',
+  ].join('');
+  return buildZip([
+    { name: '[Content_Types].xml', data: '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+      + '<Default Extension="xml" ContentType="application/xml"/>'
+      + `<Override PartName="/word/document.xml" ContentType="${type}"/></Types>` },
+    { name: '_rels/.rels', data: '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
+    { name: 'word/document.xml', data: documentXml(parts.body) },
+    { name: 'word/_rels/document.xml.rels', data: `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>` },
+    ...(parts.styles !== undefined ? [{ name: 'word/styles.xml', data: stylesXml(parts.styles) }] : []),
+    ...(parts.numbering !== undefined ? [{ name: 'word/numbering.xml', data: `<?xml version="1.0"?><w:numbering ${NAMESPACES}>${parts.numbering}</w:numbering>` }] : []),
+    ...(parts.extra ?? []),
+  ]);
+}

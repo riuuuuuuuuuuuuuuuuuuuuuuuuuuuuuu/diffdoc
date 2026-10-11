@@ -8,6 +8,7 @@ import { MESSAGES, type RefusalMessage } from '../model/messages.ts';
 import type { FileFormat } from '../model/file.ts';
 import type { Refusal } from '../model/result.ts';
 import { HEAD_BYTES, detectFormat, extensionOf, isZip, type Detection } from './detect.ts';
+import { hasEncryptedPackage, isCompoundFile } from './cfb.ts';
 import { ZIP_TAIL_BYTES, entryNames, findCentralDirectory, isWordListing } from './zip.ts';
 
 export interface InputFile {
@@ -45,9 +46,15 @@ function formatLimit(format: FileFormat): number {
  * Why a file of no supported type is refused (SPEC "Stage 3 decisions" 27). A
  * name that claims one of the eight formats on bytes that are not that format
  * is a damaged file. A name with no extension never gets a dot before it.
+ *
+ * One exception comes first (Stage 4 decision 47): a .docx that is a Compound
+ * File container holding an EncryptedPackage stream is a password-protected
+ * Word file. `whole` must then be the whole file; without it, or for a
+ * container without that stream (an old .doc renamed), the usual rules apply.
  */
-function unsupported(name: string): RefusalMessage {
+function unsupported(name: string, whole?: Uint8Array): RefusalMessage {
   const extension = extensionOf(name);
+  if (whole && extension === 'docx' && isCompoundFile(whole) && hasEncryptedPackage(whole)) return MESSAGES.passwordProtectedWord;
   if (Object.values(EXTENSIONS).some((list) => list.includes(extension))) return MESSAGES.damaged;
   return extension ? MESSAGES.unsupportedFormat(extension) : MESSAGES.unsupportedKind;
 }
@@ -66,12 +73,21 @@ function checkStart(name: string, size: number, bytes: Uint8Array, side: 'old' |
   if (detected.supported) {
     const limit = formatLimit(detected.format);
     if (size > limit) return refuse(MESSAGES.fileTooLarge(size, limit));
-  } else if (!(isZip(bytes) && bytes.length < size)) {
-    // A zip is told apart from its end, which `bytes` does not reach yet, so that one waits (readFile).
-    return refuse(unsupported(name));
+  } else if (bytes.length < size && waitsForMore(name, bytes)) {
+    // Decided by readFile, which reads what it needs.
+  } else {
+    return refuse(unsupported(name, bytes.length === size ? bytes : undefined));
   }
   return { ok: true, detected };
 }
+
+/**
+ * Files the first bytes cannot decide: a zip, told apart from its end, and a
+ * Compound File container named .docx, which may be a password-protected Word
+ * file (decision 47).
+ */
+const waitsForMore = (name: string, head: Uint8Array) =>
+  isZip(head) || (isCompoundFile(head) && extensionOf(name) === 'docx');
 
 type Checked = { ok: true; format: FileFormat } | { ok: false; refusal: Refusal };
 
@@ -79,7 +95,7 @@ function checkOne(file: InputFile, side: 'old' | 'new'): Checked {
   const start = checkStart(file.name, file.bytes.length, file.bytes, side);
   if (!start.ok) return start;
   // The whole file is here, so checkStart refused anything unsupported.
-  if (!start.detected.supported) return { ok: false, refusal: { kind: 'refused', file: side, message: unsupported(file.name) } };
+  if (!start.detected.supported) return { ok: false, refusal: { kind: 'refused', file: side, message: unsupported(file.name, file.bytes) } };
   return { ok: true, format: start.detected.format };
 }
 
@@ -131,9 +147,12 @@ export async function readFile(file: FileSource, side: 'old' | 'new'): Promise<R
   const head = await bytesOf(file, 0, HEAD_BYTES);
   const start = checkStart(file.name, file.size, head, side);
   if (!start.ok) return start.refusal;
-  // Only a zip longer than its head gets here unrecognised (checkStart).
-  if (!start.detected.supported && !(await isWordZip(file))) {
-    return { kind: 'refused', file: side, message: unsupported(file.name) };
+  // Only a file longer than its head that waitsForMore gets here unrecognised (checkStart).
+  if (!start.detected.supported && isZip(head)) {
+    if (!(await isWordZip(file))) return { kind: 'refused', file: side, message: unsupported(file.name) };
+  } else if (!start.detected.supported) {
+    // A Compound File named .docx: its directory can sit anywhere, so it is read whole (50 MB at most).
+    return { kind: 'refused', file: side, message: unsupported(file.name, new Uint8Array(await file.arrayBuffer())) };
   }
   return { kind: 'read', file: { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } };
 }

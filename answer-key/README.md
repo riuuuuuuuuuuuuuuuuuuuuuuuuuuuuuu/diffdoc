@@ -1,6 +1,7 @@
 # Answer key
 
-The 49 file pairs from SPEC.md section 10. `npm run eval` runs them all and
+The 50 file pairs from SPEC.md section 10 (the 49 of Stage 1, plus
+`unsafe-06-docx-password`, added in Stage 4 by SPEC Stage 4 decision 47). `npm run eval` runs them all and
 reports missed changes and false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
@@ -149,6 +150,14 @@ description and category: none was found in a pair that is compared.
 `unsafe-05-over-every-limit` differs (its 53 MB file, built by
 `scripts/build-oversized-pdf.mjs`, has no title or author), but it is refused
 on size before it is opened, so nothing is compared.
+
+**2026-10-11: new pair `unsafe-06-docx-password`.** A password-protected Word
+file (SPEC Stage 4 decision 47). No tool that encrypts Office files was
+available to the generator, so `encrypted_word_container` builds the container
+by hand: a real Compound File with an agile EncryptionInfo stream and an
+EncryptedPackage stream, whose content is seeded random bytes in place of real
+ciphertext. The `file` command identifies it as "CDFV2 Encrypted". Every other
+generated file is byte-identical; `index.json` lists the new pair.
 
 ## Decisions
 

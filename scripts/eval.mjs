@@ -14,7 +14,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureOversizedPdf } from './build-oversized-pdf.mjs';
-import { changedWords, checkFiles, compareFiles, formatLocation, summarize } from '../packages/engine/src/index.ts';
+import { changedWords, checkFiles, formatLocation, summarize } from '../packages/engine/src/index.ts';
+// Reads formats still being built too (Stage 4 decision 51); the site uses compareFiles.
+import { compareWithUnfinishedReaders } from '../packages/engine/src/compare.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const keyDir = join(root, 'answer-key');
@@ -122,19 +124,24 @@ let failed = false;
  * matched by id prefix; the longest match wins. Every unscored pair must have one.
  */
 const FOR_LATER = {
-  'docx-': 'Stage 4', // Word text, formatting, tables, headers and footers
+  // Word, a step at a time (docs/STAGE4_PLAN.md section 4).
+  'docx-01-': 'Stage 4 Part B1 step 2', // paragraphs and locations
+  'docx-08-': 'Stage 4 Part B1 step 3', // headings
+  'docx-02-': 'Stage 4 Part B1 step 4', // formatting
+  'docx-03-': 'Stage 4 Part B2', 'docx-04-': 'Stage 4 Part B2', // tables
+  'docx-06-': 'Stage 4 Part B2', 'docx-07-': 'Stage 4 Part B2', // headers, footers, page fields
   'docx-05-': 'Stage 6', // images inside Word files
   'pdf-01-': 'Stage 4', 'pdf-02-': 'Stage 4', 'pdf-03-': 'Stage 4', 'pdf-08-': 'Stage 4', // PDF text, reading order, headers
   'pdf-04-': 'Stage 6', 'pdf-05-': 'Stage 6', 'pdf-06-': 'Stage 6', 'pdf-07-': 'Stage 6', // PDF pages and layout
   'pdf-09-': 'Stage 7', 'pdf-10-': 'Stage 7', 'pdf-11-': 'Stage 7', // scanned pages (OCR)
   'img-': 'Stage 5',
   'svg-': 'Stage 6',
-  // Basic safety arrives with each reader (ROADMAP Stage 4): a damaged PDF and a Word zip bomb.
-  'unsafe-01-': 'Stage 4', 'unsafe-03-': 'Stage 4',
+  // Basic safety arrives with each reader (ROADMAP Stage 4): a damaged PDF.
+  'unsafe-01-': 'Stage 4',
   'unsafe-04-': 'Stage 6', // SVG cleaned before anything else
 };
-/** Formats with a reader so far. */
-const READ = ['txt', 'md'];
+/** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
+const READ = ['txt', 'md', 'docx'];
 
 const stageFor = (id) => Object.entries(FOR_LATER)
   .filter(([prefix]) => id.startsWith(prefix))
@@ -149,7 +156,9 @@ for (const pair of index.pairs) {
   let outcome;
   const intake = checkFiles(oldFile, newFile);
   if (intake.kind === 'refused') outcome = intake;
-  else if (READ.includes(intake.old) && intake.old === intake.new) outcome = await compareFiles(oldFile, newFile, exp.options);
+  else if (READ.includes(intake.old) && intake.old === intake.new && !stageFor(pair.id)) {
+    outcome = await compareWithUnfinishedReaders(oldFile, newFile, exp.options);
+  }
   else {
     const stage = stageFor(pair.id);
     if (!stage) { failed = true; console.log(`  FAIL  ${pair.id} is not scored and has no stage in FOR_LATER`); }
