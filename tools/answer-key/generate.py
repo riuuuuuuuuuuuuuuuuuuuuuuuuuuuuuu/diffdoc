@@ -304,6 +304,8 @@ def w_field(instr, cached):
 
 
 def w_para(content, style=None, align=None):
+    """content: plain text (a str, escaped into one run), or a list of ready-made
+    run XML fragments from w_run / w_field (joined as they are, never escaped)."""
     ppr = ""
     if style:
         ppr += f'<w:pStyle w:val="{style}"/>'
@@ -311,7 +313,13 @@ def w_para(content, style=None, align=None):
         ppr += f'<w:jc w:val="{align}"/>'
     ppr = f"<w:pPr>{ppr}</w:pPr>" if ppr else ""
     if isinstance(content, str):
+        # Plain text only. Run XML passed as a string would be escaped into
+        # visible text (the bug fixed on 2026-10-11), so refuse it loudly.
+        if "<w:" in content:
+            raise ValueError("w_para: pass run XML as a list of runs, not as a string")
         content = w_run(content)
+    else:
+        content = "".join(content)
     return f"<w:p>{ppr}{content}</w:p>"
 
 
@@ -502,7 +510,7 @@ def gen_word():
     def plan(timeline, estimates_runs):
         return [h("1. Introduction"), w_para(intro), w_para(estimates_runs),
                 h("2. Timeline"), w_para(timeline), h("3. Risks"), w_para(risks)]
-    plain_est = w_run(estimates)
+    plain_est = [w_run(estimates)]
     old = build_docx(plan(timeline_old, plain_est), "Visitor centre plan")
     new = build_docx(plan(timeline_new, plain_est), "Visitor centre plan")
     emit("docx-01-text-edited", cat, "Text edited", "Baseline", "find-it",
@@ -513,8 +521,8 @@ def gen_word():
          notes=["No page breaks, so the page is not known and the heading form is used "
                 "(SPEC section 5)."])
 
-    red_est = (w_run("All figures in this plan are ") + w_run("estimates", {"color": "FF0000"})
-               + w_run(" and may change."))
+    red_est = [w_run("All figures in this plan are "), w_run("estimates", {"color": "FF0000"}),
+               w_run(" and may change.")]
     old = build_docx(plan(timeline_old, plain_est), "Visitor centre plan")
     new = build_docx(plan(timeline_old, red_est), "Visitor centre plan")
     emit("docx-02-formatting-only", cat, "Formatting only", "Formatting", "find-it",
@@ -582,8 +590,8 @@ def gen_word():
         pages += [h(topic), w_para(f"This page covers the {topic.lower()} of the annual audit.")]
 
     def footer(page_cached, total_cached):
-        return w_para(w_run("Page ") + w_field("PAGE", page_cached) + w_run(" of ")
-                      + w_field("NUMPAGES", total_cached), style="Footer", align="center")
+        return w_para([w_run("Page "), w_field("PAGE", page_cached), w_run(" of "),
+                       w_field("NUMPAGES", total_cached)], style="Footer", align="center")
     emit("docx-07-footer-page-numbers", cat, "Footer page numbers", "Leave it alone",
          "leave-alone",
          ("old.docx", build_docx(pages, "Audit report", footer=footer("1", "3"))),

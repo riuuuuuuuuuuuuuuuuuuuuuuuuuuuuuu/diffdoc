@@ -107,6 +107,35 @@ Conventions:
 - A page added or removed is one change; the content on it is not listed
   separately (SPEC 3.5).
 
+## Corrections
+
+**2026-10-11: Word generator escaped run XML.** `w_para` in
+`tools/answer-key/generate.py` escaped any string it was given. Three pairs
+passed it ready-made run XML as a string, so the Word markup was stored as
+visible paragraph text instead of as runs and fields:
+
+- `docx-01-text-edited`: the unchanged "estimates" paragraph read
+  `<w:r><w:t ...>All figures ...</w:t></w:r>` on both sides.
+- `docx-02-formatting-only`: no red text existed; the new file's paragraph
+  was longer markup text, so the correct answer would have been a Text
+  changed, not the Formatting changed the pair expects.
+- `docx-07-footer-page-numbers`: the footer was markup text with `1` and `3`
+  in it, not a PAGE field, so the correct answer would have been a Footer
+  changed, not no changes.
+
+`w_para` now takes plain text as a string and runs as a list, and refuses a
+string that contains run XML. The six `.docx` files of these three pairs were
+regenerated; no other file changed. Checked with python-docx 1.2.0: docx-02's
+new file has "estimates" in colour FF0000 and the old file has no colour;
+docx-07's footer has real PAGE and NUMPAGES fields, cached as "Page 1 of 3"
+(old) and "Page 3 of 3" (new).
+
+The expected answers did not change: every `changes`, `summary`, `notes` and
+`decisions` entry is as before. The expected answers were right and the files
+did not match them (SPEC section 11). The `files.*.bytes` sizes in the three
+`expected.json` files were left at their old values pending a decision, so
+they no longer match the regenerated files; `npm run eval` does not read them.
+
 ## Decisions
 
 Choices the key makes where the spec is silent. IDs keep their numbers;
