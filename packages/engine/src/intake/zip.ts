@@ -1,0 +1,84 @@
+// The list of files inside a zip, read from the zip's end (SPEC "Stage 3
+// decisions" 25). A zip keeps its table of contents, the central directory,
+// at the end of the file, and the very last record (the end of central
+// directory record) says where that table starts and how long it is. So a
+// zip can be told apart (Word or not) by reading only its end, without
+// unpacking or even loading the rest.
+
+/** The end of central directory record is 22 bytes plus a comment of up to 65,535 bytes. */
+const EOCD_SIZE = 22;
+const MAX_COMMENT = 0xffff;
+/** How many bytes from the end of a zip always hold its end of central directory record. */
+export const ZIP_TAIL_BYTES = EOCD_SIZE + MAX_COMMENT;
+
+const EOCD_SIGNATURE = 0x06054b50;
+const ZIP64_LOCATOR_SIGNATURE = 0x07064b50;
+const ZIP64_EOCD_SIGNATURE = 0x06064b50;
+const ENTRY_SIGNATURE = 0x02014b50;
+
+/** Where the central directory sits, in bytes from the start of the zip. */
+export interface CentralDirectory {
+  readonly offset: number;
+  readonly size: number;
+  readonly entries: number;
+}
+
+const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+/**
+ * Finds the central directory from the last bytes of a zip. `tail` is the
+ * last bytes of a zip of `zipSize` bytes; ZIP_TAIL_BYTES of them are always
+ * enough. Undefined when the bytes are not the end of a readable zip.
+ */
+export function findCentralDirectory(tail: Uint8Array, zipSize: number): CentralDirectory | undefined {
+  const data = view(tail);
+  const tailStart = zipSize - tail.length;
+  // The record is the last thing in the file; its comment, if any, follows it.
+  for (let at = tail.length - EOCD_SIZE; at >= 0 && at >= tail.length - ZIP_TAIL_BYTES; at--) {
+    if (data.getUint32(at, true) !== EOCD_SIGNATURE) continue;
+    if (at + EOCD_SIZE + data.getUint16(at + 20, true) !== tail.length) continue;
+    let entries = data.getUint16(at + 10, true);
+    let size = data.getUint32(at + 12, true);
+    let offset = data.getUint32(at + 16, true);
+    if (entries === 0xffff || size === 0xffffffff || offset === 0xffffffff) {
+      // ZIP64: a locator just before the record points at a larger record.
+      const locator = at - 20;
+      if (locator < 0 || data.getUint32(locator, true) !== ZIP64_LOCATOR_SIGNATURE) return undefined;
+      const record = Number(data.getBigUint64(locator + 8, true)) - tailStart;
+      if (record < 0 || record + 56 > tail.length || data.getUint32(record, true) !== ZIP64_EOCD_SIGNATURE) return undefined;
+      entries = Number(data.getBigUint64(record + 32, true));
+      size = Number(data.getBigUint64(record + 40, true));
+      offset = Number(data.getBigUint64(record + 48, true));
+    }
+    if (offset + size > zipSize) return undefined;
+    return { offset, size, entries };
+  }
+  return undefined;
+}
+
+/** The names of the files a central directory lists, in order. Undefined when it is not readable. */
+export function entryNames(directory: Uint8Array): string[] | undefined {
+  const data = view(directory);
+  const decoder = new TextDecoder('utf-8');
+  const names: string[] = [];
+  let at = 0;
+  while (at + 46 <= directory.length) {
+    if (data.getUint32(at, true) !== ENTRY_SIGNATURE) return undefined;
+    const nameLength = data.getUint16(at + 28, true);
+    const extraLength = data.getUint16(at + 30, true);
+    const commentLength = data.getUint16(at + 32, true);
+    if (at + 46 + nameLength > directory.length) return undefined;
+    names.push(decoder.decode(directory.subarray(at + 46, at + 46 + nameLength)));
+    at += 46 + nameLength + extraLength + commentLength;
+  }
+  return at === directory.length ? names : undefined;
+}
+
+/** A Word file is a zip that holds word/document.xml. Other zips (pptx, xlsx, plain archives) are not supported. */
+export const isWordListing = (names: readonly string[]) => names.includes('word/document.xml');
+
+/** The file list of a zip held whole in memory. */
+export function zipNames(zip: Uint8Array): string[] | undefined {
+  const directory = findCentralDirectory(zip.subarray(Math.max(0, zip.length - ZIP_TAIL_BYTES)), zip.length);
+  return directory && entryNames(zip.subarray(directory.offset, directory.offset + directory.size));
+}

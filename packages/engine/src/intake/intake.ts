@@ -8,6 +8,7 @@ import { MESSAGES, type RefusalMessage } from '../model/messages.ts';
 import type { FileFormat } from '../model/file.ts';
 import type { Refusal } from '../model/result.ts';
 import { HEAD_BYTES, detectFormat, extensionOf, isZip, type Detection } from './detect.ts';
+import { ZIP_TAIL_BYTES, entryNames, findCentralDirectory, isWordListing } from './zip.ts';
 
 export interface InputFile {
   readonly name: string;
@@ -24,7 +25,7 @@ const RASTER: readonly FileFormat[] = ['png', 'jpg', 'webp'];
 
 /** The extensions a name may carry for each format. */
 const EXTENSIONS: Record<FileFormat, readonly string[]> = {
-  pdf: ['pdf'], docx: ['docx'], txt: ['txt'], md: ['md'],
+  pdf: ['pdf'], docx: ['docx'], txt: ['txt'], md: ['md', 'markdown'],
   png: ['png'], jpg: ['jpg', 'jpeg'], webp: ['webp'], svg: ['svg'],
 };
 
@@ -66,7 +67,7 @@ function checkStart(name: string, size: number, bytes: Uint8Array, side: 'old' |
     const limit = formatLimit(detected.format);
     if (size > limit) return refuse(MESSAGES.fileTooLarge(size, limit));
   } else if (!(isZip(bytes) && bytes.length < size)) {
-    // Only the whole of a zip tells a Word file from any other zip, so that one waits.
+    // A zip is told apart from its end, which `bytes` does not reach yet, so that one waits (readFile).
     return refuse(unsupported(name));
   }
   return { ok: true, detected };
@@ -95,20 +96,45 @@ export interface ReadFile {
   readonly file: InputFile;
 }
 
+const bytesOf = async (file: FileSource, start: number, end: number) =>
+  new Uint8Array(await file.slice(start, end).arrayBuffer());
+
+/**
+ * Whether a zip holds a Word document, from its file list alone. The list sits
+ * at the end of the zip, so only the end is read: first the last
+ * ZIP_TAIL_BYTES, then the list itself if the tail did not reach all of it.
+ */
+async function isWordZip(file: FileSource): Promise<boolean> {
+  const tailStart = Math.max(0, file.size - ZIP_TAIL_BYTES);
+  const tail = await bytesOf(file, tailStart, file.size);
+  const directory = findCentralDirectory(tail, file.size);
+  if (!directory) return false;
+  const listing = directory.offset >= tailStart
+    ? tail.subarray(directory.offset - tailStart, directory.offset - tailStart + directory.size)
+    : await bytesOf(file, directory.offset, directory.offset + directory.size);
+  const names = entryNames(listing);
+  return names !== undefined && isWordListing(names);
+}
+
 /**
  * Reads one file, but only once it is known to be within its limits (IN-5,
  * SPEC "Stage 3 decisions" 25). The size comes from file.size, so a file over
  * 50 MB is refused before any of its bytes are read. The text and SVG limits
  * need the type, which needs only the first HEAD_BYTES, so a file over those
- * is refused before the rest is read. A refused file is never loaded.
+ * is refused before the rest is read. A zip that is not a Word file is refused
+ * from the file list at its end. A refused file is never loaded.
  */
 export async function readFile(file: FileSource, side: 'old' | 'new'): Promise<ReadFile | Refusal> {
   if (file.size > LIMITS.anyFileBytes) {
     return { kind: 'refused', file: side, message: MESSAGES.fileTooLarge(file.size, LIMITS.anyFileBytes) };
   }
-  const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
+  const head = await bytesOf(file, 0, HEAD_BYTES);
   const start = checkStart(file.name, file.size, head, side);
   if (!start.ok) return start.refusal;
+  // Only a zip longer than its head gets here unrecognised (checkStart).
+  if (!start.detected.supported && !(await isWordZip(file))) {
+    return { kind: 'refused', file: side, message: unsupported(file.name) };
+  }
   return { kind: 'read', file: { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } };
 }
 

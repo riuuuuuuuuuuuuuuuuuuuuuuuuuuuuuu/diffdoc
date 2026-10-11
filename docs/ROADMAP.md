@@ -4,7 +4,7 @@
 
 DiffDoc is a simple website that answers one question: **what changed between two versions of a file?**
 
-You upload the **old** file, upload the **new** file, click **Compare**, and DiffDoc shows exactly what changed:
+You upload the **old** file, upload the **new** file, click **Compare Files**, and DiffDoc shows exactly what changed:
 
 - 🟢 **Green = Added.** Something new was put in.
 - 🔴 **Red = Removed.** Something was taken out.
@@ -145,7 +145,7 @@ Every later step plugs into this. Recording the content type now is what makes t
 ## Stage 3. The first tiny version that works (plain text only)
 
 **What we do**
-- Build the home page from the mockup: two upload boxes (Old and New), drag and drop, the Compare button, and the V1 format cards.
+- Build the home page from the mockup: two upload boxes (Old and New), drag and drop, the Compare Files button, and the V1 format cards.
 - Build the front desk:
   - checks the real file type, not just the name
   - makes sure the two files can be compared with each other (locked decision 6)
@@ -186,6 +186,8 @@ Now we add translators. The comparer and result page from Stage 3 stay the same.
 **PDF.** The hardest. A PDF only knows "these letters sit at this spot on the page", so DiffDoc has to rebuild sentences, paragraphs, reading order and columns. It also has to work out which repeated lines are headers and footers. We compare the whole document as one continuous story, so text that simply flowed onto the next page isn't reported as a change. Every change still remembers its page number.
 
 **Document details.** For every document we also compare the basics: page count, file size and document properties (title, author and so on).
+
+**Basic safety arrives with each reader.** A damaged file gets the damaged-file message, and a zip is refused if it has too many files, unpacks to too much data, or is compressed suspiciously well. Nothing may crash the page. Stage 10 hardens and tests this further.
 
 **Why this order?** Each one is harder than the last and builds on what the previous one taught.
 
@@ -337,11 +339,11 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 
 ## What the finished product feels like
 
-A user opens DiffDoc and sees **"Compare your files"** with two boxes. They drop in the old file and the new file and click **Compare**. Nothing is uploaded; it all happens on their device. If a file is scanned, DiffDoc notices and reads it automatically.
+A user opens DiffDoc and sees **"Compare your files"** with two boxes. They drop in the old file and the new file and click **Compare Files**. Nothing is uploaded; it all happens on their device. If a file is scanned, DiffDoc notices and reads it automatically.
 
 A few seconds later they see:
 
-> **27 changes · 🟢 12 added · 🔴 8 removed · 🟡 7 modified**
+> **27 changes detected · 🟢 12 added · 🔴 8 removed · 🟡 7 modified**
 
 Below that:
 - **A change list** where each entry shows its location ("Text changed — Page 4", "Page moved — Page 3"). Image changes show small crops of before and after.

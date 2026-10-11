@@ -44,13 +44,22 @@ test('refuses unsupported formats with the section 8 wording', () => {
     { kind: 'refused', file: 'old', message: "DiffDoc doesn't support .pptx files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." });
 });
 
-test('only .txt and .md count as text; other text files are refused, not compared (Stage 3 decision 27)', () => {
+test('only .txt, .md and .markdown count as text; other text files are refused, not compared (Stage 3 decision 27)', () => {
   const refusal = (name: string) => checkFiles({ name, bytes: bytes('a,b\n1,2') }, { name: 'b.txt', bytes: bytes('b') });
   for (const extension of ['csv', 'json', 'html', 'log']) {
     assert.deepEqual(refusal(`data.${extension}`), { kind: 'refused', file: 'old',
       message: `DiffDoc doesn't support .${extension} files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG.` });
   }
-  assert.equal(refusal('notes.markdown').kind, 'refused');
+});
+
+test('a .markdown file is Markdown, the same as .md (Stage 3 decision 27)', () => {
+  assert.deepEqual(detectFormat(bytes('# hi'), 'notes.markdown'), { supported: true, format: 'md' });
+  assert.deepEqual(detectFormat(bytes('# hi'), 'NOTES.MARKDOWN'), { supported: true, format: 'md' });
+  assert.deepEqual(checkFiles({ name: 'a.markdown', bytes: bytes('# a') }, { name: 'b.md', bytes: bytes('# b') }),
+    { kind: 'accepted', old: 'md', new: 'md' });
+  // Bytes that are not text, named .markdown, are a damaged Markdown file.
+  assert.deepEqual(checkFiles({ name: 'a.markdown', bytes: new Uint8Array([1, 0, 2]) }, { name: 'b.md', bytes: bytes('b') }),
+    { kind: 'refused', file: 'old', message: MESSAGES.damaged });
 });
 
 test('extensions are case-insensitive', () => {

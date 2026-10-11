@@ -130,7 +130,8 @@ const FOR_LATER = {
   'pdf-09-': 'Stage 7', 'pdf-10-': 'Stage 7', 'pdf-11-': 'Stage 7', // scanned pages (OCR)
   'img-': 'Stage 5',
   'svg-': 'Stage 6',
-  'unsafe-01-': 'Stage 10', 'unsafe-03-': 'Stage 10', // damaged and booby-trapped files (Safety)
+  // Basic safety arrives with each reader (ROADMAP Stage 4): a damaged PDF and a Word zip bomb.
+  'unsafe-01-': 'Stage 4', 'unsafe-03-': 'Stage 4',
   'unsafe-04-': 'Stage 6', // SVG cleaned before anything else
 };
 const stageFor = (id) => Object.entries(FOR_LATER)

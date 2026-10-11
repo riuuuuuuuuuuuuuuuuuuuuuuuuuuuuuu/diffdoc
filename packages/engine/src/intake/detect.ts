@@ -1,6 +1,7 @@
 // IN-3: the real file type comes from the bytes, not the name.
 
 import type { FileFormat } from '../model/file.ts';
+import { isWordListing, zipNames } from './zip.ts';
 
 export type Detection =
   | { readonly supported: true; readonly format: FileFormat }
@@ -17,22 +18,12 @@ export function extensionOf(name: string): string {
   return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
-/** True when the bytes contain the ASCII text anywhere. Used to look inside a zip. */
-function contains(bytes: Uint8Array, text: string): boolean {
-  const needle = ascii(text);
-  outer: for (let i = 0; i <= bytes.length - needle.length; i++) {
-    for (let j = 0; j < needle.length; j++) if (bytes[i + j] !== needle[j]) continue outer;
-    return true;
-  }
-  return false;
-}
-
 /** How many leading bytes are looked at to decide whether a file is text. */
 const TEXT_SAMPLE = 8192;
 
 /**
- * Every format but Word is told apart from this many leading bytes. Word needs
- * the whole file, because only the whole zip shows whether it holds a Word document.
+ * Every format but Word is told apart from this many leading bytes. A zip is
+ * told apart (Word or not) from its end, where it lists its files (zip.ts).
  */
 export const HEAD_BYTES = TEXT_SAMPLE;
 
@@ -44,9 +35,9 @@ export function detectFormat(bytes: Uint8Array, name: string): Detection {
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return { supported: true, format: 'jpg' };
   if (startsWith(bytes, ascii('RIFF')) && startsWith(bytes, ascii('WEBP'), 8)) return { supported: true, format: 'webp' };
   if (isZip(bytes)) {
-    // A Word file is a zip whose entries include word/document.xml. Other zips
-    // (pptx, xlsx, plain archives) are not supported.
-    return contains(bytes, 'word/document.xml') ? { supported: true, format: 'docx' } : { supported: false };
+    // `bytes` must be the whole zip here: its file list is at the end.
+    const names = zipNames(bytes);
+    return names && isWordListing(names) ? { supported: true, format: 'docx' } : { supported: false };
   }
 
   const sample = bytes.subarray(0, TEXT_SAMPLE);
@@ -56,8 +47,10 @@ export function detectFormat(bytes: Uint8Array, name: string): Detection {
     return { supported: true, format: 'svg' };
   }
   // Text has no signature, so only the name says a file is meant as text, and
-  // which kind. Only .txt and .md count (SPEC "Stage 3 decisions" 27): a .csv,
-  // .json, .html or .log file is not compared as text.
+  // which kind. Only .txt, .md and .markdown count (SPEC "Stage 3 decisions"
+  // 27): a .csv, .json, .html or .log file is not compared as text.
   const ext = extensionOf(name);
-  return ext === 'txt' || ext === 'md' ? { supported: true, format: ext } : { supported: false };
+  if (ext === 'txt') return { supported: true, format: 'txt' };
+  if (ext === 'md' || ext === 'markdown') return { supported: true, format: 'md' };
+  return { supported: false };
 }
