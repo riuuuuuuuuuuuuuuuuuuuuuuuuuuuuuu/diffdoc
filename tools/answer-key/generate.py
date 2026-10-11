@@ -988,7 +988,8 @@ def gen_pdf():
          {"notices": [SCAN_NOTICE]},
          notes=["Same text scanned twice with different skew, blur noise and speckles."])
     emit("pdf-11-scanned-vs-digital", cat, "Scanned against digital", "Mixed", "find-it",
-         ("old.pdf", build_pdf(lo)), ("new.pdf", scanned(ln[0], 5, 0.3)),
+         # Same title as the scan, so the only difference is the text (2026-10-11).
+         ("old.pdf", build_pdf(lo, title="Scanned document")), ("new.pdf", scanned(ln[0], 5, 0.3)),
          {"changes": [scan_change], "notices": [SCAN_NOTICE]},
          notes=["Old is a normal digital PDF with a text layer. New is an image-only scan of "
                 "the same layout with one word changed."])

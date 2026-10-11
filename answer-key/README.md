@@ -136,6 +136,20 @@ did not match them (SPEC section 11). The `files.*.bytes` sizes in those three
 `expected.json` files were then updated to the regenerated files' sizes, with
 the user's approval: a file size is a fact about the file, not an answer.
 
+**2026-10-11: accidental property difference in pdf-11.** The generator gave
+`pdf-11-scanned-vs-digital`'s digital old file the title "DiffDoc answer key"
+and its scanned new file "Scanned document". Document properties are compared
+(SPEC Stage 4 decision 41), so that accident would have been reported as a
+Document property changed the pair does not test. The old file now has the
+title "Scanned document" too. Only `pdf-11-scanned-vs-digital/old.pdf` and its
+`files.old.bytes` size were regenerated; every other generated file is
+byte-identical, and the expected answer did not change. Every other Word and
+PDF pair was checked for differences in title, subject, author, keywords,
+description and category: none was found in a pair that is compared.
+`unsafe-05-over-every-limit` differs (its 53 MB file, built by
+`scripts/build-oversized-pdf.mjs`, has no title or author), but it is refused
+on size before it is opened, so nothing is compared.
+
 ## Decisions
 
 Choices the key makes where the spec is silent. IDs keep their numbers;
