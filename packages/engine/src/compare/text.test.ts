@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareText } from './text.ts';
+import { compareText, SIMPLE } from './text.ts';
+import { align, alignSimple } from './align.ts';
+import { compareFiles } from '../compare.ts';
+import { MESSAGES } from '../model/messages.ts';
 import { changedWords } from './words.ts';
 import { readTxt } from '../readers/txt/read.ts';
 import { formatLocation } from '../model/location.ts';
@@ -66,6 +69,8 @@ test('a paragraph that moved and was edited is one Paragraph moved plus one Text
   assert.deepEqual(changedWords(edit.detail.words, 'removed'), ['six']);
   assert.deepEqual(changedWords(edit.detail.words, 'added'), ['seven']);
   assert.deepEqual(summarize(cards), { total: 2, added: 0, removed: 0, modified: 2 });
+  assert.ok(move?.group, 'the two cards share a group');
+  assert.equal(move?.group, edit.group);
 });
 
 test('a moved paragraph whose edit a switch ignores is only a Paragraph moved', () => {
@@ -82,7 +87,108 @@ test('an empty file against a non-empty one: every paragraph is added, or remove
   assert.deepEqual(compareText(doc('one', 'two'), empty).map(brief), ['Paragraph removed @ Line 1', 'Paragraph removed @ Line 3']);
 });
 
-test('one of two identical paragraphs removed is one Paragraph removed', () => {
-  const cards = run(['Same words here', 'Middle', 'Same words here'], ['Same words here', 'Middle']);
-  assert.deepEqual(cards.map((c) => c.label), ['Paragraph removed']);
+test('when either copy of a duplicate could be the removed or added one, the later copy is reported', () => {
+  assert.deepEqual(run(['Same', 'Same', 'Middle'], ['Same', 'Middle']).map(brief), ['Paragraph removed @ Line 3']);
+  assert.deepEqual(run(['Top', 'Same', 'Same', 'Same', 'End'], ['Top', 'Same', 'Same', 'End']).map(brief), ['Paragraph removed @ Line 7']);
+  assert.deepEqual(run(['Same', 'Middle'], ['Same', 'Same', 'Middle']).map(brief), ['Paragraph added @ Line 3']);
+  // Only one copy can be the removed one here, so it is reported wherever it is.
+  assert.deepEqual(run(['Same', 'Middle', 'Same'], ['Middle', 'Same']).map(brief), ['Paragraph removed @ Line 1']);
+});
+
+const file = (name: string, bytes: Uint8Array | string) => ({ name, bytes: typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes });
+
+test('Windows, Unix and old Mac line endings are the same text: no changes', async () => {
+  const unix = file('a.txt', 'one\ntwo\n\nthree\n');
+  for (const other of ['one\r\ntwo\r\n\r\nthree\r\n', 'one\rtwo\r\rthree\r']) {
+    const outcome = await compareFiles(unix, file('b.txt', other));
+    assert.deepEqual(outcome.kind === 'result' && { changes: outcome.changes, notices: outcome.notices },
+      { changes: [], notices: [MESSAGES.noDifferences] });
+  }
+});
+
+test('a byte order mark at the start of a file is ignored', async () => {
+  const withMark = file('a.txt', new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('Hello world\n')]));
+  const outcome = await compareFiles(withMark, file('b.txt', 'Hello world\n'));
+  assert.deepEqual(outcome.kind === 'result' && { changes: outcome.changes, notices: outcome.notices },
+    { changes: [], notices: [MESSAGES.noDifferences] });
+});
+
+/** A small seeded random generator, so failures can be repeated. */
+function random(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test('the simple alignment is the first longest matching, checked against every matching', () => {
+  const all = (n: number): string[][] => (n === 0 ? [[]] : all(n - 1).flatMap((x) => [...'abc'].map((c) => [...x, c])));
+  // Every matching, in sorted order: built by choosing pairs from the smallest up.
+  const matchings = (a: string[], b: string[], i = 0, j = 0): number[][][] => {
+    const out: number[][][] = [[]];
+    for (let x = i; x < a.length; x++) for (let y = j; y < b.length; y++) {
+      if (a[x] === b[y]) for (const rest of matchings(a, b, x + 1, y + 1)) out.push([[x, y], ...rest]);
+    }
+    return out;
+  };
+  const before = (p: number[][], q: number[][]) => {
+    for (let k = 0; k < Math.min(p.length, q.length); k++) {
+      if (p[k]![0] !== q[k]![0]) return p[k]![0]! < q[k]![0]!;
+      if (p[k]![1] !== q[k]![1]) return p[k]![1]! < q[k]![1]!;
+    }
+    return p.length < q.length;
+  };
+  for (let n = 0; n <= 4; n++) for (let m = 0; m <= 4; m++) for (const a of all(n)) for (const b of all(m)) {
+    const options = matchings(a, b);
+    const longest = Math.max(...options.map((o) => o.length));
+    const first = options.filter((o) => o.length === longest).reduce((p, q) => (before(q, p) ? q : p));
+    assert.deepEqual(alignSimple(a, b), first, `${a.join('')} / ${b.join('')}`);
+  }
+});
+
+test('the fast alignment gives exactly the matches of the simple one', () => {
+  const rnd = random(1);
+  for (let round = 0; round < 5000; round++) {
+    const letters = 'abcdef'.slice(0, 1 + Math.floor(rnd() * 6));
+    const list = () => Array.from({ length: Math.floor(rnd() * 12) }, () => letters[Math.floor(rnd() * letters.length)]!);
+    const a = list();
+    const b = list();
+    assert.deepEqual(align(a, b), alignSimple(a, b), `${a.join('')} / ${b.join('')}`);
+  }
+});
+
+test('the fast comparer gives exactly the results of the simple one', () => {
+  const rnd = random(Number(process.env.SEED ?? 2));
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
+  const words = ['red', 'blue', 'green', 'Red', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+  const paragraph = () => {
+    // Mostly short, sometimes long enough for the prefix and position tests to matter.
+    const n = Math.floor(rnd() * (rnd() < 0.7 ? 7 : 25));
+    return n === 0 ? pick(['--', '...', '*']) : Array.from({ length: n }, () => pick(words)).join(pick([' ', '  ', ', ']));
+  };
+  const edit = (p: string) => {
+    const parts = p.split(' ');
+    parts[Math.floor(rnd() * parts.length)] = pick(words);
+    return rnd() < 0.5 ? parts.join(' ') : `${parts.join(' ')} ${pick(words)}`;
+  };
+  const allOptions: CompareOptions[] = [{}, { ignoreSpacing: true }, { ignoreCapitals: true }, { ignorePunctuation: true }];
+  for (let round = 0; round < Number(process.env.ROUNDS ?? 3000); round++) {
+    const old = Array.from({ length: Math.floor(rnd() * 9) }, paragraph);
+    const changed = [...old];
+    for (let k = Math.floor(rnd() * 5); k > 0; k--) {
+      const at = Math.floor(rnd() * (changed.length + 1));
+      const what = rnd();
+      if (what < 0.2) changed.splice(at, 1);
+      else if (what < 0.4) changed.splice(at, 0, paragraph());
+      else if (what < 0.6 && changed[at] !== undefined) changed[at] = edit(changed[at]!);
+      else if (what < 0.8 && changed.length) changed.splice(Math.floor(rnd() * changed.length), 0, ...changed.splice(at, 1));
+      else if (changed[at] !== undefined) changed.splice(at, 0, changed[at]!);
+    }
+    const options = pick(allOptions);
+    const fast = compareText(doc(...old), doc(...changed), options);
+    const simple = compareText(doc(...old), doc(...changed), options, () => {}, SIMPLE);
+    assert.deepEqual(fast, simple, JSON.stringify({ old, changed, options }));
+  }
 });

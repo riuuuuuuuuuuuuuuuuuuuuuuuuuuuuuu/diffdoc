@@ -16,7 +16,7 @@ never the only signal.
 
 - `docs/ROADMAP.md`: build order, stage by stage, and the locked V1 decisions.
 - `docs/SPEC.md`: exact V1 scope. Change labels (section 3), change card
-  fields (4), location forms (5), the 94 numbered requirements (6), limits
+  fields (4), location forms (5), the 95 numbered requirements (6), limits
   (7), user messages (8), out of scope (9), answer key (10), accuracy (11),
   mockup conflicts settled (12).
 - `docs/mockup.jpg`: the approved UI, and the source of truth for every

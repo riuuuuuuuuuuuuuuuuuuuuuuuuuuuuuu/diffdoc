@@ -9,19 +9,23 @@
 //    words of the longer one are the same paragraph edited: one Text changed
 //    with a word diff (DOC-2).
 // 4. The same test across two different gaps means the paragraph moved and
-//    was edited: one Paragraph moved plus one Text changed at the new place
-//    (SPEC "Stage 3 decisions"), never a removal plus an addition.
+//    was edited: one Paragraph moved plus one Text changed at the new place,
+//    sharing a group (SPEC "Stage 3 decisions"), never a removal plus an
+//    addition.
 // 5. Whatever is left is Paragraph removed or Paragraph added.
+//
+// Steps 1, 3 and 4 have fast versions for long files. SIMPLE holds the plain
+// versions they must agree with, and the tests check that they do.
 //
 // Stage 3 handles paragraphs only, which is all plain text has. Headings,
 // lists, tables and images join in Stage 4.
 
-import { diffArrays } from 'diff';
-import type { ChangeCard } from '../model/change.ts';
+import type { ChangeCard, GroupId } from '../model/change.ts';
 import type { Block, DocumentModel, Paragraph } from '../model/document.ts';
 import type { LineLocation } from '../model/location.ts';
 import { normalizeText, onlyMinorDifferences, type CompareOptions } from './options.ts';
 import { diffWords, tokenize } from './words.ts';
+import { align, alignSimple } from './align.ts';
 
 export interface Progress {
   /** 0 to 1. */
@@ -42,6 +46,8 @@ interface Para {
   /** How often each word appears, as the switches see them, and how many words there are. */
   readonly words: ReadonlyMap<string, number>;
   readonly wordCount: number;
+  /** The words as numbers, rarest first across both files. Repeats count separately. Used by matcher. */
+  ranks: Int32Array;
 }
 
 function countWords(key: string): { words: Map<string, number>; wordCount: number } {
@@ -62,8 +68,30 @@ function paragraphs(story: readonly Block[], options: CompareOptions): Para[] {
     .map((p, index) => {
       const text = p.inlines.map((i) => (i.kind === 'text' ? i.text : i.shown)).join('');
       const key = normalizeText(text, options);
-      return { index, text, key, line: p.placement.line ?? 0, ...countWords(key) };
+      return { index, text, key, line: p.placement.line ?? 0, ...countWords(key), ranks: new Int32Array(0) };
     });
+}
+
+/**
+ * Number every word of both files, rarest first, and store each paragraph's
+ * words in that order. A repeated word is numbered once per repeat ("a" twice
+ * is "a#0" and "a#1"), so the words two paragraphs share are plain set overlap.
+ */
+function rankWords(paras: readonly Para[]): void {
+  const tokens = (p: Para) => {
+    const out: string[] = [];
+    for (const [w, n] of p.words) for (let k = 0; k < n; k++) out.push(`${w}#${k}`);
+    return out;
+  };
+  const all = paras.map(tokens);
+  const frequency = new Map<string, number>();
+  for (const ts of all) for (const t of ts) frequency.set(t, (frequency.get(t) ?? 0) + 1);
+  const rank = new Map(
+    [...frequency]
+      .sort(([x, fx], [y, fy]) => fx - fy || (x < y ? -1 : x > y ? 1 : 0))
+      .map(([t], r) => [t, r] as const),
+  );
+  paras.forEach((p, k) => { p.ranks = Int32Array.from(all[k]!, (t) => rank.get(t)!).sort(); });
 }
 
 /** Words in common over the longer paragraph's word count, as the switches see them. */
@@ -81,72 +109,184 @@ const line = (p: Para): LineLocation => ({ kind: 'line', line: p.line });
 
 interface Gap { old: Para[]; new: Para[]; position: number }
 
+/** Words in common two paragraphs need to be the same paragraph. */
+const needed = (x: number, y: number) => Math.ceil(SAME_PARAGRAPH * Math.max(x, y));
+
+/** How many common words the prefix test asks for. Any value is exact; this one is fastest on long files. */
+const SHARED_IN_PREFIX = 3;
+
 /**
  * Finds the most similar candidate that is similar enough to be the same
- * paragraph, if any. Comparing every pair is too slow for long files, so only
- * candidates that share a word with `from` early in a fixed rarest-first order
- * are scored (prefix filtering). Two paragraphs with enough words in common
- * always share one there, so no match is ever missed.
+ * paragraph, if any. Scoring every pair is too slow for long files, so only
+ * candidates that pass three tests are scored (prefix and positional
+ * filtering, as in PPJoin). None of them can turn away a candidate with enough
+ * words in common, so the answer is always the one matcherSimple gives:
+ * - Length: the shorter paragraph must have at least as many words as are needed.
+ * - Prefix: with every paragraph's words sorted rarest first, two paragraphs
+ *   with enough words in common always share their first SHARED_IN_PREFIX
+ *   common words (or all of them, if fewer are needed) among the first few.
+ *   Each of those words comes before the rest of the common words, so it
+ *   sits no later than "words minus words needed plus SHARED_IN_PREFIX".
+ * - Position: where they first share a word, the words left after it in
+ *   either paragraph must still be enough to make up the rest.
  */
 function matcher(candidates: readonly Para[]) {
-  // Repeated words are numbered so word counts become plain sets: "a#0", "a#1".
-  const tokens = (p: Para) => [...p.words].flatMap(([w, n]) => Array.from({ length: n }, (_, k) => `${w}#${k}`));
-  const frequency = new Map<string, number>();
-  for (const p of candidates) for (const t of tokens(p)) frequency.set(t, (frequency.get(t) ?? 0) + 1);
-  const rarestFirst = (x: string, y: string) => (frequency.get(x) ?? 0) - (frequency.get(y) ?? 0) || (x < y ? -1 : x > y ? 1 : 0);
-  const prefix = (p: Para) =>
-    p.wordCount === 0 ? [''] : tokens(p).sort(rarestFirst).slice(0, p.wordCount - Math.ceil(SAME_PARAGRAPH * p.wordCount) + 1);
+  const prefixLength = (n: number) => Math.min(n, n - Math.ceil(SAME_PARAGRAPH * n) + SHARED_IN_PREFIX);
 
-  const postings = new Map<string, Para[]>();
-  for (const p of candidates) for (const t of prefix(p)) postings.set(t, [...(postings.get(t) ?? []), p]);
+  // For each word, the candidates with it in their prefix: (candidate, position, word count).
+  const building = new Map<number, number[]>();
+  const empty: number[] = [];
+  candidates.forEach((p, at) => {
+    if (p.wordCount === 0) { empty.push(at); return; }
+    for (let position = 0; position < prefixLength(p.wordCount); position++) {
+      const r = p.ranks[position]!;
+      const list = building.get(r);
+      if (list) list.push(at, position, p.wordCount);
+      else building.set(r, [at, position, p.wordCount]);
+    }
+  });
+  // Sorted by word count, so a scan can skip lengths the length test rules out, in typed arrays.
+  const postings = new Map<number, Int32Array>();
+  for (const [r, list] of building) {
+    const order = Array.from({ length: list.length / 3 }, (_, k) => k).sort((p, q) => list[3 * p + 2]! - list[3 * q + 2]! || p - q);
+    postings.set(r, Int32Array.from(order.flatMap((k) => [list[3 * k]!, list[3 * k + 1]!, list[3 * k + 2]!])));
+  }
 
+  const shared = new Int32Array(candidates.length);
+  const touched = new Int32Array(candidates.length);
+  const passed = new Int32Array(candidates.length);
+  const sizes = new Int32Array(2);
   return (from: Para, taken: ReadonlySet<Para>, skip: (to: Para) => boolean = () => false): Para | undefined => {
-    const seen = new Set(prefix(from).flatMap((t) => postings.get(t) ?? []));
+    if (from.wordCount === 0) return mostSimilar(from, empty.map((at) => candidates[at]!), taken, skip);
+    const x = from.wordCount;
+    const words = from.ranks;
+    sizes.fill(0);
+    for (let i = 0; i < prefixLength(x); i++) {
+      const list = postings.get(words[i]!);
+      if (list) scan(list, x, i, shared, touched, passed, sizes);
+    }
+    // Score what is left, in reading order, exactly as mostSimilar would.
     let best: Para | undefined;
     let bestScore = SAME_PARAGRAPH;
-    for (const to of [...seen].sort((x, y) => x.index - y.index)) {
-      if (taken.has(to) || skip(to)) continue;
-      const score = similarity(from, to);
+    for (const at of [...passed.subarray(0, sizes[1])].sort((p, q) => candidates[p]!.index - candidates[q]!.index)) {
+      const to = candidates[at]!;
+      if (shared[at] === PRUNED || taken.has(to) || skip(to)) continue;
+      const common = commonWords(words, to.ranks, needed(x, to.wordCount));
+      const score = common / Math.max(x, to.wordCount);
       if (score >= bestScore) { best = to; bestScore = score; }
     }
+    for (let k = 0; k < sizes[0]!; k++) shared[touched[k]!] = 0;
     return best;
   };
 }
 
-const textChanged = (from: Para, to: Para, options: CompareOptions): ChangeCard => ({
+const PRUNED = -1;
+
+/**
+ * One step of matcher's scan: the candidates sharing the word at position i
+ * of a paragraph with x words. `shared` counts the words each candidate
+ * shares so far, or is PRUNED once the length or position test rules it out.
+ * Candidates seen for the first time are added to `touched`, and those
+ * reaching the prefix test's count to `passed`; `sizes` holds both lengths.
+ * Kept as a plain function over typed arrays because it runs most often.
+ */
+function scan(
+  list: Int32Array, x: number, i: number, shared: Int32Array, touched: Int32Array, passed: Int32Array, sizes: Int32Array,
+): void {
+  // The length test passes for word counts from ceil(SAME_PARAGRAPH * x) to x / SAME_PARAGRAPH. Find the first.
+  const shortest = Math.ceil(SAME_PARAGRAPH * x);
+  const longest = x / SAME_PARAGRAPH;
+  let lo = 0;
+  let hi = list.length / 3;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[3 * mid + 2]! < shortest) lo = mid + 1;
+    else hi = mid;
+  }
+  for (let e = 3 * lo; e < list.length && list[e + 2]! <= longest; e += 3) {
+    const at = list[e]!;
+    const count = shared[at]!;
+    if (count === PRUNED) continue;
+    if (count === 0) touched[sizes[0]!++] = at;
+    const y = list[e + 2]!;
+    const need = Math.ceil(SAME_PARAGRAPH * (x > y ? x : y));
+    const left = x - i < y - list[e + 1]! ? x - i : y - list[e + 1]!;
+    if ((x < y ? x : y) < need || count + left < need) { shared[at] = PRUNED; continue; }
+    shared[at] = count + 1;
+    if (count + 1 === (need < SHARED_IN_PREFIX ? need : SHARED_IN_PREFIX)) passed[sizes[1]!++] = at;
+  }
+}
+
+/**
+ * Words two sorted word lists share, or 0 as soon as they cannot reach `need`.
+ * 0 is always below SAME_PARAGRAPH, so stopping early never changes the choice.
+ */
+function commonWords(a: Int32Array, b: Int32Array, need: number): number {
+  let i = 0;
+  let j = 0;
+  let common = 0;
+  while (i < a.length && j < b.length) {
+    if (common + Math.min(a.length - i, b.length - j) < need) return 0;
+    if (a[i] === b[j]) { common++; i++; j++; }
+    else if (a[i]! < b[j]!) i++;
+    else j++;
+  }
+  return common >= need ? common : 0;
+}
+
+/** The most similar candidate at or over SAME_PARAGRAPH, the last one on a tie. */
+function mostSimilar(from: Para, candidates: readonly Para[], taken: ReadonlySet<Para>, skip: (to: Para) => boolean): Para | undefined {
+  let best: Para | undefined;
+  let bestScore = SAME_PARAGRAPH;
+  for (const to of candidates) {
+    if (taken.has(to) || skip(to)) continue;
+    const score = similarity(from, to);
+    if (score >= bestScore) { best = to; bestScore = score; }
+  }
+  return best;
+}
+
+/** The plain version of matcher: scores every candidate. */
+function matcherSimple(candidates: readonly Para[]): ReturnType<typeof matcher> {
+  return (from, taken, skip = () => false) => mostSimilar(from, candidates, taken, skip);
+}
+
+export interface Algorithms {
+  readonly align: typeof align;
+  readonly matcher: typeof matcher;
+}
+
+const FAST: Algorithms = { align, matcher };
+
+/** The plain versions, for tests only. */
+export const SIMPLE: Algorithms = { align: alignSimple, matcher: matcherSimple };
+
+const textChanged = (from: Para, to: Para, options: CompareOptions, group?: GroupId): ChangeCard => ({
   type: 'Modified', label: 'Text changed', contentType: 'Text',
   significance: onlyMinorDifferences(from.text, to.text) ? 'Minor' : 'Major',
   location: line(to), oldValue: from.text, newValue: to.text,
   detail: { words: diffWords(from.text, to.text, options) },
+  ...(group ? { group } : {}),
 });
 
 export function compareText(
   oldDoc: DocumentModel, newDoc: DocumentModel, options: CompareOptions = {}, progress: Progress = () => {},
+  algorithms: Algorithms = FAST,
 ): ChangeCard[] {
   const a = paragraphs(oldDoc.story, options);
   const b = paragraphs(newDoc.story, options);
+  rankWords([...a, ...b]);
   progress(0.1);
 
   // 1. Anchors and gaps.
   const gaps: Gap[] = [];
   let i = 0;
   let j = 0;
-  let gap: Gap = { old: [], new: [], position: 0 };
-  for (const part of diffArrays(a.map((p) => p.key), b.map((p) => p.key))) {
-    if (!part.added && !part.removed) {
-      if (gap.old.length || gap.new.length) gaps.push(gap);
-      i += part.count;
-      j += part.count;
-      gap = { old: [], new: [], position: j };
-    } else if (part.removed) {
-      gap.old.push(...a.slice(i, i + part.count));
-      i += part.count;
-    } else {
-      gap.new.push(...b.slice(j, j + part.count));
-      j += part.count;
-    }
+  for (const [oi, nj] of [...algorithms.align(a.map((p) => p.key), b.map((p) => p.key)), [a.length, b.length] as const]) {
+    if (oi > i || nj > j) gaps.push({ old: a.slice(i, oi), new: b.slice(j, nj), position: j });
+    i = oi + 1;
+    j = nj + 1;
   }
-  if (gap.old.length || gap.new.length) gaps.push(gap);
   progress(0.5);
 
   // Each card is sorted by where it shows up in the new file.
@@ -154,11 +294,18 @@ export function compareText(
 
   // 2. Moves: the same paragraph, unchanged, in a different place.
   const unmatchedNew = new Map<string, Para[]>();
-  for (const p of gaps.flatMap((g) => g.new)) unmatchedNew.set(p.key, [...(unmatchedNew.get(p.key) ?? []), p]);
+  for (const p of gaps.flatMap((g) => g.new)) {
+    const list = unmatchedNew.get(p.key);
+    if (list) list.push(p);
+    else unmatchedNew.set(p.key, [p]);
+  }
+  const used = new Map<string, number>();
   const moved = new Set<Para>();
   for (const from of gaps.flatMap((g) => g.old)) {
-    const to = unmatchedNew.get(from.key)?.shift();
+    const n = used.get(from.key) ?? 0;
+    const to = unmatchedNew.get(from.key)?.[n];
     if (!to) continue;
+    used.set(from.key, n + 1);
     moved.add(from).add(to);
     found.push({
       order: to.index,
@@ -173,7 +320,7 @@ export function compareText(
   // 3. Edits: pair each old paragraph with the most similar new one in the same gap.
   const paired = new Set<Para>();
   for (const g of gaps) {
-    const bestMatch = matcher(g.new.filter((p) => !moved.has(p)));
+    const bestMatch = algorithms.matcher(g.new.filter((p) => !moved.has(p)));
     for (const from of g.old.filter((p) => !moved.has(p))) {
       const to = bestMatch(from, paired);
       if (!to) continue;
@@ -184,21 +331,28 @@ export function compareText(
 
   // 4. Moved and edited: the same test, against new paragraphs in other gaps.
   const gapOf = new Map(gaps.flatMap((g) => g.new.map((p) => [p, g] as const)));
-  const bestElsewhere = matcher([...gapOf.keys()].filter((p) => !moved.has(p) && !paired.has(p)));
+  const leftNew = [...gapOf.keys()].filter((p) => !moved.has(p) && !paired.has(p));
+  const bestElsewhere = algorithms.matcher(leftNew);
+  const leftIn = new Map<Gap, number>();
+  for (const p of leftNew) leftIn.set(gapOf.get(p)!, (leftIn.get(gapOf.get(p)!) ?? 0) + 1);
   for (const g of gaps) {
+    // Nothing to find when every new paragraph still unmatched is in this same gap.
+    if (leftNew.length === (leftIn.get(g) ?? 0)) continue;
     for (const from of g.old) {
       if (moved.has(from) || paired.has(from)) continue;
       const to = bestElsewhere(from, paired, (p) => gapOf.get(p) === g);
       if (!to) continue;
       paired.add(from).add(to);
+      // Both cards describe one paragraph, so they share a group (RES-4). Display only: both still count.
+      const group = `moved-${to.index}` as GroupId;
       found.push({
         order: to.index,
         card: {
           type: 'Modified', label: 'Paragraph moved', contentType: 'Text', significance: 'Major',
-          location: line(to), oldLocation: line(from), oldValue: from.text, newValue: to.text,
+          location: line(to), oldLocation: line(from), oldValue: from.text, newValue: to.text, group,
         },
       });
-      found.push({ order: to.index, card: textChanged(from, to, options) });
+      found.push({ order: to.index, card: textChanged(from, to, options, group) });
     }
   }
   progress(0.9);
