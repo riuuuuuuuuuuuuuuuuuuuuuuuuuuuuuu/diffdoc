@@ -17,12 +17,17 @@
 // Steps 1, 3 and 4 have fast versions for long files. SIMPLE holds the plain
 // versions they must agree with, and the tests check that they do.
 //
-// Stage 3 handles paragraphs only, which is all plain text has. Headings,
-// lists, tables and images join in Stage 4.
+// Headings and list items go through the same steps as paragraphs (Stage 4).
+// The card names the kind of block: Heading moved, List item changed and so
+// on (3.1). Two blocks lined up as the same block are also checked for a
+// different kind of block (Style changed) and different formatting on the
+// same words (Formatting changed), both 3.2; see styleAndFormatting.
+// Plain text has paragraphs only, so its cards are exactly the Stage 3 ones
+// (txt-golden.test.ts). Tables and images join with Word and PDF.
 
-import type { ChangeCard, GroupId } from '../model/change.ts';
-import type { Block, DocumentModel, Paragraph } from '../model/document.ts';
-import type { LineLocation } from '../model/location.ts';
+import type { BlockStyle, ChangeCard, FormattingProperty, GroupId } from '../model/change.ts';
+import type { Block, DocumentModel, Heading, ListItem, Paragraph, RunFormat } from '../model/document.ts';
+import type { LocationOfKind } from '../model/location.ts';
 import { normalizeText, onlyMinorDifferences, type CompareOptions } from './options.ts';
 import { diffWords, tokenize } from './words.ts';
 import { align, alignSimple } from './align.ts';
@@ -38,7 +43,21 @@ export interface Progress {
  */
 const SAME_PARAGRAPH = 0.5;
 
+/** The blocks the text comparer lines up: everything with words in the main story. */
+export type TextBlock = Paragraph | Heading | ListItem;
+export const isTextBlock = (b: Block): b is TextBlock => b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'listItem';
+
+/** The word a card uses for a kind of block (3.1): "Heading moved", "List item added". */
+const NOUN = { paragraph: 'Paragraph', heading: 'Heading', listItem: 'List item' } as const;
+
+export const styleOf = (b: TextBlock): BlockStyle =>
+  b.kind === 'heading' ? `Heading ${b.level}` : NOUN[b.kind];
+
+/** A block's words, as one string. A page field shows what the file shows. */
+export const textOf = (b: TextBlock): string => b.inlines.map((i) => (i.kind === 'text' ? i.text : i.shown)).join('');
+
 interface Para {
+  readonly block: TextBlock;
   readonly index: number;
   readonly text: string;
   readonly key: string;
@@ -64,11 +83,11 @@ function countWords(key: string): { words: Map<string, number>; wordCount: numbe
 
 function paragraphs(story: readonly Block[], options: CompareOptions): Para[] {
   return story
-    .filter((b): b is Paragraph => b.kind === 'paragraph')
-    .map((p, index) => {
-      const text = p.inlines.map((i) => (i.kind === 'text' ? i.text : i.shown)).join('');
+    .filter(isTextBlock)
+    .map((block, index) => {
+      const text = textOf(block);
       const key = normalizeText(text, options);
-      return { index, text, key, line: p.placement.line ?? 0, ...countWords(key), ranks: new Int32Array(0) };
+      return { block, index, text, key, line: block.placement.line ?? 0, ...countWords(key), ranks: new Int32Array(0) };
     });
 }
 
@@ -105,7 +124,19 @@ function similarity(a: Para, b: Para): number {
   return common / longer;
 }
 
-const line = (p: Para): LineLocation => ({ kind: 'line', line: p.line });
+type InDocument = LocationOfKind<'page' | 'line' | 'underHeading'>;
+
+/**
+ * Where a block is, in the SPEC section 5 form for its format: the page when
+ * known (PDF, Word), else the line (TXT, Markdown), else the nearest heading
+ * above (Word without pages).
+ */
+function line(p: Para): InDocument {
+  const { page, line: at, underHeading } = p.block.placement;
+  if (page !== undefined) return { kind: 'page', page };
+  if (at !== undefined || underHeading === undefined) return { kind: 'line', line: p.line };
+  return { kind: 'underHeading', heading: underHeading };
+}
 
 interface Gap { old: Para[]; new: Para[]; position: number }
 
@@ -261,13 +292,90 @@ const FAST: Algorithms = { align, matcher };
 /** The plain versions, for tests only. */
 export const SIMPLE: Algorithms = { align: alignSimple, matcher: matcherSimple };
 
+const CHANGED = { paragraph: 'Text changed', heading: 'Heading changed', listItem: 'List item changed' } as const;
+
 const textChanged = (from: Para, to: Para, options: CompareOptions, group?: GroupId): ChangeCard => ({
-  type: 'Modified', label: 'Text changed', contentType: 'Text',
+  type: 'Modified', label: CHANGED[to.block.kind], contentType: 'Text',
   significance: onlyMinorDifferences(from.text, to.text) ? 'Minor' : 'Major',
   location: line(to), oldValue: from.text, newValue: to.text,
   detail: { words: diffWords(from.text, to.text, options) },
   ...(group ? { group } : {}),
 });
+
+const MOVED = { paragraph: 'Paragraph moved', heading: 'Heading moved', listItem: 'List item moved' } as const;
+
+function movedCard(from: Para, to: Para, group?: GroupId): ChangeCard {
+  return {
+    type: 'Modified', label: MOVED[to.block.kind], contentType: 'Text', significance: 'Major',
+    location: line(to), oldLocation: line(from), oldValue: from.text, newValue: to.text,
+    ...(group ? { group } : {}),
+  };
+}
+
+const PROPERTIES: readonly FormattingProperty[] = ['bold', 'italic', 'underline', 'font', 'size', 'colour'];
+
+/** Each character's format, or undefined for characters a page field shows. */
+function charFormats(block: TextBlock): (RunFormat | undefined)[] {
+  return block.inlines.flatMap((i) => (i.kind === 'text' ? [...i.text].map(() => i.format) : [...i.shown].map(() => undefined)));
+}
+
+/**
+ * The 3.2 cards for one old block and the new block it lined up with:
+ * - Style changed, once, when the kind of block differs (a heading became a
+ *   paragraph, a level 2 heading became level 3).
+ * - Formatting changed, once per property per stretch of words whose format
+ *   differs: "deadline" turned bold is one card naming bold. Only words that
+ *   are in both blocks are compared; added and removed words are the word
+ *   diff's business. Formatting is Minor: it is what the formatting-only
+ *   switch hides (NAV-7).
+ * Both carry the old and new wording of the block as their values.
+ */
+function styleAndFormatting(from: Para, to: Para): ChangeCard[] {
+  const cards: ChangeCard[] = [];
+  const oldStyle = styleOf(from.block);
+  const newStyle = styleOf(to.block);
+  if (oldStyle !== newStyle) {
+    cards.push({
+      type: 'Modified', label: 'Style changed', contentType: 'Formatting', significance: 'Major',
+      location: line(to), oldValue: from.text, newValue: to.text, detail: { oldStyle, newStyle },
+    });
+  }
+  const oldFormats = charFormats(from.block);
+  const newFormats = charFormats(to.block);
+  // Characters of the new text whose format differs from the old, per property.
+  const differs = new Map<FormattingProperty, boolean[]>(PROPERTIES.map((p) => [p, []]));
+  let oi = 0;
+  let ni = 0;
+  for (const part of diffWords(from.text, to.text, {})) {
+    const length = [...part.text].length;
+    if (part.op === 'removed') { oi += length; continue; }
+    if (part.op === 'added') { ni += length; continue; }
+    for (let k = 0; k < length; k++, oi++, ni++) {
+      const x = oldFormats[oi];
+      const y = newFormats[ni];
+      if (!x || !y) continue;
+      for (const property of PROPERTIES) if (x[property] !== y[property]) differs.get(property)![ni] = true;
+    }
+  }
+  const chars = [...to.text];
+  for (const property of PROPERTIES) {
+    const marks = differs.get(property)!;
+    for (let start = 0; start < chars.length; start++) {
+      if (!marks[start]) continue;
+      let end = start;
+      while (end + 1 < chars.length && marks[end + 1]) end++;
+      const text = chars.slice(start, end + 1).join('').trim();
+      if (text) {
+        cards.push({
+          type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor',
+          location: line(to), oldValue: from.text, newValue: to.text, detail: { property, text },
+        });
+      }
+      start = end;
+    }
+  }
+  return cards;
+}
 
 export function compareText(
   oldDoc: DocumentModel, newDoc: DocumentModel, options: CompareOptions = {}, progress: Progress = () => {},
@@ -282,8 +390,10 @@ export function compareText(
   const gaps: Gap[] = [];
   let i = 0;
   let j = 0;
+  const anchors: [Para, Para][] = [];
   for (const [oi, nj] of [...algorithms.align(a.map((p) => p.key), b.map((p) => p.key)), [a.length, b.length] as const]) {
     if (oi > i || nj > j) gaps.push({ old: a.slice(i, oi), new: b.slice(j, nj), position: j });
+    if (oi < a.length && nj < b.length) anchors.push([a[oi]!, b[nj]!]);
     i = oi + 1;
     j = nj + 1;
   }
@@ -291,6 +401,9 @@ export function compareText(
 
   // Each card is sorted by where it shows up in the new file.
   const found: { order: number; card: ChangeCard }[] = [];
+
+  // Anchors have the same words, but may differ in kind of block or formatting (3.2).
+  for (const [from, to] of anchors) for (const card of styleAndFormatting(from, to)) found.push({ order: to.index, card });
 
   // 2. Moves: the same paragraph, unchanged, in a different place.
   const unmatchedNew = new Map<string, Para[]>();
@@ -307,13 +420,10 @@ export function compareText(
     if (!to) continue;
     used.set(from.key, n + 1);
     moved.add(from).add(to);
-    found.push({
-      order: to.index,
-      card: {
-        type: 'Modified', label: 'Paragraph moved', contentType: 'Text', significance: 'Major',
-        location: line(to), oldLocation: line(from), oldValue: from.text, newValue: to.text,
-      },
-    });
+    const extra = styleAndFormatting(from, to);
+    const group = extra.length ? `moved-${to.index}` as GroupId : undefined;
+    found.push({ order: to.index, card: movedCard(from, to, group) });
+    for (const card of extra) found.push({ order: to.index, card: { ...card, ...(group ? { group } : {}) } as ChangeCard });
   }
   progress(0.7);
 
@@ -326,6 +436,7 @@ export function compareText(
       if (!to) continue;
       paired.add(from).add(to);
       found.push({ order: to.index, card: textChanged(from, to, options) });
+      for (const card of styleAndFormatting(from, to)) found.push({ order: to.index, card });
     }
   }
 
@@ -345,14 +456,9 @@ export function compareText(
       paired.add(from).add(to);
       // Both cards describe one paragraph, so they share a group (RES-4). Display only: both still count.
       const group = `moved-${to.index}` as GroupId;
-      found.push({
-        order: to.index,
-        card: {
-          type: 'Modified', label: 'Paragraph moved', contentType: 'Text', significance: 'Major',
-          location: line(to), oldLocation: line(from), oldValue: from.text, newValue: to.text, group,
-        },
-      });
+      found.push({ order: to.index, card: movedCard(from, to, group) });
       found.push({ order: to.index, card: textChanged(from, to, options, group) });
+      for (const card of styleAndFormatting(from, to)) found.push({ order: to.index, card: { ...card, group } as ChangeCard });
     }
   }
   progress(0.9);
@@ -363,14 +469,14 @@ export function compareText(
       if (moved.has(p) || paired.has(p)) continue;
       found.push({
         order: g.position - 0.5,
-        card: { type: 'Removed', label: 'Paragraph removed', contentType: 'Text', significance: 'Major', location: line(p), oldValue: p.text },
+        card: { type: 'Removed', label: `${NOUN[p.block.kind]} removed`, contentType: 'Text', significance: 'Major', location: line(p), oldValue: p.text },
       });
     }
     for (const p of g.new) {
       if (moved.has(p) || paired.has(p)) continue;
       found.push({
         order: p.index,
-        card: { type: 'Added', label: 'Paragraph added', contentType: 'Text', significance: 'Major', location: line(p), newValue: p.text },
+        card: { type: 'Added', label: `${NOUN[p.block.kind]} added`, contentType: 'Text', significance: 'Major', location: line(p), newValue: p.text },
       });
     }
   }

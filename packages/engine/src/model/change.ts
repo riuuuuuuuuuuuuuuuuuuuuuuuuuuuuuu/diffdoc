@@ -29,8 +29,12 @@ export interface WordPart {
 /** The properties a Formatting changed card can name (3.2). */
 export type FormattingProperty = 'bold' | 'italic' | 'underline' | 'font' | 'size' | 'colour';
 
-/** The kinds of block a Style changed card moves between (3.2). */
-export type BlockStyle = 'Heading' | 'Paragraph' | 'List item';
+/**
+ * The kinds of block a Style changed card moves between (3.2). A heading
+ * names its level, so a level 2 heading that became a level 3 one is a
+ * Style changed too: "Heading 2" to "Heading 3".
+ */
+export type BlockStyle = `Heading ${number}` | 'Paragraph' | 'List item';
 
 /** A changed cell in a Table row changed card: "the card names which cells" (3.3). */
 export interface CellChange {

@@ -65,7 +65,11 @@ export interface ListItem {
   readonly placement: Placement;
 }
 export interface TableCell { readonly inlines: readonly Inline[] }
-export interface TableRow { readonly cells: readonly TableCell[] }
+export interface TableRow {
+  readonly cells: readonly TableCell[];
+  /** A header row, whose cells name the columns of a Table row changed card (3.3). */
+  readonly header?: boolean;
+}
 export interface Table { readonly kind: 'table'; readonly rows: readonly TableRow[]; readonly placement: Placement }
 export interface DocumentImage {
   readonly kind: 'image';
@@ -100,7 +104,11 @@ export interface DocumentModel {
   readonly kind: 'document';
   readonly format: DocumentFormat;
   readonly details: FileDetails;
-  /** Title, author, subject and similar (3.7). */
+  /**
+   * Title, author, subject and similar (3.7), keyed by the name a Document
+   * property changed card shows ("title", "author", "subject", "keywords"...).
+   * A property the file does not store is absent, not "".
+   */
   readonly properties: Readonly<Record<string, string>>;
   /** The main text as one continuous story, in reading order (DOC-10, DOC-11). */
   readonly story: readonly Block[];

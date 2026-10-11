@@ -3,6 +3,7 @@
 import { checkFiles, type InputFile } from './intake/intake.ts';
 import { readTxt } from './readers/txt/read.ts';
 import { compareText } from './compare/text.ts';
+import { compareProperties } from './compare/properties.ts';
 import type { CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
 import type { ComparisonOutcome } from './model/result.ts';
@@ -50,7 +51,11 @@ export async function compareFiles(
   const newDoc = readTxt(newFile.bytes, newFile.name);
   progress(0.2);
 
-  const changes = compareText(oldDoc, newDoc, options, (f) => progress(0.2 + 0.8 * f));
+  // Whole-file property changes come first, then the story in reading order.
+  const changes = [
+    ...compareProperties(oldDoc, newDoc),
+    ...compareText(oldDoc, newDoc, options, (f) => progress(0.2 + 0.8 * f)),
+  ];
   const notices: NoticeMessage[] = [];
   if (sameBytes(oldFile.bytes, newFile.bytes)) notices.push(MESSAGES.identical);
   else if (changes.length === 0) notices.push(MESSAGES.noDifferences);
