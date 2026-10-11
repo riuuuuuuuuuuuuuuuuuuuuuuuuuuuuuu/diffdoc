@@ -1,0 +1,208 @@
+// The home screen from docs/mockup.jpg: two upload boxes, Compare Files, the
+// V1 format cards. Runs the front desk, then the comparison in the worker.
+import { useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { MESSAGES, checkFiles, detectFormat, type ComparisonResult, type InputFile } from '@diffdoc/engine';
+import { comparer, formatSize } from './comparer.ts';
+import { CloseIcon, FileIcon, ImageIcon, PenIcon, ShieldIcon, SwapIcon, UploadIcon } from './icons.tsx';
+
+export type Side = 'old' | 'new';
+
+/** A file the user picked, read into memory. It never leaves the device (PRV-1). */
+export interface Chosen {
+  readonly input: InputFile;
+  /** The real type, from the bytes (IN-3). Absent when the engine does not support it. */
+  readonly type: string | undefined;
+}
+
+export type ChosenFiles = Readonly<Record<Side, Chosen | undefined>>;
+
+// UI-1: the mockup's format cards cut down to the eight V1 formats (locked decision 2).
+const FORMAT_CARDS: { title: string; formats: string[]; icon: ReactNode; tone: string }[] = [
+  { title: 'Documents', formats: ['PDF', 'DOCX', 'TXT', 'MD'], icon: <FileIcon />, tone: 'red' },
+  { title: 'Images', formats: ['PNG', 'JPG', 'JPEG', 'WEBP'], icon: <ImageIcon />, tone: 'blue' },
+  { title: 'Vector', formats: ['SVG'], icon: <PenIcon />, tone: 'blue' },
+];
+
+type Phase =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'reading' }
+  | { readonly kind: 'comparing'; readonly fraction: number }
+  /** Every message shown here is an engine MESSAGES string, word for word. */
+  | { readonly kind: 'stopped'; readonly message: string; readonly file?: Side | 'both' };
+
+export async function readChosen(file: File): Promise<Chosen> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const detected = detectFormat(bytes, file.name);
+  return { input: { name: file.name, bytes }, type: detected.supported ? detected.format.toUpperCase() : undefined };
+}
+
+function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
+  side: Side; chosen: Chosen | undefined; disabled: boolean; flagged: boolean;
+  onChoose: (file: File) => void; onClear: () => void;
+}) {
+  const isOld = side === 'old';
+  const input = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const title = isOld ? 'Old version' : 'New version';
+  const take = (files: FileList | null) => {
+    const file = files?.[0];
+    if (file) onChoose(file);
+  };
+  const onDrop = (event: DragEvent) => {
+    event.preventDefault();
+    setOver(false);
+    if (!disabled) take(event.dataTransfer.files);
+  };
+  return (
+    <section className={`upload-card${flagged ? ' upload-card--flagged' : ''}`} aria-labelledby={`${side}-title`}>
+      <header className="upload-card__head">
+        <span className={`badge badge--${isOld ? 'red' : 'green'}`}><FileIcon /></span>
+        <h2 id={`${side}-title`}>{title}</h2>
+      </header>
+      <input ref={input} type="file" className="visually-hidden" tabIndex={-1} aria-hidden="true"
+        onChange={(e) => { take(e.target.files); e.target.value = ''; }} />
+      <button type="button" className={`dropzone${over ? ' dropzone--over' : ''}${chosen ? ' dropzone--chosen' : ''}`}
+        disabled={disabled} onClick={() => input.current?.click()}
+        onDragOver={(e) => { e.preventDefault(); if (!disabled) setOver(true); }}
+        onDragLeave={() => setOver(false)} onDrop={onDrop}
+        aria-label={chosen
+          ? `${title}: ${chosen.input.name}, ${formatSize(chosen.input.bytes.length)}. Click to choose a different file or drag and drop`
+          : `${title}: click to upload or drag and drop`}>
+        {chosen ? (
+          <>
+            <FileIcon size={26} />
+            <span className="dropzone__main dropzone__name">{chosen.input.name}</span>
+            <span className="dropzone__hint">
+              {formatSize(chosen.input.bytes.length)}{chosen.type ? ` · ${chosen.type}` : ''}
+            </span>
+          </>
+        ) : (
+          <>
+            <UploadIcon />
+            <span className="dropzone__main">Click to upload or drag and drop</span>
+            <span className="dropzone__hint">{isOld ? 'Old file (previous version)' : 'New file (current version)'}</span>
+          </>
+        )}
+      </button>
+      {chosen && (
+        <button type="button" className="clear-button" onClick={onClear} disabled={disabled}
+          aria-label={`Remove ${chosen.input.name} from ${title.toLowerCase()}`}>
+          <CloseIcon /> Remove
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function Home({ files, setFiles, onResult }: {
+  files: ChosenFiles;
+  setFiles: (update: (files: ChosenFiles) => ChosenFiles) => void;
+  onResult: (result: ComparisonResult) => void;
+}) {
+  const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+  const compareButton = useRef<HTMLButtonElement>(null);
+  const busy = phase.kind === 'comparing' || phase.kind === 'reading';
+  const ready = files.old !== undefined && files.new !== undefined && !busy;
+
+  const choose = async (side: Side, file: File) => {
+    setPhase({ kind: 'reading' });
+    try {
+      const chosen = await readChosen(file);
+      setFiles((f) => ({ ...f, [side]: chosen }));
+      setPhase({ kind: 'idle' });
+    } catch {
+      setPhase({ kind: 'stopped', message: MESSAGES.damaged, file: side });
+    }
+  };
+
+  const compare = async () => {
+    const { old: oldFile, new: newFile } = files;
+    if (!oldFile || !newFile) return;
+    // The front desk runs first, on the page, so a refused file is never copied to the worker.
+    const checked = checkFiles(oldFile.input, newFile.input);
+    if (checked.kind === 'refused') {
+      setPhase({ kind: 'stopped', message: checked.message, file: checked.file });
+      return;
+    }
+    setPhase({ kind: 'comparing', fraction: 0 });
+    const outcome = await comparer.compare(oldFile.input, newFile.input, {}, (fraction) =>
+      setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction } : p)));
+    switch (outcome.kind) {
+      case 'result':
+        setPhase({ kind: 'idle' });
+        onResult(outcome);
+        return;
+      case 'refused':
+        setPhase({ kind: 'stopped', message: outcome.message, file: outcome.file });
+        break;
+      case 'cancelled':
+        setPhase({ kind: 'stopped', message: MESSAGES.cancelled });
+        break;
+      case 'failed':
+        // The engine broke on this pair. Not a section 8 situation; the closest section 8 message.
+        setPhase({ kind: 'stopped', message: MESSAGES.unsafe });
+        break;
+    }
+    requestAnimationFrame(() => compareButton.current?.focus());
+  };
+
+  const flagged = (side: Side) => phase.kind === 'stopped' && (phase.file === side || phase.file === 'both');
+
+  return (
+    <main className="home" id="main">
+      <h1>Compare your files</h1>
+      <p className="lead">Upload an old version and a new version to see exactly what changed.</p>
+
+      <div className="uploads">
+        {(['old', 'new'] as const).map((side) => (
+          <UploadBox key={side} side={side} chosen={files[side]} disabled={busy} flagged={flagged(side)}
+            onChoose={(file) => void choose(side, file)}
+            onClear={() => { setFiles((f) => ({ ...f, [side]: undefined })); setPhase({ kind: 'idle' }); }} />
+        ))}
+      </div>
+
+      {phase.kind === 'stopped' && (
+        <p className={`message${phase.message === MESSAGES.cancelled ? '' : ' message--error'}`} role="alert">
+          {phase.message}
+        </p>
+      )}
+
+      {phase.kind === 'comparing' ? (
+        <div className="progress">
+          <div className="progress__row">
+            <span id="progress-label">Comparing your files…</span>
+            <span aria-hidden="true">{Math.round(phase.fraction * 100)}%</span>
+          </div>
+          <div className="progress__track" role="progressbar" aria-labelledby="progress-label"
+            aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(phase.fraction * 100)}>
+            <div className="progress__fill" style={{ width: `${phase.fraction * 100}%` }} />
+          </div>
+          <button type="button" className="pill" onClick={() => comparer.cancel()}>Cancel</button>
+          <p className="device-note"><ShieldIcon /> Processed on your device</p>
+        </div>
+      ) : (
+        // IN-7: only active once both files are chosen.
+        <button ref={compareButton} type="button" className="compare-button" disabled={!ready} onClick={() => void compare()}>
+          <SwapIcon /> Compare Files
+        </button>
+      )}
+
+      <section className="formats" aria-labelledby="formats-title">
+        <h2 id="formats-title">Supported formats:</h2>
+        <ul className="formats__grid">
+          {FORMAT_CARDS.map((card) => (
+            <li key={card.title} className="format-card">
+              <span className={`badge badge--${card.tone}`}>{card.icon}</span>
+              <div>
+                <h3>{card.title}</h3>
+                <p>{card.formats.map((f) => <span key={f}>{f}</span>)}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <p className="tagline">Fast. Private. Works with documents, images and SVG.</p>
+    </main>
+  );
+}

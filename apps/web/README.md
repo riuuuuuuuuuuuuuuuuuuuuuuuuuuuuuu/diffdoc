@@ -16,5 +16,8 @@ The production build carries a Content-Security-Policy meta tag
 fetched from a CDN, or file content sent anywhere, fails in the browser
 (PRV-1, PRV-2). Fonts are the system's; icons are inline SVG.
 
-Stage 2 state: the home screen shell only. The upload boxes and the
-Compare Files button do nothing yet.
+Stage 3 state: the home screen runs the whole journey for TXT files. The
+upload boxes take a file by click or drag and drop, the front desk
+(`checkFiles`) runs on the page, and the comparison runs in the engine's
+worker (`src/comparer.ts`) with progress and a working Cancel. Every message
+the user sees is an engine `MESSAGES` string.
