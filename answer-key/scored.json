@@ -12,6 +12,7 @@
     "unsafe-02-wrong-extension",
     "unsafe-05-over-every-limit",
     "unsafe-03-docx-zip-bomb",
-    "unsafe-06-docx-password"
+    "unsafe-06-docx-password",
+    "docx-01-text-edited"
   ]
 }

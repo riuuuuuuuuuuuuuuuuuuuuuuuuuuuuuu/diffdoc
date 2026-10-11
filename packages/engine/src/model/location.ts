@@ -23,6 +23,8 @@ export interface PageLocation { readonly kind: 'page'; readonly page: number }
 export interface LineLocation { readonly kind: 'line'; readonly line: number }
 /** Word, when the page is not known: the nearest heading above. */
 export interface UnderHeadingLocation { readonly kind: 'underHeading'; readonly heading: string }
+/** Word, when the page is not known and no heading is above (SPEC Stage 4 decision 39, extending section 5). */
+export interface StartOfDocumentLocation { readonly kind: 'startOfDocument' }
 /** "Header, page 4", or plain "Header" when the page is not known. */
 export interface HeaderLocation { readonly kind: 'header'; readonly page?: number }
 export interface FooterLocation { readonly kind: 'footer'; readonly page?: number }
@@ -32,7 +34,7 @@ export interface SvgElementLocation { readonly kind: 'svgElement'; readonly path
 export interface WholeFileLocation { readonly kind: 'wholeFile' }
 
 export type Location =
-  | PageLocation | LineLocation | UnderHeadingLocation | HeaderLocation | FooterLocation
+  | PageLocation | LineLocation | UnderHeadingLocation | StartOfDocumentLocation | HeaderLocation | FooterLocation
   | TableRowLocation | AreaLocation | SvgElementLocation | WholeFileLocation;
 
 /** The location shape for one kind. */
@@ -55,6 +57,7 @@ export function formatLocation(location: Location): string {
     case 'page': return `Page ${location.page}`;
     case 'line': return `Line ${location.line}`;
     case 'underHeading': return `Under "${location.heading}"`;
+    case 'startOfDocument': return 'Start of document';
     case 'header': return location.page === undefined ? 'Header' : `Header, page ${location.page}`;
     case 'footer': return location.page === undefined ? 'Footer' : `Footer, page ${location.page}`;
     case 'tableRow': return `Table ${location.table}, row ${location.row}`;

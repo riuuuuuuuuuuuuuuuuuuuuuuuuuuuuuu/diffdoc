@@ -1,0 +1,128 @@
+// word/styles.xml: what a paragraph's style says about it. Styles inherit
+// through w:basedOn; chains are followed without recursion and cut off at
+// MAX_CHAIN steps, so a looping or hostile chain cannot hang the reader.
+
+import { parsePart, type Tag } from './xml.ts';
+import type { Package } from './package.ts';
+import { isW, toggle, wAttr } from './names.ts';
+
+const MAX_CHAIN = 32;
+
+export interface ParagraphProps {
+  /** 0 to 8 from w:outlineLvl; 9 means body text. */
+  readonly outlineLevel?: number;
+  readonly pageBreakBefore?: boolean;
+}
+
+export interface Style {
+  readonly id: string;
+  readonly type: string;
+  readonly name?: string;
+  readonly basedOn?: string;
+  readonly paragraph: ParagraphProps;
+}
+
+export interface Styles {
+  readonly byId: ReadonlyMap<string, Style>;
+  /** The style a paragraph without w:pStyle uses. */
+  readonly defaultParagraph?: string;
+}
+
+export const NO_STYLES: Styles = { byId: new Map() };
+
+/** Paragraph properties inside a w:pPr element, as its children arrive. */
+export class ParagraphPropsReader {
+  outlineLevel: number | undefined;
+  pageBreakBefore: boolean | undefined;
+  open(tag: Tag): void {
+    if (!isW(tag)) return;
+    if (tag.local === 'outlineLvl') {
+      const level = Number(wAttr(tag, 'val'));
+      if (Number.isInteger(level)) this.outlineLevel = level;
+    } else if (tag.local === 'pageBreakBefore') {
+      this.pageBreakBefore = toggle(tag);
+    }
+  }
+  props(): ParagraphProps {
+    return {
+      ...(this.outlineLevel !== undefined ? { outlineLevel: this.outlineLevel } : {}),
+      ...(this.pageBreakBefore !== undefined ? { pageBreakBefore: this.pageBreakBefore } : {}),
+    };
+  }
+}
+
+export function readStyles(pkg: Package, part: string | undefined): Styles {
+  if (!part || !pkg.has(part)) return NO_STYLES;
+  const byId = new Map<string, Style>();
+  let defaultParagraph: string | undefined;
+  let current: { id: string; type: string; name?: string; basedOn?: string; pPr?: ParagraphPropsReader } | undefined;
+  let inPPr = 0;
+  let skip = 0;
+  parsePart(pkg, part, {
+    open(tag, d) {
+      if (skip) { skip++; return; }
+      if (!isW(tag)) return;
+      if (tag.local === 'style' && !current) {
+        current = { id: wAttr(tag, 'styleId') ?? '', type: wAttr(tag, 'type') ?? 'paragraph' };
+        if (current.type === 'paragraph' && ['1', 'true', 'on'].includes(wAttr(tag, 'default') ?? '')) defaultParagraph = current.id;
+      } else if (current && tag.local === 'name') {
+        const name = wAttr(tag, 'val');
+        if (name !== undefined) current.name = name;
+      } else if (current && tag.local === 'basedOn') {
+        const based = wAttr(tag, 'val');
+        if (based !== undefined) current.basedOn = based;
+      } else if (current && tag.local === 'pPr' && !inPPr) {
+        inPPr = d;
+        current.pPr = new ParagraphPropsReader();
+      } else if (current && inPPr) {
+        if (tag.local === 'pPrChange' || tag.local === 'rPr') { skip = 1; return; }
+        current.pPr?.open(tag);
+      }
+    },
+    close(tag, d) {
+      if (skip) { skip--; return; }
+      if (inPPr === d) inPPr = 0;
+      if (current && isW(tag) && tag.local === 'style') {
+        const { pPr, ...rest } = current;
+        byId.set(current.id, { ...rest, paragraph: pPr?.props() ?? {} });
+        current = undefined;
+      }
+    },
+  });
+  return defaultParagraph !== undefined ? { byId, defaultParagraph } : { byId };
+}
+
+/** A style and the styles it is based on, nearest first. */
+export function chain(styles: Styles, id: string | undefined): Style[] {
+  const out: Style[] = [];
+  const seen = new Set<string>();
+  for (let at = id; at !== undefined && !seen.has(at) && out.length < MAX_CHAIN;) {
+    seen.add(at);
+    const style = styles.byId.get(at);
+    if (!style) break;
+    out.push(style);
+    at = style.basedOn;
+  }
+  return out;
+}
+
+/** The first value a paragraph's own properties or its style chain give for one property. */
+export function paragraphProp<K extends keyof ParagraphProps>(
+  styles: Styles, own: ParagraphProps, styleId: string | undefined, key: K,
+): ParagraphProps[K] | undefined {
+  if (own[key] !== undefined) return own[key];
+  for (const style of chain(styles, styleId ?? styles.defaultParagraph)) if (style.paragraph[key] !== undefined) return style.paragraph[key];
+  return undefined;
+}
+
+/** A heading's level from 1, or undefined for a paragraph that is not a heading. */
+export function headingLevel(styles: Styles, own: ParagraphProps, styleId: string | undefined): number | undefined {
+  const outline = paragraphProp(styles, own, styleId, 'outlineLevel');
+  if (outline !== undefined) return outline >= 0 && outline <= 8 ? outline + 1 : undefined;
+  // Built-in heading styles without an outline level ("heading 1" ... "heading 9").
+  for (const style of chain(styles, styleId ?? styles.defaultParagraph)) {
+    const match = /^heading ([1-9])$/i.exec(style.name ?? '');
+    if (match) return Number(match[1]);
+  }
+  return undefined;
+}

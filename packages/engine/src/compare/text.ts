@@ -124,18 +124,20 @@ function similarity(a: Para, b: Para): number {
   return common / longer;
 }
 
-type InDocument = LocationOfKind<'page' | 'line' | 'underHeading'>;
+type InDocument = LocationOfKind<'page' | 'line' | 'underHeading' | 'startOfDocument'>;
 
 /**
  * Where a block is, in the SPEC section 5 form for its format: the page when
  * known (PDF, Word), else the line (TXT, Markdown), else the nearest heading
- * above (Word without pages).
+ * above (Word without pages), else the start of the document (Word, no
+ * heading above: Stage 4 decision 39).
  */
 function line(p: Para): InDocument {
   const { page, line: at, underHeading } = p.block.placement;
   if (page !== undefined) return { kind: 'page', page };
-  if (at !== undefined || underHeading === undefined) return { kind: 'line', line: p.line };
-  return { kind: 'underHeading', heading: underHeading };
+  if (at !== undefined) return { kind: 'line', line: p.line };
+  if (underHeading !== undefined) return { kind: 'underHeading', heading: underHeading };
+  return { kind: 'startOfDocument' };
 }
 
 interface Gap { old: Para[]; new: Para[]; position: number }

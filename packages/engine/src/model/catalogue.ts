@@ -16,7 +16,7 @@ export type ContentType = (typeof CONTENT_TYPES)[number];
 
 /** Location forms from SPEC section 5. The shapes live in location.ts. */
 export type LocationKind =
-  | 'page' | 'line' | 'underHeading' | 'header' | 'footer'
+  | 'page' | 'line' | 'underHeading' | 'startOfDocument' | 'header' | 'footer'
   | 'tableRow' | 'area' | 'svgElement' | 'wholeFile';
 
 interface LabelSpec {
@@ -26,8 +26,8 @@ interface LabelSpec {
   readonly locations: readonly LocationKind[];
 }
 
-/** Where a block in a document sits: PDF page, Word page or heading, text line. */
-const IN_DOCUMENT = ['page', 'underHeading', 'line'] as const;
+/** Where a block in a document sits: PDF page, Word page, heading or start of document, text line. */
+const IN_DOCUMENT = ['page', 'underHeading', 'startOfDocument', 'line'] as const;
 
 export const CATALOGUE = {
   // 3.1 Text in documents. Text changed is also the SVG text label (3.9).
