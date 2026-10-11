@@ -7,8 +7,8 @@ only sees the shared language and the change cards this package produces.
 | --- | --- | --- |
 | `src/intake/` | Front desk | Real file type from the bytes, pairing rules (locked decision 6), size limits (section 7). Page and megapixel limits are checked by the readers that open the files |
 | `src/model/` | Shared language | Done in Stage 2. See below |
-| `src/readers/<format>/` | Translators | One reader per format: `txt` (Stage 3); `md`, `docx`, `pdf`, `png`, `jpg`, `webp`, `svg` later |
-| `src/compare/` | Comparers | `text.ts`: paragraph alignment, moves, word diffs (Stage 3). Tables, images and SVG later |
+| `src/readers/<format>/` | Translators | One reader per format: `txt` (Stage 3), `md` (Stage 4); `docx`, `pdf`, `png`, `jpg`, `webp`, `svg` later |
+| `src/compare/` | Comparers | `text.ts`: paragraphs, headings and list items lined up, moves, word diffs, style and formatting changes. `properties.ts`: document properties. Tables, headers, images and SVG later |
 | `src/compare.ts` | | `compareFiles`: front desk, reader, comparer, start to finish |
 | `src/worker/` | | Runs `compareFiles` in a Web Worker with progress and cancel (`ComparisonWorker`) |
 
@@ -38,8 +38,8 @@ All are bundled and served from our own site; none is loaded from a CDN (PRV-2).
 | Format | Library | Why |
 | --- | --- | --- |
 | TXT | none | `TextDecoder` is enough |
-| MD | `mdast-util-from-markdown` + `mdast-util-gfm` / `micromark-extension-gfm` | Gives a syntax tree with line positions, needed for "Line 12" locations and Style/Formatting changes |
-| DOCX | `fflate` + the browser's `DOMParser`, reading WordprocessingML directly | mammoth drops headers, footers and most formatting (DOC-4, DOC-8). fflate reports each entry's unpacked size before inflating, which is how the zip-bomb pair is refused |
+| MD | `mdast-util-from-markdown` (CommonMark, installed in Stage 4) | Gives a syntax tree with line positions, needed for "Line 12" locations and Style/Formatting changes. GFM is not used: tables and strikethrough stay plain text (SPEC Stage 4 decision 28). The web build aliases `decode-named-character-reference` to its non-DOM version, because the worker has no DOM |
+| DOCX | `fflate` + an XML parser that runs in a worker (no `DOMParser` there; see `docs/STAGE4_PLAN.md`), reading WordprocessingML directly | mammoth drops headers, footers and most formatting (DOC-4, DOC-8). fflate reports each entry's unpacked size before inflating, which is how the zip-bomb pair is refused |
 | PDF | `pdfjs-dist` | Text with positions and fonts for reading order (DOC-10), page rendering for Stage 6, runs in a worker |
 | OCR | `tesseract.js` with English data, worker and wasm core served from our site | English, word boxes and confidence (OCR-2); language is a setting (locked decision 4) |
 | PNG, JPG, WEBP | browser `createImageBitmap` + canvas; `exifr` for metadata | Native decoding in every target browser; exifr reads EXIF, orientation and DPI |

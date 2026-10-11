@@ -357,6 +357,8 @@ button.dropzone:disabled { cursor: progress; }
 .change .symbol { grid-row: span 2; }
 .change__label { font-weight: 500; font-size: 0.92rem; }
 .change__where { color: var(--subtle); font-size: 0.82rem; overflow-wrap: anywhere; }
+/* Style and formatting changes: what changed, since the document view draws no mark (3.2). */
+.change__detail { grid-column: 2; color: var(--text); font-size: 0.82rem; overflow-wrap: anywhere; }
 
 .symbol {
   display: inline-flex;

@@ -10,17 +10,23 @@
 // old side; an added paragraph, or the new place of a moved one, a row with
 // only a new side. Each side keeps its own file's order. Between two unchanged
 // paragraphs, old-only rows come before new-only rows.
+//
+// Markdown is drawn the same way (Stage 4): headings and list items are rows
+// like paragraphs, in plain wording with their line numbers. A Style changed
+// or Formatting changed card adds no mark of its own; it is listed on the row
+// it belongs to, and the change list explains it.
 
 import type { ChangeCard, WordPart } from '../model/change.ts';
-import type { DocumentModel, Paragraph } from '../model/document.ts';
+import type { DocumentModel } from '../model/document.ts';
 import type { Location } from '../model/location.ts';
 import { normalizeText, type CompareOptions } from '../compare/options.ts';
 import { align } from '../compare/align.ts';
+import { isTextBlock, textOf } from '../compare/text.ts';
 
 /**
- * - removed, added: a Paragraph removed or added card.
- * - changed: one half of a Text changed card.
- * - movedFrom, movedTo: the old and new place of a Paragraph moved card.
+ * - removed, added: a Paragraph, Heading or List item removed or added card.
+ * - changed: one half of a Text, Heading or List item changed card.
+ * - movedFrom, movedTo: the old and new place of a Paragraph, Heading or List item moved card.
  */
 export type ParagraphMark = 'same' | 'removed' | 'added' | 'changed' | 'movedFrom' | 'movedTo';
 
@@ -58,18 +64,13 @@ interface Work {
 
 function paragraphs(doc: DocumentModel): Work[] {
   return doc.story
-    .filter((b): b is Paragraph => b.kind === 'paragraph')
-    .map((p) => ({
-      line: p.placement.line ?? 0,
-      text: p.inlines.map((i) => (i.kind === 'text' ? i.text : i.shown)).join(''),
-      mark: 'same',
-      changes: [],
-    }));
+    .filter(isTextBlock)
+    .map((p) => ({ line: p.placement.line ?? 0, text: textOf(p), mark: 'same', changes: [] }));
 }
 
 const lineOf = (location: Location) => (location.kind === 'line' ? location.line : undefined);
 
-/** Lay out two plain-text documents and the cards compareText wrote for them, with the same options. */
+/** Lay out two TXT or two Markdown documents and the cards compareText wrote for them, with the same options. */
 export function buildDocumentView(
   oldDoc: DocumentModel, newDoc: DocumentModel, changes: readonly ChangeCard[], options: CompareOptions = {},
 ): DocumentView {
@@ -85,17 +86,17 @@ export function buildDocumentView(
   const movedFromByGroup = new Map<string, Work>();
   changes.forEach((card, i) => {
     switch (card.label) {
-      case 'Paragraph removed': {
+      case 'Paragraph removed': case 'Heading removed': case 'List item removed': {
         const p = at(oldAt, card.location);
         if (p) { p.mark = 'removed'; p.changes.push(i); }
         break;
       }
-      case 'Paragraph added': {
+      case 'Paragraph added': case 'Heading added': case 'List item added': {
         const p = at(newAt, card.location);
         if (p) { p.mark = 'added'; p.changes.push(i); }
         break;
       }
-      case 'Paragraph moved': {
+      case 'Paragraph moved': case 'Heading moved': case 'List item moved': {
         const to = at(newAt, card.location);
         const from = at(oldAt, card.oldLocation);
         if (to && from) {
@@ -107,7 +108,7 @@ export function buildDocumentView(
         }
         break;
       }
-      case 'Text changed': {
+      case 'Text changed': case 'Heading changed': case 'List item changed': {
         const to = at(newAt, card.location);
         if (to) {
           if (to.mark === 'same') to.mark = 'changed';
@@ -116,16 +117,26 @@ export function buildDocumentView(
         }
         break;
       }
+      case 'Style changed': case 'Formatting changed': {
+        // No mark: the wording is the same. The row lists the card so it can be shown as current.
+        const to = at(newAt, card.location);
+        if (to) to.changes.push(i);
+        break;
+      }
       default:
-        break; // Plain text has paragraphs only (text.ts).
+        break; // Tables, images, pages and headers arrive with Word and PDF.
     }
   });
 
   // A moved and edited paragraph: its Text changed card also belongs to the old place.
   changes.forEach((card, i) => {
-    if (card.label !== 'Text changed' || !card.group) return;
+    if (!card.group) return;
     const from = movedFromByGroup.get(card.group);
-    if (from) { from.changes.push(i); from.words = card.detail.words; }
+    if (!from) return;
+    if (card.label === 'Text changed' || card.label === 'Heading changed' || card.label === 'List item changed') {
+      from.changes.push(i);
+      from.words = card.detail.words;
+    }
   });
 
   const rows: ViewRow[] = [];

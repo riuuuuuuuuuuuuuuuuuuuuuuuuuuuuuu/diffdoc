@@ -9,6 +9,7 @@
     "./worker": "./src/worker/compare.worker.ts"
   },
   "dependencies": {
-    "diff": "^9.0.0"
+    "diff": "^9.0.0",
+    "mdast-util-from-markdown": "^2.1.0"
   }
 }

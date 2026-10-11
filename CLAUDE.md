@@ -31,18 +31,19 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 3 Part B (home journey and result screen): built, waiting for
-review.** Part A is the front desk, text comparer, worker and eval scoring.
-Stages 1 and 2 are signed off. Do not start Stage 4 until the user says so.
+**Stage 4 Part A (audit leftovers, shared language, Markdown, Word and PDF
+plan): built, waiting for review.** The plan for Part B (Word) and Part C
+(PDF) is `docs/STAGE4_PLAN.md`. Do not start Word or PDF until the user says
+so. Stages 1 to 3 are done.
 Decisions the answer key makes where the spec is silent are listed in
-`answer-key/README.md`. Decisions made during Stage 3 are in `docs/SPEC.md`
-under "Stage 3 decisions".
+`answer-key/README.md`. Decisions made during Stages 3 and 4 are in `docs/SPEC.md`
+under "Stage 3 decisions" and "Stage 4 decisions".
 
 **TEMPORARY:** formats not built yet get the message "This format isn't
-supported in this early version yet. Only TXT files can be compared right
-now." (`MESSAGES.notBuiltYet`, `NOT_BUILT_YET` in
-`packages/engine/src/compare.ts`). Each stage deletes its formats' entries:
-MD, DOCX and PDF in Stage 4; PNG, JPG and WEBP in Stage 5; SVG in Stage 6,
+supported in this early version yet. Only TXT and MD files can be compared
+right now." (`MESSAGES.notBuiltYet`, `NOT_BUILT_YET` in
+`packages/engine/src/compare.ts`). Each stage deletes its formats' entries
+and names the new format in the message: MD (done), DOCX and PDF in Stage 4; PNG, JPG and WEBP in Stage 5; SVG in Stage 6,
 which also deletes the message, the table and its test.
 
 ## Locked V1 decisions (ROADMAP.md, Stage 1)

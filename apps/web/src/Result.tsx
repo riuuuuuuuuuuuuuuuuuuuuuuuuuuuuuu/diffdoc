@@ -28,6 +28,19 @@ function where(card: ChangeCard): string {
   return card.oldLocation ? `${formatLocation(card.oldLocation)} → ${at}` : at;
 }
 
+/**
+ * What a Style changed or Formatting changed card changed, in words: the
+ * wording is the same, so the document view draws no mark for it (3.2).
+ */
+function explain(card: ChangeCard): string | undefined {
+  if (card.label === 'Style changed') return `${card.detail.oldStyle} → ${card.detail.newStyle}`;
+  if (card.label === 'Formatting changed') {
+    const property = card.detail.property;
+    return `${property[0]!.toUpperCase()}${property.slice(1)} changed: “${card.detail.text}”`;
+  }
+  return undefined;
+}
+
 /** The id of the paragraph a card jumps to: the old file for a removal, the new file otherwise. */
 function targetId(card: ChangeCard): string | undefined {
   if (card.location.kind !== 'line') return undefined;
@@ -234,6 +247,7 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
                     <span className="visually-hidden">{card.type}: </span>
                     <span className="change__label">{card.label}</span>
                     <span className="change__where">{where(card)}</span>
+                    {explain(card) && <span className="change__detail">{explain(card)}</span>}
                   </button>
                 </li>
               ))}

@@ -6,6 +6,9 @@
     "text-03-paragraph-moved",
     "text-04-spacing-only",
     "text-05-capitals-only",
+    "md-01-list-reordered",
+    "md-02-heading-became-paragraph",
+    "md-03-bold-added",
     "unsafe-02-wrong-extension",
     "unsafe-05-over-every-limit"
   ]

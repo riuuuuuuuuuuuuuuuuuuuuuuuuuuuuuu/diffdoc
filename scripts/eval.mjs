@@ -109,7 +109,7 @@ console.log('Answer key files and labels: OK');
 // count missed changes and false alarms per pair.
 
 /** Fields the eval knows how to check. Any other field in expected.json stops the eval. */
-const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'oldStyle', 'newStyle'];
+const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'text', 'oldStyle', 'newStyle'];
 const IDENTITY = ['label', 'location'];
 
 const scored = JSON.parse(readFileSync(join(keyDir, 'scored.json'), 'utf8'));
@@ -122,7 +122,6 @@ let failed = false;
  * matched by id prefix; the longest match wins. Every unscored pair must have one.
  */
 const FOR_LATER = {
-  'md-': 'Stage 4', // Markdown
   'docx-': 'Stage 4', // Word text, formatting, tables, headers and footers
   'docx-05-': 'Stage 6', // images inside Word files
   'pdf-01-': 'Stage 4', 'pdf-02-': 'Stage 4', 'pdf-03-': 'Stage 4', 'pdf-08-': 'Stage 4', // PDF text, reading order, headers
@@ -134,6 +133,9 @@ const FOR_LATER = {
   'unsafe-01-': 'Stage 4', 'unsafe-03-': 'Stage 4',
   'unsafe-04-': 'Stage 6', // SVG cleaned before anything else
 };
+/** Formats with a reader so far. */
+const READ = ['txt', 'md'];
+
 const stageFor = (id) => Object.entries(FOR_LATER)
   .filter(([prefix]) => id.startsWith(prefix))
   .sort(([a], [b]) => b.length - a.length)[0]?.[1];
@@ -147,7 +149,7 @@ for (const pair of index.pairs) {
   let outcome;
   const intake = checkFiles(oldFile, newFile);
   if (intake.kind === 'refused') outcome = intake;
-  else if (intake.old === 'txt' && intake.new === 'txt') outcome = await compareFiles(oldFile, newFile, exp.options);
+  else if (READ.includes(intake.old) && intake.old === intake.new) outcome = await compareFiles(oldFile, newFile, exp.options);
   else {
     const stage = stageFor(pair.id);
     if (!stage) { failed = true; console.log(`  FAIL  ${pair.id} is not scored and has no stage in FOR_LATER`); }
@@ -205,6 +207,7 @@ function describe(card) {
     out.wordsAdded = changedWords(card.detail.words, 'added');
   }
   if (card.detail?.property) out.property = card.detail.property;
+  if (card.label === 'Formatting changed') out.text = card.detail.text;
   if (card.detail?.oldStyle) { out.oldStyle = card.detail.oldStyle; out.newStyle = card.detail.newStyle; }
   return out;
 }

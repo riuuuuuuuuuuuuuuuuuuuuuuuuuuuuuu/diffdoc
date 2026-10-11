@@ -20,7 +20,7 @@ export type ToWorker = {
 
 export type FromWorker =
   | { readonly type: 'progress'; readonly id: number; readonly fraction: number }
-  /** `view` is what the document views draw, for a result between two plain-text files. */
+  /** `view` is what the document views draw, for a result between two TXT or two Markdown files. */
   | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView }
   /** Something broke inside the engine. Not a section 8 message; the page decides what to show. */
   | { readonly type: 'failed'; readonly id: number; readonly error: string };

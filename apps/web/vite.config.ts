@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
 
 // PRV-1 and PRV-2: the built site may only load code, styles, fonts and data
 // from its own origin, and may not send file content anywhere. Added to the
@@ -24,7 +25,14 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
+// The Markdown parser decodes "&amp;" and the like with decode-named-character-reference,
+// whose browser build writes into a DOM element. The comparison runs in a worker, which
+// has no DOM, and file content must never meet innerHTML (PRV-7), so every build uses
+// its plain lookup-table version.
+const ENTITY_DECODER = fileURLToPath(new URL('../../node_modules/decode-named-character-reference/index.js', import.meta.url));
+
 export default defineConfig({
   plugins: [react(), contentSecurityPolicy()],
+  resolve: { alias: [{ find: /^decode-named-character-reference$/, replacement: ENTITY_DECODER }] },
   build: { target: 'es2022' },
 });

@@ -1,8 +1,7 @@
 // The worker's side of the protocol, kept apart from the worker global so it
 // can be tested without a browser.
 
-import { compareFiles } from '../compare.ts';
-import { readTxt } from '../readers/txt/read.ts';
+import { compareFiles, readDocument } from '../compare.ts';
 import { buildDocumentView } from '../view/document.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 
@@ -26,14 +25,13 @@ export async function handleRequest(request: ToWorker, post: (message: FromWorke
         },
       },
     );
-    if (outcome.kind === 'result' && outcome.fileDetails.old.format === 'txt') {
+    const oldDoc = outcome.kind === 'result'
+      ? readDocument(outcome.fileDetails.old.format, new Uint8Array(request.old.bytes), request.old.name) : undefined;
+    const newDoc = outcome.kind === 'result'
+      ? readDocument(outcome.fileDetails.new.format, new Uint8Array(request.new.bytes), request.new.name) : undefined;
+    if (outcome.kind === 'result' && oldDoc && newDoc) {
       // Laid out here too, so the page never parses a file (PERF-1).
-      const view = buildDocumentView(
-        readTxt(new Uint8Array(request.old.bytes), request.old.name),
-        readTxt(new Uint8Array(request.new.bytes), request.new.name),
-        outcome.changes, request.options,
-      );
-      post({ type: 'done', id, outcome, view });
+      post({ type: 'done', id, outcome, view: buildDocumentView(oldDoc, newDoc, outcome.changes, request.options) });
     } else {
       post({ type: 'done', id, outcome });
     }
