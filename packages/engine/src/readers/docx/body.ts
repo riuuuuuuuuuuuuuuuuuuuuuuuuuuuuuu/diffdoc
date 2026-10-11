@@ -14,6 +14,12 @@
 // - Text boxes (w:txbxContent) are not read (decision 52).
 // - A table's paragraphs are read as ordinary paragraphs until tables are built.
 //
+// Kinds of block: a paragraph whose outline level (its own or its style's)
+// is 0 to 8, or whose style is a built-in "heading N", is a heading of that
+// level. Otherwise a paragraph in a list (w:numPr, its own or its style's,
+// with a w:numId other than 0) is a list item at w:ilvl. Anything else is a
+// paragraph.
+//
 // Pages (decision 45) are worked out after the walk, from a list of marks
 // left in document order: visible content, hard breaks, page-break-before,
 // section ends and Word's last-laid-out page markers. See resolvePages.
@@ -22,6 +28,7 @@ import type { Block, Inline, Placement, RunFormat } from '../../model/document.t
 import type { Tag, XmlHandlers } from './xml.ts';
 import { MC, isW, toggle, wAttr } from './names.ts';
 import { ParagraphPropsReader, headingLevel, paragraphProp, type Styles } from './styles.ts';
+import type { Numbering } from './numbering.ts';
 
 const PLAIN: RunFormat = { bold: false, italic: false, underline: false };
 
@@ -67,9 +74,14 @@ export interface BodyResult {
 }
 
 /** Reads w:body. Hand `handlers` to parsePart, then call `finish`. */
-export function bodyReader(styles: Styles): { handlers: XmlHandlers; finish(): BodyResult } {
+type Kind =
+  | { readonly kind: 'paragraph' }
+  | { readonly kind: 'heading'; readonly level: number }
+  | { readonly kind: 'listItem'; readonly ordered: boolean; readonly level: number };
+
+export function bodyReader(styles: Styles, numbering: Numbering): { handlers: XmlHandlers; finish(): BodyResult } {
   const marks: (Mark | undefined)[] = [];
-  const blocks: { inlines: Inline[]; firstContent: number | undefined; underHeading?: string }[] = [];
+  const blocks: { kind: Kind; inlines: Inline[]; firstContent: number | undefined; underHeading?: string }[] = [];
   const sectionTypes: string[] = [];
   let lastHeading: string | undefined;
 
@@ -196,7 +208,13 @@ export function bodyReader(styles: Styles): { handlers: XmlHandlers; finish(): B
         const words = p.inlines.map((i) => (i.kind === 'text' ? i.text : i.shown)).join('');
         const level = headingLevel(styles, own, p.styleId);
         if (words.trim() === '') return;
+        const numId = paragraphProp(styles, own, p.styleId, 'numId');
+        const listLevel = paragraphProp(styles, own, p.styleId, 'listLevel') ?? 0;
+        const kind: Kind = level !== undefined ? { kind: 'heading', level }
+          : numId !== undefined && numId !== '0' ? { kind: 'listItem', ordered: numbering.ordered(numId, listLevel), level: listLevel }
+          : { kind: 'paragraph' };
         blocks.push({
+          kind,
           inlines: p.inlines,
           firstContent: p.firstContent,
           ...(lastHeading !== undefined ? { underHeading: lastHeading } : {}),
@@ -219,7 +237,7 @@ export function bodyReader(styles: Styles): { handlers: XmlHandlers; finish(): B
         const placement: Placement = pages.known
           ? { page: b.firstContent === undefined ? 1 : pages.pageAt[b.firstContent]! }
           : b.underHeading !== undefined ? { underHeading: b.underHeading } : {};
-        return { kind: 'paragraph', inlines: b.inlines, placement };
+        return { ...b.kind, inlines: b.inlines, placement };
       });
       return { story, pagesKnown: pages.known, pageCount: pages.count };
     },

@@ -13,6 +13,7 @@
     "unsafe-05-over-every-limit",
     "unsafe-03-docx-zip-bomb",
     "unsafe-06-docx-password",
-    "docx-01-text-edited"
+    "docx-01-text-edited",
+    "docx-08-section-added"
   ]
 }

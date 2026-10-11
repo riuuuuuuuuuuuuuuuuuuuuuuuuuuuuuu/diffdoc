@@ -18,13 +18,15 @@ import { RELATIONSHIP, mainDocument, relationships } from './opc.ts';
 import { parsePart } from './xml.ts';
 import { readStyles } from './styles.ts';
 import { bodyReader } from './body.ts';
+import { readNumbering } from './numbering.ts';
 
 export function readDocx(bytes: Uint8Array, name: string): DocumentModel {
   const pkg = openPackage(bytes);
   const main = mainDocument(pkg);
   const related = relationships(pkg, main);
   const styles = readStyles(pkg, related.find((r) => r.type === `${RELATIONSHIP}/styles`)?.part);
-  const body = bodyReader(styles);
+  const numbering = readNumbering(pkg, related.find((r) => r.type === `${RELATIONSHIP}/numbering`)?.part);
+  const body = bodyReader(styles, numbering);
   parsePart(pkg, main, body.handlers);
   const { story } = body.finish();
   const details: FileDetails = { name, sizeBytes: bytes.length, format: 'docx' };

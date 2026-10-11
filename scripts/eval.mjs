@@ -125,7 +125,6 @@ let failed = false;
  */
 const FOR_LATER = {
   // Word, a step at a time (docs/STAGE4_PLAN.md section 4).
-  'docx-08-': 'Stage 4 Part B1 step 3', // headings
   'docx-02-': 'Stage 4 Part B1 step 4', // formatting
   'docx-03-': 'Stage 4 Part B2', 'docx-04-': 'Stage 4 Part B2', // tables
   'docx-06-': 'Stage 4 Part B2', 'docx-07-': 'Stage 4 Part B2', // headers, footers, page fields

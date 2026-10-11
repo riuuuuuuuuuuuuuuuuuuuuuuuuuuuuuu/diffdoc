@@ -12,6 +12,10 @@ export interface ParagraphProps {
   /** 0 to 8 from w:outlineLvl; 9 means body text. */
   readonly outlineLevel?: number;
   readonly pageBreakBefore?: boolean;
+  /** w:numPr: the list the paragraph belongs to. "0" means no list. */
+  readonly numId?: string;
+  /** w:numPr: the list level, from 0. */
+  readonly listLevel?: number;
 }
 
 export interface Style {
@@ -34,9 +38,16 @@ export const NO_STYLES: Styles = { byId: new Map() };
 export class ParagraphPropsReader {
   outlineLevel: number | undefined;
   pageBreakBefore: boolean | undefined;
+  numId: string | undefined;
+  listLevel: number | undefined;
   open(tag: Tag): void {
     if (!isW(tag)) return;
-    if (tag.local === 'outlineLvl') {
+    if (tag.local === 'numId') {
+      this.numId = wAttr(tag, 'val');
+    } else if (tag.local === 'ilvl') {
+      const level = Number(wAttr(tag, 'val'));
+      if (Number.isInteger(level) && level >= 0) this.listLevel = level;
+    } else if (tag.local === 'outlineLvl') {
       const level = Number(wAttr(tag, 'val'));
       if (Number.isInteger(level)) this.outlineLevel = level;
     } else if (tag.local === 'pageBreakBefore') {
@@ -47,6 +58,8 @@ export class ParagraphPropsReader {
     return {
       ...(this.outlineLevel !== undefined ? { outlineLevel: this.outlineLevel } : {}),
       ...(this.pageBreakBefore !== undefined ? { pageBreakBefore: this.pageBreakBefore } : {}),
+      ...(this.numId !== undefined ? { numId: this.numId } : {}),
+      ...(this.listLevel !== undefined ? { listLevel: this.listLevel } : {}),
     };
   }
 }
