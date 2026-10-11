@@ -2,10 +2,20 @@
 
 const MB = 1_000_000; // SPEC section 7
 
+/**
+ * A size over a limit, in whole MB. When rounding would make it look no bigger
+ * than the limit ("10 MB ... up to 10 MB"), one decimal, rounded up: "10.1".
+ * SPEC "Stage 3 decisions".
+ */
+function sizeOverLimit(bytes: number, limitBytes: number): string {
+  const whole = Math.round(bytes / MB);
+  return whole > limitBytes / MB ? String(whole) : (Math.ceil(bytes / (MB / 10)) / 10).toFixed(1);
+}
+
 export const MESSAGES = {
   /** Section 8 shows the 50 MB case; the same wording names the limit that applies (section 7). */
   fileTooLarge: (bytes: number, limitBytes: number) =>
-    `This file is ${Math.round(bytes / MB)} MB. DiffDoc compares files up to ${Math.round(limitBytes / MB)} MB.` as const,
+    `This file is ${sizeOverLimit(bytes, limitBytes)} MB. DiffDoc compares files up to ${Math.round(limitBytes / MB)} MB.` as const,
   tooManyPages: (pages: number) => `This PDF has ${pages} pages. DiffDoc compares up to 300 pages.` as const,
   cannotPair:
     "These two files can't be compared with each other. Choose two documents of the same type, two images, or two SVG files.",
@@ -21,6 +31,12 @@ export const MESSAGES = {
   scanned: 'This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors.',
   heavyOnPhone: 'This is a big comparison for a phone and may take a few minutes.',
   cancelled: 'Comparison cancelled. Nothing was uploaded.',
+  /**
+   * TEMPORARY, not a section 8 message (SPEC "Stage 3 decisions"). Shown for a
+   * pair the front desk accepts but no stage reads yet. Delete it with the last
+   * entry of NOT_BUILT_YET in compare.ts (Stage 6).
+   */
+  notBuiltYet: "This format isn't supported in this early version yet. Only TXT files can be compared right now.",
 } as const;
 
 type Text<T> = T extends (...args: never[]) => infer R ? R : T;
@@ -28,7 +44,8 @@ type MessageText<K extends keyof typeof MESSAGES> = Text<(typeof MESSAGES)[K]>;
 
 /** Why a comparison stopped before producing a result. */
 export type RefusalMessage = MessageText<
-  'fileTooLarge' | 'tooManyPages' | 'cannotPair' | 'unsupportedFormat' | 'passwordProtected' | 'damaged' | 'unsafe'
+  | 'fileTooLarge' | 'tooManyPages' | 'cannotPair' | 'unsupportedFormat' | 'passwordProtected' | 'damaged' | 'unsafe'
+  | 'notBuiltYet' // TEMPORARY, see above
 >;
 
 /** Shown alongside a result. */

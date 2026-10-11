@@ -6,6 +6,7 @@ import { compareText } from './compare/text.ts';
 import type { CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
 import type { ComparisonOutcome } from './model/result.ts';
+import type { FileFormat } from './model/file.ts';
 
 export interface CompareHooks {
   /** 0 to 1. */
@@ -13,8 +14,15 @@ export interface CompareHooks {
   readonly signal?: AbortSignal;
 }
 
-/** Thrown for a pair the front desk accepts but no stage reads yet. Not a user message. */
-export class FormatNotBuiltError extends Error {}
+/**
+ * TEMPORARY (SPEC "Stage 3 decisions"): formats the front desk accepts but no
+ * stage reads yet, with the stage that must delete each entry when it builds
+ * that format's reader. When the last entry goes, delete this table, its check
+ * below and MESSAGES.notBuiltYet.
+ */
+const NOT_BUILT_YET: Partial<Record<FileFormat, string>> = {
+  md: 'Stage 4', docx: 'Stage 4', pdf: 'Stage 4', png: 'Stage 5', jpg: 'Stage 5', webp: 'Stage 5', svg: 'Stage 6',
+};
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
@@ -34,8 +42,9 @@ export async function compareFiles(
   if (intake.kind === 'refused') return intake;
   progress(0.05);
 
-  if (intake.old !== 'txt' || intake.new !== 'txt') {
-    throw new FormatNotBuiltError(`Comparing ${intake.old} with ${intake.new} is not built yet`);
+  if (intake.old in NOT_BUILT_YET || intake.new in NOT_BUILT_YET) {
+    // TEMPORARY, see NOT_BUILT_YET.
+    return { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet };
   }
   const oldDoc = readTxt(oldFile.bytes, oldFile.name);
   const newDoc = readTxt(newFile.bytes, newFile.name);

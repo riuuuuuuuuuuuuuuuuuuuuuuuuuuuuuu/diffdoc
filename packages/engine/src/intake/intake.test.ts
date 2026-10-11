@@ -50,3 +50,16 @@ test('size limits use MB = 1,000,000 bytes (SPEC section 7)', () => {
   assert.deepEqual(checkFiles(huge, at(1)),
     { kind: 'refused', file: 'old', message: 'This file is 53 MB. DiffDoc compares files up to 50 MB.' });
 });
+
+test('a size that would round down to the limit shows one decimal, rounded up', () => {
+  const at = (n: number, name = 'big.txt') => ({ name, bytes: new Uint8Array(n).fill(97) });
+  const message = (n: number, name?: string) => {
+    const r = checkFiles(at(n, name), at(1));
+    return r.kind === 'refused' ? r.message : r.kind;
+  };
+  assert.equal(message(10_300_000), 'This file is 10.3 MB. DiffDoc compares files up to 10 MB.');
+  assert.equal(message(10_000_001), 'This file is 10.1 MB. DiffDoc compares files up to 10 MB.');
+  assert.equal(message(10_499_999), 'This file is 10.5 MB. DiffDoc compares files up to 10 MB.');
+  assert.equal(message(10_500_000), 'This file is 11 MB. DiffDoc compares files up to 10 MB.');
+  assert.equal(message(50_200_000, 'big.pdf'), 'This file is 50.2 MB. DiffDoc compares files up to 50 MB.');
+});

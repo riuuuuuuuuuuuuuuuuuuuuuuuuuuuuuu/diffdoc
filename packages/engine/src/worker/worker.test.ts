@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ComparisonWorker, type WorkerLike } from './client.ts';
 import { handleRequest } from './handler.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
+import { MESSAGES } from '../model/messages.ts';
 
 const file = (name: string, text: string) => ({ name, bytes: new TextEncoder().encode(text) });
 
@@ -43,10 +44,22 @@ test('cancel stops the worker and resolves as cancelled', async () => {
 });
 
 test('engine errors come back as failed, not as a user message', async () => {
+  const detached = new ArrayBuffer(1);
+  structuredClone(detached, { transfer: [detached] });
+  const replies: FromWorker[] = [];
+  const request: ToWorker = {
+    type: 'compare', id: 1, options: {},
+    old: { name: 'a.txt', bytes: detached }, new: { name: 'b.txt', bytes: new ArrayBuffer(1) },
+  };
+  await handleRequest(request, (reply) => replies.push(reply));
+  assert.equal(replies.at(-1)?.type, 'failed');
+});
+
+// TEMPORARY: delete with NOT_BUILT_YET in compare.ts.
+test('formats not built yet get the temporary message', async () => {
   const client = new ComparisonWorker(() => fakeWorker([]));
   const png = { name: 'a.png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) };
-  const outcome = await client.compare(png, png);
-  assert.equal(outcome.kind, 'failed');
+  assert.deepEqual(await client.compare(png, png), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
 });
 
 test('the caller keeps its bytes after transfer', async () => {

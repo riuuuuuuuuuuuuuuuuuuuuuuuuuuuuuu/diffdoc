@@ -609,3 +609,15 @@ The mockup draws "Improve loading speed by 50%" becoming "70%" as the old line s
 3. Both are saved in the project, so every build session starts from them.
 
 Stage 2 then takes section 4 of this document and turns it into the shared language the whole engine is built on.
+
+---
+
+## Stage 3 decisions
+
+Answers the user gave during Stage 3 where this spec was silent, numbered as the Stage 3 questions were.
+
+- **1. Size message over a limit.** The section 8 wording names the limit that applies (section 7), with the size in whole MB: "This file is 12 MB. DiffDoc compares files up to 10 MB." When rounding would make the size look no bigger than the limit, the size has one decimal, rounded up: "This file is 10.3 MB. DiffDoc compares files up to 10 MB." The 53 MB answer-key message is unchanged.
+- **2. Unsupported file with no extension.** The unsupported-format message puts the whole file name where the extension would go.
+- **4. When an edit is the same paragraph.** An old and a new paragraph are the same paragraph edited when at least half the words of the longer of the two are in common, and they sit in the same place relative to the unchanged paragraphs around them. The 50% lives in one named constant. Anything less is a Paragraph removed plus a Paragraph added.
+- **5. A paragraph that moved and was edited.** Two changes, never a removal plus an addition (locked decision 1): one Paragraph moved with the old and new location, and one Text changed at the new location listing the exact words. The same half-the-words test decides whether it is the same paragraph.
+- **9. Formats not built yet.** All format cards stay on the home screen. Until a format's reader is built, comparing it shows one temporary message: "This format isn't supported in this early version yet. Only TXT files can be compared right now." It is not a section 8 message. Each format's use of it is deleted in the stage that builds that format: Markdown, Word and PDF in Stage 4, PNG, JPG and WEBP in Stage 5, SVG in Stage 6. The message goes with the last one.

@@ -35,7 +35,15 @@ instead of deciding.
 waiting for review.** Stages 1 and 2 are signed off. Do not start Part B (the
 result screen) or Stage 4 until the user says so.
 Decisions the answer key makes where the spec is silent are listed in
-`answer-key/README.md`.
+`answer-key/README.md`. Decisions made during Stage 3 are in `docs/SPEC.md`
+under "Stage 3 decisions".
+
+**TEMPORARY:** formats not built yet get the message "This format isn't
+supported in this early version yet. Only TXT files can be compared right
+now." (`MESSAGES.notBuiltYet`, `NOT_BUILT_YET` in
+`packages/engine/src/compare.ts`). Each stage deletes its formats' entries:
+MD, DOCX and PDF in Stage 4; PNG, JPG and WEBP in Stage 5; SVG in Stage 6,
+which also deletes the message, the table and its test.
 
 ## Locked V1 decisions (ROADMAP.md, Stage 1)
 

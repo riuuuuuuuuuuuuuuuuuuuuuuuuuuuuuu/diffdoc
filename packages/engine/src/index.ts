@@ -10,7 +10,7 @@ export * from './model/messages.ts';
 export * from './model/limits.ts';
 export * from './model/result.ts';
 
-export { compareFiles, FormatNotBuiltError, type CompareHooks } from './compare.ts';
+export { compareFiles, type CompareHooks } from './compare.ts';
 export { checkFiles, canPair, type InputFile, type Accepted } from './intake/intake.ts';
 export { detectFormat, extensionOf, type Detection } from './intake/detect.ts';
 export { normalizeText, type CompareOptions } from './compare/options.ts';
