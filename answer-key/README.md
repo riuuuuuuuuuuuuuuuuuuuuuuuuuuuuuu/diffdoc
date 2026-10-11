@@ -132,9 +132,9 @@ docx-07's footer has real PAGE and NUMPAGES fields, cached as "Page 1 of 3"
 
 The expected answers did not change: every `changes`, `summary`, `notes` and
 `decisions` entry is as before. The expected answers were right and the files
-did not match them (SPEC section 11). The `files.*.bytes` sizes in the three
-`expected.json` files were left at their old values pending a decision, so
-they no longer match the regenerated files; `npm run eval` does not read them.
+did not match them (SPEC section 11). The `files.*.bytes` sizes in those three
+`expected.json` files were then updated to the regenerated files' sizes, with
+the user's approval: a file size is a fact about the file, not an answer.
 
 ## Decisions
 

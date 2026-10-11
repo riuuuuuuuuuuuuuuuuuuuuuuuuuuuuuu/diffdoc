@@ -7,11 +7,11 @@
   "files": {
     "old": {
       "name": "old.docx",
-      "bytes": 3431
+      "bytes": 3403
     },
     "new": {
       "name": "new.docx",
-      "bytes": 3428
+      "bytes": 3401
     }
   },
   "options": {},
