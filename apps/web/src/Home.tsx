@@ -1,8 +1,9 @@
 // The home screen from docs/mockup.jpg: two upload boxes, Compare Files, the
 // V1 format cards. Runs the front desk, then the comparison in the worker.
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { MESSAGES, checkFiles, detectFormat, type ComparisonResult, type InputFile } from '@diffdoc/engine';
+import { MESSAGES, checkFiles, detectFormat, type InputFile } from '@diffdoc/engine';
 import { comparer, formatSize } from './comparer.ts';
+import type { Shown } from './Result.tsx';
 import { CloseIcon, FileIcon, ImageIcon, PenIcon, ShieldIcon, SwapIcon, UploadIcon } from './icons.tsx';
 
 export type Side = 'old' | 'new';
@@ -97,7 +98,7 @@ function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
 export function Home({ files, setFiles, onResult }: {
   files: ChosenFiles;
   setFiles: (update: (files: ChosenFiles) => ChosenFiles) => void;
-  onResult: (result: ComparisonResult) => void;
+  onResult: (result: Shown) => void;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const compareButton = useRef<HTMLButtonElement>(null);

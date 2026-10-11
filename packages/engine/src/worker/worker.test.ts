@@ -30,7 +30,10 @@ test('runs a comparison through the worker protocol and reports progress', async
   const client = new ComparisonWorker(() => fakeWorker(log));
   const outcome = await client.compare(file('a.txt', 'Hello world'), file('b.txt', 'Hello everyone'), {}, (f) => progress.push(f));
   assert.equal(outcome.kind, 'result');
-  if (outcome.kind === 'result') assert.equal(outcome.changes[0]?.label, 'Text changed');
+  if (outcome.kind === 'result') {
+    assert.equal(outcome.changes[0]?.label, 'Text changed');
+    assert.equal(outcome.view?.rows[0]?.kind, 'gap');
+  }
   assert.ok(progress.length > 0 && progress.at(-1) === 1, `progress ${progress}`);
 });
 

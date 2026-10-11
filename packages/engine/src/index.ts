@@ -17,6 +17,7 @@ export { normalizeText, type CompareOptions } from './compare/options.ts';
 export { changedWords } from './compare/words.ts';
 export { ComparisonWorker, type RunOutcome, type WorkerLike } from './worker/client.ts';
 export type * from './worker/protocol.ts';
+export { buildDocumentView, type DocumentView, type ViewRow, type ViewParagraph, type ParagraphMark } from './view/document.ts';
 
 import type { DocumentModel } from './model/document.ts';
 import type { ImageModel, SvgModel } from './model/picture.ts';

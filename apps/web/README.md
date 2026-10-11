@@ -21,3 +21,9 @@ upload boxes take a file by click or drag and drop, the front desk
 (`checkFiles`) runs on the page, and the comparison runs in the engine's
 worker (`src/comparer.ts`) with progress and a working Cancel. Every message
 the user sees is an engine `MESSAGES` string.
+
+The result screen (`src/Result.tsx`) shows the RES-1 summary, the change list,
+Side by Side and Redline views, previous and next with N and P, and the "no
+differences found" state. The document views draw the engine's
+`DocumentView` (`packages/engine/src/view/document.ts`), which the worker
+builds alongside the result, so the page never parses a file.

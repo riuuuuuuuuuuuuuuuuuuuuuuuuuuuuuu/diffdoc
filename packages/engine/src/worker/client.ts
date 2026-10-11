@@ -7,7 +7,8 @@
 
 import type { CompareOptions } from '../compare/options.ts';
 import type { InputFile } from '../intake/intake.ts';
-import type { ComparisonOutcome } from '../model/result.ts';
+import type { ComparisonResult, Refusal } from '../model/result.ts';
+import type { DocumentView } from '../view/document.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 
 /** The parts of a browser Worker this client uses. */
@@ -19,7 +20,9 @@ export interface WorkerLike {
 }
 
 export type RunOutcome =
-  | ComparisonOutcome
+  | Refusal
+  /** `view` is present for plain text: what the document views draw. */
+  | (ComparisonResult & { readonly view?: DocumentView })
   /** The user cancelled. Show MESSAGES.cancelled. */
   | { readonly kind: 'cancelled' }
   /** The engine broke. Not a section 8 situation. */
@@ -92,7 +95,10 @@ export class ComparisonWorker {
       const running = this.running;
       if (!running || message.id !== running.id) return;
       if (message.type === 'progress') running.onProgress(message.fraction);
-      else if (message.type === 'done') running.finish(message.outcome);
+      else if (message.type === 'done') {
+        const { outcome, view } = message;
+        running.finish(view && outcome.kind === 'result' ? { ...outcome, view } : outcome);
+      }
       else running.finish({ kind: 'failed', error: message.error });
     };
     worker.onerror = (event) => {

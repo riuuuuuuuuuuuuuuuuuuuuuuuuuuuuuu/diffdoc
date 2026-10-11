@@ -56,6 +56,41 @@ export const ShieldIcon = () => (
   <Icon size={16}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M9 12l2 2 4-4" /></Icon>
 );
 
+export const ArrowLeftIcon = () => (
+  <Icon><path d="M19 12H5" /><path d="M12 19l-7-7 7-7" /></Icon>
+);
+
+export const HomeIcon = () => (
+  <Icon><path d="M3 10.5L12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></Icon>
+);
+
+export const RefreshIcon = () => (
+  <Icon size={18}>
+    <path d="M21 12a9 9 0 0 1-15.5 6.2L3 16" /><path d="M3 21v-5h5" />
+    <path d="M3 12a9 9 0 0 1 15.5-6.2L21 8" /><path d="M21 3v5h-5" />
+  </Icon>
+);
+
+export const ColumnsIcon = () => (
+  <Icon size={18}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M12 4v16" /><path d="M6 9h3M15 9h3M6 13h3M15 13h3" /></Icon>
+);
+
+export const RedlineIcon = () => (
+  <Icon size={18}><path d="M4 6h16" /><path d="M4 12h7" /><path d="M14 12h6" /><path d="M4 18h10" /><path d="M13 9l-4 6" /></Icon>
+);
+
+export const ChevronUpIcon = () => (
+  <Icon size={18}><path d="M18 15l-6-6-6 6" /></Icon>
+);
+
+export const ChevronDownIcon = () => (
+  <Icon size={18}><path d="M6 9l6 6 6-6" /></Icon>
+);
+
+export const CheckIcon = () => (
+  <Icon size={28}><circle cx="12" cy="12" r="9" /><path d="M8 12l3 3 5-6" /></Icon>
+);
+
 export const CloseIcon = () => (
   <Icon size={16}><path d="M18 6L6 18M6 6l12 12" /></Icon>
 );

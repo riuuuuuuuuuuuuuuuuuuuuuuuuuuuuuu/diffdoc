@@ -1,8 +1,8 @@
 // The two screens from docs/mockup.jpg: home and results.
 import { useEffect, useState, type ReactNode } from 'react';
-import { summarize, summaryLine, type ComparisonResult } from '@diffdoc/engine';
 import { Home, type ChosenFiles } from './Home.tsx';
-import { FileIcon, MoonIcon, SunIcon } from './icons.tsx';
+import { Result, type Shown } from './Result.tsx';
+import { FileIcon, HomeIcon, MoonIcon, RefreshIcon, SunIcon } from './icons.tsx';
 
 type Theme = 'light' | 'dark';
 
@@ -17,10 +17,10 @@ function useTheme(): [Theme, () => void] {
   return [theme, toggle];
 }
 
-function Topbar({ children, onHome }: { children: ReactNode; onHome: () => void }) {
+function Topbar({ children, onHome, wide = false }: { children: ReactNode; onHome: () => void; wide?: boolean }) {
   const [theme, toggleTheme] = useTheme();
   return (
-    <header className="topbar">
+    <header className={`topbar${wide ? ' topbar--wide' : ''}`}>
       <a className="brand" href="/" aria-label="DiffDoc home" onClick={(e) => { e.preventDefault(); onHome(); }}>
         <span className="brand__icon"><FileIcon size={26} /></span>
         <span className="brand__name">Diff<span>Doc</span></span>
@@ -40,7 +40,7 @@ const NO_FILES: ChosenFiles = { old: undefined, new: undefined };
 
 export function App() {
   const [files, setFiles] = useState<ChosenFiles>(NO_FILES);
-  const [result, setResult] = useState<ComparisonResult | undefined>(undefined);
+  const [result, setResult] = useState<Shown | undefined>(undefined);
 
   // A file dropped beside the upload boxes must not make the browser open it and lose the page.
   useEffect(() => {
@@ -72,12 +72,12 @@ export function App() {
 
   return (
     <>
-      <Topbar onHome={newComparison}>
-        <button type="button" className="pill" onClick={newComparison}>New Comparison</button>
+      <Topbar onHome={newComparison} wide>
+        <button type="button" className="icon-button topbar__home" onClick={newComparison} aria-label="Home"><HomeIcon /></button>
+        <button type="button" className="pill pill--icon" onClick={newComparison}><RefreshIcon /> New Comparison</button>
       </Topbar>
-      <main className="results" id="main">
-        <p>{summaryLine(summarize(result.changes))}</p>
-      </main>
+      {/* Back keeps the two files chosen; Home and New Comparison start again. */}
+      <Result shown={result} onBack={() => setResult(undefined)} />
     </>
   );
 }
