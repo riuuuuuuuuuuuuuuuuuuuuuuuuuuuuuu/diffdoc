@@ -42,7 +42,7 @@ export function summarize(changes: readonly ChangeCard[]): Summary {
   return { total: changes.length, added: count('Added'), removed: count('Removed'), modified: count('Modified') };
 }
 
-/** RES-1 wording, from the mockup. */
+/** RES-1 wording, from the mockup. One change reads "1 change detected" (SPEC "Stage 3 decisions"). */
 export function summaryLine(s: Summary): string {
-  return `${s.total} changes detected · ${s.added} added · ${s.removed} removed · ${s.modified} modified`;
+  return `${s.total} ${s.total === 1 ? 'change' : 'changes'} detected · ${s.added} added · ${s.removed} removed · ${s.modified} modified`;
 }

@@ -4,9 +4,12 @@
 // cards and its own alignment, so the views can never disagree with the
 // change list. Display data only: it adds no change and counts nothing.
 //
-// Rows are the comparer's anchors and gaps (text.ts step 1). An anchor is one
-// unchanged paragraph on each side. A gap holds the old paragraphs and the new
-// paragraphs between two anchors, side by side, in their own files' order.
+// Rows are lined up by change (SPEC "Stage 3 decisions"). An unchanged or
+// edited paragraph is one row with its old and new halves side by side. A
+// removed paragraph, or the old place of a moved one, is a row with only an
+// old side; an added paragraph, or the new place of a moved one, a row with
+// only a new side. Each side keeps its own file's order. Between two unchanged
+// paragraphs, old-only rows come before new-only rows.
 
 import type { ChangeCard, WordPart } from '../model/change.ts';
 import type { DocumentModel, Paragraph } from '../model/document.ts';
@@ -35,8 +38,10 @@ export interface ViewParagraph {
 }
 
 export type ViewRow =
-  | { readonly kind: 'same'; readonly old: ViewParagraph; readonly new: ViewParagraph }
-  | { readonly kind: 'gap'; readonly old: readonly ViewParagraph[]; readonly new: readonly ViewParagraph[] };
+  /** Unchanged (both marked same) or edited (both marked changed). */
+  | { readonly kind: 'pair'; readonly old: ViewParagraph; readonly new: ViewParagraph }
+  | { readonly kind: 'old'; readonly old: ViewParagraph }
+  | { readonly kind: 'new'; readonly new: ViewParagraph };
 
 export interface DocumentView {
   readonly rows: readonly ViewRow[];
@@ -127,27 +132,59 @@ export function buildDocumentView(
   const gap = (old: Work[], neu: Work[]) => {
     // The old half of each Text changed card in this gap: the old paragraph the card quotes.
     const left = old.filter((p) => p.mark === 'same');
-    for (const to of neu) {
-      if (to.mark !== 'changed') continue;
+    const pairs: [number, number][] = [];
+    neu.forEach((to, nj) => {
+      if (to.mark !== 'changed') return;
       const i = to.changes[0]!;
       const card = changes[i]!;
       const k = Math.max(0, left.findIndex((p) => p.text === card.oldValue));
       const from = left.splice(k, 1)[0];
-      if (!from) continue;
+      if (!from) return;
       from.mark = 'changed';
       from.changes.push(i);
       if (to.words) from.words = to.words;
+      pairs.push([old.indexOf(from), nj]);
+    });
+    // Each side must keep its own order. If two edits cross, the halves of the
+    // ones left out of the longest ordered run get rows of their own.
+    let oi = 0;
+    let nj = 0;
+    for (const [po, pn] of [...longestOrdered(pairs), [old.length, neu.length] as const]) {
+      while (oi < po) rows.push({ kind: 'old', old: old[oi++]! });
+      while (nj < pn) rows.push({ kind: 'new', new: neu[nj++]! });
+      if (po < old.length) rows.push({ kind: 'pair', old: old[po]!, new: neu[pn]! });
+      oi = po + 1;
+      nj = pn + 1;
     }
-    rows.push({ kind: 'gap', old, new: neu });
   };
   let i = 0;
   let j = 0;
   const matches = align(a.map((p) => normalizeText(p.text, options)), b.map((p) => normalizeText(p.text, options)));
   for (const [oi, nj] of [...matches, [a.length, b.length] as const]) {
     if (oi > i || nj > j) gap(a.slice(i, oi), b.slice(j, nj));
-    if (oi < a.length && nj < b.length) rows.push({ kind: 'same', old: a[oi]!, new: b[nj]! });
+    if (oi < a.length && nj < b.length) rows.push({ kind: 'pair', old: a[oi]!, new: b[nj]! });
     i = oi + 1;
     j = nj + 1;
   }
   return { rows };
+}
+
+/** The longest run of pairs, already in new order, whose old indexes also rise. Ties keep the earliest. */
+function longestOrdered(pairs: readonly (readonly [number, number])[]): (readonly [number, number])[] {
+  const tails: number[] = []; // tails[len]: index in pairs ending the best run of length len + 1
+  const before: number[] = [];
+  pairs.forEach(([o], k) => {
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pairs[tails[mid]!]![0] < o) lo = mid + 1;
+      else hi = mid;
+    }
+    before[k] = lo > 0 ? tails[lo - 1]! : -1;
+    tails[lo] = k;
+  });
+  const run: (readonly [number, number])[] = [];
+  for (let k = tails.at(-1) ?? -1; k >= 0; k = before[k]!) run.push(pairs[k]!);
+  return run.reverse();
 }

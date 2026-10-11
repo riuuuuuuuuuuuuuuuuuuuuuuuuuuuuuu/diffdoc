@@ -109,10 +109,36 @@ a { color: inherit; }
 
 .uploads {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  gap: 12px;
   margin-top: 32px;
   text-align: left;
+}
+@media (min-width: 640px) {
+  .uploads { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
+}
+
+.swap-button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-self: center;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.swap-button:disabled { color: var(--subtle); opacity: 0.6; cursor: not-allowed; }
+@media (max-width: 639px) {
+  .swap-button { flex-direction: row; gap: 6px; padding: 6px 14px; }
+  .swap-button svg { transform: rotate(90deg); }
 }
 
 .upload-card {
@@ -411,7 +437,6 @@ kbd {
 .sbs__heads .pane-head:first-child { border-right: 1px solid var(--border); }
 .sbs__row:nth-child(2) .sbs__cell { padding-top: 10px; }
 .sbs__row:last-child .sbs__cell { padding-bottom: 14px; }
-.sbs__empty { min-height: 1px; }
 
 .pane-head { display: flex; align-items: center; gap: 10px; }
 .pane-head__title { font-size: 0.9rem; font-weight: 600; }
@@ -431,6 +456,19 @@ kbd {
   scroll-margin: 80px;
 }
 .para__line { color: var(--subtle); font-size: 0.75rem; text-align: right; padding-top: 0.2em; font-variant-numeric: tabular-nums; }
+/* Redline: a paragraph only the old file has. Words and a dashed red box, never just a number. */
+.redline .para { grid-template-columns: 5.2em minmax(0, 1fr); }
+.para__line--old {
+  align-self: start;
+  justify-self: end;
+  padding: 0 4px;
+  border: 1px dashed var(--red);
+  border-radius: 4px;
+  color: var(--red);
+  font-style: italic;
+  line-height: 1.5;
+  text-align: center;
+}
 .para__text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 .para--current { box-shadow: 0 0 0 2px var(--primary); background: var(--blue-bg); }
 .para__tag {
@@ -500,6 +538,8 @@ kbd {
   .sbs__heads .pane-head { padding: 10px 6px; }
   .sbs__heads .badge { display: none; }
   .para { grid-template-columns: minmax(0, 1fr); gap: 0; font-size: 0.88rem; }
+  .redline .para { grid-template-columns: minmax(0, 1fr); }
+  .para__line--old { justify-self: start; }
   .para__line { text-align: left; }
   .stepper__keys { display: none; }
   .pill--icon svg { display: none; }

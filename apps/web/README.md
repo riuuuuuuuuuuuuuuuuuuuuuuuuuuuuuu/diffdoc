@@ -17,7 +17,8 @@ fetched from a CDN, or file content sent anywhere, fails in the browser
 (PRV-1, PRV-2). Fonts are the system's; icons are inline SVG.
 
 Stage 3 state: the home screen runs the whole journey for TXT files. The
-upload boxes take a file by click or drag and drop, the front desk
+upload boxes take a file by click or drag and drop, a Swap button between
+them exchanges the two files, the front desk
 (`checkFiles`) runs on the page, and the comparison runs in the engine's
 worker (`src/comparer.ts`) with progress and a working Cancel. Every message
 the user sees is an engine `MESSAGES` string.

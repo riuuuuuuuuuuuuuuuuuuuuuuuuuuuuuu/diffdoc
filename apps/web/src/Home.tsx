@@ -147,6 +147,17 @@ export function Home({ files, setFiles, onResult }: {
     requestAnimationFrame(() => compareButton.current?.focus());
   };
 
+  const swap = () => {
+    setFiles((f) => ({ old: f.new, new: f.old }));
+    setPhase({ kind: 'idle' });
+  };
+
+  const box = (side: Side) => (
+    <UploadBox side={side} chosen={files[side]} disabled={busy} flagged={flagged(side)}
+      onChoose={(file) => void choose(side, file)}
+      onClear={() => { setFiles((f) => ({ ...f, [side]: undefined })); setPhase({ kind: 'idle' }); }} />
+  );
+
   const flagged = (side: Side) => phase.kind === 'stopped' && (phase.file === side || phase.file === 'both');
 
   return (
@@ -155,11 +166,14 @@ export function Home({ files, setFiles, onResult }: {
       <p className="lead">Upload an old version and a new version to see exactly what changed.</p>
 
       <div className="uploads">
-        {(['old', 'new'] as const).map((side) => (
-          <UploadBox key={side} side={side} chosen={files[side]} disabled={busy} flagged={flagged(side)}
-            onChoose={(file) => void choose(side, file)}
-            onClear={() => { setFiles((f) => ({ ...f, [side]: undefined })); setPhase({ kind: 'idle' }); }} />
-        ))}
+        {box('old')}
+        {/* IN-8: exchanges the old and new file. Needs at least one file to do anything. */}
+        <button type="button" className="swap-button" onClick={swap}
+          disabled={busy || (files.old === undefined && files.new === undefined)}
+          aria-label="Swap old and new files" title="Swap old and new files">
+          <SwapIcon /> <span>Swap</span>
+        </button>
+        {box('new')}
       </div>
 
       {phase.kind === 'stopped' && (

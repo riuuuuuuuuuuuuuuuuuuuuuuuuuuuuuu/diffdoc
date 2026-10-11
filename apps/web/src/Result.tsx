@@ -66,7 +66,16 @@ function Words({ words, side }: { words: readonly WordPart[]; side: 'old' | 'new
   );
 }
 
-function Paragraph({ p, side, current }: { p: ViewParagraph; side: 'old' | 'new'; current: number | undefined }) {
+/** A paragraph's line number. In redline, a paragraph only the old file has says so in words. */
+function LineNumber({ line, old = false }: { line: number; old?: boolean }) {
+  return old
+    ? <span className="para__line para__line--old" aria-hidden="true">old line {line}</span>
+    : <span className="para__line" aria-hidden="true">{line}</span>;
+}
+
+function Paragraph({ p, side, current, oldLine = false }: {
+  p: ViewParagraph; side: 'old' | 'new'; current: number | undefined; oldLine?: boolean;
+}) {
   let body: ReactNode = p.text;
   let tag: string | undefined;
   switch (p.mark) {
@@ -86,7 +95,7 @@ function Paragraph({ p, side, current }: { p: ViewParagraph; side: 'old' | 'new'
   const isCurrent = current !== undefined && p.changes.includes(current);
   return (
     <div id={`${side}-${p.line}`} className={`para${isCurrent ? ' para--current' : ''}`}>
-      <span className="para__line" aria-hidden="true">{p.line}</span>
+      <LineNumber line={p.line} old={oldLine} />
       <div className="para__text">
         {tag && <span className="para__tag">{tag}</span>}
         {body}
@@ -101,7 +110,7 @@ function RedlineParagraph({ p, current }: { p: ViewParagraph; current: number | 
   const isCurrent = current !== undefined && p.changes.includes(current);
   return (
     <div id={`new-${p.line}`} className={`para${isCurrent ? ' para--current' : ''}`}>
-      <span className="para__line" aria-hidden="true">{p.line}</span>
+      <LineNumber line={p.line} />
       <div className="para__text"><Words words={p.words ?? []} side="both" /></div>
     </div>
   );
@@ -109,10 +118,8 @@ function RedlineParagraph({ p, current }: { p: ViewParagraph; current: number | 
 
 function SideBySide({ rows, current, shown }: { rows: readonly ViewRow[]; current: number | undefined; shown: Shown }) {
   const { old: o, new: n } = shown.fileDetails;
-  const cell = (ps: readonly ViewParagraph[], side: 'old' | 'new') =>
-    ps.length === 0 ? <div className="sbs__empty" /> : ps.map((p) => <Paragraph key={p.line} p={p} side={side} current={current} />);
   return (
-    // VIEW-1: one row per anchor or gap, so the two sides always scroll together.
+    // VIEW-1: one row per change, so the two sides always scroll together.
     <div className="sbs">
       <div className="sbs__row sbs__heads">
         <div className="pane-head">
@@ -124,41 +131,24 @@ function SideBySide({ rows, current, shown }: { rows: readonly ViewRow[]; curren
           <div><p className="pane-head__title pane-head__title--new">New Version</p><p className="pane-head__file">{n.name} • {formatSize(n.sizeBytes)}</p></div>
         </div>
       </div>
-      {rows.map((row, k) => (
-        <div key={k} className="sbs__row">
-          <div className="sbs__cell">{row.kind === 'same' ? <Paragraph p={row.old} side="old" current={current} /> : cell(row.old, 'old')}</div>
-          <div className="sbs__cell">{row.kind === 'same' ? <Paragraph p={row.new} side="new" current={current} /> : cell(row.new, 'new')}</div>
+      {rows.map((row) => (
+        <div key={`${row.kind === 'new' ? '' : row.old.line}-${row.kind === 'old' ? '' : row.new.line}`} className="sbs__row">
+          <div className="sbs__cell">{row.kind === 'new' ? null : <Paragraph p={row.old} side="old" current={current} />}</div>
+          <div className="sbs__cell">{row.kind === 'old' ? null : <Paragraph p={row.new} side="new" current={current} />}</div>
         </div>
       ))}
     </div>
   );
 }
 
-/**
- * One gap in redline order: each old paragraph in place, and the new paragraphs
- * up to and including the new half of each edit, so an edit sits where it was.
- */
-function redlineGap(old: readonly ViewParagraph[], neu: readonly ViewParagraph[]): ['old' | 'new', ViewParagraph][] {
-  const out: ['old' | 'new', ViewParagraph][] = [];
-  let n = 0;
-  for (const p of old) {
-    if (p.mark !== 'changed') { out.push(['old', p]); continue; }
-    const to = neu.findIndex((q, k) => k >= n && q.changes.includes(p.changes[0]!));
-    while (to >= 0 && n <= to) out.push(['new', neu[n++]!]);
-  }
-  while (n < neu.length) out.push(['new', neu[n++]!]);
-  return out;
-}
-
 function Redline({ rows, current }: { rows: readonly ViewRow[]; current: number | undefined }) {
-  // VIEW-2: one column. Removals and moves away show where they were; an edit shows once, at its new place.
+  // VIEW-2: one column, in row order. An edit shows once, with every word in place. Line numbers are
+  // the new file's; a paragraph only the old file has is labelled "old line N".
   return (
     <div className="redline">
-      {rows.flatMap((row, k) => row.kind === 'same'
-        ? [<Paragraph key={k} p={row.new} side="new" current={current} />]
-        : redlineGap(row.old, row.new).map(([side, p]) => side === 'old'
-          ? <Paragraph key={`${k}o${p.line}`} p={p} side="old" current={current} />
-          : <RedlineParagraph key={`${k}n${p.line}`} p={p} current={current} />))}
+      {rows.map((row) => row.kind === 'old'
+        ? <Paragraph key={`o${row.old.line}`} p={row.old} side="old" current={current} oldLine />
+        : <RedlineParagraph key={`n${row.new.line}`} p={row.new} current={current} />)}
     </div>
   );
 }
@@ -217,7 +207,7 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
         <button type="button" className="icon-button" onClick={onBack} aria-label="Back to your files"><ArrowLeftIcon /></button>
         <div className="results__title">
           <h1 ref={heading} tabIndex={-1}>{shown.fileDetails.new.name}</h1>
-          <Summary changes={changes} />
+          {changes.length > 0 && <Summary changes={changes} />}
         </div>
         <p className="device-note"><ShieldIcon /> Processed on your device</p>
       </div>
@@ -266,7 +256,9 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
                 <ChevronUpIcon /> Previous
               </button>
               <span className="stepper__where" aria-live="polite">
-                {current === undefined ? `${changes.length} changes` : `Change ${current + 1} of ${changes.length}`}
+                {current === undefined
+                  ? `${changes.length} ${changes.length === 1 ? 'change' : 'changes'}`
+                  : `Change ${current + 1} of ${changes.length}`}
               </span>
               <button type="button" className="pill" onClick={next} disabled={current === changes.length - 1} aria-keyshortcuts="N">
                 Next <ChevronDownIcon />

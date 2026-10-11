@@ -17,3 +17,10 @@ test('the summary counts individual changes; groups do not merge them (SPEC sect
   assert.deepEqual(s, { total: 3, added: 1, removed: 0, modified: 2 });
   assert.equal(summaryLine(s), '3 changes detected · 1 added · 0 removed · 2 modified');
 });
+
+test('one change is singular; every other count keeps the RES-1 wording', () => {
+  const s = (total: number) => summaryLine({ total, added: total, removed: 0, modified: 0 });
+  assert.equal(s(1), '1 change detected · 1 added · 0 removed · 0 modified');
+  assert.equal(s(0), '0 changes detected · 0 added · 0 removed · 0 modified');
+  assert.equal(s(2), '2 changes detected · 2 added · 0 removed · 0 modified');
+});

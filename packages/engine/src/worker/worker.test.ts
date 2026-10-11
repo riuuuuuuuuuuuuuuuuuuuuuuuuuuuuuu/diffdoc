@@ -32,7 +32,8 @@ test('runs a comparison through the worker protocol and reports progress', async
   assert.equal(outcome.kind, 'result');
   if (outcome.kind === 'result') {
     assert.equal(outcome.changes[0]?.label, 'Text changed');
-    assert.equal(outcome.view?.rows[0]?.kind, 'gap');
+    assert.equal(outcome.view?.rows[0]?.kind, 'pair');
+    assert.equal(outcome.view?.rows[0]?.kind === 'pair' && outcome.view.rows[0].new.mark, 'changed');
   }
   assert.ok(progress.length > 0 && progress.at(-1) === 1, `progress ${progress}`);
 });
