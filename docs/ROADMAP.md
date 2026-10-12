@@ -263,6 +263,7 @@ Some PDFs are just photos of paper, with no real text inside. OCR means **readin
 
 Now every format produces changes. This stage makes 100 changes feel manageable.
 
+- **Text View and Raw Changes tabs**, for every document format; Raw Changes obeys the filters (locked decision 3, VIEW-3, VIEW-4).
 - **Clear labels** for every change across all formats.
 - **Group related changes.** If "Q4" became "Q1" in twelve places, show one group, not twelve lines.
 - **Filters**, two ways:
@@ -314,7 +315,7 @@ Add a visible "Processed on your device" message and a plain-language privacy pa
 
 It only runs if the user agrees, every time. Files are processed and deleted straight away, and nothing is stored. Without the helper, those cases get a clear message instead of a broken result.
 
-**Speed.** Show the first changes quickly, keep long lists smooth, load heavy tools only when needed, and set clear limits for phones.
+**Speed.** Show the first changes quickly, keep long lists smooth, load heavy tools only when needed, and set clear limits for phones. Comparing two 300-page Word files with about 15,000 blocks takes about 6 seconds on the development machine; make it faster and check it on a phone.
 
 **Safety.** Protect against broken or harmful files: fake file types, booby-trapped Word files, SVGs with hidden code. Files DiffDoc can't open — damaged files and password-protected PDFs and Word files, which are out of scope for V1 — get a clear message naming the reason.
 
