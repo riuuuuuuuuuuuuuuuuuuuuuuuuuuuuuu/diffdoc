@@ -14,7 +14,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureOversizedPdf } from './build-oversized-pdf.mjs';
-import { changedWords, checkFiles, formatLocation, summarize } from '../packages/engine/src/index.ts';
+import { checkFiles } from '../packages/engine/src/index.ts';
+import { score } from './eval-score.mjs';
 // Reads formats still being built too (Stage 4 decision 51); the site uses compareFiles.
 import { compareWithUnfinishedReaders } from '../packages/engine/src/compare.ts';
 
@@ -111,8 +112,6 @@ console.log('Answer key files and labels: OK');
 // count missed changes and false alarms per pair.
 
 /** Fields the eval knows how to check. Any other field in expected.json stops the eval. */
-const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'text', 'oldStyle', 'newStyle', 'cells', 'runsThroughout'];
-const IDENTITY = ['label', 'location'];
 
 const scored = JSON.parse(readFileSync(join(keyDir, 'scored.json'), 'utf8'));
 const mustScore = new Set(scored.pairs);
@@ -161,74 +160,6 @@ for (const pair of index.pairs) {
     continue;
   }
   results.push({ id: pair.id, kind: exp.kind, ...score(exp, outcome) });
-}
-
-/** Compare one outcome with its expected.json. */
-function score(exp, outcome) {
-  const notes = [];
-  if (exp.outcome === 'refuse') {
-    if (outcome.kind !== 'refused') return { missed: 1, falseAlarms: outcome.changes.length, notes: ['expected a refusal, got a result'] };
-    if (outcome.message !== exp.message) notes.push(`message: got "${outcome.message}", want "${exp.message}"`);
-    if (exp.file && outcome.file !== exp.file) notes.push(`file: got ${outcome.file}, want ${exp.file}`);
-    return { missed: notes.length ? 1 : 0, falseAlarms: 0, notes };
-  }
-  if (outcome.kind !== 'result') return { missed: exp.changes.length || 1, falseAlarms: 0, notes: [`refused: ${outcome.message}`] };
-
-  const actual = outcome.changes.map(describe);
-  const unmatched = new Set(actual.keys());
-  let missed = 0;
-  const order = [];
-  for (const want of exp.changes) {
-    const candidates = [...unmatched].filter((k) => actual[k].label === want.label && actual[k].location === want.location);
-    if (!candidates.length) { missed++; notes.push(`MISSED ${want.label} @ ${want.location}`); continue; }
-    // Several cards can share a label and a location ("Whole file"): prefer the one that matches in full.
-    const k = candidates.find((c) => differences(want, actual[c]).length === 0) ?? candidates[0];
-    unmatched.delete(k);
-    order.push(k);
-    const wrong = differences(want, actual[k]);
-    if (wrong.length) {
-      // A card in the right place with the wrong content is both missed and a false alarm.
-      missed++;
-      unmatched.add(k);
-      notes.push(`WRONG ${want.label} @ ${want.location}: ${wrong.join('; ')}`);
-    }
-  }
-  for (const k of unmatched) notes.push(`FALSE ALARM ${actual[k].label} @ ${actual[k].location}`);
-  if (exp.ordered && order.some((k, i) => i > 0 && k < order[i - 1])) notes.push('ORDER: changes not in the expected order');
-  const s = summarize(outcome.changes);
-  if (JSON.stringify(s) !== JSON.stringify(exp.summary)) notes.push(`SUMMARY: got ${JSON.stringify(s)}`);
-  return { missed: missed + (notes.some((n) => n.startsWith('ORDER')) ? 1 : 0), falseAlarms: unmatched.size, notes };
-}
-
-/** A change card in expected.json terms. */
-function describe(card) {
-  const out = { type: card.type, label: card.label, contentType: card.contentType, location: formatLocation(card.location) };
-  if (card.oldLocation) { out.oldLocation = formatLocation(card.oldLocation); out.newLocation = out.location; }
-  if (card.oldValue !== undefined) out.oldValue = card.oldValue;
-  if (card.newValue !== undefined) out.newValue = card.newValue;
-  if (card.markers) out.markers = card.markers;
-  if (card.detail?.words) {
-    out.wordsRemoved = changedWords(card.detail.words, 'removed');
-    out.wordsAdded = changedWords(card.detail.words, 'added');
-  }
-  if (card.detail?.property) out.property = card.detail.property;
-  if (card.label === 'Formatting changed') out.text = card.detail.text;
-  if (card.detail?.oldStyle) { out.oldStyle = card.detail.oldStyle; out.newStyle = card.detail.newStyle; }
-  if (card.label === 'Table row changed') out.cells = card.detail.cells;
-  if (card.detail && 'runsThroughout' in card.detail) out.runsThroughout = card.detail.runsThroughout;
-  return out;
-}
-
-function differences(want, got) {
-  const wrong = [];
-  for (const [field, value] of Object.entries(want)) {
-    if (IDENTITY.includes(field)) continue;
-    if (!CHECKED.includes(field)) { wrong.push(`eval cannot check "${field}" yet`); continue; }
-    if (JSON.stringify(got[field]) !== JSON.stringify(value)) {
-      wrong.push(`${field}: got ${JSON.stringify(got[field])}, want ${JSON.stringify(value)}`);
-    }
-  }
-  return wrong;
 }
 
 // Report.
