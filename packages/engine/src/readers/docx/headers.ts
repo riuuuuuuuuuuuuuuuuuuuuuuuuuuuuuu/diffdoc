@@ -53,14 +53,19 @@ export interface HeaderContext {
 
 export function readHeadersAndFooters(
   context: HeaderContext, sections: readonly Section[], firstPage: readonly number[] | undefined,
-): { headers: HeaderFooter[]; footers: HeaderFooter[] } {
+): { headers: HeaderFooter[]; footers: HeaderFooter[]; hasPicture: boolean; hasTextBox: boolean } {
   const cache = new Map<string, Inline[]>();
+  let hasPicture = false;
+  let hasTextBox = false;
   const read = (part: string): Inline[] => {
     const known = cache.get(part);
     if (known) return known;
     const body = bodyReader(context.styles, context.numbering, context.theme);
     parsePart(context.pkg, part, body.handlers);
-    const lines = body.finish().story.flatMap((b): Inline[][] => {
+    const result = body.finish();
+    hasPicture ||= result.hasPicture;
+    hasTextBox ||= result.hasTextBox;
+    const lines = result.story.flatMap((b): Inline[][] => {
       if (b.kind === 'table') return [[{ kind: 'text', text: tableText(b), format: PLAIN }]];
       return isTextBlock(b) ? [[...b.inlines]] : [];
     });
@@ -89,5 +94,5 @@ export function readHeadersAndFooters(
       }
     }
   });
-  return { headers, footers };
+  return { headers, footers, hasPicture, hasTextBox };
 }

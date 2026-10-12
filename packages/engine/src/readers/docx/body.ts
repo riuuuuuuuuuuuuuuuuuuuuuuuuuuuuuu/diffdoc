@@ -108,7 +108,17 @@ export interface BodyResult {
   readonly sections: readonly Section[];
   /** The page each section starts on, when pages are known. */
   readonly sectionFirstPage: readonly number[];
+  /** A picture (DrawingML or legacy VML), which is not compared yet (decision 64). */
+  readonly hasPicture: boolean;
+  /** A text box with text in it, which is never compared (decisions 52 and 64). */
+  readonly hasTextBox: boolean;
 }
+
+const PICTURE_NAMESPACES: Readonly<Record<string, string>> = {
+  'http://schemas.openxmlformats.org/drawingml/2006/picture': 'pic',
+  'http://schemas.openxmlformats.org/drawingml/2006/main': 'blip',
+  'urn:schemas-microsoft-com:vml': 'imagedata',
+};
 
 type Kind =
   | { readonly kind: 'paragraph' }
@@ -147,6 +157,11 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
   let lastHeading: string | undefined;
 
   let skip = 0;
+  let hasPicture = false;
+  let hasTextBox = false;
+  /** Depth of the text box being skipped, and whether its w:t is open: only to notice that it has text. */
+  let textBox = 0;
+  let inBoxText = false;
   const alternates: { taken: boolean }[] = [];
   const fields: Field[] = [];
   let paragraph: ParagraphBuilder | undefined;
@@ -189,7 +204,12 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
 
   const handlers: XmlHandlers = {
     open(tag: Tag, depth: number) {
-      if (skip) { skip++; return; }
+      if (PICTURE_NAMESPACES[tag.uri] === tag.local && !textBox) hasPicture = true;
+      if (skip) {
+        skip++;
+        if (textBox && isW(tag) && tag.local === 't') inBoxText = true;
+        return;
+      }
       if (tag.uri === MC) {
         if (tag.local === 'AlternateContent') alternates.push({ taken: false });
         else if (tag.local === 'Choice') {
@@ -212,7 +232,11 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
         if (SKIPPED.has(name)) skip = 1;
         return;
       }
-      if (SKIPPED.has(name)) { skip = 1; return; }
+      if (SKIPPED.has(name)) {
+        skip = 1;
+        if (name === 'txbxContent') textBox = depth;
+        return;
+      }
 
       // Tables: only the top level has rows and cells; a nested table's text joins the open cell.
       if (name === 'tbl') {
@@ -299,7 +323,12 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
       }
     },
     close(tag: Tag, depth: number) {
-      if (skip) { skip--; return; }
+      if (skip) {
+        skip--;
+        inBoxText = false;
+        if (textBox === depth) textBox = 0;
+        return;
+      }
       if (tag.uri === MC) {
         if (tag.local === 'AlternateContent') alternates.pop();
         return;
@@ -378,6 +407,7 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
       }
     },
     text(value: string) {
+      if (inBoxText && value.trim()) hasTextBox = true;
       if (skip) return;
       if (inText) text += value;
       else if (inInstr && !inPPr) { const top = fields.at(-1); if (top && top.phase === 'instr') top.instr += value; }
@@ -394,7 +424,7 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
           : b.underHeading !== undefined ? { underHeading: b.underHeading } : {};
         return 'rows' in b ? { kind: 'table', rows: b.rows, placement } : { ...b.kind, inlines: b.inlines, placement };
       });
-      return { story, pagesKnown: pages.known, pageCount: pages.count, sections, sectionFirstPage: pages.sectionFirstPage };
+      return { story, pagesKnown: pages.known, pageCount: pages.count, sections, sectionFirstPage: pages.sectionFirstPage, hasPicture, hasTextBox };
     },
   };
 }

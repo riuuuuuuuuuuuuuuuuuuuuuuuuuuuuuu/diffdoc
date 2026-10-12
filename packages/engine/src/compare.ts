@@ -117,7 +117,13 @@ async function run(
   ];
   const notices: NoticeMessage[] = [];
   if (sameBytes(oldFile.bytes, newFile.bytes)) notices.push(MESSAGES.identical);
-  else if (changes.length === 0) notices.push(MESSAGES.noDifferences);
+  else {
+    if (changes.length === 0) notices.push(MESSAGES.noDifferences);
+    // Decision 64: what either Word file has that is not compared. Never a change, never counted.
+    const notCompared = new Set([...(oldDoc.notCompared ?? []), ...(newDoc.notCompared ?? [])]);
+    if (notCompared.has('pictures')) notices.push(MESSAGES.wordPicturesNotCompared);
+    if (notCompared.has('notes')) notices.push(MESSAGES.wordNotesNotCompared);
+  }
   return {
     kind: 'result',
     changes,

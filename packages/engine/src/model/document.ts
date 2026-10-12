@@ -123,4 +123,11 @@ export interface DocumentModel {
   readonly footers: readonly HeaderFooter[];
   /** PDF pages. Empty for formats without fixed pages. */
   readonly pages: readonly PageInfo[];
+  /**
+   * Word: content the file has that DiffDoc does not compare, so the result
+   * says so (decision 64). "pictures" is TEMPORARY until Stage 6 compares
+   * pictures inside Word; "notes" (footnotes, endnotes, comments, text boxes) is
+   * permanent (decision 52).
+   */
+  readonly notCompared?: readonly ('pictures' | 'notes')[];
 }

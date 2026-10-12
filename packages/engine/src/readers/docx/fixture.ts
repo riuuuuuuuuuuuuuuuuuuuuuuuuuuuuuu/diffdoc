@@ -92,6 +92,8 @@ export interface DocxParts {
   readonly core?: string;
   /** The inside of Properties (docProps/app.xml). */
   readonly app?: string;
+  /** More parts related to the main document: word/<name>, with a relationship of `type` (the last part of the type URI). */
+  readonly related?: readonly { readonly name: string; readonly type: string; readonly xml: string }[];
 }
 
 /** A small, valid Word file. */
@@ -103,6 +105,7 @@ export function buildDocx(parts: DocxParts): Uint8Array {
     parts.theme !== undefined ? '<Relationship Id="rT" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>' : '',
     ...(parts.headers ?? []).map((h) => `<Relationship Id="${h.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${h.kind}" Target="${h.id}.xml"/>`),
     parts.evenAndOddHeaders ? '<Relationship Id="rSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' : '',
+    ...(parts.related ?? []).map((r, k) => `<Relationship Id="rRel${k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${r.type}" Target="${r.name}"/>`),
   ].join('');
   return buildZip([
     { name: '[Content_Types].xml', data: '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -126,6 +129,7 @@ export function buildDocx(parts: DocxParts): Uint8Array {
       + `<a:minorFont><a:latin typeface="${parts.theme.minor}"/><a:ea typeface=""/></a:minorFont></a:fontScheme></a:themeElements></a:theme>` }] : []),
     ...(parts.headers ?? []).map((h) => ({ name: `word/${h.id}.xml`, data: `<?xml version="1.0"?><w:${h.kind === 'header' ? 'hdr' : 'ftr'} ${NAMESPACES}>${h.body}</w:${h.kind === 'header' ? 'hdr' : 'ftr'}>` })),
     ...(parts.evenAndOddHeaders ? [{ name: 'word/settings.xml', data: `<?xml version="1.0"?><w:settings ${NAMESPACES}><w:evenAndOddHeaders/></w:settings>` }] : []),
+    ...(parts.related ?? []).map((r) => ({ name: `word/${r.name}`, data: `<?xml version="1.0"?>${r.xml.replace('NAMESPACES', NAMESPACES)}` })),
     ...(parts.extra ?? []),
   ]);
 }

@@ -152,6 +152,8 @@ gets "This file is damaged and couldn't be opened."
   Bold and italic are toggles (paragraph and character style cancel out).
 - Lists: a bullet becoming a number, or a change of nesting depth, is not
   reported (decision 43, a known limit).
+- What is not compared is said on the result (decision 64): pictures (until
+  Stage 6) and notes, comments and text boxes (never, decision 52).
 - Tables (decisions 54 and 55): rows and cells in order, merged and tracked
   rows as decision 54 says, nested tables read into their cell. The first row
   names the columns for Table row changed (`docx-03` expects "Revenue (EUR)"

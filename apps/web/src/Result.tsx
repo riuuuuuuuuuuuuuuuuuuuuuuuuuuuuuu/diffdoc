@@ -9,7 +9,7 @@ import {
   type ChangeCard, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FileIcon, RedlineIcon, ShieldIcon } from './icons.tsx';
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FileIcon, InfoIcon, RedlineIcon, ShieldIcon } from './icons.tsx';
 
 export type Shown = Extract<RunOutcome, { kind: 'result' }>;
 
@@ -49,6 +49,9 @@ function targetId(card: ChangeCard, index: number, shown: Shown): string | undef
 }
 
 type Row = ViewRow | ViewTable | ViewBand;
+
+/** Notices that say what is not compared (decision 64): shown as quiet information, apart from the other messages. */
+const INFO_NOTICES: ReadonlySet<string> = new Set([MESSAGES.wordPicturesNotCompared, MESSAGES.wordNotesNotCompared]);
 
 const lineName = (line: number) => formatLocation({ kind: 'line', line });
 
@@ -315,7 +318,15 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
     tabRefs.current[nextTab]?.focus();
   };
 
-  const notices = shown.notices.filter((m) => changes.length > 0 || (m !== MESSAGES.identical && m !== MESSAGES.noDifferences));
+  // Decision 64: what a Word result does not compare. Quiet information, never a change and never counted.
+  const info = shown.notices.filter((m) => INFO_NOTICES.has(m));
+  const notices = shown.notices.filter((m) => !INFO_NOTICES.has(m)
+    && (changes.length > 0 || (m !== MESSAGES.identical && m !== MESSAGES.noDifferences)));
+  const infoLines = info.length > 0 && (
+    <ul className="info-notes">
+      {info.map((m) => <li key={m}><InfoIcon /> {m}</li>)}
+    </ul>
+  );
 
   return (
     <main className="results" id="main">
@@ -324,6 +335,7 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
         <div className="results__title">
           <h1 ref={heading} tabIndex={-1}>{shown.fileDetails.new.name}</h1>
           {changes.length > 0 && <Summary changes={changes} />}
+          {changes.length > 0 && infoLines}
         </div>
         <p className="device-note"><ShieldIcon /> Processed on your device</p>
       </div>
@@ -336,6 +348,7 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
           <span className="nothing__icon"><CheckIcon /></span>
           <h2>{shown.notices[0] ?? MESSAGES.noDifferences}</h2>
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>
+          {infoLines}
         </section>
       ) : (
         <div className="results__body">

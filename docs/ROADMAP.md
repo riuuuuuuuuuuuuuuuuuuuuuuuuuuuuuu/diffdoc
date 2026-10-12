@@ -231,7 +231,7 @@ With the eyes built, we connect them to the other formats.
 
 All the image views work page by page too.
 
-**Word images and layout.** Compare images inside Word files, plus structural layout (breaks, page orientation, tables). Exact Word page layout needs the file turned into pages, which a browser can't do faithfully. That goes to the optional server helper in Stage 10.
+**Word images and layout.** Compare images inside Word files, plus structural layout (breaks, page orientation, tables), and remove the picture notice when Word pictures are compared (decision 64). Exact Word page layout needs the file turned into pages, which a browser can't do faithfully. That goes to the optional server helper in Stage 10.
 
 **SVG, both ways.** Before anything else, we clean the SVG, because SVG files can hide harmful code.
 - **Inside the file:** which elements, attributes, styles, positions and text changed.
