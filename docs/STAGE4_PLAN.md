@@ -327,21 +327,25 @@ packed), 15,301 blocks including one 5,000-row table, against a copy with one
 paragraph and one cell edited: about 0.5 s to read each file, 6.0 s to
 compare, 7.0 s in all, 0.1 s to lay out the view.
 
-**Part C, PDF (next)**
+**Part C, PDF**
 
-1. Install pdfjs-dist; open in our worker under the policy; password, damaged
-   and 300-page refusals. `unsafe-01` passes. Remove PDF from NOT_BUILT_YET.
-2. Lines and paragraphs on a single-column page with page locations.
-   `pdf-01` passes.
-3. Reading order with column cuts. `pdf-03` passes.
-4. Continuous story across pages. `pdf-02` passes.
-5. Headers and footers. `pdf-08` passes.
-6. Document properties and careful PDF formatting.
-7. PDF on the result screen in the document views (picture views are Stage 6).
+PDF stays off the website until all of Part C is done (decision 69, as
+decision 51 did for Word).
+
+- **C1 (done):** pdfjs-dist 6.4.299 (legacy build) in our worker, loaded only
+  for PDFs; password, damaged, unsafe and page-limit refusals before any text
+  is read; each page's lines of text with positions; properties; the
+  character cap; cancel and clean-up. `unsafe-01` passes. Decisions 65 to 71.
+- **C2 (next):** paragraphs from lines on a single-column page with page
+  locations (`pdf-01`); reading order with column cuts (`pdf-03`); one
+  continuous story across pages (`pdf-02`); headers and footers (`pdf-08`);
+  property and story cards through the normal comparer.
+- **C3:** PDF in the document views, and PDF off NOT_BUILT_YET once all of
+  Part C passes. Picture views stay Stage 6.
 
 Part B was split in three: B1 steps 1 to 4, B2 steps 5 and 6, B3 steps 7 and
 8 and taking DOCX off NOT_BUILT_YET, which happened at the end of B3
-(decisions 51 and 60). PDF leaves NOT_BUILT_YET in step C1. `pdf-04` to `pdf-07` (pages and layout) stay Stage 6 and
+(decisions 51 and 60). PDF leaves NOT_BUILT_YET at the end of Part C (decision 69). `pdf-04` to `pdf-07` (pages and layout) stay Stage 6 and
 `pdf-09` to `pdf-11` (scans) Stage 7.
 
 ---
