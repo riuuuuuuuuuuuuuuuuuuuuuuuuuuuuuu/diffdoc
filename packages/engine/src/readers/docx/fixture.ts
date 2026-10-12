@@ -84,6 +84,10 @@ export interface DocxParts {
   readonly mainType?: string;
   /** Major and minor Latin typefaces for a theme part. */
   readonly theme?: { readonly major: string; readonly minor: string };
+  /** Header and footer parts: word/<id>.xml, related by Id "<id>"; `body` is the inside of w:hdr or w:ftr. */
+  readonly headers?: readonly { readonly id: string; readonly kind: 'header' | 'footer'; readonly body: string }[];
+  /** A settings part with w:evenAndOddHeaders. */
+  readonly evenAndOddHeaders?: boolean;
 }
 
 /** A small, valid Word file. */
@@ -93,6 +97,8 @@ export function buildDocx(parts: DocxParts): Uint8Array {
     parts.styles !== undefined ? '<Relationship Id="rS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' : '',
     parts.numbering !== undefined ? '<Relationship Id="rN" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>' : '',
     parts.theme !== undefined ? '<Relationship Id="rT" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>' : '',
+    ...(parts.headers ?? []).map((h) => `<Relationship Id="${h.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${h.kind}" Target="${h.id}.xml"/>`),
+    parts.evenAndOddHeaders ? '<Relationship Id="rSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' : '',
   ].join('');
   return buildZip([
     { name: '[Content_Types].xml', data: '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -108,6 +114,8 @@ export function buildDocx(parts: DocxParts): Uint8Array {
     ...(parts.theme !== undefined ? [{ name: 'word/theme/theme1.xml', data: '<?xml version="1.0"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office">'
       + `<a:themeElements><a:fontScheme name="Office"><a:majorFont><a:latin typeface="${parts.theme.major}"/><a:ea typeface=""/></a:majorFont>`
       + `<a:minorFont><a:latin typeface="${parts.theme.minor}"/><a:ea typeface=""/></a:minorFont></a:fontScheme></a:themeElements></a:theme>` }] : []),
+    ...(parts.headers ?? []).map((h) => ({ name: `word/${h.id}.xml`, data: `<?xml version="1.0"?><w:${h.kind === 'header' ? 'hdr' : 'ftr'} ${NAMESPACES}>${h.body}</w:${h.kind === 'header' ? 'hdr' : 'ftr'}>` })),
+    ...(parts.evenAndOddHeaders ? [{ name: 'word/settings.xml', data: `<?xml version="1.0"?><w:settings ${NAMESPACES}><w:evenAndOddHeaders/></w:settings>` }] : []),
     ...(parts.extra ?? []),
   ]);
 }

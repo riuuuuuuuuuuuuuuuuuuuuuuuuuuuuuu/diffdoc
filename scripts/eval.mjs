@@ -125,7 +125,6 @@ let failed = false;
  */
 const FOR_LATER = {
   // Word, a step at a time (docs/STAGE4_PLAN.md section 4).
-  'docx-06-': 'Stage 4 Part B2', 'docx-07-': 'Stage 4 Part B2', // headers, footers, page fields
   'docx-05-': 'Stage 6', // images inside Word files
   'pdf-01-': 'Stage 4', 'pdf-02-': 'Stage 4', 'pdf-03-': 'Stage 4', 'pdf-08-': 'Stage 4', // PDF text, reading order, headers
   'pdf-04-': 'Stage 6', 'pdf-05-': 'Stage 6', 'pdf-06-': 'Stage 6', 'pdf-07-': 'Stage 6', // PDF pages and layout

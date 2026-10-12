@@ -137,13 +137,15 @@ test('only the first mc:Choice is read, never a second one or the fallback', () 
   assert.deepEqual(read({ body }).map(textOf), ['first']);
 });
 
-test('field codes are never text; results are, except PAGE and NUMPAGES for now', () => {
+test('field codes are never text; results are; PAGE, NUMPAGES and SECTIONPAGES become page fields (decision 56)', () => {
   const complex = (instr: string, result: string) => '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
     + `<w:r><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`
     + `${R(result)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
   assert.deepEqual(read({ body: W_P(R('See ') + complex('REF _Ref1 \\h', 'Table 2') + R('.')) }).map(textOf), ['See Table 2.']);
-  assert.deepEqual(read({ body: W_P(R('Page ') + complex('PAGE', '3') + R(' of ') + complex('NUMPAGES', '9')) }).map(textOf), ['Page  of ']);
-  assert.deepEqual(read({ body: W_P(R('Page ') + `<w:fldSimple w:instr=" PAGE ">${R('3')}</w:fldSimple>`) }).map(textOf), ['Page ']);
+  const fields = (body: string) => read({ body }).flatMap((b) => b.inlines.map((i) => (i.kind === 'field' ? `[${i.field}=${i.shown}]` : i.text)).join(''));
+  assert.deepEqual(fields(W_P(R('Page ') + complex('PAGE', '3') + R(' of ') + complex('NUMPAGES', '9'))), ['Page [page=3] of [pageCount=9]']);
+  assert.deepEqual(fields(W_P(R('Page ') + `<w:fldSimple w:instr=" PAGE ">${R('3')}</w:fldSimple>`)), ['Page [page=3]']);
+  assert.deepEqual(fields(W_P(complex('SECTIONPAGES \\* MERGEFORMAT', '4'))), ['[pageCount=4]']);
   // A field nested inside another field's code is part of that code.
   const nested = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> IF </w:instrText></w:r>'
     + complex('DATE', '2026') + '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' + R('yes') + '<w:r><w:fldChar w:fldCharType="end"/></w:r>';

@@ -71,10 +71,12 @@ interface DetailByLabel {
   'Table row changed': { readonly cells: readonly CellChange[] };
   'Header added': { readonly runsThroughout: boolean };
   'Header removed': { readonly runsThroughout: boolean };
-  'Header changed': { readonly runsThroughout: boolean };
+  /** `words`: the exact words that changed. */
+  'Header changed': { readonly runsThroughout: boolean; readonly words: readonly WordPart[] };
   'Footer added': { readonly runsThroughout: boolean };
   'Footer removed': { readonly runsThroughout: boolean };
-  'Footer changed': { readonly runsThroughout: boolean };
+  /** `words`: the exact words that changed. */
+  'Footer changed': { readonly runsThroughout: boolean; readonly words: readonly WordPart[] };
   'Document property changed': { readonly property: string };
   'Area added': AreaDetail;
   'Area removed': AreaDetail;

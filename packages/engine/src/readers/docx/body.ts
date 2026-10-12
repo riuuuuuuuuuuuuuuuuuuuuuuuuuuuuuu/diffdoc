@@ -7,8 +7,9 @@
 //   inserted and moved-to text and custom XML is never lost.
 // - Tracked changes read as if accepted: deleted and moved-from text is skipped.
 // - mc:AlternateContent: only the first mc:Choice is read, never mc:Fallback.
-// - Field codes (w:instrText) are never text; a field's result is. Results of
-//   PAGE and NUMPAGES are left out (they become page fields in Part B2).
+// - Field codes (w:instrText) are never text; a field's result is. PAGE,
+//   NUMPAGES and SECTIONPAGES become page fields, whose cached result is
+//   shown but never compared (decision 56).
 // - w:tab is a tab, a w:br with no type or textWrapping is a line break, a
 //   w:noBreakHyphen is "-", a w:softHyphen is nothing.
 // - Text boxes (w:txbxContent) are not read (decision 52).
@@ -46,8 +47,28 @@ const SKIPPED = new Set([
   'txbxContent', 'sdtPr', 'sdtEndPr',
 ]);
 
-/** Fields whose result is a page number or total: left out until Part B2 makes them page fields. */
-const PAGE_FIELDS = new Set(['PAGE', 'NUMPAGES']);
+/** Fields whose result is a page number or total: they become page fields (decision 56). */
+const PAGE_FIELDS: Readonly<Record<string, 'page' | 'pageCount'>> = { PAGE: 'page', NUMPAGES: 'pageCount', SECTIONPAGES: 'pageCount' };
+const pageField = (instr: string) => PAGE_FIELDS[instr.trim().split(/\s+/)[0]?.toUpperCase() ?? ''];
+
+const RELATIONSHIPS = new Set([
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+  'http://purl.oclc.org/ooxml/officeDocument/relationships',
+]);
+
+/** A header or footer a section points to: w:headerReference or w:footerReference. */
+export interface HeaderReference {
+  readonly kind: 'header' | 'footer';
+  readonly variant: 'default' | 'first' | 'even';
+  readonly id: string;
+}
+
+/** One section's properties, in document order. */
+export interface Section {
+  readonly references: readonly HeaderReference[];
+  /** w:titlePg: the first page has its own header and footer. */
+  readonly titlePage: boolean;
+}
 
 type Mark =
   | { readonly kind: 'content' }
@@ -59,7 +80,10 @@ type Mark =
   /** The end of section `section`; whether it starts a page depends on the next section's type. */
   | { readonly kind: 'sectionEnd'; readonly section: number };
 
-interface Field { instr: string; phase: 'instr' | 'result' }
+/** A page field's inline, filled in while its cached result is read. */
+interface ShownField { readonly kind: 'field'; readonly field: 'page' | 'pageCount'; shown: string }
+
+interface Field { instr: string; phase: 'instr' | 'result'; shown?: ShownField }
 
 interface ParagraphBuilder {
   readonly depth: number;
@@ -80,6 +104,10 @@ export interface BodyResult {
   readonly pagesKnown: boolean;
   /** The number of pages counted (decision 45). */
   readonly pageCount: number;
+  /** Every section, in order; the last is the body's own w:sectPr. */
+  readonly sections: readonly Section[];
+  /** The page each section starts on, when pages are known. */
+  readonly sectionFirstPage: readonly number[];
 }
 
 type Kind =
@@ -113,6 +141,9 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
   let inTrPr = 0;
   let inTcPr = 0;
   const sectionTypes: string[] = [];
+  const sections: Section[] = [];
+  let references: HeaderReference[] = [];
+  let titlePage = false;
   let lastHeading: string | undefined;
 
   let skip = 0;
@@ -129,7 +160,15 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
   let inInstr = false;
   let text = '';
 
-  const textAllowed = () => fields.every((f) => f.phase === 'result' && !PAGE_FIELDS.has(f.instr.trim().split(/\s+/)[0]?.toUpperCase() ?? ''));
+  const textAllowed = () => fields.every((f) => f.phase === 'result');
+  /** A field's result starts: a page field becomes an inline whose shown text is its cached result. */
+  const startResult = (f: Field) => {
+    f.phase = 'result';
+    const kind = pageField(f.instr);
+    if (!kind || !paragraph || !textAllowed()) return;
+    f.shown = { kind: 'field', field: kind, shown: '' };
+    paragraph.inlines.push(f.shown);
+  };
   const content = () => {
     marks.push({ kind: 'content' });
     if (paragraph && paragraph.firstContent === undefined) paragraph.firstContent = marks.length - 1;
@@ -139,6 +178,8 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
   const currentFormat = (): RunFormat => (format ??= resolveFormat(styles, paragraph?.styleId, run?.result() ?? {}, theme));
   const addText = (value: string) => {
     if (!paragraph || value === '' || !textAllowed()) return;
+    const shown = fields.at(-1)?.shown ?? fields.find((x) => x.shown)?.shown;
+    if (shown) { shown.shown += value; content(); return; }
     const f = currentFormat();
     const last = paragraph.inlines.at(-1);
     if (last?.kind === 'text' && sameFormat(last.format, f)) paragraph.inlines[paragraph.inlines.length - 1] = { ...last, text: last.text + value };
@@ -187,9 +228,17 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
       }
 
       // Section properties: in a paragraph's properties (that paragraph ends a section) or at the end of the body.
-      if (name === 'sectPr') { inSectPr = depth; sectionType = undefined; return; }
+      if (name === 'sectPr') { inSectPr = depth; sectionType = undefined; references = []; titlePage = false; return; }
       if (inSectPr) {
         if (name === 'type') sectionType = wAttr(tag, 'val');
+        else if (name === 'titlePg') titlePage = toggle(tag);
+        else if (name === 'headerReference' || name === 'footerReference') {
+          const type = wAttr(tag, 'type') ?? 'default';
+          const id = Object.values(tag.attributes).find((a) => a.local === 'id' && RELATIONSHIPS.has(a.uri))?.value;
+          if (id && (type === 'default' || type === 'first' || type === 'even')) {
+            references.push({ kind: name === 'headerReference' ? 'header' : 'footer', variant: type, id });
+          }
+        }
         return;
       }
 
@@ -233,11 +282,16 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
         }
         case 'lastRenderedPageBreak': marks.push({ kind: 'rendered' }); break;
         case 'drawing': case 'pict': case 'object': content(); break;
-        case 'fldSimple': fields.push({ instr: wAttr(tag, 'instr') ?? '', phase: 'result' }); break;
+        case 'fldSimple': {
+          const f: Field = { instr: wAttr(tag, 'instr') ?? '', phase: 'instr' };
+          fields.push(f);
+          startResult(f);
+          break;
+        }
         case 'fldChar': {
           const type = wAttr(tag, 'fldCharType');
           if (type === 'begin') fields.push({ instr: '', phase: 'instr' });
-          else if (type === 'separate') { const top = fields.at(-1); if (top) top.phase = 'result'; }
+          else if (type === 'separate') { const top = fields.at(-1); if (top) startResult(top); }
           else if (type === 'end') fields.pop();
           break;
         }
@@ -281,6 +335,7 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
       if (inSectPr === depth && name === 'sectPr') {
         inSectPr = 0;
         sectionTypes.push(sectionType ?? 'nextPage');
+        sections.push({ references, titlePage });
         if (paragraph && inPPr) paragraph.endsSection = true;
         return;
       }
@@ -339,7 +394,7 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
           : b.underHeading !== undefined ? { underHeading: b.underHeading } : {};
         return 'rows' in b ? { kind: 'table', rows: b.rows, placement } : { ...b.kind, inlines: b.inlines, placement };
       });
-      return { story, pagesKnown: pages.known, pageCount: pages.count };
+      return { story, pagesKnown: pages.known, pageCount: pages.count, sections, sectionFirstPage: pages.sectionFirstPage };
     },
   };
 }
@@ -362,22 +417,28 @@ const NEW_PAGE = new Set(['nextPage', 'evenPage', 'oddPage']);
  *   boundary with no visible content between: then it is that same boundary.
  *   Before any content it is the first page, already counted.
  */
-export function resolvePages(marks: readonly (Mark | undefined)[], sectionTypes: readonly string[]): { known: boolean; count: number; pageAt: number[] } {
+export function resolvePages(marks: readonly (Mark | undefined)[], sectionTypes: readonly string[]): {
+  known: boolean; count: number; pageAt: number[]; sectionFirstPage: number[];
+} {
   let page = 1;
   let boundaries = 0;
   let atTop = true; // no visible content since the last boundary or the start
   let paragraphSince = false; // a paragraph ended since the last boundary or the start
   const pageAt: number[] = [];
+  const sectionFirstPage = [1];
   const boundary = () => { page++; boundaries++; atTop = true; paragraphSince = false; };
   marks.forEach((mark, k) => {
     if (mark?.kind === 'content') { atTop = false; pageAt[k] = page; }
     else if (mark?.kind === 'paragraphEnd') paragraphSince = true;
     else if (mark?.kind === 'hard') boundary();
-    else if (mark?.kind === 'sectionEnd') { if (NEW_PAGE.has(sectionTypes[mark.section + 1] ?? 'continuous')) boundary(); }
+    else if (mark?.kind === 'sectionEnd') {
+      if (NEW_PAGE.has(sectionTypes[mark.section + 1] ?? 'continuous')) boundary();
+      sectionFirstPage[mark.section + 1] = page;
+    }
     else if (mark?.kind === 'before') { if (paragraphSince) boundary(); }
     else if (mark?.kind === 'rendered') { if (!atTop) boundary(); }
   });
-  return { known: boundaries > 0, count: page, pageAt };
+  return { known: boundaries > 0, count: page, pageAt, sectionFirstPage };
 }
 
 const sameFormat = (a: RunFormat, b: RunFormat) =>

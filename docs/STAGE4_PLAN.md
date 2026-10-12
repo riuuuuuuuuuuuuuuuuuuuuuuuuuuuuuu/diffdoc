@@ -158,10 +158,14 @@ gets "This file is damaged and couldn't be opened."
   and its table has no header-row flag). Tables match by shared cells and
   rows by equal cells, as decision 4 matches paragraphs.
 - Theme fonts become their real typeface from the theme part (decision 53).
-- Fields: PAGE and NUMPAGES become `PageField` inlines, so counting up is not a
-  change (3.6, `docx-07`). Their cached result is shown, never compared.
-- Headers and footers: compared apart from the body (DOC-8). Location
-  "Header, page N" when pages are known, else plain "Header".
+- Fields: PAGE, NUMPAGES and SECTIONPAGES become `PageField` inlines, in the
+  body and in headers and footers, so counting up is not a change (3.6,
+  `docx-07`). Their cached result is shown, never compared (decision 56).
+- Headers and footers (decision 56): the parts each section references, with
+  the first and even variants only when the file turns them on, inherited
+  from the previous section where a section has none, compared by section,
+  kind and variant apart from the body (DOC-8). Location "Header, page N"
+  (the section's first page) when pages are known, else plain "Header".
 - Page count for the 300-page limit: the larger of `docProps/app.xml`'s count
   and the boundaries counted in 1.3 (decision 50), because app.xml is only the
   file's own claim. If neither gives a count, there is no page check, and

@@ -7,8 +7,8 @@
 // heading above, else at the start of the document (SPEC section 5, Stage 4
 // decisions 39 and 42).
 //
-// Not read yet: headers, footers and page fields (Part B2), document
-// properties and the page limit (Part B3). Word stays off the site until
+// Headers and footers are read per section (headers.ts). Not read yet:
+// document properties and the page limit (Part B3). Word stays off the site until
 // they are (decision 51).
 
 import type { DocumentModel } from '../../model/document.ts';
@@ -20,6 +20,7 @@ import { readStyles } from './styles.ts';
 import { bodyReader } from './body.ts';
 import { readNumbering } from './numbering.ts';
 import { readTheme } from './theme.ts';
+import { evenAndOddHeaders, readHeadersAndFooters } from './headers.ts';
 
 export function readDocx(bytes: Uint8Array, name: string): DocumentModel {
   const pkg = openPackage(bytes);
@@ -30,7 +31,10 @@ export function readDocx(bytes: Uint8Array, name: string): DocumentModel {
   const theme = readTheme(pkg, related.find((r) => r.type === `${RELATIONSHIP}/theme`)?.part);
   const body = bodyReader(styles, numbering, theme);
   parsePart(pkg, main, body.handlers);
-  const { story } = body.finish();
+  const { story, sections, pagesKnown, sectionFirstPage } = body.finish();
+  const evenPages = evenAndOddHeaders(pkg, related.find((r) => r.type === `${RELATIONSHIP}/settings`)?.part);
+  const { headers, footers } = readHeadersAndFooters(
+    { pkg, related, styles, numbering, theme, evenPages }, sections, pagesKnown ? sectionFirstPage : undefined);
   const details: FileDetails = { name, sizeBytes: bytes.length, format: 'docx' };
-  return { kind: 'document', format: 'docx', details, properties: {}, story, headers: [], footers: [], pages: [] };
+  return { kind: 'document', format: 'docx', details, properties: {}, story, headers, footers, pages: [] };
 }

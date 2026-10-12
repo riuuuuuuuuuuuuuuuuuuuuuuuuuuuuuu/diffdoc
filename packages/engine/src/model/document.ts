@@ -30,7 +30,10 @@ export interface TextRun {
   readonly confidence?: number;
 }
 
-/** A page number or page total written by the file itself. Counting up is not a change (3.6). */
+/**
+ * A page number or page total written by the file itself. Counting up is not a
+ * change (3.6). Word's PAGE is "page"; NUMPAGES and SECTIONPAGES are "pageCount".
+ */
 export interface PageField {
   readonly kind: 'field';
   readonly field: 'page' | 'pageCount';
@@ -86,8 +89,12 @@ export type Block = Heading | Paragraph | ListItem | Table | DocumentImage;
 /** A header or footer, kept apart from the main text (DOC-8). */
 export interface HeaderFooter {
   readonly kind: 'header' | 'footer';
-  /** The page it was read from; absent when the reader cannot know pages (Word). */
+  /** The page it was read from (PDF), or the first page of its section (Word, when pages are known). */
   readonly page?: number;
+  /** Word: the section it belongs to, counted from 1. Headers are compared section by section (decision 56). */
+  readonly section?: number;
+  /** Word: which pages of the section it is for. "default" runs throughout the section. */
+  readonly variant?: 'default' | 'first' | 'even';
   readonly inlines: readonly Inline[];
 }
 

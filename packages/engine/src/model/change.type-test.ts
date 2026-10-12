@@ -20,7 +20,7 @@ export const valid: ChangeCard[] = [
   },
   {
     type: 'Modified', label: 'Header changed', contentType: 'Text', significance: 'Major',
-    location: { kind: 'header', page: 1 }, detail: { runsThroughout: true },
+    location: { kind: 'header', page: 1 }, detail: { runsThroughout: true, words: [] },
     group: 'g1' as GroupId,
   },
   {

@@ -5,7 +5,7 @@ import type { ChangeCard, GroupId } from './change.ts';
 
 const header = (page: number): ChangeCard => ({
   type: 'Modified', label: 'Header changed', contentType: 'Text', significance: 'Major',
-  location: { kind: 'header', page }, detail: { runsThroughout: false }, group: 'g' as GroupId,
+  location: { kind: 'header', page }, detail: { runsThroughout: false, words: [] }, group: 'g' as GroupId,
 });
 
 test('the summary counts individual changes; groups do not merge them (SPEC section 4)', () => {

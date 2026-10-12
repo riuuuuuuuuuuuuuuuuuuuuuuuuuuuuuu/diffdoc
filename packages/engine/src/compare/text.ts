@@ -39,6 +39,7 @@ import { normalizeText, onlyMinorDifferences, type CompareOptions } from './opti
 import { diffWords, tokenize } from './words.ts';
 import { align, alignSimple } from './align.ts';
 import { compareTableRows, sameTable, tableText } from './tables.ts';
+import { comparedText } from './headers.ts';
 
 export interface Progress {
   /** 0 to 1. */
@@ -103,7 +104,8 @@ function paragraphs(story: readonly Block[], options: CompareOptions): Para[] {
         return { block, tableNumber: ++tables, index, text, key, line: block.placement.line ?? 0, words: new Map(), wordCount: 0, ranks: new Int32Array(0) };
       }
       const text = textOf(block);
-      const key = normalizeText(text, options);
+      // A page field is compared as a field, never by the number it shows (decision 56).
+      const key = normalizeText(comparedText(block.inlines), options);
       return { block, index, text, key, line: block.placement.line ?? 0, ...countWords(key), ranks: new Int32Array(0) };
     });
 }

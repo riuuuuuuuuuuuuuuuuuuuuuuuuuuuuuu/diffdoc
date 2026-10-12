@@ -8,6 +8,7 @@ import { ReadRefusal } from './readers/refusal.ts';
 import type { DocumentModel } from './model/document.ts';
 import { compareText } from './compare/text.ts';
 import { compareProperties } from './compare/properties.ts';
+import { compareHeadersFooters } from './compare/headers.ts';
 import type { CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
 import type { ComparisonOutcome, Refusal } from './model/result.ts';
@@ -105,9 +106,10 @@ async function run(
   if (newDoc.kind === 'refused') return newDoc;
   progress(0.2);
 
-  // Whole-file property changes come first, then the story in reading order.
+  // Whole-file property changes come first, then headers and footers, then the story in reading order.
   const changes = [
     ...compareProperties(oldDoc, newDoc),
+    ...compareHeadersFooters(oldDoc, newDoc, options),
     ...compareText(oldDoc, newDoc, options, (f) => progress(0.2 + 0.8 * f)),
   ];
   const notices: NoticeMessage[] = [];

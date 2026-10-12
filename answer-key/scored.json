@@ -17,6 +17,8 @@
     "docx-08-section-added",
     "docx-02-formatting-only",
     "docx-03-table-row-edited",
-    "docx-04-table-row-added"
+    "docx-04-table-row-added",
+    "docx-06-header-edited",
+    "docx-07-footer-page-numbers"
   ]
 }
