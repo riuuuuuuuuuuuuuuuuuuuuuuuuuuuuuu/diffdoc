@@ -7,9 +7,9 @@
 // heading above, else at the start of the document (SPEC section 5, Stage 4
 // decisions 39 and 42).
 //
-// Not read yet (Part B2): tables as tables, headers and footers, page
-// fields, document properties and the page limit. Word stays off the site
-// until they are (decision 51).
+// Not read yet: headers, footers and page fields (Part B2), document
+// properties and the page limit (Part B3). Word stays off the site until
+// they are (decision 51).
 
 import type { DocumentModel } from '../../model/document.ts';
 import type { FileDetails } from '../../model/file.ts';
@@ -19,6 +19,7 @@ import { parsePart } from './xml.ts';
 import { readStyles } from './styles.ts';
 import { bodyReader } from './body.ts';
 import { readNumbering } from './numbering.ts';
+import { readTheme } from './theme.ts';
 
 export function readDocx(bytes: Uint8Array, name: string): DocumentModel {
   const pkg = openPackage(bytes);
@@ -26,7 +27,8 @@ export function readDocx(bytes: Uint8Array, name: string): DocumentModel {
   const related = relationships(pkg, main);
   const styles = readStyles(pkg, related.find((r) => r.type === `${RELATIONSHIP}/styles`)?.part);
   const numbering = readNumbering(pkg, related.find((r) => r.type === `${RELATIONSHIP}/numbering`)?.part);
-  const body = bodyReader(styles, numbering);
+  const theme = readTheme(pkg, related.find((r) => r.type === `${RELATIONSHIP}/theme`)?.part);
+  const body = bodyReader(styles, numbering, theme);
   parsePart(pkg, main, body.handlers);
   const { story } = body.finish();
   const details: FileDetails = { name, sizeBytes: bytes.length, format: 'docx' };

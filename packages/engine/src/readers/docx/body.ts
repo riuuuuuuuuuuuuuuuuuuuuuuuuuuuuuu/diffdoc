@@ -12,7 +12,14 @@
 // - w:tab is a tab, a w:br with no type or textWrapping is a line break, a
 //   w:noBreakHyphen is "-", a w:softHyphen is nothing.
 // - Text boxes (w:txbxContent) are not read (decision 52).
-// - A table's paragraphs are read as ordinary paragraphs until tables are built.
+//
+// Tables (decision 54): a top-level w:tbl is one Table block, w:tr its rows,
+// w:tc its cells. A cell's text is its paragraphs joined by line breaks. A
+// row marked deleted (w:trPr > w:del) is dropped and a row marked inserted
+// counts, as if accepted. A gridSpan cell is one cell; a vertical-merge
+// continuation cell is empty. A table nested in a cell is read into that
+// cell's text, in order (decision 55). Paragraphs in a table never become
+// blocks of their own, and never set the heading above.
 //
 // Kinds of block: a paragraph whose outline level (its own or its style's)
 // is 0 to 8, or whose style is a built-in "heading N", is a heading of that
@@ -24,12 +31,13 @@
 // left in document order: visible content, hard breaks, page-break-before,
 // section ends and Word's last-laid-out page markers. See resolvePages.
 
-import type { Block, Inline, Placement, RunFormat } from '../../model/document.ts';
+import type { Block, Inline, Placement, RunFormat, TableCell, TableRow } from '../../model/document.ts';
 import type { Tag, XmlHandlers } from './xml.ts';
 import { MC, isW, toggle, wAttr } from './names.ts';
 import { ParagraphPropsReader, headingLevel, paragraphProp, type Styles } from './styles.ts';
 import type { Numbering } from './numbering.ts';
 import { RunPropsReader, resolveFormat } from './format.ts';
+import type { ThemeFonts } from './theme.ts';
 
 /** Elements whose content is never read: deleted text, old versions of properties, text boxes, control properties. */
 const SKIPPED = new Set([
@@ -43,6 +51,8 @@ const PAGE_FIELDS = new Set(['PAGE', 'NUMPAGES']);
 
 type Mark =
   | { readonly kind: 'content' }
+  /** The end of any paragraph, empty or not: what a page-break-before looks back to (decision 45). */
+  | { readonly kind: 'paragraphEnd' }
   | { readonly kind: 'hard' }
   | { readonly kind: 'before' }
   | { readonly kind: 'rendered' }
@@ -72,15 +82,36 @@ export interface BodyResult {
   readonly pageCount: number;
 }
 
-/** Reads w:body. Hand `handlers` to parsePart, then call `finish`. */
 type Kind =
   | { readonly kind: 'paragraph' }
   | { readonly kind: 'heading'; readonly level: number }
   | { readonly kind: 'listItem'; readonly ordered: boolean; readonly level: number };
 
-export function bodyReader(styles: Styles, numbering: Numbering): { handlers: XmlHandlers; finish(): BodyResult } {
+const PLAIN: RunFormat = { bold: false, italic: false, underline: false };
+const LINE_BREAK: Inline = { kind: 'text', text: '\n', format: PLAIN };
+
+interface CellBuilder { paragraphs: Inline[][]; continuation: boolean }
+interface RowBuilder { cells: TableCell[]; deleted: boolean }
+interface TableBuilder {
+  readonly depth: number;
+  rows: TableRow[];
+  /** Tables nested in a cell of this one, open right now. */
+  nested: number;
+  row?: RowBuilder;
+  cell?: CellBuilder;
+}
+
+type Pending =
+  | { kind: Kind; inlines: Inline[]; firstContent: number | undefined; underHeading?: string }
+  | { kind: { readonly kind: 'table' }; rows: TableRow[]; firstContent: number | undefined; underHeading?: string };
+
+/** Reads w:body. Hand `handlers` to parsePart, then call `finish`. */
+export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFonts = {}): { handlers: XmlHandlers; finish(): BodyResult } {
   const marks: (Mark | undefined)[] = [];
-  const blocks: { kind: Kind; inlines: Inline[]; firstContent: number | undefined; underHeading?: string }[] = [];
+  const blocks: Pending[] = [];
+  let table: (TableBuilder & { firstContent?: number; underHeading?: string }) | undefined;
+  let inTrPr = 0;
+  let inTcPr = 0;
   const sectionTypes: string[] = [];
   let lastHeading: string | undefined;
 
@@ -102,9 +133,10 @@ export function bodyReader(styles: Styles, numbering: Numbering): { handlers: Xm
   const content = () => {
     marks.push({ kind: 'content' });
     if (paragraph && paragraph.firstContent === undefined) paragraph.firstContent = marks.length - 1;
+    if (table && table.firstContent === undefined) table.firstContent = marks.length - 1;
   };
   /** The current run's format, worked out once per run from its properties and the paragraph's style. */
-  const currentFormat = (): RunFormat => (format ??= resolveFormat(styles, paragraph?.styleId, run?.result() ?? {}));
+  const currentFormat = (): RunFormat => (format ??= resolveFormat(styles, paragraph?.styleId, run?.result() ?? {}, theme));
   const addText = (value: string) => {
     if (!paragraph || value === '' || !textAllowed()) return;
     const f = currentFormat();
@@ -128,7 +160,31 @@ export function bodyReader(styles: Styles, numbering: Numbering): { handlers: Xm
       }
       if (!isW(tag)) return;
       const name = tag.local;
+      // Row properties: a row marked deleted is dropped (read as accepted).
+      if (inTrPr) {
+        if (name === 'del' && table?.row) table.row.deleted = true;
+        skip = 1;
+        return;
+      }
+      if (inTcPr) {
+        if (name === 'vMerge' && table?.cell && (wAttr(tag, 'val') ?? 'continue') === 'continue') table.cell.continuation = true;
+        if (SKIPPED.has(name)) skip = 1;
+        return;
+      }
       if (SKIPPED.has(name)) { skip = 1; return; }
+
+      // Tables: only the top level has rows and cells; a nested table's text joins the open cell.
+      if (name === 'tbl') {
+        if (table) table.nested++;
+        else table = { depth, rows: [], nested: 0, ...(lastHeading !== undefined ? { underHeading: lastHeading } : {}) };
+        return;
+      }
+      if (table && table.nested === 0) {
+        if (name === 'tr') { table.row = { cells: [], deleted: false }; return; }
+        if (name === 'trPr' && table.row) { inTrPr = depth; return; }
+        if (name === 'tc' && table.row) { table.cell = { paragraphs: [], continuation: false }; return; }
+        if (name === 'tcPr' && table.cell) { inTcPr = depth; return; }
+      }
 
       // Section properties: in a paragraph's properties (that paragraph ends a section) or at the end of the body.
       if (name === 'sectPr') { inSectPr = depth; sectionType = undefined; return; }
@@ -196,6 +252,32 @@ export function bodyReader(styles: Styles, numbering: Numbering): { handlers: Xm
       }
       if (!isW(tag)) return;
       const name = tag.local;
+      if (inTrPr === depth) { inTrPr = 0; return; }
+      if (inTcPr === depth) { inTcPr = 0; return; }
+      if (table && name === 'tbl') {
+        if (table.nested > 0) { table.nested--; return; }
+        const t = table;
+        table = undefined;
+        if (t.rows.length) {
+          blocks.push({ kind: { kind: 'table' }, rows: t.rows, firstContent: t.firstContent, ...(t.underHeading !== undefined ? { underHeading: t.underHeading } : {}) });
+        }
+        return;
+      }
+      if (table && table.nested === 0) {
+        if (name === 'tc' && table.cell && table.row) {
+          const c = table.cell;
+          delete table.cell;
+          const inlines = c.continuation ? [] : c.paragraphs.flatMap((p, k) => (k === 0 ? p : [LINE_BREAK, ...p]));
+          table.row.cells.push({ inlines });
+          return;
+        }
+        if (name === 'tr' && table.row) {
+          const r = table.row;
+          delete table.row;
+          if (!r.deleted) table.rows.push({ cells: r.cells });
+          return;
+        }
+      }
       if (inSectPr === depth && name === 'sectPr') {
         inSectPr = 0;
         sectionTypes.push(sectionType ?? 'nextPage');
@@ -216,10 +298,16 @@ export function bodyReader(styles: Styles, numbering: Numbering): { handlers: Xm
         paragraph = undefined;
         const own = p.props.props();
         if (paragraphProp(styles, own, p.styleId, 'pageBreakBefore')) marks[p.beforeAt] = { kind: 'before' };
+        marks.push({ kind: 'paragraphEnd' });
         if (p.endsSection) marks.push({ kind: 'sectionEnd', section: sectionTypes.length - 1 });
         const words = p.inlines.map((i) => (i.kind === 'text' ? i.text : i.shown)).join('');
-        const level = headingLevel(styles, own, p.styleId);
         if (words.trim() === '') return;
+        if (table) {
+          // A cell's paragraph, at any depth of nesting, joins the open top-level cell.
+          table.cell?.paragraphs.push(p.inlines);
+          return;
+        }
+        const level = headingLevel(styles, own, p.styleId);
         const numId = paragraphProp(styles, own, p.styleId, 'numId');
         const listLevel = paragraphProp(styles, own, p.styleId, 'listLevel') ?? 0;
         const kind: Kind = level !== undefined ? { kind: 'heading', level }
@@ -249,7 +337,7 @@ export function bodyReader(styles: Styles, numbering: Numbering): { handlers: Xm
         const placement: Placement = pages.known
           ? { page: b.firstContent === undefined ? 1 : pages.pageAt[b.firstContent]! }
           : b.underHeading !== undefined ? { underHeading: b.underHeading } : {};
-        return { ...b.kind, inlines: b.inlines, placement };
+        return 'rows' in b ? { kind: 'table', rows: b.rows, placement } : { ...b.kind, inlines: b.inlines, placement };
       });
       return { story, pagesKnown: pages.known, pageCount: pages.count };
     },
@@ -265,7 +353,11 @@ const NEW_PAGE = new Set(['nextPage', 'evenPage', 'oddPage']);
  * - The end of a section starts a page when the next section starts on a new
  *   page. The body's final section has no next section, so it is never a break.
  * - Page-break-before starts a page unless the paragraph is already at the top
- *   of one: at the start of the document, or right after another boundary.
+ *   of one: at the start of the document, or right after another boundary
+ *   with no paragraph at all between, not even an empty one. An empty
+ *   paragraph sits at the top of the page, so a page-break-before after it
+ *   starts a new page. This includes the rest of the paragraph that holds a
+ *   hard break.
  * - Word's last-laid-out marker starts a page unless it follows another
  *   boundary with no visible content between: then it is that same boundary.
  *   Before any content it is the first page, already counted.
@@ -273,14 +365,17 @@ const NEW_PAGE = new Set(['nextPage', 'evenPage', 'oddPage']);
 export function resolvePages(marks: readonly (Mark | undefined)[], sectionTypes: readonly string[]): { known: boolean; count: number; pageAt: number[] } {
   let page = 1;
   let boundaries = 0;
-  let atTop = true; // at the top of a page: no visible content since the last boundary or the start
+  let atTop = true; // no visible content since the last boundary or the start
+  let paragraphSince = false; // a paragraph ended since the last boundary or the start
   const pageAt: number[] = [];
-  const boundary = () => { page++; boundaries++; atTop = true; };
+  const boundary = () => { page++; boundaries++; atTop = true; paragraphSince = false; };
   marks.forEach((mark, k) => {
     if (mark?.kind === 'content') { atTop = false; pageAt[k] = page; }
+    else if (mark?.kind === 'paragraphEnd') paragraphSince = true;
     else if (mark?.kind === 'hard') boundary();
     else if (mark?.kind === 'sectionEnd') { if (NEW_PAGE.has(sectionTypes[mark.section + 1] ?? 'continuous')) boundary(); }
-    else if (mark?.kind === 'before' || mark?.kind === 'rendered') { if (!atTop) boundary(); }
+    else if (mark?.kind === 'before') { if (paragraphSince) boundary(); }
+    else if (mark?.kind === 'rendered') { if (!atTop) boundary(); }
   });
   return { known: boundaries > 0, count: page, pageAt };
 }

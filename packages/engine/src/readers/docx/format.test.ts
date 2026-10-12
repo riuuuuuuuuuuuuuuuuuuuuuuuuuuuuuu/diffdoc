@@ -93,3 +93,20 @@ test('the answer-key Word files with identical formatting give no formatting car
     assert.deepEqual(outcome.changes.filter((c) => c.contentType === 'Formatting'), [], id);
   }
 });
+
+test('a theme font becomes its real typeface; without a theme part it keeps its slot name (decision 53)', () => {
+  const themed = p(r('x', '<w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/>')) + p(r('y', '<w:rFonts w:ascii="Arial" w:asciiTheme="majorHAnsi"/>'));
+  assert.deepEqual(runs({ styles: STYLES, theme: { major: 'Calibri Light', minor: 'Calibri' }, body: themed }),
+    ['x{Calibri,11pt}', 'y{Calibri Light,11pt}']);
+  assert.deepEqual(runs({ styles: STYLES, body: themed }), ['x{minorHAnsi,11pt}', 'y{majorHAnsi,11pt}']);
+});
+
+test('the theme font in one file and the same font named in the other is no change', async () => {
+  const file = (rPr: string, theme?: { major: string; minor: string }) =>
+    ({ name: 'a.docx', bytes: buildDocx({ ...(theme ? { theme } : {}), body: p(r('Same words', rPr)) }) });
+  const outcome = await compareWithUnfinishedReaders(
+    file('<w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/>', { major: 'Calibri Light', minor: 'Calibri' }),
+    file('<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>'));
+  assert.equal(outcome.kind, 'result');
+  assert.deepEqual(outcome.kind === 'result' && outcome.changes, []);
+});

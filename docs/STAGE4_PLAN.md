@@ -152,9 +152,12 @@ gets "This file is damaged and couldn't be opened."
   Bold and italic are toggles (paragraph and character style cancel out).
 - Lists: a bullet becoming a number, or a change of nesting depth, is not
   reported (decision 43, a known limit).
-- Tables: rows and cells in order. The first row names the columns for Table
-  row changed (`docx-03` expects "Revenue (EUR)" and its table has no
-  header-row flag).
+- Tables (decisions 54 and 55): rows and cells in order, merged and tracked
+  rows as decision 54 says, nested tables read into their cell. The first row
+  names the columns for Table row changed (`docx-03` expects "Revenue (EUR)"
+  and its table has no header-row flag). Tables match by shared cells and
+  rows by equal cells, as decision 4 matches paragraphs.
+- Theme fonts become their real typeface from the theme part (decision 53).
 - Fields: PAGE and NUMPAGES become `PageField` inlines, so counting up is not a
   change (3.6, `docx-07`). Their cached result is shown, never compared.
 - Headers and footers: compared apart from the body (DOC-8). Location
@@ -321,8 +324,9 @@ Each step is one commit, with tests, and keeps `npm run check` green.
 6. Document properties and careful PDF formatting.
 7. PDF on the result screen in the document views (picture views are Stage 6).
 
-Part B is split in two: B1 is steps 1 to 4, B2 is steps 5 to 8. The temporary
-message and NOT_BUILT_YET disappear for DOCX at the end of B2 (decision 51)
+Part B is split in three: B1 is steps 1 to 4, B2 steps 5 and 6, B3 steps 7 and 8 and
+taking DOCX off NOT_BUILT_YET. The temporary
+message and NOT_BUILT_YET disappear for DOCX at the end of B3 (decision 51)
 and for PDF in step C1. `pdf-04` to `pdf-07` (pages and layout) stay Stage 6 and
 `pdf-09` to `pdf-11` (scans) Stage 7.
 

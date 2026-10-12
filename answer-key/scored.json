@@ -15,6 +15,8 @@
     "unsafe-06-docx-password",
     "docx-01-text-edited",
     "docx-08-section-added",
-    "docx-02-formatting-only"
+    "docx-02-formatting-only",
+    "docx-03-table-row-edited",
+    "docx-04-table-row-added"
   ]
 }

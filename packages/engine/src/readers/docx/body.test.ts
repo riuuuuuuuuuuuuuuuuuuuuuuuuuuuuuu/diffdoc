@@ -9,6 +9,8 @@ import { openPackage } from './package.ts';
 import { parsePart } from './xml.ts';
 import { MC, isW } from './names.ts';
 import { textOf, isTextBlock } from '../../compare/text.ts';
+import { tableText } from '../../compare/tables.ts';
+import type { Block } from '../../model/document.ts';
 import { formatLocation } from '../../model/location.ts';
 import { compareWithUnfinishedReaders } from '../../compare.ts';
 import type { Placement } from '../../model/document.ts';
@@ -48,12 +50,24 @@ test('page-break-before starts a page, and its last-laid-out marker is the same 
   assert.deepEqual(lines({ body: para('one') + para('two', '<w:pageBreakBefore w:val="0"/>') }), ['start: one', 'start: two']);
 });
 
-test('page-break-before from a style counts; on a paragraph already at the top of a page it adds nothing', () => {
+test('page-break-before from a style counts', () => {
   const styles = '<w:style w:type="paragraph" w:styleId="Chapter"><w:name w:val="Chapter"/><w:pPr><w:pageBreakBefore/></w:pPr></w:style>'
     + '<w:style w:type="paragraph" w:styleId="Sub"><w:basedOn w:val="Chapter"/></w:style>';
   assert.deepEqual(lines({ styles, body: para('one') + para('two', '<w:pStyle w:val="Sub"/>') }), ['p1: one', 'p2: two']);
-  assert.deepEqual(lines({ styles, body: para('one', '<w:pStyle w:val="Chapter"/>') + HARD + para('two', '<w:pStyle w:val="Chapter"/>') }),
-    ['p1: one', 'p2: two']);
+});
+
+test('page-break-before adds nothing only with no paragraph at all since the last boundary (decision 45)', () => {
+  const before = (t: string) => para(t, '<w:pageBreakBefore/>');
+  // On the first paragraph of the document, and right after a section break: already at the top.
+  assert.deepEqual(lines({ body: before('one') + HARD + para('two') }), ['p1: one', 'p2: two']);
+  assert.deepEqual(lines({ body: para('one') + SECTION() + before('two') + FINAL() }), ['p1: one', 'p2: two']);
+  // Page-break-before and then a hard break inside the same paragraph: two boundaries, the text after the break is on page 3.
+  assert.deepEqual(lines({ body: para('one') + '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:br w:type="page"/><w:t>two</w:t></w:r></w:p>' }),
+    ['p1: one', 'p3: two']);
+  // An empty paragraph after the boundary sits at the top of the page, so the next page-break-before starts a new page.
+  assert.deepEqual(lines({ body: para('one') + HARD + '<w:p/>' + before('two') }), ['p1: one', 'p3: two']);
+  // The rest of the paragraph that holds a hard break is such a paragraph too.
+  assert.deepEqual(lines({ body: para('one') + HARD + before('two') }), ['p1: one', 'p3: two']);
 });
 
 const SECTION = (type?: string) => `<w:p><w:pPr><w:sectPr>${type ? `<w:type w:val="${type}"/>` : ''}</w:sectPr></w:pPr></w:p>`;
@@ -190,6 +204,9 @@ function expectedText(bytes: Uint8Array): string {
   return out.join('');
 }
 
+/** Everything the reader read: block text and table cells. */
+const allText = (story: readonly Block[]) => story.map((b) => (b.kind === 'table' ? tableText(b) : isTextBlock(b) ? textOf(b) : '')).join('\n');
+
 /** How many characters of `expected` (whitespace aside) cannot be found, in order, in `got`. */
 export function missingCharacters(expected: string, got: string): number {
   const want = [...expected.replace(/\s+/g, '')];
@@ -216,7 +233,7 @@ test('every character of every answer-key Word file is in what the reader reads'
   for (const id of readdirSync(pairs).filter((d) => d.startsWith('docx-')).sort()) {
     for (const side of ['old', 'new']) {
       const bytes = new Uint8Array(readFileSync(new URL(`${id}/${side}.docx`, pairs)));
-      const got = readDocx(bytes, 'x.docx').story.filter(isTextBlock).map(textOf).join('\n');
+      const got = allText(readDocx(bytes, 'x.docx').story);
       const want = expectedText(bytes);
       assert.ok(want.length > 0);
       assert.equal(missingCharacters(want, got), 0, `${id}/${side}.docx lost text`);
@@ -235,7 +252,7 @@ test('every character survives every wrapper Word uses', () => {
     W_P(`<w:r><mc:AlternateContent><mc:Choice Requires="w14"><w:t>chosen</w:t></mc:Choice><mc:Fallback><w:t>fallen</w:t></mc:Fallback></mc:AlternateContent></w:r>`),
   ].join('');
   const bytes = buildDocx({ body });
-  const got = readDocx(bytes, 'x.docx').story.filter(isTextBlock).map(textOf).join('\n');
+  const got = allText(readDocx(bytes, 'x.docx').story);
   assert.equal(missingCharacters(expectedText(bytes), got), 0);
   assert.ok(!got.includes('fallen'));
 });

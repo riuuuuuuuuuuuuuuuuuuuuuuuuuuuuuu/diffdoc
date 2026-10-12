@@ -23,14 +23,22 @@
 // different kind of block (Style changed) and different formatting on the
 // same words (Formatting changed), both 3.2; see styleAndFormatting.
 // Plain text has paragraphs only, so its cards are exactly the Stage 3 ones
-// (txt-golden.test.ts). Tables and images join with Word and PDF.
+// (txt-golden.test.ts).
+//
+// Tables (Stage 4) are lined up with the other blocks, keyed by their cells'
+// text, so an unchanged table is an anchor. They never take part in the
+// paragraph steps 2 to 4: a table is never matched with a paragraph, and
+// never reported as moved (decision 55). In a gap, tables are paired by
+// sameTable and their rows compared by tables.ts; the rest are Table removed
+// and Table added.
 
 import type { BlockStyle, ChangeCard, FormattingProperty, GroupId } from '../model/change.ts';
-import type { Block, DocumentModel, Heading, ListItem, Paragraph, RunFormat } from '../model/document.ts';
+import type { Block, DocumentModel, Heading, ListItem, Paragraph, RunFormat, Table } from '../model/document.ts';
 import type { LocationOfKind } from '../model/location.ts';
 import { normalizeText, onlyMinorDifferences, type CompareOptions } from './options.ts';
 import { diffWords, tokenize } from './words.ts';
 import { align, alignSimple } from './align.ts';
+import { compareTableRows, sameTable, tableText } from './tables.ts';
 
 export interface Progress {
   /** 0 to 1. */
@@ -57,7 +65,9 @@ export const styleOf = (b: TextBlock): BlockStyle =>
 export const textOf = (b: TextBlock): string => b.inlines.map((i) => (i.kind === 'text' ? i.text : i.shown)).join('');
 
 interface Para {
-  readonly block: TextBlock;
+  readonly block: TextBlock | Table;
+  /** Tables only: the table's number in its file, counted from 1 ("Table 2"). */
+  readonly tableNumber?: number;
   readonly index: number;
   readonly text: string;
   readonly key: string;
@@ -82,14 +92,24 @@ function countWords(key: string): { words: Map<string, number>; wordCount: numbe
 }
 
 function paragraphs(story: readonly Block[], options: CompareOptions): Para[] {
+  let tables = 0;
   return story
-    .filter(isTextBlock)
+    .filter((b): b is TextBlock | Table => isTextBlock(b) || b.kind === 'table')
     .map((block, index) => {
+      if (block.kind === 'table') {
+        const text = tableText(block);
+        // The prefix keeps a table from ever matching a paragraph with the same words.
+        const key = `\u0000table\u0000${normalizeText(text, options)}`;
+        return { block, tableNumber: ++tables, index, text, key, line: block.placement.line ?? 0, words: new Map(), wordCount: 0, ranks: new Int32Array(0) };
+      }
       const text = textOf(block);
       const key = normalizeText(text, options);
       return { block, index, text, key, line: block.placement.line ?? 0, ...countWords(key), ranks: new Int32Array(0) };
     });
 }
+
+const isTable = (p: Para): p is Para & { block: Table; tableNumber: number } => p.block.kind === 'table';
+const text = (p: Para) => p.block as TextBlock;
 
 /**
  * Number every word of both files, rarest first, and store each paragraph's
@@ -297,7 +317,7 @@ export const SIMPLE: Algorithms = { align: alignSimple, matcher: matcherSimple }
 const CHANGED = { paragraph: 'Text changed', heading: 'Heading changed', listItem: 'List item changed' } as const;
 
 const textChanged = (from: Para, to: Para, options: CompareOptions, group?: GroupId): ChangeCard => ({
-  type: 'Modified', label: CHANGED[to.block.kind], contentType: 'Text',
+  type: 'Modified', label: CHANGED[text(to).kind], contentType: 'Text',
   significance: onlyMinorDifferences(from.text, to.text) ? 'Minor' : 'Major',
   location: line(to), oldValue: from.text, newValue: to.text,
   detail: { words: diffWords(from.text, to.text, options) },
@@ -308,7 +328,7 @@ const MOVED = { paragraph: 'Paragraph moved', heading: 'Heading moved', listItem
 
 function movedCard(from: Para, to: Para, group?: GroupId): ChangeCard {
   return {
-    type: 'Modified', label: MOVED[to.block.kind], contentType: 'Text', significance: 'Major',
+    type: 'Modified', label: MOVED[text(to).kind], contentType: 'Text', significance: 'Major',
     location: line(to), oldLocation: line(from), oldValue: from.text, newValue: to.text,
     ...(group ? { group } : {}),
   };
@@ -349,16 +369,17 @@ function charFormats(block: TextBlock): (RunFormat | undefined)[] {
  */
 function styleAndFormatting(from: Para, to: Para): ChangeCard[] {
   const cards: ChangeCard[] = [];
-  const oldStyle = styleOf(from.block);
-  const newStyle = styleOf(to.block);
+  if (isTable(from) || isTable(to)) return cards; // formatting in cells is not reported (decision 55)
+  const oldStyle = styleOf(text(from));
+  const newStyle = styleOf(text(to));
   if (oldStyle !== newStyle) {
     cards.push({
       type: 'Modified', label: 'Style changed', contentType: 'Formatting', significance: 'Major',
       location: line(to), oldValue: from.text, newValue: to.text, detail: { oldStyle, newStyle },
     });
   }
-  const oldFormats = charFormats(from.block);
-  const newFormats = charFormats(to.block);
+  const oldFormats = charFormats(text(from));
+  const newFormats = charFormats(text(to));
   // Characters of the new text whose format differs from the old, per property: the old and new value.
   const differs = new Map<FormattingProperty, (readonly [string, string] | undefined)[]>(PROPERTIES.map((p) => [p, []]));
   let oi = 0;
@@ -407,7 +428,7 @@ export function compareText(
 ): ChangeCard[] {
   const a = paragraphs(oldDoc.story, options);
   const b = paragraphs(newDoc.story, options);
-  rankWords([...a, ...b]);
+  rankWords([...a, ...b].filter((p) => !isTable(p)));
   progress(0.1);
 
   // 1. Anchors and gaps.
@@ -431,14 +452,14 @@ export function compareText(
 
   // 2. Moves: the same paragraph, unchanged, in a different place.
   const unmatchedNew = new Map<string, Para[]>();
-  for (const p of gaps.flatMap((g) => g.new)) {
+  for (const p of gaps.flatMap((g) => g.new).filter((x) => !isTable(x))) {
     const list = unmatchedNew.get(p.key);
     if (list) list.push(p);
     else unmatchedNew.set(p.key, [p]);
   }
   const used = new Map<string, number>();
   const moved = new Set<Para>();
-  for (const from of gaps.flatMap((g) => g.old)) {
+  for (const from of gaps.flatMap((g) => g.old).filter((x) => !isTable(x))) {
     const n = used.get(from.key) ?? 0;
     const to = unmatchedNew.get(from.key)?.[n];
     if (!to) continue;
@@ -454,8 +475,17 @@ export function compareText(
   // 3. Edits: pair each old paragraph with the most similar new one in the same gap.
   const paired = new Set<Para>();
   for (const g of gaps) {
-    const bestMatch = algorithms.matcher(g.new.filter((p) => !moved.has(p)));
-    for (const from of g.old.filter((p) => !moved.has(p))) {
+    // Tables in the same gap: the same table when sameTable says so, compared row by row.
+    for (const from of g.old.filter(isTable)) {
+      const to = g.new.filter(isTable).find((t) => !paired.has(t) && sameTable(from.block, t.block, options));
+      if (!to) continue;
+      paired.add(from).add(to);
+      for (const { at, card } of compareTableRows(from.block, to.block, from.tableNumber, to.tableNumber, options).cards) {
+        found.push({ order: to.index + at / 1e6, card });
+      }
+    }
+    const bestMatch = algorithms.matcher(g.new.filter((p) => !moved.has(p) && !isTable(p)));
+    for (const from of g.old.filter((p) => !moved.has(p) && !isTable(p))) {
       const to = bestMatch(from, paired);
       if (!to) continue;
       paired.add(from).add(to);
@@ -466,7 +496,7 @@ export function compareText(
 
   // 4. Moved and edited: the same test, against new paragraphs in other gaps.
   const gapOf = new Map(gaps.flatMap((g) => g.new.map((p) => [p, g] as const)));
-  const leftNew = [...gapOf.keys()].filter((p) => !moved.has(p) && !paired.has(p));
+  const leftNew = [...gapOf.keys()].filter((p) => !moved.has(p) && !paired.has(p) && !isTable(p));
   const bestElsewhere = algorithms.matcher(leftNew);
   const leftIn = new Map<Gap, number>();
   for (const p of leftNew) leftIn.set(gapOf.get(p)!, (leftIn.get(gapOf.get(p)!) ?? 0) + 1);
@@ -474,7 +504,7 @@ export function compareText(
     // Nothing to find when every new paragraph still unmatched is in this same gap.
     if (leftNew.length === (leftIn.get(g) ?? 0)) continue;
     for (const from of g.old) {
-      if (moved.has(from) || paired.has(from)) continue;
+      if (moved.has(from) || paired.has(from) || isTable(from)) continue;
       const to = bestElsewhere(from, paired, (p) => gapOf.get(p) === g);
       if (!to) continue;
       paired.add(from).add(to);
@@ -493,14 +523,18 @@ export function compareText(
       if (moved.has(p) || paired.has(p)) continue;
       found.push({
         order: g.position - 0.5,
-        card: { type: 'Removed', label: `${NOUN[p.block.kind]} removed`, contentType: 'Text', significance: 'Major', location: line(p), oldValue: p.text },
+        card: isTable(p)
+          ? { type: 'Removed', label: 'Table removed', contentType: 'Table', significance: 'Major', location: line(p), oldValue: p.text }
+          : { type: 'Removed', label: `${NOUN[text(p).kind]} removed`, contentType: 'Text', significance: 'Major', location: line(p), oldValue: p.text },
       });
     }
     for (const p of g.new) {
       if (moved.has(p) || paired.has(p)) continue;
       found.push({
         order: p.index,
-        card: { type: 'Added', label: `${NOUN[p.block.kind]} added`, contentType: 'Text', significance: 'Major', location: line(p), newValue: p.text },
+        card: isTable(p)
+          ? { type: 'Added', label: 'Table added', contentType: 'Table', significance: 'Major', location: line(p), newValue: p.text }
+          : { type: 'Added', label: `${NOUN[text(p).kind]} added`, contentType: 'Text', significance: 'Major', location: line(p), newValue: p.text },
       });
     }
   }

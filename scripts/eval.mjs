@@ -111,7 +111,7 @@ console.log('Answer key files and labels: OK');
 // count missed changes and false alarms per pair.
 
 /** Fields the eval knows how to check. Any other field in expected.json stops the eval. */
-const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'text', 'oldStyle', 'newStyle'];
+const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'text', 'oldStyle', 'newStyle', 'cells', 'runsThroughout'];
 const IDENTITY = ['label', 'location'];
 
 const scored = JSON.parse(readFileSync(join(keyDir, 'scored.json'), 'utf8'));
@@ -125,7 +125,6 @@ let failed = false;
  */
 const FOR_LATER = {
   // Word, a step at a time (docs/STAGE4_PLAN.md section 4).
-  'docx-03-': 'Stage 4 Part B2', 'docx-04-': 'Stage 4 Part B2', // tables
   'docx-06-': 'Stage 4 Part B2', 'docx-07-': 'Stage 4 Part B2', // headers, footers, page fields
   'docx-05-': 'Stage 6', // images inside Word files
   'pdf-01-': 'Stage 4', 'pdf-02-': 'Stage 4', 'pdf-03-': 'Stage 4', 'pdf-08-': 'Stage 4', // PDF text, reading order, headers
@@ -215,6 +214,8 @@ function describe(card) {
   if (card.detail?.property) out.property = card.detail.property;
   if (card.label === 'Formatting changed') out.text = card.detail.text;
   if (card.detail?.oldStyle) { out.oldStyle = card.detail.oldStyle; out.newStyle = card.detail.newStyle; }
+  if (card.label === 'Table row changed') out.cells = card.detail.cells;
+  if (card.detail && 'runsThroughout' in card.detail) out.runsThroughout = card.detail.runsThroughout;
   return out;
 }
 

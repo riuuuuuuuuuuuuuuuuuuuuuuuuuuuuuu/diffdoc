@@ -7,13 +7,19 @@
 // and the character style both set one, they cancel out (ECMA-376 17.7.3);
 // the run's own setting is absolute.
 //
-// Known limit: theme fonts are named by their theme slot ("minorHAnsi"),
-// because the theme part is not read.
+// Fonts: the Latin font (w:ascii, else w:hAnsi). A theme font
+// (w:asciiTheme, w:hAnsiTheme), which Word uses instead of the named one when
+// both are given, becomes the theme's real typeface (theme.ts); without a
+// theme part it keeps its slot name ("minorHAnsi").
 
 import type { RunFormat } from '../../model/document.ts';
 import type { Tag } from './xml.ts';
 import { isW, toggle, wAttr } from './names.ts';
 import { chain, type Styles } from './styles.ts';
+import { themeTypeface, type ThemeFonts } from './theme.ts';
+
+/** Marks a font that is a theme slot, resolved by resolveFormat. */
+const THEME = '\u0000theme:';
 
 /** What one w:rPr sets. Absent means "not set here". `colour: 'auto'` sets the automatic colour. */
 export interface RunProps {
@@ -38,7 +44,8 @@ export class RunPropsReader {
       case 'i': this.props.italic = toggle(tag); break;
       case 'u': this.props.underline = val !== undefined && val !== 'none'; break;
       case 'rFonts': {
-        const font = wAttr(tag, 'ascii') ?? wAttr(tag, 'hAnsi') ?? wAttr(tag, 'asciiTheme') ?? wAttr(tag, 'hAnsiTheme');
+        const theme = wAttr(tag, 'asciiTheme') ?? wAttr(tag, 'hAnsiTheme');
+        const font = theme !== undefined ? `${THEME}${theme}` : wAttr(tag, 'ascii') ?? wAttr(tag, 'hAnsi');
         if (font !== undefined) this.props.font = font;
         break;
       }
@@ -66,7 +73,7 @@ function fromChain<K extends keyof RunProps>(styles: Styles, id: string | undefi
   return undefined;
 }
 
-export function resolveFormat(styles: Styles, paragraphStyle: string | undefined, run: RunProps): RunFormat {
+export function resolveFormat(styles: Styles, paragraphStyle: string | undefined, run: RunProps, theme: ThemeFonts = {}): RunFormat {
   const pStyle = paragraphStyle ?? styles.defaultParagraph;
   const cStyle = run.characterStyle;
   const pick = <K extends 'underline' | 'font' | 'size' | 'colour'>(key: K): RunProps[K] | undefined =>
@@ -78,7 +85,8 @@ export function resolveFormat(styles: Styles, paragraphStyle: string | undefined
     if (p !== undefined && c !== undefined) return p !== c;
     return c ?? p ?? styles.defaults[key] ?? false;
   };
-  const font = pick('font');
+  const picked = pick('font');
+  const font = picked?.startsWith(THEME) ? themeTypeface(theme, picked.slice(THEME.length)) : picked;
   const size = pick('size');
   const colour = pick('colour');
   return {

@@ -82,6 +82,8 @@ export interface DocxParts {
   readonly extra?: readonly FixtureEntry[];
   /** Replaces the main document's content type. */
   readonly mainType?: string;
+  /** Major and minor Latin typefaces for a theme part. */
+  readonly theme?: { readonly major: string; readonly minor: string };
 }
 
 /** A small, valid Word file. */
@@ -90,6 +92,7 @@ export function buildDocx(parts: DocxParts): Uint8Array {
   const rels = [
     parts.styles !== undefined ? '<Relationship Id="rS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' : '',
     parts.numbering !== undefined ? '<Relationship Id="rN" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>' : '',
+    parts.theme !== undefined ? '<Relationship Id="rT" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>' : '',
   ].join('');
   return buildZip([
     { name: '[Content_Types].xml', data: '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -102,6 +105,9 @@ export function buildDocx(parts: DocxParts): Uint8Array {
     { name: 'word/_rels/document.xml.rels', data: `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>` },
     ...(parts.styles !== undefined ? [{ name: 'word/styles.xml', data: stylesXml(parts.styles) }] : []),
     ...(parts.numbering !== undefined ? [{ name: 'word/numbering.xml', data: `<?xml version="1.0"?><w:numbering ${NAMESPACES}>${parts.numbering}</w:numbering>` }] : []),
+    ...(parts.theme !== undefined ? [{ name: 'word/theme/theme1.xml', data: '<?xml version="1.0"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office">'
+      + `<a:themeElements><a:fontScheme name="Office"><a:majorFont><a:latin typeface="${parts.theme.major}"/><a:ea typeface=""/></a:majorFont>`
+      + `<a:minorFont><a:latin typeface="${parts.theme.minor}"/><a:ea typeface=""/></a:minorFont></a:fontScheme></a:themeElements></a:theme>` }] : []),
     ...(parts.extra ?? []),
   ]);
 }

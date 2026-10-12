@@ -101,14 +101,14 @@ test('broken files are damaged, not unsafe and never a crash', () => {
 });
 
 /** A minimal Compound File (the container .doc and encrypted Office files use), with one stream. */
-function compoundFile(stream: string, loop = false): Uint8Array {
-  const sector = 512;
-  const out = new Uint8Array(512 * 4);
+function compoundFile(stream: string, loop = false, sector: 512 | 4096 = 512): Uint8Array {
+  // Version 3 uses 512-byte sectors, version 4 uses 4096; the header is 512 bytes either way, padded to one sector.
+  const out = new Uint8Array(sector * 4);
   const data = new DataView(out.buffer);
   out.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
-  data.setUint16(0x1a, 3, true);
+  data.setUint16(0x1a, sector === 512 ? 3 : 4, true);
   data.setUint16(0x1c, 0xfffe, true);
-  data.setUint16(0x1e, 9, true);
+  data.setUint16(0x1e, sector === 512 ? 9 : 12, true);
   data.setUint32(0x2c, 1, true); // one FAT sector
   data.setUint32(0x30, 1, true); // directory starts at sector 1
   data.setUint32(0x44, 0xfffffffe, true);
@@ -117,7 +117,7 @@ function compoundFile(stream: string, loop = false): Uint8Array {
   const fat = sector; // sector 0
   data.setUint32(fat, 0xfffffffd, true);
   data.setUint32(fat + 4, loop ? 1 : 0xfffffffe, true); // directory chain: one sector, or a loop
-  for (let k = 2; k < 128; k++) data.setUint32(fat + 4 * k, 0xffffffff, true);
+  for (let k = 2; k < sector / 4; k++) data.setUint32(fat + 4 * k, 0xffffffff, true);
   const dir = sector * 2; // sector 1
   const name = (at: number, text: string, type: number) => {
     for (let i = 0; i < text.length; i++) data.setUint16(at + 2 * i, text.charCodeAt(i), true);
@@ -134,6 +134,11 @@ test('the Compound File reader finds EncryptedPackage, and cannot be made to loo
   assert.equal(hasEncryptedPackage(compoundFile('WordDocument')), false);
   assert.equal(hasEncryptedPackage(compoundFile('WordDocument', true)), undefined);
   assert.equal(hasEncryptedPackage(compoundFile('EncryptedPackage').subarray(0, 600)), undefined);
+  // 4096-byte sectors (version 4 containers).
+  assert.equal(hasEncryptedPackage(compoundFile('EncryptedPackage', false, 4096)), true);
+  assert.equal(hasEncryptedPackage(compoundFile('WordDocument', false, 4096)), false);
+  assert.equal(hasEncryptedPackage(compoundFile('WordDocument', true, 4096)), undefined);
+  assert.equal(hasEncryptedPackage(compoundFile('EncryptedPackage', false, 4096).subarray(0, 5000)), undefined);
   assert.equal(hasEncryptedPackage(pair('unsafe-06-docx-password', 'new', 'docx')), true);
 });
 
