@@ -155,3 +155,15 @@ test('a PDF with more text than the character cap is refused as unsafe', async (
   assert.equal(task?.destroyed, true);
   assert.equal(LIMITS.pdfMaxTextCharacters, 20_000_000);
 });
+
+test('wiring (decision 69): the answer-key path gives the reader refusals; the site still says PDF is not built yet', async () => {
+  const { compareFiles, compareWithUnfinishedReaders } = await import('../../compare.ts');
+  const file = (name: string, bytes: Uint8Array) => ({ name, bytes });
+  const good = file('a.pdf', TWO_PAGES);
+  assert.deepEqual(await compareWithUnfinishedReaders(good, file('b.pdf', buildPdf({ pages: many(301) }))),
+    { kind: 'refused', file: 'new', message: MESSAGES.tooManyPages(301) });
+  assert.deepEqual(await compareWithUnfinishedReaders(file('a.pdf', TWO_PAGES.slice(0, 300)), good),
+    { kind: 'refused', file: 'old', message: MESSAGES.damaged });
+  assert.deepEqual(await compareWithUnfinishedReaders(good, good), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
+  assert.deepEqual(await compareFiles(good, file('b.pdf', buildPdf({ pages: many(301) }))), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
+});

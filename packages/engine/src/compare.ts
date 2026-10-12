@@ -4,6 +4,7 @@ import { checkFiles, type InputFile } from './intake/intake.ts';
 import { readTxt } from './readers/txt/read.ts';
 import { readMd } from './readers/md/read.ts';
 import { readDocx } from './readers/docx/read.ts';
+import { readPdfText } from './readers/pdf/read.ts';
 import { ReadRefusal } from './readers/refusal.ts';
 import type { DocumentModel } from './model/document.ts';
 import { compareText } from './compare/text.ts';
@@ -97,6 +98,18 @@ async function run(
   if (intake.kind === 'refused') return intake;
   progress(0.05);
 
+  if (unfinished && intake.old === 'pdf' && intake.new === 'pdf') {
+    // Part C1 (decision 69): only the PDF reader's refusals come out; PDF text is not compared yet.
+    for (const [file, side] of [[oldFile, 'old'], [newFile, 'new']] as const) {
+      try {
+        await readPdfText(file.bytes, hooks.signal ? { signal: hooks.signal } : {});
+      } catch (error) {
+        if (error instanceof ReadRefusal) return { kind: 'refused', file: side, message: error.refusal };
+        throw error;
+      }
+    }
+    return { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet };
+  }
   const built = (format: FileFormat) => !(format in NOT_BUILT_YET) || (unfinished && format in DOCUMENT_READERS);
   if (!built(intake.old) || !built(intake.new)) {
     // TEMPORARY, see NOT_BUILT_YET.

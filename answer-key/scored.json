@@ -22,6 +22,7 @@
     "docx-07-footer-page-numbers",
     "docx-09-properties",
     "docx-10-properties-ignored",
-    "unsafe-07-docx-pages"
+    "unsafe-07-docx-pages",
+    "unsafe-01-damaged-pdf"
   ]
 }
