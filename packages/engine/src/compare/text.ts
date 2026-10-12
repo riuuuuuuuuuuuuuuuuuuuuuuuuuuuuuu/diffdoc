@@ -40,6 +40,7 @@ import { diffWords, tokenize } from './words.ts';
 import { align, alignSimple } from './align.ts';
 import { compareTableRows, sameTable, tableText } from './tables.ts';
 import { alignedOldText, comparedText } from './headers.ts';
+import { withRef } from './refs.ts';
 
 export interface Progress {
   /** 0 to 1. */
@@ -452,11 +453,13 @@ export function compareText(
   }
   progress(0.5);
 
-  // Each card is sorted by where it shows up in the new file.
+  // Each card is sorted by where it shows up in the new file, and remembers its blocks (refs.ts).
   const found: { order: number; card: ChangeCard }[] = [];
+  const push = (order: number, card: ChangeCard, from?: Para, to?: Para, rows: { oldRow?: number; newRow?: number } = {}) =>
+    found.push({ order, card: withRef(card, { ...(from ? { old: from.index } : {}), ...(to ? { new: to.index } : {}), ...rows }) });
 
   // Anchors have the same words, but may differ in kind of block or formatting (3.2).
-  for (const [from, to] of anchors) for (const card of styleAndFormatting(from, to)) found.push({ order: to.index, card });
+  for (const [from, to] of anchors) for (const card of styleAndFormatting(from, to)) push(to.index, card, from, to);
 
   // 2. Moves: the same paragraph, unchanged, in a different place.
   const unmatchedNew = new Map<string, Para[]>();
@@ -475,8 +478,8 @@ export function compareText(
     moved.add(from).add(to);
     const extra = styleAndFormatting(from, to);
     const group = extra.length ? `moved-${to.index}` as GroupId : undefined;
-    found.push({ order: to.index, card: movedCard(from, to, group) });
-    for (const card of extra) found.push({ order: to.index, card: { ...card, ...(group ? { group } : {}) } as ChangeCard });
+    push(to.index, movedCard(from, to, group), from, to);
+    for (const card of extra) push(to.index, { ...card, ...(group ? { group } : {}) } as ChangeCard, from, to);
   }
   progress(0.7);
 
@@ -488,8 +491,8 @@ export function compareText(
       const to = g.new.filter(isTable).find((t) => !paired.has(t) && sameTable(from.block, t.block, options));
       if (!to) continue;
       paired.add(from).add(to);
-      for (const { at, card } of compareTableRows(from.block, to.block, from.tableNumber, to.tableNumber, options).cards) {
-        found.push({ order: to.index + at / 1e6, card });
+      for (const { at, card, oldRow, newRow } of compareTableRows(from.block, to.block, from.tableNumber, to.tableNumber, options).cards) {
+        push(to.index + at / 1e6, card, from, to, { ...(oldRow !== undefined ? { oldRow } : {}), ...(newRow !== undefined ? { newRow } : {}) });
       }
     }
     const bestMatch = algorithms.matcher(g.new.filter((p) => !moved.has(p) && !isTable(p)));
@@ -497,8 +500,8 @@ export function compareText(
       const to = bestMatch(from, paired);
       if (!to) continue;
       paired.add(from).add(to);
-      found.push({ order: to.index, card: textChanged(from, to, options) });
-      for (const card of styleAndFormatting(from, to)) found.push({ order: to.index, card });
+      push(to.index, textChanged(from, to, options), from, to);
+      for (const card of styleAndFormatting(from, to)) push(to.index, card, from, to);
     }
   }
 
@@ -518,9 +521,9 @@ export function compareText(
       paired.add(from).add(to);
       // Both cards describe one paragraph, so they share a group (RES-4). Display only: both still count.
       const group = `moved-${to.index}` as GroupId;
-      found.push({ order: to.index, card: movedCard(from, to, group) });
-      found.push({ order: to.index, card: textChanged(from, to, options, group) });
-      for (const card of styleAndFormatting(from, to)) found.push({ order: to.index, card: { ...card, group } as ChangeCard });
+      push(to.index, movedCard(from, to, group), from, to);
+      push(to.index, textChanged(from, to, options, group), from, to);
+      for (const card of styleAndFormatting(from, to)) push(to.index, { ...card, group } as ChangeCard, from, to);
     }
   }
   progress(0.9);
@@ -529,21 +532,19 @@ export function compareText(
   for (const g of gaps) {
     for (const p of g.old) {
       if (moved.has(p) || paired.has(p)) continue;
-      found.push({
-        order: g.position - 0.5,
-        card: isTable(p)
+      push(g.position - 0.5,
+        isTable(p)
           ? { type: 'Removed', label: 'Table removed', contentType: 'Table', significance: 'Major', location: line(p), oldValue: p.text }
           : { type: 'Removed', label: `${NOUN[text(p).kind]} removed`, contentType: 'Text', significance: 'Major', location: line(p), oldValue: p.text },
-      });
+        p);
     }
     for (const p of g.new) {
       if (moved.has(p) || paired.has(p)) continue;
-      found.push({
-        order: p.index,
-        card: isTable(p)
+      push(p.index,
+        isTable(p)
           ? { type: 'Added', label: 'Table added', contentType: 'Table', significance: 'Major', location: line(p), newValue: p.text }
           : { type: 'Added', label: `${NOUN[text(p).kind]} added`, contentType: 'Text', significance: 'Major', location: line(p), newValue: p.text },
-      });
+        undefined, p);
     }
   }
   progress(1);

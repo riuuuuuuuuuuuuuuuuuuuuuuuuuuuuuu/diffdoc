@@ -8,7 +8,7 @@
 import type { CompareOptions } from '../compare/options.ts';
 import type { InputFile } from '../intake/intake.ts';
 import type { ComparisonResult, Refusal } from '../model/result.ts';
-import type { DocumentView } from '../view/document.ts';
+import type { DocumentView, WordView } from '../view/document.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 
 /** The parts of a browser Worker this client uses. */
@@ -21,8 +21,8 @@ export interface WorkerLike {
 
 export type RunOutcome =
   | Refusal
-  /** `view` is present for plain text: what the document views draw. */
-  | (ComparisonResult & { readonly view?: DocumentView })
+  /** `view` is what the document views draw: TXT and Markdown, or Word. */
+  | (ComparisonResult & { readonly view?: DocumentView | WordView })
   /** The user cancelled. Show MESSAGES.cancelled. */
   | { readonly kind: 'cancelled' }
   /** The engine broke. Not a section 8 situation. */

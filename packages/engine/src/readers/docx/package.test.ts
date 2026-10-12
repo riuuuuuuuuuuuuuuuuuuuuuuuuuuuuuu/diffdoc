@@ -162,10 +162,15 @@ test('a password-protected Word file chosen in the browser gets the same message
   assert.deepEqual(await readFile(file, 'old'), { kind: 'refused', file: 'old', message: MESSAGES.passwordProtectedWord });
 });
 
-test('the site still says Word is not built yet; the answer key reads it (decision 51)', async () => {
+test('the site compares Word now; PDF still gets the temporary message; Word pairs only with Word (decision 60)', async () => {
   const a = { name: 'a.docx', bytes: SIMPLE };
-  assert.deepEqual(await compareFiles(a, a), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
-  assert.equal((await compareWithUnfinishedReaders(a, a)).kind, 'result');
+  assert.equal((await compareFiles(a, a)).kind, 'result');
   const bomb = { name: 'new.docx', bytes: pair('unsafe-03-docx-zip-bomb', 'new', 'docx') };
-  assert.deepEqual(await compareWithUnfinishedReaders(a, bomb), { kind: 'refused', file: 'new', message: UNSAFE });
+  assert.deepEqual(await compareFiles(a, bomb), { kind: 'refused', file: 'new', message: UNSAFE });
+  const pdf = { name: 'a.pdf', bytes: new TextEncoder().encode('%PDF-1.7\n') };
+  assert.deepEqual(await compareFiles(pdf, pdf), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
+  assert.equal(MESSAGES.notBuiltYet, "This format isn't supported in this early version yet. Only TXT, MD and DOCX files can be compared right now.");
+  for (const other of [pdf, { name: 'b.txt', bytes: new TextEncoder().encode('b') }, { name: 'b.md', bytes: new TextEncoder().encode('# b') }]) {
+    assert.deepEqual(await compareFiles(a, other), { kind: 'refused', file: 'both', message: MESSAGES.cannotPair });
+  }
 });

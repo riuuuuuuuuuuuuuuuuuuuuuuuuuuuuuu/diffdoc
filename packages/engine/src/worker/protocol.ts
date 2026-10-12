@@ -2,7 +2,7 @@
 
 import type { CompareOptions } from '../compare/options.ts';
 import type { ComparisonOutcome } from '../model/result.ts';
-import type { DocumentView } from '../view/document.ts';
+import type { DocumentView, WordView } from '../view/document.ts';
 
 export interface WorkerFile {
   readonly name: string;
@@ -20,7 +20,7 @@ export type ToWorker = {
 
 export type FromWorker =
   | { readonly type: 'progress'; readonly id: number; readonly fraction: number }
-  /** `view` is what the document views draw, for a result between two TXT or two Markdown files. */
-  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView }
+  /** `view` is what the document views draw: TXT and Markdown (DocumentView) or Word (WordView). */
+  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView }
   /** Something broke inside the engine. Not a section 8 message; the page decides what to show. */
   | { readonly type: 'failed'; readonly id: number; readonly error: string };

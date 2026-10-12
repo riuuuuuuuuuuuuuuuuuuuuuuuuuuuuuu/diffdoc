@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   MESSAGES, formatLocation, summarize, summaryLine,
-  type ChangeCard, type RunOutcome, type ViewParagraph, type ViewRow, type WordPart,
+  type ChangeCard, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FileIcon, RedlineIcon, ShieldIcon } from './icons.tsx';
@@ -41,11 +41,14 @@ function explain(card: ChangeCard): string | undefined {
   return undefined;
 }
 
-/** The id of the paragraph a card jumps to: the old file for a removal, the new file otherwise. */
-function targetId(card: ChangeCard): string | undefined {
+/** The id of the element a card jumps to: the old file for a removal, the new file otherwise. Word views say it themselves. */
+function targetId(card: ChangeCard, index: number, shown: Shown): string | undefined {
+  if (shown.view && 'kind' in shown.view) return shown.view.targets[index];
   if (card.location.kind !== 'line') return undefined;
   return `${card.type === 'Removed' ? 'old' : 'new'}-${card.location.line}`;
 }
+
+type Row = ViewRow | ViewTable | ViewBand;
 
 const lineName = (line: number) => formatLocation({ kind: 'line', line });
 
@@ -79,12 +82,20 @@ function Words({ words, side }: { words: readonly WordPart[]; side: 'old' | 'new
   );
 }
 
-/** A paragraph's line number. In redline, a paragraph only the old file has says so in words. */
-function LineNumber({ line, old = false }: { line: number; old?: boolean }) {
-  return old
-    ? <span className="para__line para__line--old" aria-hidden="true">old line {line}</span>
-    : <span className="para__line" aria-hidden="true">{line}</span>;
+/**
+ * A paragraph's line number. In redline, a paragraph only the old file has says so in words. A Word
+ * paragraph shows its page ("p. 4") instead, or nothing when the page is not known (decision 44).
+ */
+function LineNumber({ p, old = false }: { p: ViewParagraph; old?: boolean }) {
+  const word = p.id !== undefined;
+  const number = word ? (p.page !== undefined ? `p. ${p.page}` : '') : String(p.line);
+  if (old) return <span className="para__line para__line--old" aria-hidden="true">{word ? `old ${number}`.trim() : `old line ${number}`}</span>;
+  return <span className="para__line" aria-hidden="true">{number}</span>;
 }
+
+const elementId = (p: ViewParagraph, side: 'old' | 'new') => p.id ?? `${side}-${p.line}`;
+/** A move's other place: "Line 12" for text, the card's own location wording for Word. */
+const otherPlace = (p: ViewParagraph) => p.otherPlace ?? lineName(p.otherLine ?? 0);
 
 function Paragraph({ p, side, current, oldLine = false }: {
   p: ViewParagraph; side: 'old' | 'new'; current: number | undefined; oldLine?: boolean;
@@ -96,19 +107,19 @@ function Paragraph({ p, side, current, oldLine = false }: {
     case 'added': body = <ins className="ins">{p.text}</ins>; break;
     case 'changed': body = <Words words={p.words ?? []} side={side} />; break;
     case 'movedFrom':
-      tag = `Moved to ${lineName(p.otherLine ?? 0)}`;
+      tag = `Moved to ${otherPlace(p)}`;
       body = <del className="del del--moved">{p.words ? <Words words={p.words} side="old" /> : p.text}</del>;
       break;
     case 'movedTo':
-      tag = `Moved from ${lineName(p.otherLine ?? 0)}`;
+      tag = `Moved from ${otherPlace(p)}`;
       body = <ins className="ins ins--moved">{p.words ? <Words words={p.words} side="new" /> : p.text}</ins>;
       break;
     case 'same': break;
   }
   const isCurrent = current !== undefined && p.changes.includes(current);
   return (
-    <div id={`${side}-${p.line}`} className={`para${isCurrent ? ' para--current' : ''}`}>
-      <LineNumber line={p.line} old={oldLine} />
+    <div id={elementId(p, side)} className={`para${isCurrent ? ' para--current' : ''}`}>
+      <LineNumber p={p} old={oldLine} />
       <div className="para__text">
         {tag && <span className="para__tag">{tag}</span>}
         {body}
@@ -122,14 +133,55 @@ function RedlineParagraph({ p, current }: { p: ViewParagraph; current: number | 
   if (p.mark !== 'changed') return <Paragraph p={p} side="new" current={current} />;
   const isCurrent = current !== undefined && p.changes.includes(current);
   return (
-    <div id={`new-${p.line}`} className={`para${isCurrent ? ' para--current' : ''}`}>
-      <LineNumber line={p.line} />
+    <div id={elementId(p, 'new')} className={`para${isCurrent ? ' para--current' : ''}`}>
+      <LineNumber p={p} />
       <div className="para__text"><Words words={p.words ?? []} side="both" /></div>
     </div>
   );
 }
 
-function SideBySide({ rows, current, shown }: { rows: readonly ViewRow[]; current: number | undefined; shown: Shown }) {
+/** One table row as a grid of cells. `side` picks the words a changed cell shows. */
+function TableRowCells({ r, side, current, oldRow = false }: {
+  r: ViewTableRow; side: 'old' | 'new' | 'both'; current: number | undefined; oldRow?: boolean;
+}) {
+  const isCurrent = current !== undefined && r.changes.includes(current);
+  const whole = (text: string) => (r.mark === 'removed' || r.mark === 'movedFrom' ? <del className={`del${r.mark === 'movedFrom' ? ' del--moved' : ''}`}>{text}</del>
+    : r.mark === 'added' || r.mark === 'movedTo' ? <ins className={`ins${r.mark === 'movedTo' ? ' ins--moved' : ''}`}>{text}</ins> : text);
+  const tag = r.mark === 'movedFrom' ? `Moved to row ${r.otherNumber}` : r.mark === 'movedTo' ? `Moved from row ${r.otherNumber}` : undefined;
+  return (
+    <div id={r.id} className={`trow${isCurrent ? ' para--current' : ''}${oldRow ? ' trow--old' : ''}`}>
+      <span className="para__line" aria-hidden="true">{oldRow ? `old row ${r.number}` : `row ${r.number}`}</span>
+      <div className="trow__cells" style={{ gridTemplateColumns: `repeat(${Math.max(1, r.cells.length)}, minmax(0, 1fr))` }}>
+        {tag && <span className="para__tag trow__tag">{tag}</span>}
+        {r.cells.map((c, k) => (
+          <div key={k} className="tcell">{c.words ? <Words words={c.words} side={side} /> : whole(c.text)}</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const tableName = (t: ViewTable, side: 'old' | 'new') => {
+  const number = side === 'old' ? t.oldNumber : t.newNumber;
+  return `Table ${number ?? ''}${t.page !== undefined ? ` · p. ${t.page}` : ''}`;
+};
+
+/** A header or footer band: its location wording, then its text. */
+function Band({ b, side, current }: { b: ViewBand; side: 'old' | 'new'; current: number | undefined }) {
+  const p = side === 'old' ? b.old : b.new;
+  if (!p) return null;
+  const isCurrent = current !== undefined && p.changes.includes(current);
+  const body = p.mark === 'removed' ? <del className="del">{p.text}</del> : p.mark === 'added' ? <ins className="ins">{p.text}</ins>
+    : p.mark === 'changed' ? <Words words={p.words ?? []} side={side} /> : p.text;
+  return (
+    <div id={side === 'new' || !b.new ? p.id : undefined} className={`band band--${b.band}${isCurrent ? ' para--current' : ''}`}>
+      <span className="band__label">{b.label}</span>
+      <div className="band__text">{body}</div>
+    </div>
+  );
+}
+
+function SideBySide({ rows, current, shown }: { rows: readonly Row[]; current: number | undefined; shown: Shown }) {
   const { old: o, new: n } = shown.fileDetails;
   return (
     // VIEW-1: one row per change, so the two sides always scroll together.
@@ -144,24 +196,75 @@ function SideBySide({ rows, current, shown }: { rows: readonly ViewRow[]; curren
           <div><p className="pane-head__title pane-head__title--new">New Version</p><p className="pane-head__file">{n.name} • {formatSize(n.sizeBytes)}</p></div>
         </div>
       </div>
-      {rows.map((row) => (
-        <div key={`${row.kind === 'new' ? '' : row.old.line}-${row.kind === 'old' ? '' : row.new.line}`} className="sbs__row">
-          <div className="sbs__cell">{row.kind === 'new' ? null : <Paragraph p={row.old} side="old" current={current} />}</div>
-          <div className="sbs__cell">{row.kind === 'old' ? null : <Paragraph p={row.new} side="new" current={current} />}</div>
-        </div>
-      ))}
+      {rows.map((row, k) => {
+        if (row.kind === 'band') {
+          return (
+            <div key={`band-${k}`} className="sbs__row">
+              <div className="sbs__cell"><Band b={row} side="old" current={current} /></div>
+              <div className="sbs__cell"><Band b={row} side="new" current={current} /></div>
+            </div>
+          );
+        }
+        if (row.kind === 'table') {
+          return [
+            <div key={`table-${k}`} id={row.id} className="sbs__row">
+              <div className="sbs__cell">{row.mark !== 'added' && <p className="tbl__name">{tableName(row, 'old')}</p>}</div>
+              <div className="sbs__cell">{row.mark !== 'removed' && <p className="tbl__name">{tableName(row, 'new')}</p>}</div>
+            </div>,
+            ...row.rows.map((r, j) => (
+              <div key={`table-${k}-${j}`} className="sbs__row">
+                <div className="sbs__cell">{r.kind === 'new' ? null : <TableRowCells r={r.old} side="old" current={current} />}</div>
+                <div className="sbs__cell">{r.kind === 'old' ? null : <TableRowCells r={r.new} side="new" current={current} />}</div>
+              </div>
+            )),
+          ];
+        }
+        return (
+          <div key={`${row.kind === 'new' ? '' : row.old.line}-${row.kind === 'old' ? '' : row.new.line}`} className="sbs__row">
+            <div className="sbs__cell">{row.kind === 'new' ? null : <Paragraph p={row.old} side="old" current={current} />}</div>
+            <div className="sbs__cell">{row.kind === 'old' ? null : <Paragraph p={row.new} side="new" current={current} />}</div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-function Redline({ rows, current }: { rows: readonly ViewRow[]; current: number | undefined }) {
+function RedlineBand({ b, current }: { b: ViewBand; current: number | undefined }) {
+  const p = b.new ?? b.old!;
+  const isCurrent = current !== undefined && p.changes.includes(current);
+  const body = p.mark === 'removed' ? <del className="del">{p.text}</del> : p.mark === 'added' ? <ins className="ins">{p.text}</ins>
+    : p.mark === 'changed' ? <Words words={p.words ?? []} side="both" /> : p.text;
+  return (
+    <div id={p.id} className={`band band--${b.band}${!b.new ? ' band--old' : ''}${isCurrent ? ' para--current' : ''}`}>
+      <span className="band__label">{b.label}</span>
+      <div className="band__text">{body}</div>
+    </div>
+  );
+}
+
+function Redline({ rows, current }: { rows: readonly Row[]; current: number | undefined }) {
   // VIEW-2: one column, in row order. An edit shows once, with every word in place. Line numbers are
-  // the new file's; a paragraph only the old file has is labelled "old line N".
+  // the new file's; a paragraph only the old file has is labelled "old line N". A table is one grid in
+  // the new order, with a removed row in a dashed box marked "old row N".
   return (
     <div className="redline">
-      {rows.map((row) => row.kind === 'old'
-        ? <Paragraph key={`o${row.old.line}`} p={row.old} side="old" current={current} oldLine />
-        : <RedlineParagraph key={`n${row.new.line}`} p={row.new} current={current} />)}
+      {rows.map((row, k) => {
+        if (row.kind === 'band') return <RedlineBand key={`band-${k}`} b={row} current={current} />;
+        if (row.kind === 'table') {
+          return (
+            <div key={`table-${k}`} id={row.id} className="tbl">
+              <p className="tbl__name">{tableName(row, row.mark === 'removed' ? 'old' : 'new')}</p>
+              {row.rows.map((r, j) => (r.kind === 'old'
+                ? <TableRowCells key={j} r={r.old} side="old" current={current} oldRow />
+                : <TableRowCells key={j} r={r.new} side="both" current={current} />))}
+            </div>
+          );
+        }
+        return row.kind === 'old'
+          ? <Paragraph key={`o${row.old.line}`} p={row.old} side="old" current={current} oldLine />
+          : <RedlineParagraph key={`n${row.new.line}`} p={row.new} current={current} />;
+      })}
     </div>
   );
 }
@@ -185,7 +288,7 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
   useEffect(() => {
     if (current === undefined) return;
     const card = changes[current];
-    const id = card && targetId(card);
+    const id = card && targetId(card, current, shown);
     const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (id) document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
     list.current?.children[current]?.scrollIntoView({ block: 'nearest' });

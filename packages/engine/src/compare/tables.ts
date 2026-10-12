@@ -70,7 +70,7 @@ function columnNames(table: Table): string[] {
 
 export interface TableCards {
   /** Each card with its place among the new table's rows, for ordering. */
-  readonly cards: readonly { readonly at: number; readonly card: ChangeCard }[];
+  readonly cards: readonly { readonly at: number; readonly card: ChangeCard; readonly oldRow?: number; readonly newRow?: number }[];
 }
 
 /**
@@ -88,7 +88,10 @@ export function compareTableRows(
   const b = rows(newTable);
   const names = columnNames(newTable);
   const at = (table: number, r: Row): TableRowLocation => ({ kind: 'tableRow', table, row: r.number });
-  const cards: { at: number; card: ChangeCard }[] = [];
+  const cards: { at: number; card: ChangeCard; oldRow?: number; newRow?: number }[] = [];
+  const rows0 = (from: Row | undefined, to: Row | undefined) => ({
+    ...(from ? { oldRow: from.number - 1 } : {}), ...(to ? { newRow: to.number - 1 } : {}),
+  });
 
   const gaps: { old: Row[]; new: Row[]; position: number }[] = [];
   let i = 0;
@@ -137,7 +140,7 @@ export function compareTableRows(
       const to = g.new.find((r) => !done.has(r) && similar(from, r));
       if (!to) continue;
       done.add(from).add(to);
-      cards.push({ at: to.number, card: changed(from, to) });
+      cards.push({ at: to.number, card: changed(from, to), ...rows0(from, to) });
     }
   }
   // 3. Moves: unchanged elsewhere first, then edited elsewhere.
@@ -148,7 +151,7 @@ export function compareTableRows(
       const to = leftNew().find((r) => r.key === from.key);
       if (!to) continue;
       done.add(from).add(to);
-      cards.push({ at: to.number, card: movedCard(from, to) });
+      cards.push({ at: to.number, card: movedCard(from, to), ...rows0(from, to) });
     }
   }
   for (const g of gaps) {
@@ -158,8 +161,8 @@ export function compareTableRows(
       if (!to) continue;
       done.add(from).add(to);
       const group = `table-${newNumber}-row-${to.number}` as GroupId;
-      cards.push({ at: to.number, card: movedCard(from, to, group) });
-      cards.push({ at: to.number, card: changed(from, to, group) });
+      cards.push({ at: to.number, card: movedCard(from, to, group), ...rows0(from, to) });
+      cards.push({ at: to.number, card: changed(from, to, group), ...rows0(from, to) });
     }
   }
   // 4. Removed and added.
@@ -169,6 +172,7 @@ export function compareTableRows(
       cards.push({
         at: g.position + 0.5,
         card: { type: 'Removed', label: 'Table row removed', contentType: 'Table', significance: 'Major', location: at(oldNumber, r), oldValue: rowText(r.row) },
+        ...rows0(r, undefined),
       });
     }
     for (const r of g.new) {
@@ -176,6 +180,7 @@ export function compareTableRows(
       cards.push({
         at: r.number,
         card: { type: 'Added', label: 'Table row added', contentType: 'Table', significance: 'Major', location: at(newNumber, r), newValue: rowText(r.row) },
+        ...rows0(undefined, r),
       });
     }
   }

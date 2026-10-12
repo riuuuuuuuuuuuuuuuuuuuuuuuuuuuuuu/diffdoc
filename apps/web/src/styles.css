@@ -485,6 +485,40 @@ kbd {
   white-space: nowrap;
 }
 
+/* Word tables (Stage 4): a name line, then one row per table row: its row number, then its cells. */
+.tbl { margin: 8px 0; }
+.tbl__name { margin: 10px 0 2px 2.6em; color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+.redline .tbl__name { margin-left: 5.2em; }
+.trow {
+  display: grid;
+  grid-template-columns: 2.6em minmax(0, 1fr);
+  gap: 6px;
+  padding: 2px 4px 2px 0;
+  border-radius: 6px;
+  scroll-margin: 80px;
+}
+.redline .trow { grid-template-columns: 5.2em minmax(0, 1fr); }
+.trow .para__line { font-size: 0.68rem; }
+.trow__cells { display: grid; border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+.trow__tag { grid-column: 1 / -1; justify-self: start; margin: 2px 4px; }
+.tcell { padding: 3px 6px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+/* Redline: a row only the old file has sits in a dashed red box marked "old row N". */
+.trow--old .trow__cells { border: 1px dashed var(--red); }
+.trow--old .para__line { color: var(--red); font-style: italic; }
+
+/* Word headers and footers (Stage 4): a band labelled with its location wording. */
+.band {
+  margin: 6px 0;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  scroll-margin: 80px;
+}
+.band__label { display: block; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.band__text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.band--old { border-style: dashed; border-color: var(--red); }
+
 /* SPEC section 2: removed wording struck through in red, added wording highlighted in green.
    Strikethrough and underline carry the meaning with no colour at all. Yellow never appears here. */
 .del {

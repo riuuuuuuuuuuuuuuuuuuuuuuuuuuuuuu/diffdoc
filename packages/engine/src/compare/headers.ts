@@ -16,6 +16,7 @@ import type { ChangeCard } from '../model/change.ts';
 import type { DocumentModel, HeaderFooter, Inline } from '../model/document.ts';
 import { normalizeText, onlyMinorDifferences, type CompareOptions } from './options.ts';
 import { diffWords } from './words.ts';
+import { withRef } from './refs.ts';
 
 const VARIANT_ORDER = { default: 0, first: 1, even: 2 } as const;
 
@@ -39,7 +40,7 @@ export function alignedOldText(oldInlines: readonly Inline[], newInlines: readon
 export const comparedText = (inlines: readonly Inline[]) =>
   inlines.map((i) => (i.kind === 'text' ? i.text : i.field === 'page' ? '\u0001#\u0001' : '\u0001##\u0001')).join('');
 
-const slot = (h: HeaderFooter) => (h.section !== undefined ? `s${h.section} ${h.variant ?? 'default'}` : `p${h.page ?? 0}`);
+export const slot = (h: HeaderFooter) => (h.section !== undefined ? `s${h.section} ${h.variant ?? 'default'}` : `p${h.page ?? 0}`);
 const order = (h: HeaderFooter) => (h.section ?? h.page ?? 0) * 10 + VARIANT_ORDER[h.variant ?? 'default'];
 
 function compareKind(kind: 'header' | 'footer', olds: readonly HeaderFooter[], news: readonly HeaderFooter[], options: CompareOptions): ChangeCard[] {
@@ -60,19 +61,20 @@ function compareKind(kind: 'header' | 'footer', olds: readonly HeaderFooter[], n
     if (reported.has(same)) continue;
     reported.add(same);
     const at = n ?? o!;
+    const ref = { band: `${kind} ${s}` };
     const location = { kind, ...(at.page !== undefined ? { page: at.page } : {}) } as const;
     const runsThroughout = (at.variant ?? 'default') === 'default' && at.section !== undefined;
     if (o && n) {
-      cards.push({
+      cards.push(withRef({
         type: 'Modified', label: `${Kind} changed`, contentType: 'Text',
         significance: onlyMinorDifferences(oldText!, newText!) ? 'Minor' : 'Major',
         location, oldValue: oldText!, newValue: newText!,
         detail: { runsThroughout, words: diffWords(oldText!, newText!, options) },
-      } as ChangeCard);
+      } as ChangeCard, ref));
     } else if (n) {
-      cards.push({ type: 'Added', label: `${Kind} added`, contentType: 'Text', significance: 'Major', location, newValue: newText!, detail: { runsThroughout } } as ChangeCard);
+      cards.push(withRef({ type: 'Added', label: `${Kind} added`, contentType: 'Text', significance: 'Major', location, newValue: newText!, detail: { runsThroughout } } as ChangeCard, ref));
     } else {
-      cards.push({ type: 'Removed', label: `${Kind} removed`, contentType: 'Text', significance: 'Major', location, oldValue: oldText!, detail: { runsThroughout } } as ChangeCard);
+      cards.push(withRef({ type: 'Removed', label: `${Kind} removed`, contentType: 'Text', significance: 'Major', location, oldValue: oldText!, detail: { runsThroughout } } as ChangeCard, ref));
     }
   }
   return cards;

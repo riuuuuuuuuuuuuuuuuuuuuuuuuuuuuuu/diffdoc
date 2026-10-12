@@ -18,6 +18,8 @@ export interface CompareHooks {
   /** 0 to 1. */
   readonly onProgress?: (fraction: number) => void;
   readonly signal?: AbortSignal;
+  /** Called with both files as read, so the document views need not read them again. */
+  readonly onDocuments?: (oldDoc: DocumentModel, newDoc: DocumentModel) => void;
 }
 
 /**
@@ -32,14 +34,14 @@ export interface CompareHooks {
  * compareWithUnfinishedReaders.
  */
 const NOT_BUILT_YET: Partial<Record<FileFormat, string>> = {
-  docx: 'Stage 4', pdf: 'Stage 4', png: 'Stage 5', jpg: 'Stage 5', webp: 'Stage 5', svg: 'Stage 6',
+  pdf: 'Stage 4', png: 'Stage 5', jpg: 'Stage 5', webp: 'Stage 5', svg: 'Stage 6',
 };
 
 /** The readers built so far, by format. */
 const DOCUMENT_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: string) => DocumentModel>> = {
   txt: readTxt,
   md: readMd,
-  docx: readDocx, // Being built (Stage 4 Part B): still in NOT_BUILT_YET.
+  docx: readDocx,
 };
 
 /** Read a document file into the shared language. Undefined for a format with no reader yet. */
@@ -104,6 +106,7 @@ async function run(
   if (oldDoc.kind === 'refused') return oldDoc;
   const newDoc = readSide(intake.new, newFile, 'new');
   if (newDoc.kind === 'refused') return newDoc;
+  hooks.onDocuments?.(oldDoc, newDoc);
   progress(0.2);
 
   // Whole-file property changes come first, then headers and footers, then the story in reading order.

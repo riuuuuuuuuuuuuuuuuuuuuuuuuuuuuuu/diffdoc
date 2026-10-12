@@ -40,10 +40,10 @@ Decisions the answer key makes where the spec is silent are listed in
 under "Stage 3 decisions" and "Stage 4 decisions".
 
 **TEMPORARY:** formats not built yet get the message "This format isn't
-supported in this early version yet. Only TXT and MD files can be compared
-right now." (`MESSAGES.notBuiltYet`, `NOT_BUILT_YET` in
+supported in this early version yet. Only TXT, MD and DOCX files can be
+compared right now." (`MESSAGES.notBuiltYet`, `NOT_BUILT_YET` in
 `packages/engine/src/compare.ts`). Each stage deletes its formats' entries
-and names the new format in the message: MD (done), DOCX and PDF in Stage 4; PNG, JPG and WEBP in Stage 5; SVG in Stage 6,
+and names the new format in the message: MD and DOCX (done), PDF in Stage 4; PNG, JPG and WEBP in Stage 5; SVG in Stage 6,
 which also deletes the message, the table and its test.
 
 ## Locked V1 decisions (ROADMAP.md, Stage 1)

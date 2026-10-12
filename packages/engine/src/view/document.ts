@@ -41,7 +41,33 @@ export interface ViewParagraph {
   readonly words?: readonly WordPart[];
   /** Moves: the line of the other place. */
   readonly otherLine?: number;
+  /** Word (view/word.ts): the element id, the page shown in the gutter, and a move's other place in words. */
+  readonly id?: string;
+  readonly page?: number;
+  readonly otherPlace?: string;
 }
+
+/** Word: one cell of a table row, with its exact words when the row changed. */
+export interface ViewCell {
+  readonly text: string;
+  readonly words?: readonly WordPart[];
+}
+
+/** Word: one row of a table. `number` counts from 1 in its own file. */
+export interface ViewTableRow {
+  readonly id: string;
+  readonly number: number;
+  readonly cells: readonly ViewCell[];
+  readonly mark: ParagraphMark;
+  readonly changes: readonly number[];
+  /** Moves: the row number at the other place. */
+  readonly otherNumber?: number;
+}
+
+export type ViewTableRowPair =
+  | { readonly kind: 'pair'; readonly old: ViewTableRow; readonly new: ViewTableRow }
+  | { readonly kind: 'old'; readonly old: ViewTableRow }
+  | { readonly kind: 'new'; readonly new: ViewTableRow };
 
 export type ViewRow =
   /** Unchanged (both marked same) or edited (both marked changed). */
@@ -51,6 +77,35 @@ export type ViewRow =
 
 export interface DocumentView {
   readonly rows: readonly ViewRow[];
+}
+
+/** Word: a table, on one side (added, removed) or both, with its rows lined up. */
+export interface ViewTable {
+  readonly kind: 'table';
+  readonly id: string;
+  readonly mark: 'same' | 'removed' | 'added';
+  readonly oldNumber?: number;
+  readonly newNumber?: number;
+  readonly page?: number;
+  readonly changes: readonly number[];
+  readonly rows: readonly ViewTableRowPair[];
+}
+
+/** Word: a header or footer band, labelled with its location ("Header, page 4"). */
+export interface ViewBand {
+  readonly kind: 'band';
+  readonly band: 'header' | 'footer';
+  readonly label: string;
+  readonly old?: ViewParagraph;
+  readonly new?: ViewParagraph;
+}
+
+/** What the document views draw for two Word files (view/word.ts). */
+export interface WordView {
+  readonly kind: 'word';
+  readonly rows: readonly (ViewRow | ViewTable | ViewBand)[];
+  /** For each change, in order, the id of the element its card jumps to (NAV-1). Whole-file cards have none. */
+  readonly targets: readonly (string | undefined)[];
 }
 
 interface Work {
@@ -181,7 +236,7 @@ export function buildDocumentView(
 }
 
 /** The longest run of pairs, already in new order, whose old indexes also rise. Ties keep the earliest. */
-function longestOrdered(pairs: readonly (readonly [number, number])[]): (readonly [number, number])[] {
+export function longestOrdered(pairs: readonly (readonly [number, number])[]): (readonly [number, number])[] {
   const tails: number[] = []; // tails[len]: index in pairs ending the best run of length len + 1
   const before: number[] = [];
   pairs.forEach(([o], k) => {
