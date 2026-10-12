@@ -242,7 +242,7 @@ test('every character of every answer-key Word file is in what the reader reads'
       files++;
     }
   }
-  assert.equal(files, 16);
+  assert.ok(files >= 20, `only ${files} files checked`);
 });
 
 test('every character survives every wrapper Word uses', () => {

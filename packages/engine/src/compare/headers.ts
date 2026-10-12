@@ -22,6 +22,19 @@ const VARIANT_ORDER = { default: 0, first: 1, even: 2 } as const;
 /** What a block or header shows. */
 export const shownText = (inlines: readonly Inline[]) => inlines.map((i) => (i.kind === 'text' ? i.text : i.shown)).join('');
 
+/**
+ * The old side's shown text, with each page field showing the number the
+ * matching new field shows (the n-th page field of a kind matches the n-th of
+ * that kind). A page field then reads the same on both sides, so it never
+ * shows up in a word list, and the sentence still reads normally (decision 57).
+ */
+export function alignedOldText(oldInlines: readonly Inline[], newInlines: readonly Inline[]): string {
+  const newShown = { page: [] as string[], pageCount: [] as string[] };
+  for (const i of newInlines) if (i.kind === 'field') newShown[i.field].push(i.shown);
+  const used = { page: 0, pageCount: 0 };
+  return oldInlines.map((i) => (i.kind === 'text' ? i.text : newShown[i.field][used[i.field]++] ?? i.shown)).join('');
+}
+
 /** What is compared: a page field stands for itself, whatever number it shows. */
 export const comparedText = (inlines: readonly Inline[]) =>
   inlines.map((i) => (i.kind === 'text' ? i.text : i.field === 'page' ? '\u0001#\u0001' : '\u0001##\u0001')).join('');
@@ -40,7 +53,7 @@ function compareKind(kind: 'header' | 'footer', olds: readonly HeaderFooter[], n
   for (const s of slots) {
     const o = oldBySlot.get(s);
     const n = newBySlot.get(s);
-    const oldText = o ? shownText(o.inlines) : undefined;
+    const oldText = o ? (n ? alignedOldText(o.inlines, n.inlines) : shownText(o.inlines)) : undefined;
     const newText = n ? shownText(n.inlines) : undefined;
     if (o && n && normalizeText(comparedText(o.inlines), options) === normalizeText(comparedText(n.inlines), options)) continue;
     const same = `${o ? comparedText(o.inlines) : ''}\u0000${n ? comparedText(n.inlines) : ''}`;

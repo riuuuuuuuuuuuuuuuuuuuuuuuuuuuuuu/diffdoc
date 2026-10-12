@@ -11,8 +11,9 @@ export function compareProperties(oldDoc: DocumentModel, newDoc: DocumentModel):
   const names = [...new Set([...Object.keys(oldDoc.properties), ...Object.keys(newDoc.properties)])].sort();
   const cards: ChangeCard[] = [];
   for (const property of names) {
-    const oldValue = oldDoc.properties[property];
-    const newValue = newDoc.properties[property];
+    // Trimmed, and an empty value is the same as none (decision 59).
+    const oldValue = oldDoc.properties[property]?.trim() || undefined;
+    const newValue = newDoc.properties[property]?.trim() || undefined;
     if (oldValue === newValue) continue;
     cards.push({
       type: 'Modified', label: 'Document property changed', contentType: 'Metadata', significance: 'Major',

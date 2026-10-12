@@ -1,7 +1,8 @@
 # Answer key
 
-The 50 file pairs from SPEC.md section 10 (the 49 of Stage 1, plus
-`unsafe-06-docx-password`, added in Stage 4 by SPEC Stage 4 decision 47). `npm run eval` runs them all and
+The 53 file pairs from SPEC.md section 10 (the 49 of Stage 1, plus
+`unsafe-06-docx-password`, `docx-09-properties`, `docx-10-properties-ignored`
+and `unsafe-07-docx-pages`, added in Stage 4). `npm run eval` runs them all and
 reports missed changes and false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
@@ -158,6 +159,14 @@ by hand: a real Compound File with an agile EncryptionInfo stream and an
 EncryptedPackage stream, whose content is seeded random bytes in place of real
 ciphertext. The `file` command identifies it as "CDFV2 Encrypted". Every other
 generated file is byte-identical; `index.json` lists the new pair.
+
+**2026-10-12: three new Word pairs** (SPEC 3.7, Stage 4 decisions 34, 38, 41, 50).
+`docx-09-properties` (title and author differ), `docx-10-properties-ignored`
+(only dates, revision and "last modified by" differ: leave alone) and
+`unsafe-07-docx-pages` (301 pages from 300 hard breaks, app.xml claiming 5).
+`build_docx` gained `author`, `core_extra` and `app_pages`, whose defaults
+write exactly what it wrote before: every other generated file is
+byte-identical. Checked with python-docx.
 
 ## Decisions
 

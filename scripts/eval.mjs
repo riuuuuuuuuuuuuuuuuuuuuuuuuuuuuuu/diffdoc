@@ -181,7 +181,8 @@ function score(exp, outcome) {
   for (const want of exp.changes) {
     const candidates = [...unmatched].filter((k) => actual[k].label === want.label && actual[k].location === want.location);
     if (!candidates.length) { missed++; notes.push(`MISSED ${want.label} @ ${want.location}`); continue; }
-    const k = candidates[0];
+    // Several cards can share a label and a location ("Whole file"): prefer the one that matches in full.
+    const k = candidates.find((c) => differences(want, actual[c]).length === 0) ?? candidates[0];
     unmatched.delete(k);
     order.push(k);
     const wrong = differences(want, actual[k]);

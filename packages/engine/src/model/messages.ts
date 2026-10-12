@@ -25,6 +25,9 @@ export const MESSAGES = {
     `This file is ${sizeOverLimit(bytes, limitBytes)} MB. DiffDoc compares files up to ${Math.round(limitBytes / MB)} MB.` as const,
   tooManyPages: (pages: number) =>
     `This PDF has ${pages} pages. DiffDoc compares up to ${LIMITS.documentPages} pages.` as const,
+  /** The section 8 page message, for a Word file (SPEC Stage 4 decision 38). */
+  tooManyPagesWord: (pages: number) =>
+    `This Word file has ${pages} pages. DiffDoc compares up to ${LIMITS.documentPages} pages.` as const,
   cannotPair:
     "These two files can't be compared with each other. Choose two documents of the same type, two images, or two SVG files.",
   /** `extension` is a real extension, without its dot. */
@@ -57,7 +60,7 @@ type MessageText<K extends keyof typeof MESSAGES> = Text<(typeof MESSAGES)[K]>;
 
 /** Why a comparison stopped before producing a result. */
 export type RefusalMessage = MessageText<
-  | 'fileTooLarge' | 'tooManyPages' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
+  | 'fileTooLarge' | 'tooManyPages' | 'tooManyPagesWord' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
   | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe'
   | 'notBuiltYet' // TEMPORARY, see above
 >;

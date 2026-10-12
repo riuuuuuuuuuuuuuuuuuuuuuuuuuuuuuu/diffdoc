@@ -379,9 +379,12 @@ def zip_write(z, name, data):
     z.writestr(info, data)
 
 
-def build_docx(body, title, header=None, footer=None, images=None, huge_document_bytes=0):
+def build_docx(body, title, header=None, footer=None, images=None, huge_document_bytes=0,
+               author="DiffDoc answer key", core_extra="", app_pages=None):
     """body: list of XML fragments. header/footer: inner paragraph XML.
-    images: {rid: (filename, png_bytes)}. huge_document_bytes pads document.xml."""
+    images: {rid: (filename, png_bytes)}. huge_document_bytes pads document.xml.
+    author: dc:creator. core_extra: more core.xml elements (cp:lastModifiedBy,
+    cp:revision...). app_pages: the page count app.xml claims, or none."""
     images = images or {}
     ct = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -428,13 +431,15 @@ def build_docx(body, title, header=None, footer=None, images=None, huge_document
             '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
             'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
             'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
-            f"<dc:title>{xml_escape(title)}</dc:title><dc:creator>DiffDoc answer key</dc:creator>"
-            '<dcterms:created xsi:type="dcterms:W3CDTF">2026-01-01T00:00:00Z</dcterms:created>'
-            '<dcterms:modified xsi:type="dcterms:W3CDTF">2026-01-01T00:00:00Z</dcterms:modified>'
-            "</cp:coreProperties>")
+            f"<dc:title>{xml_escape(title)}</dc:title><dc:creator>{xml_escape(author)}</dc:creator>"
+            + (core_extra or (
+                '<dcterms:created xsi:type="dcterms:W3CDTF">2026-01-01T00:00:00Z</dcterms:created>'
+                '<dcterms:modified xsi:type="dcterms:W3CDTF">2026-01-01T00:00:00Z</dcterms:modified>'))
+            + "</cp:coreProperties>")
     app = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
            '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
-           "<Application>DiffDoc answer key generator</Application></Properties>")
+           "<Application>DiffDoc answer key generator</Application>"
+           + (f"<Pages>{app_pages}</Pages>" if app_pages is not None else "") + "</Properties>")
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
@@ -623,6 +628,33 @@ def gen_word():
              change("Heading added", "Text", 'Under "Timeline"', newValue=budget_h),
              change("Paragraph added", "Text", 'Under "Budget"', newValue=budget_p)]},
          notes=["Headings are unnumbered so the new section does not renumber the ones after it."])
+
+    # Added in Stage 4 Part B3 (SPEC 3.7, Stage 4 decisions 34 and 41).
+    plan_body = plan(timeline_old, plain_est)
+    emit("docx-09-properties", cat, "Document properties", "Document properties", "find-it",
+         ("old.docx", build_docx(plan_body, "Visitor centre plan", author="Ann Lee")),
+         ("new.docx", build_docx(plan_body, "Visitor centre plan, second draft", author="Bo Chan")),
+         {"changes": [
+             change("Document property changed", "Metadata", "Whole file", property="title",
+                    oldValue="Visitor centre plan", newValue="Visitor centre plan, second draft"),
+             change("Document property changed", "Metadata", "Whole file", property="author",
+                    oldValue="Ann Lee", newValue="Bo Chan")]},
+         notes=["Same body. Only the title and the author (dc:creator) differ: one Document "
+                "property changed per property, at Whole file (SPEC 3.7, Stage 4 decisions 34 and 41)."],
+         decisions=["Stage 4 decisions 34, 41"])
+
+    def dated(when, revision, editor):
+        return (f'<dcterms:created xsi:type="dcterms:W3CDTF">{when}</dcterms:created>'
+                f'<dcterms:modified xsi:type="dcterms:W3CDTF">{when}</dcterms:modified>'
+                f"<cp:lastModifiedBy>{editor}</cp:lastModifiedBy><cp:revision>{revision}</cp:revision>")
+    emit("docx-10-properties-ignored", cat, "Properties that are not compared", "Leave it alone",
+         "leave-alone",
+         ("old.docx", build_docx(plan_body, "Visitor centre plan", core_extra=dated("2026-01-01T00:00:00Z", 1, "Ann Lee"))),
+         ("new.docx", build_docx(plan_body, "Visitor centre plan", core_extra=dated("2026-03-15T09:30:00Z", 7, "Bo Chan"))),
+         {},
+         notes=["Same body, title and author. Only the created and modified dates, the revision "
+                "number and \"last modified by\" differ, which are never compared (Stage 4 decision 41)."],
+         decisions=["Stage 4 decision 41"])
 
 
 # --------------------------------------------------------------------------
@@ -1429,6 +1461,23 @@ def gen_unsafe_extra():
                 "and stream names, seeded random bytes in place of real ciphertext."],
          decisions=["Stage 4 decision 47"])
 
+    # 301 pages: one short paragraph per page, 300 hard page breaks between them.
+    # app.xml claims 5, so only counting the breaks finds the real number.
+    pages = []
+    for k in range(301):
+        if k:
+            pages.append(PAGE_BREAK)
+        pages.append(w_para(f"Page {k + 1} of the long report."))
+    emit("unsafe-07-docx-pages", cat, "Word file over the page limit", "Limits", "safety",
+         ("old.docx", build_docx(minutes, "Meeting minutes")),
+         ("new.docx", build_docx(pages, "Long report", app_pages=5)),
+         {"outcome": "refuse", "file": "new",
+          "message": "This Word file has 301 pages. DiffDoc compares up to 300 pages."},
+         notes=["new.docx has 301 pages: 300 hard page breaks between 301 one-line pages. Its "
+                "docProps/app.xml claims 5 pages. The limit uses the larger of the claim and the "
+                "counted pages (Stage 4 decisions 38 and 50), so it is refused with 301."],
+         decisions=["Stage 4 decisions 38, 50"])
+
 
 def main():
     if PAIRS_DIR.exists():
@@ -1441,7 +1490,7 @@ def main():
     gen_svg()
     gen_unsafe()
     gen_unsafe_extra()
-    assert len(INDEX) == 50, len(INDEX)
+    assert len(INDEX) == 53, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

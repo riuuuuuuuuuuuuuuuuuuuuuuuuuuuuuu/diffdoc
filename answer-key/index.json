@@ -1,10 +1,10 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 50,
+  "pairCount": 53,
   "kinds": {
-    "find-it": 37,
-    "leave-alone": 7,
-    "safety": 6
+    "find-it": 38,
+    "leave-alone": 8,
+    "safety": 7
   },
   "pairs": [
     {
@@ -166,6 +166,26 @@
       "new": "pairs/docx-08-section-added/new.docx",
       "expected": "pairs/docx-08-section-added/expected.json",
       "changeCount": 2
+    },
+    {
+      "id": "docx-09-properties",
+      "category": "Word",
+      "specRow": "Document properties",
+      "kind": "find-it",
+      "old": "pairs/docx-09-properties/old.docx",
+      "new": "pairs/docx-09-properties/new.docx",
+      "expected": "pairs/docx-09-properties/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "docx-10-properties-ignored",
+      "category": "Word",
+      "specRow": "Properties that are not compared",
+      "kind": "leave-alone",
+      "old": "pairs/docx-10-properties-ignored/old.docx",
+      "new": "pairs/docx-10-properties-ignored/new.docx",
+      "expected": "pairs/docx-10-properties-ignored/expected.json",
+      "changeCount": 0
     },
     {
       "id": "pdf-01-text-edited",
@@ -505,6 +525,16 @@
       "old": "pairs/unsafe-06-docx-password/old.docx",
       "new": "pairs/unsafe-06-docx-password/new.docx",
       "expected": "pairs/unsafe-06-docx-password/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-07-docx-pages",
+      "category": "Difficult and unsafe files",
+      "specRow": "Word file over the page limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-07-docx-pages/old.docx",
+      "new": "pairs/unsafe-07-docx-pages/new.docx",
+      "expected": "pairs/unsafe-07-docx-pages/expected.json",
       "changeCount": 0
     }
   ]

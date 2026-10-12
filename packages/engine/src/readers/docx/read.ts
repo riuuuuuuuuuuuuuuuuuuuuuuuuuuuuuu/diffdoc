@@ -7,8 +7,8 @@
 // heading above, else at the start of the document (SPEC section 5, Stage 4
 // decisions 39 and 42).
 //
-// Headers and footers are read per section (headers.ts). Not read yet:
-// document properties and the page limit (Part B3). Word stays off the site until
+// Headers and footers are read per section (headers.ts); document
+// properties and the page limit as properties.ts says. Word stays off the site until
 // they are (decision 51).
 
 import type { DocumentModel } from '../../model/document.ts';
@@ -21,20 +21,32 @@ import { bodyReader } from './body.ts';
 import { readNumbering } from './numbering.ts';
 import { readTheme } from './theme.ts';
 import { evenAndOddHeaders, readHeadersAndFooters } from './headers.ts';
+import { claimedPages, readCoreProperties } from './properties.ts';
+import { LIMITS } from '../../model/limits.ts';
+import { MESSAGES } from '../../model/messages.ts';
+import { ReadRefusal } from '../refusal.ts';
 
 export function readDocx(bytes: Uint8Array, name: string): DocumentModel {
   const pkg = openPackage(bytes);
   const main = mainDocument(pkg);
+  // The page limit (decisions 38 and 50): app.xml's claim alone can refuse before the body is read.
+  const packageRels = relationships(pkg, '');
+  const claimed = claimedPages(pkg, packageRels);
+  const tooMany = (pages: number) => new ReadRefusal(MESSAGES.tooManyPagesWord(pages));
+  if (claimed !== undefined && claimed > LIMITS.documentPages) throw tooMany(claimed);
   const related = relationships(pkg, main);
   const styles = readStyles(pkg, related.find((r) => r.type === `${RELATIONSHIP}/styles`)?.part);
   const numbering = readNumbering(pkg, related.find((r) => r.type === `${RELATIONSHIP}/numbering`)?.part);
   const theme = readTheme(pkg, related.find((r) => r.type === `${RELATIONSHIP}/theme`)?.part);
   const body = bodyReader(styles, numbering, theme);
   parsePart(pkg, main, body.handlers);
-  const { story, sections, pagesKnown, sectionFirstPage } = body.finish();
+  const { story, sections, pagesKnown, sectionFirstPage, pageCount } = body.finish();
+  const pages = Math.max(claimed ?? 0, pagesKnown ? pageCount : 0);
+  if (pages > LIMITS.documentPages) throw tooMany(pages);
   const evenPages = evenAndOddHeaders(pkg, related.find((r) => r.type === `${RELATIONSHIP}/settings`)?.part);
   const { headers, footers } = readHeadersAndFooters(
     { pkg, related, styles, numbering, theme, evenPages }, sections, pagesKnown ? sectionFirstPage : undefined);
-  const details: FileDetails = { name, sizeBytes: bytes.length, format: 'docx' };
-  return { kind: 'document', format: 'docx', details, properties: {}, story, headers, footers, pages: [] };
+  const details: FileDetails = { name, sizeBytes: bytes.length, format: 'docx', ...(pages > 0 ? { pageCount: pages } : {}) };
+  const properties = readCoreProperties(pkg, packageRels);
+  return { kind: 'document', format: 'docx', details, properties, story, headers, footers, pages: [] };
 }

@@ -112,3 +112,36 @@ test('the answer-key footer has real page fields', () => {
   assert.deepEqual(footer('old'), ['Page [page=1] of [pageCount=3]']);
   assert.deepEqual(footer('new'), ['Page [page=3] of [pageCount=3]']);
 });
+
+test('a page field compares equal whatever its number, and never shows in the word list (decision 57)', async () => {
+  const doc = (page: string, total: string, tail: string): DocxParts => ({
+    body: para('Body') + sect(ref('footer', 'f1')),
+    headers: [{ id: 'f1', kind: 'footer', body: `<w:p><w:r><w:t xml:space="preserve">Page </w:t></w:r>${field('PAGE', page)}`
+      + `<w:r><w:t xml:space="preserve"> of </w:t></w:r>${field('NUMPAGES', total)}<w:r><w:t xml:space="preserve"> · ${tail}</w:t></w:r></w:p>` }],
+  });
+  const changes = await compare(doc('3', '10', 'Confidential'), doc('4', '12', 'Internal'));
+  assert.equal(changes.length, 1);
+  const card = changes[0]!;
+  assert.equal(card.label, 'Footer changed');
+  assert.equal(card.oldValue, 'Page 4 of 12 · Confidential');
+  assert.equal(card.newValue, 'Page 4 of 12 · Internal');
+  if (card.label !== 'Footer changed') return;
+  const changed = (op: string) => card.detail.words.filter((w) => w.op === op).map((w) => w.text.trim());
+  assert.deepEqual(changed('removed'), ['Confidential']);
+  assert.deepEqual(changed('added'), ['Internal']);
+});
+
+test('the same holds for an edited body paragraph with a page field', async () => {
+  const doc = (n: string, word: string): DocxParts => ({ body: `<w:p><w:r><w:t xml:space="preserve">See page </w:t></w:r>${field('PAGE', n)}<w:r><w:t xml:space="preserve"> for the ${word} figures.</w:t></w:r></w:p>` });
+  const [card, ...rest] = await compare(doc('3', 'old'), doc('7', 'new'));
+  assert.equal(rest.length, 0);
+  assert.equal(card?.oldValue, 'See page 7 for the old figures.');
+  assert.deepEqual(card?.label === 'Text changed' && card.detail.words.filter((w) => w.op !== 'same').map((w) => w.text.trim()), ['old', 'new']);
+});
+
+test('when only one file knows its pages, a card uses the location of the side it is about (decision 58)', async () => {
+  const unpaged: DocxParts = { body: para('Keep this') + para('Gone soon') + para('Edit me now') };
+  const paged: DocxParts = { body: para('Keep this') + HARD + para('Edit me later') };
+  const changes = await compare(unpaged, paged);
+  assert.deepEqual(changes.map(brief), ['Paragraph removed @ Start of document', 'Text changed @ Page 2']);
+});

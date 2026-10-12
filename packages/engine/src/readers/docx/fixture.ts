@@ -88,6 +88,10 @@ export interface DocxParts {
   readonly headers?: readonly { readonly id: string; readonly kind: 'header' | 'footer'; readonly body: string }[];
   /** A settings part with w:evenAndOddHeaders. */
   readonly evenAndOddHeaders?: boolean;
+  /** The inside of cp:coreProperties (docProps/core.xml). */
+  readonly core?: string;
+  /** The inside of Properties (docProps/app.xml). */
+  readonly app?: string;
 }
 
 /** A small, valid Word file. */
@@ -106,7 +110,13 @@ export function buildDocx(parts: DocxParts): Uint8Array {
       + '<Default Extension="xml" ContentType="application/xml"/>'
       + `<Override PartName="/word/document.xml" ContentType="${type}"/></Types>` },
     { name: '_rels/.rels', data: '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-      + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
+      + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+      + (parts.core !== undefined ? '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' : '')
+      + (parts.app !== undefined ? '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>' : '')
+      + '</Relationships>' },
+    ...(parts.core !== undefined ? [{ name: 'docProps/core.xml', data: '<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+      + `xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">${parts.core}</cp:coreProperties>` }] : []),
+    ...(parts.app !== undefined ? [{ name: 'docProps/app.xml', data: `<?xml version="1.0"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">${parts.app}</Properties>` }] : []),
     { name: 'word/document.xml', data: documentXml(parts.body) },
     { name: 'word/_rels/document.xml.rels', data: `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>` },
     ...(parts.styles !== undefined ? [{ name: 'word/styles.xml', data: stylesXml(parts.styles) }] : []),

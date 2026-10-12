@@ -1,0 +1,29 @@
+{
+  "id": "unsafe-07-docx-pages",
+  "category": "Difficult and unsafe files",
+  "specRow": "Word file over the page limit",
+  "tests": "Limits",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 2873
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3755
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This Word file has 301 pages. DiffDoc compares up to 300 pages.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.docx has 301 pages: 300 hard page breaks between 301 one-line pages. Its docProps/app.xml claims 5 pages. The limit uses the larger of the claim and the counted pages (Stage 4 decisions 38 and 50), so it is refused with 301."
+  ],
+  "decisions": [
+    "Stage 4 decisions 38, 50"
+  ]
+}

@@ -39,7 +39,7 @@ import { normalizeText, onlyMinorDifferences, type CompareOptions } from './opti
 import { diffWords, tokenize } from './words.ts';
 import { align, alignSimple } from './align.ts';
 import { compareTableRows, sameTable, tableText } from './tables.ts';
-import { comparedText } from './headers.ts';
+import { alignedOldText, comparedText } from './headers.ts';
 
 export interface Progress {
   /** 0 to 1. */
@@ -318,20 +318,26 @@ export const SIMPLE: Algorithms = { align: alignSimple, matcher: matcherSimple }
 
 const CHANGED = { paragraph: 'Text changed', heading: 'Heading changed', listItem: 'List item changed' } as const;
 
-const textChanged = (from: Para, to: Para, options: CompareOptions, group?: GroupId): ChangeCard => ({
-  type: 'Modified', label: CHANGED[text(to).kind], contentType: 'Text',
-  significance: onlyMinorDifferences(from.text, to.text) ? 'Minor' : 'Major',
-  location: line(to), oldValue: from.text, newValue: to.text,
-  detail: { words: diffWords(from.text, to.text, options) },
-  ...(group ? { group } : {}),
-});
+/** The old block's text with its page fields showing the new block's numbers (decision 57). */
+const oldTextFor = (from: Para, to: Para) => (isTable(from) || isTable(to) ? from.text : alignedOldText(text(from).inlines, text(to).inlines));
+
+const textChanged = (from: Para, to: Para, options: CompareOptions, group?: GroupId): ChangeCard => {
+  const oldText = oldTextFor(from, to);
+  return {
+    type: 'Modified', label: CHANGED[text(to).kind], contentType: 'Text',
+    significance: onlyMinorDifferences(oldText, to.text) ? 'Minor' : 'Major',
+    location: line(to), oldValue: oldText, newValue: to.text,
+    detail: { words: diffWords(oldText, to.text, options) },
+    ...(group ? { group } : {}),
+  };
+};
 
 const MOVED = { paragraph: 'Paragraph moved', heading: 'Heading moved', listItem: 'List item moved' } as const;
 
 function movedCard(from: Para, to: Para, group?: GroupId): ChangeCard {
   return {
     type: 'Modified', label: MOVED[text(to).kind], contentType: 'Text', significance: 'Major',
-    location: line(to), oldLocation: line(from), oldValue: from.text, newValue: to.text,
+    location: line(to), oldLocation: line(from), oldValue: oldTextFor(from, to), newValue: to.text,
     ...(group ? { group } : {}),
   };
 }
