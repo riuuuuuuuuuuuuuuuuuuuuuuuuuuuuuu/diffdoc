@@ -11,3 +11,6 @@ answer-key/pairs/unsafe-05-over-every-limit/new.pdf
 
 # Build output
 apps/web/dist/
+
+# Local screenshots, never committed
+docs/screenshots/
