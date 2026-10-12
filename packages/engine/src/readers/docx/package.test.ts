@@ -174,3 +174,22 @@ test('the site compares Word now; PDF still gets the temporary message; Word pai
     assert.deepEqual(await compareFiles(a, other), { kind: 'refused', file: 'both', message: MESSAGES.cannotPair });
   }
 });
+
+test('a real repetitive Word file that packs better than 100 to 1, under 20 MB unpacked, is accepted (decision 62)', () => {
+  const cell = '<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p/></w:tc>';
+  const rows = Array.from({ length: 5000 }, () => `<w:tr>${cell.repeat(4)}</w:tr>`).join('');
+  const form = buildDocx({ body: `<w:p><w:r><w:t>Form</w:t></w:r></w:p><w:tbl>${rows}</w:tbl>` });
+  const pkg = openPackage(form);
+  let unpacked = 0;
+  pkg.read('word/document.xml', (c) => { unpacked += c.length; });
+  // Past the old 1 MB floor, under the new 20 MB one.
+  assert.ok(unpacked > 1_000_000 && unpacked < LIMITS.zipRatioAfterBytes, `unpacked ${unpacked}`);
+  const packedSize = form.length;
+  assert.ok(unpacked / packedSize > 100, `ratio ${(unpacked / packedSize).toFixed(0)} to 1`);
+  assert.equal(outcome(() => readDocx(form, 'form.docx')), 'read');
+});
+
+test('an entry that honestly declares more than 200 MB is refused before anything is unpacked', () => {
+  const huge = buildZip([{ name: 'word/document.xml', data: new Uint8Array(210_000_000) }]);
+  assert.equal(outcome(() => openPackage(huge)), UNSAFE);
+});

@@ -109,7 +109,7 @@ Approved (decision 40), and now in `limits.ts`:
 | --- | --- | --- |
 | Files in the zip | 2,000 | A real Word file has 10 to a few hundred parts. Read from the file list at the end, before anything is inflated |
 | Total unpacked size | 200 MB | Four times the 50 MB file limit. Images do not compress, so a 50 MB file of pictures unpacks to about 50 MB; text XML for 300 pages is a few tens of MB |
-| How well an entry is compressed | Over 100 to 1, once it has unpacked past 1 MB | Word XML compresses 5 to 30 to 1, rarely 60. The answer-key bomb is about 1,000 to 1 (1 MB to over 1 GiB) |
+| How well an entry is compressed | Over 100 to 1, once it has unpacked past 20 MB (decision 62; first 1 MB) | Word XML compresses 5 to 30 to 1, rarely 60. The answer-key bomb is about 1,000 to 1 (1 MB to over 1 GiB) |
 
 Decision 49 fixes how: fflate's synchronous streaming `Inflate` only (never
 its async functions, which start workers from blob URLs), 4 KB of packed data
