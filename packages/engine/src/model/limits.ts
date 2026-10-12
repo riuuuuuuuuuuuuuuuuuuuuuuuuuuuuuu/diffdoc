@@ -24,4 +24,6 @@ export const LIMITS = {
   zipRatioAfterBytes: 20_000_000,
   /** XML nested deeper than this is refused as unsafe (SPEC Stage 4 decision 48). */
   xmlMaxDepth: 256,
+  /** Characters of text a PDF may hold; more is refused as unsafe (SPEC Stage 4 decision 67). */
+  pdfMaxTextCharacters: 20_000_000,
 } as const;

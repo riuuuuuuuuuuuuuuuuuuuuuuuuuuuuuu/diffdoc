@@ -35,4 +35,7 @@ export default defineConfig({
   plugins: [react(), contentSecurityPolicy()],
   resolve: { alias: [{ find: /^decode-named-character-reference$/, replacement: ENTITY_DECODER }] },
   build: { target: 'es2022' },
+  // The comparison worker is an ES module, so code it imports on demand (pdf.js,
+  // only for PDFs: PERF-4) becomes separate files fetched from our own site.
+  worker: { format: 'es' },
 });
