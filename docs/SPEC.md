@@ -232,6 +232,7 @@ Every change, in every format, carries the same set of fields. This is what the 
 | PDF | Page 4 |
 | Word, when the page is known | Page 4 |
 | Word, when it isn't | Under "2. Timeline" (the nearest heading above) |
+| Word, when it isn't and no heading is above | Start of document (Stage 4 decision 39) |
 | Plain text and Markdown | Line 12 |
 | Headers and footers | Header, page 4 |
 | Tables | Table 2, row 5 |
@@ -433,9 +434,11 @@ Plain, specific, and never blaming the user. Each message says what happened and
 | --- | --- |
 | File too large | "This file is 82 MB. DiffDoc compares files up to 50 MB." |
 | Too many pages | "This PDF has 412 pages. DiffDoc compares up to 300 pages." |
+| Too many pages in a Word file | "This Word file has 412 pages. DiffDoc compares up to 300 pages." (Stage 4 decision 38) |
 | Files can't be paired | "These two files can't be compared with each other. Choose two documents of the same type, two images, or two SVG files." |
 | Unsupported format | "DiffDoc doesn't support .pptx files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." |
 | Password-protected PDF | "This PDF is password-protected, so DiffDoc can't open it. Remove the password and try again." |
+| Password-protected Word file | "This Word file is password-protected, so DiffDoc can't open it. Remove the password and try again." (Stage 4 decision 47) |
 | Damaged file | "This file is damaged and couldn't be opened." |
 | File that can't be opened safely | "This file couldn't be opened safely, so DiffDoc stopped." |
 | Identical files | "These two files are identical." |
@@ -451,7 +454,7 @@ Plain, specific, and never blaming the user. Each message says what happened and
 
 Naming these now stops them creeping in mid-build.
 
-- **Password-protected PDFs.** Clear message instead.
+- **Password-protected PDFs and Word files.** Clear message instead.
 - **Any format outside the eight.** The mockup's extra cards (PSD, RAW, EPUB, PPTX…) are removed.
 - **Word compared with PDF** (locked decision 6).
 - **OCR in any language but English** (locked decision 4). The step is built so a language can be added later.

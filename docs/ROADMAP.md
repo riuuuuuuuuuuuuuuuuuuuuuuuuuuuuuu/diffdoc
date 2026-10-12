@@ -316,7 +316,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 
 **Speed.** Show the first changes quickly, keep long lists smooth, load heavy tools only when needed, and set clear limits for phones.
 
-**Safety.** Protect against broken or harmful files: fake file types, booby-trapped Word files, SVGs with hidden code. Files DiffDoc can't open — damaged files and password-protected PDFs, which are out of scope for V1 — get a clear message naming the reason.
+**Safety.** Protect against broken or harmful files: fake file types, booby-trapped Word files, SVGs with hidden code. Files DiffDoc can't open — damaged files and password-protected PDFs and Word files, which are out of scope for V1 — get a clear message naming the reason.
 
 **Done when:** no file data leaves the device, harmful test files are handled safely, and speed targets are met.
 

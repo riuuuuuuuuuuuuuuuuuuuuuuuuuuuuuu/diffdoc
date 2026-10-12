@@ -1,10 +1,10 @@
 # Stage 4 plan: Word (Part B) and PDF (Part C)
 
-Part A is done: the shared language can describe headings, list items, tables,
-formatting, headers and footers, pages and document properties; the text
-comparer handles headings, list items, Style changed and Formatting changed;
-Markdown works end to end. This plan covers what is left of Stage 4. No code
-for Word or PDF exists yet.
+**State (2026-10-12): Part A (Markdown) and Part B (Word) are done; Part C
+(PDF) is next.** Word works on the website. Every Word pair in the answer key
+passes and is scored (docx-01 to 04, 06 to 10, unsafe-03, unsafe-06,
+unsafe-07); docx-05 (images in Word) stays with Stage 6. The decisions Part B
+made are SPEC Stage 4 decisions 45 to 61.
 
 Library facts below were checked against the npm registry and the published
 packages on 2026-10-11. Sizes are the package's own files, before our build
@@ -294,7 +294,10 @@ text matrix) is read but treated carefully; see risks.
 
 Each step is one commit, with tests, and keeps `npm run check` green.
 
-**Part B, Word**
+**Part B, Word (done)**
+
+Commits: d3d5024 (step 1), cd1b343 (2), 0d41491 (3), ac5f2cd (4), b0b921c (5),
+81f7d60 (6), 2885dcc (7), d1b0bf1 (8).
 
 1. Safe unzip: install fflate and saxes; chunked, counted inflation with the
    three limits (decisions 40, 49); the XML safety rules (48); the Word
@@ -314,9 +317,15 @@ Each step is one commit, with tests, and keeps `npm run check` green.
 7. Document properties from `docProps/core.xml`, the page count and the
    300-page check with the Word message.
 8. Word on the result screen: each row shows "p. 4" when its page is known
-   and nothing otherwise (decision 44).
+   and nothing otherwise (decision 44); tables as grids, headers and footers
+   as bands (decision 61); DOCX off NOT_BUILT_YET (decision 60).
 
-**Part C, PDF**
+Large-file timing (step 8): a 300-page Word file, 10.8 MB of XML (0.3 MB
+packed), 15,301 blocks including one 5,000-row table, against a copy with one
+paragraph and one cell edited: about 0.5 s to read each file, 6.0 s to
+compare, 7.0 s in all, 0.1 s to lay out the view.
+
+**Part C, PDF (next)**
 
 1. Install pdfjs-dist; open in our worker under the policy; password, damaged
    and 300-page refusals. `unsafe-01` passes. Remove PDF from NOT_BUILT_YET.
@@ -328,10 +337,9 @@ Each step is one commit, with tests, and keeps `npm run check` green.
 6. Document properties and careful PDF formatting.
 7. PDF on the result screen in the document views (picture views are Stage 6).
 
-Part B is split in three: B1 is steps 1 to 4, B2 steps 5 and 6, B3 steps 7 and 8 and
-taking DOCX off NOT_BUILT_YET. The temporary
-message and NOT_BUILT_YET disappear for DOCX at the end of B3 (decision 51)
-and for PDF in step C1. `pdf-04` to `pdf-07` (pages and layout) stay Stage 6 and
+Part B was split in three: B1 steps 1 to 4, B2 steps 5 and 6, B3 steps 7 and
+8 and taking DOCX off NOT_BUILT_YET, which happened at the end of B3
+(decisions 51 and 60). PDF leaves NOT_BUILT_YET in step C1. `pdf-04` to `pdf-07` (pages and layout) stay Stage 6 and
 `pdf-09` to `pdf-11` (scans) Stage 7.
 
 ---
