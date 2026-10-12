@@ -5,6 +5,7 @@
 import { parsePart, type Tag } from './xml.ts';
 import type { Package } from './package.ts';
 import { isW, toggle, wAttr } from './names.ts';
+import { RunPropsReader, type RunProps } from './format.ts';
 
 const MAX_CHAIN = 32;
 
@@ -24,15 +25,19 @@ export interface Style {
   readonly name?: string;
   readonly basedOn?: string;
   readonly paragraph: ParagraphProps;
+  /** The run formatting the style sets (w:rPr). */
+  readonly run: RunProps;
 }
 
 export interface Styles {
   readonly byId: ReadonlyMap<string, Style>;
   /** The style a paragraph without w:pStyle uses. */
   readonly defaultParagraph?: string;
+  /** Document defaults for runs (w:docDefaults/w:rPrDefault). */
+  readonly defaults: RunProps;
 }
 
-export const NO_STYLES: Styles = { byId: new Map() };
+export const NO_STYLES: Styles = { byId: new Map(), defaults: {} };
 
 /** Paragraph properties inside a w:pPr element, as its children arrive. */
 export class ParagraphPropsReader {
@@ -68,13 +73,19 @@ export function readStyles(pkg: Package, part: string | undefined): Styles {
   if (!part || !pkg.has(part)) return NO_STYLES;
   const byId = new Map<string, Style>();
   let defaultParagraph: string | undefined;
-  let current: { id: string; type: string; name?: string; basedOn?: string; pPr?: ParagraphPropsReader } | undefined;
+  let current: { id: string; type: string; name?: string; basedOn?: string; pPr?: ParagraphPropsReader; rPr?: RunPropsReader } | undefined;
   let inPPr = 0;
+  let inRPr = 0;
+  let inDefaults = false;
+  const defaults = new RunPropsReader();
   let skip = 0;
   parsePart(pkg, part, {
     open(tag, d) {
       if (skip) { skip++; return; }
       if (!isW(tag)) return;
+      if (tag.local === 'rPrDefault') { inDefaults = true; return; }
+      if (inDefaults && tag.local === 'rPr' && !inRPr) { inRPr = d; return; }
+      if (inDefaults && inRPr) { if (tag.local === 'rPrChange') skip = 1; else defaults.open(tag); return; }
       if (tag.local === 'style' && !current) {
         current = { id: wAttr(tag, 'styleId') ?? '', type: wAttr(tag, 'type') ?? 'paragraph' };
         if (current.type === 'paragraph' && ['1', 'true', 'on'].includes(wAttr(tag, 'default') ?? '')) defaultParagraph = current.id;
@@ -90,19 +101,27 @@ export function readStyles(pkg: Package, part: string | undefined): Styles {
       } else if (current && inPPr) {
         if (tag.local === 'pPrChange' || tag.local === 'rPr') { skip = 1; return; }
         current.pPr?.open(tag);
+      } else if (current && tag.local === 'rPr' && !inRPr) {
+        inRPr = d;
+        current.rPr = new RunPropsReader();
+      } else if (current && inRPr) {
+        if (tag.local === 'rPrChange') { skip = 1; return; }
+        current.rPr?.open(tag);
       }
     },
     close(tag, d) {
       if (skip) { skip--; return; }
       if (inPPr === d) inPPr = 0;
+      if (inRPr === d) inRPr = 0;
+      if (isW(tag) && tag.local === 'rPrDefault') inDefaults = false;
       if (current && isW(tag) && tag.local === 'style') {
-        const { pPr, ...rest } = current;
-        byId.set(current.id, { ...rest, paragraph: pPr?.props() ?? {} });
+        const { pPr, rPr, ...rest } = current;
+        byId.set(current.id, { ...rest, paragraph: pPr?.props() ?? {}, run: rPr?.result() ?? {} });
         current = undefined;
       }
     },
   });
-  return defaultParagraph !== undefined ? { byId, defaultParagraph } : { byId };
+  return { byId, defaults: defaults.result(), ...(defaultParagraph !== undefined ? { defaultParagraph } : {}) };
 }
 
 /** A style and the styles it is based on, nearest first. */

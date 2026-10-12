@@ -29,8 +29,7 @@ import type { Tag, XmlHandlers } from './xml.ts';
 import { MC, isW, toggle, wAttr } from './names.ts';
 import { ParagraphPropsReader, headingLevel, paragraphProp, type Styles } from './styles.ts';
 import type { Numbering } from './numbering.ts';
-
-const PLAIN: RunFormat = { bold: false, italic: false, underline: false };
+import { RunPropsReader, resolveFormat } from './format.ts';
 
 /** Elements whose content is never read: deleted text, old versions of properties, text boxes, control properties. */
 const SKIPPED = new Set([
@@ -92,6 +91,9 @@ export function bodyReader(styles: Styles, numbering: Numbering): { handlers: Xm
   let inPPr = 0;
   let inSectPr = 0;
   let sectionType: string | undefined;
+  let run: RunPropsReader | undefined;
+  let inRPr = 0;
+  let format: RunFormat | undefined;
   let inText = false;
   let inInstr = false;
   let text = '';
@@ -101,11 +103,14 @@ export function bodyReader(styles: Styles, numbering: Numbering): { handlers: Xm
     marks.push({ kind: 'content' });
     if (paragraph && paragraph.firstContent === undefined) paragraph.firstContent = marks.length - 1;
   };
+  /** The current run's format, worked out once per run from its properties and the paragraph's style. */
+  const currentFormat = (): RunFormat => (format ??= resolveFormat(styles, paragraph?.styleId, run?.result() ?? {}));
   const addText = (value: string) => {
     if (!paragraph || value === '' || !textAllowed()) return;
+    const f = currentFormat();
     const last = paragraph.inlines.at(-1);
-    if (last?.kind === 'text') paragraph.inlines[paragraph.inlines.length - 1] = { ...last, text: last.text + value };
-    else paragraph.inlines.push({ kind: 'text', text: value, format: PLAIN });
+    if (last?.kind === 'text' && sameFormat(last.format, f)) paragraph.inlines[paragraph.inlines.length - 1] = { ...last, text: last.text + value };
+    else paragraph.inlines.push({ kind: 'text', text: value, format: f });
     content();
   };
 
@@ -147,6 +152,10 @@ export function bodyReader(styles: Styles, numbering: Numbering): { handlers: Xm
         paragraph?.props.open(tag);
         return;
       }
+
+      if (name === 'r') { run = new RunPropsReader(); format = undefined; return; }
+      if (name === 'rPr' && run && !inRPr) { inRPr = depth; return; }
+      if (inRPr) { run?.open(tag); return; }
 
       switch (name) {
         case 't': inText = true; text = ''; break;
@@ -196,6 +205,9 @@ export function bodyReader(styles: Styles, numbering: Numbering): { handlers: Xm
       if (inSectPr) return;
       if (inPPr === depth) { inPPr = 0; return; }
       if (inPPr) return;
+      if (inRPr === depth) { inRPr = 0; format = undefined; return; }
+      if (inRPr) return;
+      if (name === 'r') { run = undefined; format = undefined; return; }
       if (name === 't' && inText) { inText = false; addText(text); return; }
       if (name === 'instrText') { inInstr = false; return; }
       if (name === 'fldSimple') { fields.pop(); return; }
@@ -272,3 +284,7 @@ export function resolvePages(marks: readonly (Mark | undefined)[], sectionTypes:
   });
   return { known: boundaries > 0, count: page, pageAt };
 }
+
+const sameFormat = (a: RunFormat, b: RunFormat) =>
+  a.bold === b.bold && a.italic === b.italic && a.underline === b.underline
+  && a.font === b.font && a.size === b.size && a.colour === b.colour;

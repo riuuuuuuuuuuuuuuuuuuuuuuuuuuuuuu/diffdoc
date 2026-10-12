@@ -148,7 +148,8 @@ gets "This file is damaged and couldn't be opened."
 - Formatting: run properties, over character style, over paragraph style, over
   document defaults. Colour "automatic" when none is set. Card values follow
   decision 37: wording for bold, italic and underline; the property's own old
-  and new values for font, size and colour.
+  and new values for font, size and colour, written as decision 53 says.
+  Bold and italic are toggles (paragraph and character style cancel out).
 - Lists: a bullet becoming a number, or a change of nesting depth, is not
   reported (decision 43, a known limit).
 - Tables: rows and cells in order. The first row names the columns for Table

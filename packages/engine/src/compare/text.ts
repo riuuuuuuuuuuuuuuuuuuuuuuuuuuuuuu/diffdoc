@@ -316,6 +316,16 @@ function movedCard(from: Para, to: Para, group?: GroupId): ChangeCard {
 
 const PROPERTIES: readonly FormattingProperty[] = ['bold', 'italic', 'underline', 'font', 'size', 'colour'];
 
+/** A property's value as a Formatting changed card shows it (decisions 37 and 53). */
+function valueOf(property: FormattingProperty, format: RunFormat): string {
+  switch (property) {
+    case 'colour': return format.colour ?? 'automatic';
+    case 'size': return format.size === undefined ? 'default' : `${format.size} pt`;
+    case 'font': return format.font ?? 'default';
+    default: return String(format[property]);
+  }
+}
+
 /** Each character's format, or undefined for characters a page field shows. */
 function charFormats(block: TextBlock): (RunFormat | undefined)[] {
   return block.inlines.flatMap((i) => (i.kind === 'text' ? [...i.text].map(() => i.format) : [...i.shown].map(() => undefined)));
@@ -329,8 +339,13 @@ function charFormats(block: TextBlock): (RunFormat | undefined)[] {
  *   differs: "deadline" turned bold is one card naming bold. Only words that
  *   are in both blocks are compared; added and removed words are the word
  *   diff's business. Formatting is Minor: it is what the formatting-only
- *   switch hides (NAV-7).
- * Both carry the old and new wording of the block as their values.
+ *   switch hides (NAV-7). A stretch also ends where the old or new value
+ *   changes, so each card has one old and one new value.
+ * Values (Stage 4 decision 37): Style changed, and Formatting changed for
+ * bold, italic and underline, carry the block's old and new wording. For
+ * font, size and colour they carry the property's own old and new values:
+ * "#FF0000" or "automatic" for colour, "11 pt" for size, the font's name,
+ * and "default" for a font or size the file does not set (decision 53).
  */
 function styleAndFormatting(from: Para, to: Para): ChangeCard[] {
   const cards: ChangeCard[] = [];
@@ -344,8 +359,8 @@ function styleAndFormatting(from: Para, to: Para): ChangeCard[] {
   }
   const oldFormats = charFormats(from.block);
   const newFormats = charFormats(to.block);
-  // Characters of the new text whose format differs from the old, per property.
-  const differs = new Map<FormattingProperty, boolean[]>(PROPERTIES.map((p) => [p, []]));
+  // Characters of the new text whose format differs from the old, per property: the old and new value.
+  const differs = new Map<FormattingProperty, (readonly [string, string] | undefined)[]>(PROPERTIES.map((p) => [p, []]));
   let oi = 0;
   let ni = 0;
   for (const part of diffWords(from.text, to.text, {})) {
@@ -356,21 +371,28 @@ function styleAndFormatting(from: Para, to: Para): ChangeCard[] {
       const x = oldFormats[oi];
       const y = newFormats[ni];
       if (!x || !y) continue;
-      for (const property of PROPERTIES) if (x[property] !== y[property]) differs.get(property)![ni] = true;
+      for (const property of PROPERTIES) {
+        if (x[property] !== y[property]) differs.get(property)![ni] = [valueOf(property, x), valueOf(property, y)];
+      }
     }
   }
   const chars = [...to.text];
   for (const property of PROPERTIES) {
     const marks = differs.get(property)!;
+    const same = (a: readonly [string, string] | undefined, b: readonly [string, string] | undefined) =>
+      a !== undefined && b !== undefined && a[0] === b[0] && a[1] === b[1];
     for (let start = 0; start < chars.length; start++) {
-      if (!marks[start]) continue;
+      const values = marks[start];
+      if (!values) continue;
       let end = start;
-      while (end + 1 < chars.length && marks[end + 1]) end++;
+      while (end + 1 < chars.length && same(marks[end + 1], values)) end++;
       const text = chars.slice(start, end + 1).join('').trim();
       if (text) {
+        const wording = property === 'bold' || property === 'italic' || property === 'underline';
         cards.push({
           type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor',
-          location: line(to), oldValue: from.text, newValue: to.text, detail: { property, text },
+          location: line(to), oldValue: wording ? from.text : values[0], newValue: wording ? to.text : values[1],
+          detail: { property, text },
         });
       }
       start = end;
