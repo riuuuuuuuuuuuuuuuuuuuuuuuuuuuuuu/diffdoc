@@ -336,12 +336,17 @@ decision 51 did for Word).
   for PDFs; password, damaged, unsafe and page-limit refusals before any text
   is read; each page's lines of text with positions; properties; the
   character cap; cancel and clean-up. `unsafe-01` passes. Decisions 65 to 71.
-- **C2 (next):** paragraphs from lines on a single-column page with page
-  locations (`pdf-01`); reading order with column cuts (`pdf-03`); one
-  continuous story across pages (`pdf-02`); headers and footers (`pdf-08`);
-  property and story cards through the normal comparer.
-- **C3:** PDF in the document views, and PDF off NOT_BUILT_YET once all of
-  Part C passes. Picture views stay Stage 6.
+- **C2 (done):** a page pdf.js could not fully read refuses the file; lines
+  into paragraphs in reading order (columns by recursive cuts); repeated
+  headers and footers with page numbers as page fields; one story across
+  pages and columns; cards through the normal comparer with "Page N"
+  locations; property cards; notice flags as data. pdf-01, pdf-02, pdf-03 and
+  pdf-08 pass. pdf.js was proved to run in the built browser worker under the
+  real security policy (Chromium; Firefox and Safari are checked in Stage 10).
+  Decisions 72 to 79. A 300-page PDF compares in about 4 seconds.
+- **C3 (next):** the PDF notices on the result screen (decision 77), PDF in
+  the document views with "p. N" on each row, and PDF off NOT_BUILT_YET once
+  all of Part C passes. Picture views stay Stage 6.
 
 Part B was split in three: B1 steps 1 to 4, B2 steps 5 and 6, B3 steps 7 and
 8 and taking DOCX off NOT_BUILT_YET, which happened at the end of B3

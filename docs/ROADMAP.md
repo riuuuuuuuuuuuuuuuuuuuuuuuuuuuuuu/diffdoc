@@ -223,7 +223,7 @@ Documents are about words. Images need eyes. We build this once and reuse it lat
 
 With the eyes built, we connect them to the other formats.
 
-**PDF pages and layout.** DiffDoc now also looks at each page as a picture, which catches what the text alone misses:
+**PDF pages and layout.** DiffDoc now also looks at each page as a picture, which catches what the text alone misses (and the PDF notice that pictures and page layout are not compared is removed):
 - a page added or removed
 - **pages put in a different order**, shown as "Page moved", not as everything changing
 - an image swapped ("Image changed — Page 7")
@@ -252,6 +252,7 @@ Some PDFs are just photos of paper, with no real text inside. OCR means **readin
 - Feed that text into the same comparer from Stage 3.
 - Make sure small reading mistakes don't show up as fake changes, and mark changes the reader was unsure about.
 - Support a scanned file on one side and a normal digital file on the other.
+- Remove the PDF notice about pages with no readable text, once those pages are read.
 
 **Why now?** OCR needs both the page pictures (Stage 6) and the text comparer (Stage 3), so it can only come after them.
 
@@ -315,7 +316,7 @@ Add a visible "Processed on your device" message and a plain-language privacy pa
 
 It only runs if the user agrees, every time. Files are processed and deleted straight away, and nothing is stored. Without the helper, those cases get a clear message instead of a broken result.
 
-**Speed.** Show the first changes quickly, keep long lists smooth, load heavy tools only when needed, and set clear limits for phones. Comparing two 300-page Word files with about 15,000 blocks takes about 6 seconds on the development machine; make it faster and check it on a phone.
+**Speed.** Show the first changes quickly, keep long lists smooth, load heavy tools only when needed, and set clear limits for phones. Comparing two 300-page Word files with about 15,000 blocks takes about 6 seconds on the development machine; make it faster and check it on a phone. Serve pdf.js character maps from our own site if needed, and check the PDF reader in the browser worker in Firefox and Safari.
 
 **Safety.** Protect against broken or harmful files: fake file types, booby-trapped Word files, SVGs with hidden code. Files DiffDoc can't open — damaged files and password-protected PDFs and Word files, which are out of scope for V1 — get a clear message naming the reason.
 
