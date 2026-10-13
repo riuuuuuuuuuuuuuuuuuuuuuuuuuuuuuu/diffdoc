@@ -2,6 +2,7 @@
 
 import type { AreaCard, ChangeCard } from './change.ts';
 import type { FileDetails } from './file.ts';
+import type { NotCompared } from './document.ts';
 import type { NoticeMessage, RefusalMessage } from './messages.ts';
 
 export interface ComparisonResult {
@@ -13,6 +14,8 @@ export interface ComparisonResult {
   /** SPEC 3.11, old and new side by side. */
   readonly fileDetails: { readonly old: FileDetails; readonly new: FileDetails };
   readonly notices: readonly NoticeMessage[];
+  /** PDF: what the files have that is not compared (decision 77). Data only for now; never counted. */
+  readonly notCompared?: readonly NotCompared[];
 }
 
 export interface Refusal {

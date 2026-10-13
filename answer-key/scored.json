@@ -23,6 +23,10 @@
     "docx-09-properties",
     "docx-10-properties-ignored",
     "unsafe-07-docx-pages",
-    "unsafe-01-damaged-pdf"
+    "unsafe-01-damaged-pdf",
+    "pdf-01-text-edited",
+    "pdf-02-text-reflowed",
+    "pdf-03-two-columns",
+    "pdf-08-header-footer-edited"
   ]
 }

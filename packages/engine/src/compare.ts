@@ -4,7 +4,7 @@ import { checkFiles, type InputFile } from './intake/intake.ts';
 import { readTxt } from './readers/txt/read.ts';
 import { readMd } from './readers/md/read.ts';
 import { readDocx } from './readers/docx/read.ts';
-import { readPdfText } from './readers/pdf/read.ts';
+import { readPdf } from './readers/pdf/read.ts';
 import { ReadRefusal } from './readers/refusal.ts';
 import type { DocumentModel } from './model/document.ts';
 import { compareText } from './compare/text.ts';
@@ -57,9 +57,15 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /** Read one side, turning a reader's refusal (damaged, unsafe, password) into a refusal of that file. */
-function readSide(format: FileFormat, file: InputFile, side: 'old' | 'new'): DocumentModel | Refusal {
+/** Readers that read in steps, so they can be cancelled between them (PDF, page by page). */
+const ASYNC_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: string, signal?: AbortSignal) => Promise<DocumentModel>>> = {
+  pdf: (bytes, name, signal) => readPdf(bytes, name, signal ? { signal } : {}),
+};
+
+async function readSide(format: FileFormat, file: InputFile, side: 'old' | 'new', signal?: AbortSignal): Promise<DocumentModel | Refusal> {
   try {
-    const doc = readDocument(format, file.bytes, file.name);
+    const reader = ASYNC_READERS[format];
+    const doc = reader ? await reader(file.bytes, file.name, signal) : readDocument(format, file.bytes, file.name);
     // Pairing (locked decision 6) and NOT_BUILT_YET leave only formats with a reader here.
     if (!doc) throw new Error(`no reader for ${format}`);
     return doc;
@@ -98,26 +104,14 @@ async function run(
   if (intake.kind === 'refused') return intake;
   progress(0.05);
 
-  if (unfinished && intake.old === 'pdf' && intake.new === 'pdf') {
-    // Part C1 (decision 69): only the PDF reader's refusals come out; PDF text is not compared yet.
-    for (const [file, side] of [[oldFile, 'old'], [newFile, 'new']] as const) {
-      try {
-        await readPdfText(file.bytes, hooks.signal ? { signal: hooks.signal } : {});
-      } catch (error) {
-        if (error instanceof ReadRefusal) return { kind: 'refused', file: side, message: error.refusal };
-        throw error;
-      }
-    }
-    return { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet };
-  }
-  const built = (format: FileFormat) => !(format in NOT_BUILT_YET) || (unfinished && format in DOCUMENT_READERS);
+  const built = (format: FileFormat) => !(format in NOT_BUILT_YET) || (unfinished && (format in DOCUMENT_READERS || format in ASYNC_READERS));
   if (!built(intake.old) || !built(intake.new)) {
     // TEMPORARY, see NOT_BUILT_YET.
     return { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet };
   }
-  const oldDoc = readSide(intake.old, oldFile, 'old');
+  const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal);
   if (oldDoc.kind === 'refused') return oldDoc;
-  const newDoc = readSide(intake.new, newFile, 'new');
+  const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal);
   if (newDoc.kind === 'refused') return newDoc;
   hooks.onDocuments?.(oldDoc, newDoc);
   progress(0.2);
@@ -129,18 +123,22 @@ async function run(
     ...compareText(oldDoc, newDoc, options, (f) => progress(0.2 + 0.8 * f)),
   ];
   const notices: NoticeMessage[] = [];
-  if (sameBytes(oldFile.bytes, newFile.bytes)) notices.push(MESSAGES.identical);
+  const identical = sameBytes(oldFile.bytes, newFile.bytes);
+  // Decisions 64 and 77: what either file has that is not compared. Never a change, never counted.
+  const notCompared = new Set([...(oldDoc.notCompared ?? []), ...(newDoc.notCompared ?? [])]);
+  if (identical) notices.push(MESSAGES.identical);
   else {
     if (changes.length === 0) notices.push(MESSAGES.noDifferences);
-    // Decision 64: what either Word file has that is not compared. Never a change, never counted.
-    const notCompared = new Set([...(oldDoc.notCompared ?? []), ...(newDoc.notCompared ?? [])]);
     if (notCompared.has('pictures')) notices.push(MESSAGES.wordPicturesNotCompared);
     if (notCompared.has('notes')) notices.push(MESSAGES.wordNotesNotCompared);
   }
+  // PDF only, for now: the flags themselves, which C3 turns into words on the screen.
+  const pdfFlags = [...notCompared].filter((f) => f.startsWith('pdf'));
   return {
     kind: 'result',
     changes,
     fileDetails: { old: oldDoc.details, new: newDoc.details },
     notices,
+    ...(pdfFlags.length && !identical ? { notCompared: pdfFlags } : {}),
   };
 }

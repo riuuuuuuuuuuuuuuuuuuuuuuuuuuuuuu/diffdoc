@@ -86,6 +86,14 @@ export interface DocumentImage {
 
 export type Block = Heading | Paragraph | ListItem | Table | DocumentImage;
 
+/**
+ * What a document has that DiffDoc does not compare (decisions 64 and 77).
+ * Word: "pictures" (until Stage 6), "notes" (never). PDF:
+ * "pdfPicturesAndLayout" (always, until Stage 6), "pdfPagesWithoutText" (a page
+ * with no readable text, maybe a scan, until Stage 7).
+ */
+export type NotCompared = 'pictures' | 'notes' | 'pdfPicturesAndLayout' | 'pdfPagesWithoutText';
+
 /** A header or footer, kept apart from the main text (DOC-8). */
 export interface HeaderFooter {
   readonly kind: 'header' | 'footer';
@@ -129,5 +137,5 @@ export interface DocumentModel {
    * pictures inside Word; "notes" (footnotes, endnotes, comments, text boxes) is
    * permanent (decision 52).
    */
-  readonly notCompared?: readonly ('pictures' | 'notes')[];
+  readonly notCompared?: readonly NotCompared[];
 }

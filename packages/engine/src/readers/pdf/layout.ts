@@ -1,0 +1,286 @@
+// PDF lines into the shared language (Part C2; SPEC Stage 4 decisions 73 to 79).
+//
+// 1. Headers and footers: lines in the top or bottom HEADER_BAND of the page
+//    whose text (numbers aside) repeats on at least HEADER_SHARE of the pages,
+//    and on HEADER_MIN_PAGES pages, are taken out of the body. Numbers in them
+//    that are the page number become page fields (decision 75).
+// 2. Reading order: each page's body is cut recursively, at column gaps
+//    first (vertical strips with no text) and otherwise at the widest
+//    paragraph gap, and the pieces are read top to bottom, left to right.
+// 3. Paragraphs: inside a piece, a step bigger than PARAGRAPH_GAP times the
+//    page's normal line step, or an indent, starts a paragraph. Lines join
+//    with a space; a hyphen at a line end before a lowercase letter is dropped.
+// 4. One story: a paragraph that runs on past a column or page break is
+//    joined with the next one (decision 76). A paragraph's page is the page
+//    where it starts. Every block is a plain paragraph: no headings, lists or
+//    formatting are guessed from a PDF (decision 74).
+
+import type { Block, DocumentModel, HeaderFooter, Inline, PageInfo, RunFormat } from '../../model/document.ts';
+import type { PdfLine, PdfPageText, PdfText } from './read.ts';
+import {
+  COLUMN_GAP, DEFAULT_STEP, FULL_LINE, HEADER_BAND, HEADER_MIN_PAGES, HEADER_SHARE, INDENT, MIN_COLUMN_LINES, MIN_STEPS,
+  PARAGRAPH_GAP, SAME_LINE, STEP_RANGE,
+} from './thresholds.ts';
+
+const PLAIN: RunFormat = { bold: false, italic: false, underline: false };
+
+const median = (values: readonly number[]) => {
+  if (!values.length) return undefined;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)]!;
+};
+
+// ---------------------------------------------------------------- headers and footers
+
+/** A line's text with every number made the same, so a header reads the same on every page. */
+const shape = (text: string) => text.replace(/\d+/g, '#');
+
+interface Band { readonly kind: 'header' | 'footer'; readonly lines: Map<number, PdfLine[]> }
+
+/**
+ * Takes the repeated header and footer lines out of the pages (decision 75).
+ * Returns the body lines per page and, per kind, the lines on each page.
+ */
+export function splitHeadersFooters(pages: readonly PdfPageText[]): { body: PdfLine[][]; bands: Band[] } {
+  const inBand = (page: PdfPageText, line: PdfLine, kind: 'header' | 'footer') =>
+    kind === 'header' ? line.baseline >= page.height * (1 - HEADER_BAND) : line.baseline <= page.height * HEADER_BAND;
+  const taken = pages.map(() => new Set<PdfLine>());
+  const bands: Band[] = [];
+  const needed = Math.max(HEADER_MIN_PAGES, Math.ceil(HEADER_SHARE * pages.length));
+  for (const kind of ['header', 'footer'] as const) {
+    // Which pages each shape appears on, in this band.
+    const shapes = new Map<string, Set<number>>();
+    pages.forEach((page, k) => {
+      for (const line of page.lines) {
+        if (!inBand(page, line, kind)) continue;
+        const key = shape(line.text);
+        const on = shapes.get(key) ?? new Set<number>();
+        on.add(k);
+        shapes.set(key, on);
+      }
+    });
+    const repeated = new Set([...shapes].filter(([, on]) => on.size >= needed).map(([key]) => key));
+    const lines = new Map<number, PdfLine[]>();
+    pages.forEach((page, k) => {
+      const mine = page.lines.filter((line) => inBand(page, line, kind) && repeated.has(shape(line.text)));
+      if (!mine.length) return;
+      for (const line of mine) taken[k]!.add(line);
+      lines.set(page.number, mine);
+    });
+    bands.push({ kind, lines });
+  }
+  return { body: pages.map((page, k) => page.lines.filter((line) => !taken[k]!.has(line))), bands };
+}
+
+/**
+ * The header or footer as one HeaderFooter: its lines on the first page it
+ * appears on, numbered section 1, default variant, so the Word comparer
+ * compares it (decision 75). A number is a page field when it equals its
+ * page's number, or when the number at that spot counts up by one from page
+ * to page (a file that starts at page 5 still works); any other number is text.
+ */
+export function bandToHeaderFooter(band: Band): HeaderFooter | undefined {
+  const pages = [...band.lines.keys()].sort((a, b) => a - b);
+  const first = pages[0];
+  if (first === undefined) return undefined;
+  const firstLines = band.lines.get(first)!;
+  const isPageNumber = (line: PdfLine, run: number): boolean => {
+    const key = shape(line.text);
+    const seen = pages.flatMap((p) => {
+      const same = band.lines.get(p)!.find((l) => shape(l.text) === key);
+      const value = same ? Number(same.text.match(/\d+/g)?.[run]) : NaN;
+      return Number.isFinite(value) ? [{ page: p, value }] : [];
+    });
+    if (seen.length < 2) return false;
+    if (seen.every((s) => s.value === s.page)) return true;
+    return seen.every((s, k) => k === 0 || s.value - seen[k - 1]!.value === s.page - seen[k - 1]!.page);
+  };
+  const inlines: Inline[] = [];
+  firstLines.forEach((line, k) => {
+    if (k > 0) inlines.push({ kind: 'text', text: '\n', format: PLAIN });
+    let run = 0;
+    let at = 0;
+    for (const match of line.text.matchAll(/\d+/g)) {
+      const index = match.index ?? 0;
+      if (isPageNumber(line, run)) {
+        if (index > at) inlines.push({ kind: 'text', text: line.text.slice(at, index), format: PLAIN });
+        inlines.push({ kind: 'field', field: 'page', shown: match[0] });
+        at = index + match[0].length;
+      }
+      run++;
+    }
+    if (at < line.text.length) inlines.push({ kind: 'text', text: line.text.slice(at), format: PLAIN });
+  });
+  return { kind: band.kind, section: 1, variant: 'default', page: first, inlines };
+}
+
+// ---------------------------------------------------------------- reading order
+
+/**
+ * The document's normal line step: the typical distance from one baseline to
+ * the next, measured on each page. Steps outside STEP_RANGE times the font
+ * size are gaps or overlaps, not line steps; with fewer than MIN_STEPS
+ * samples, a usual single spacing (DEFAULT_STEP times the font size) is used.
+ */
+export function lineStep(pages: readonly (readonly PdfLine[])[]): number {
+  const size = median(pages.flat().map((l) => l.fontSize)) ?? 12;
+  const steps: number[] = [];
+  for (const lines of pages) {
+    const baselines = [...new Set(lines.map((l) => Math.round(l.baseline * 10) / 10))].sort((a, b) => b - a);
+    for (let k = 1; k < baselines.length; k++) {
+      const d = baselines[k - 1]! - baselines[k]!;
+      if (d >= STEP_RANGE[0] * size && d <= STEP_RANGE[1] * size) steps.push(d);
+    }
+  }
+  return steps.length >= MIN_STEPS ? median(steps)! : DEFAULT_STEP * size;
+}
+
+/**
+ * Cuts a region into pieces in reading order (decision 73): at the widest
+ * column gap if there is one, else at the widest paragraph gap; recursively.
+ * A region of one column is never cut vertically.
+ */
+export function readingOrder(lines: readonly PdfLine[], step: number, size: number): PdfLine[][] {
+  if (lines.length <= 1) return [lines.slice()];
+  // Vertical: strips of x that no line covers.
+  const spans = lines.map((l) => [l.x, l.x + l.width] as const).sort((a, b) => a[0] - b[0]);
+  let best: { at: number; width: number } | undefined;
+  let reach = spans[0]![1];
+  for (const [start, end] of spans.slice(1)) {
+    const gap = start - reach;
+    if (gap >= COLUMN_GAP * size && (!best || gap > best.width)) {
+      const cut = reach + gap / 2;
+      const left = lines.filter((l) => l.x + l.width <= cut).length;
+      if (left >= MIN_COLUMN_LINES && lines.length - left >= MIN_COLUMN_LINES) best = { at: cut, width: gap };
+    }
+    reach = Math.max(reach, end);
+  }
+  if (best) {
+    const cut = best.at;
+    return [
+      ...readingOrder(lines.filter((l) => l.x + l.width <= cut), step, size),
+      ...readingOrder(lines.filter((l) => l.x + l.width > cut), step, size),
+    ];
+  }
+  // Horizontal: the widest step between rows, if it is a paragraph gap.
+  const rows = [...lines].sort((a, b) => b.baseline - a.baseline);
+  let cutAt = -1;
+  let widest = PARAGRAPH_GAP * step;
+  for (let k = 1; k < rows.length; k++) {
+    const gap = rows[k - 1]!.baseline - rows[k]!.baseline;
+    if (gap > widest && gap > SAME_LINE * rows[k]!.fontSize) { widest = gap; cutAt = k; }
+  }
+  if (cutAt > 0) {
+    return [...readingOrder(rows.slice(0, cutAt), step, size), ...readingOrder(rows.slice(cutAt), step, size)];
+  }
+  return [rows.sort((a, b) => b.baseline - a.baseline || a.x - b.x)];
+}
+
+// ---------------------------------------------------------------- paragraphs and story
+
+export interface PdfParagraph {
+  text: string;
+  /** The page it starts on. */
+  readonly page: number;
+  /** Its last line, and the widest line of the piece it is in: to tell whether it runs on. */
+  lastWidth: number;
+  pieceWidth: number;
+}
+
+const endsSentence = (text: string) => /[.!?:;…"”’)\]]\s*$/.test(text);
+const startsLower = (text: string) => /^\p{Ll}/u.test(text);
+
+/** Joins two pieces of running text: a hyphen at the end before a lowercase letter is dropped. */
+export function joinText(before: string, after: string): string {
+  if (/\p{L}-$/u.test(before) && startsLower(after)) return before.slice(0, -1) + after;
+  return `${before} ${after}`;
+}
+
+/** One piece's lines as paragraphs (decision 73). */
+export function paragraphsOf(piece: readonly PdfLine[], page: number, step: number, columnWidth = 0): PdfParagraph[] {
+  const out: PdfParagraph[] = [];
+  const pieceWidth = Math.max(columnWidth, ...piece.map((l) => l.width));
+  let prev: PdfLine | undefined;
+  for (const line of piece) {
+    const gap = prev ? prev.baseline - line.baseline : 0;
+    const indent = prev ? line.x - prev.x > INDENT * line.fontSize : false;
+    const current = out.at(-1);
+    if (!current || gap > PARAGRAPH_GAP * step || indent) {
+      out.push({ text: line.text, page, lastWidth: line.width, pieceWidth });
+    } else {
+      current.text = joinText(current.text, line.text);
+      current.lastWidth = line.width;
+    }
+    prev = line;
+  }
+  return out;
+}
+
+/**
+ * Whether a paragraph runs on into the next one across a column or page
+ * break (decision 76): the next starts in lowercase, or the paragraph ends
+ * without a full stop or similar on a line that runs to the end of the line.
+ */
+export function runsOn(before: PdfParagraph, after: PdfParagraph): boolean {
+  if (startsLower(after.text)) return true;
+  return !endsSentence(before.text) && before.lastWidth >= FULL_LINE * before.pieceWidth;
+}
+
+/** Every page's body as one story of paragraphs, in reading order. */
+export function story(body: readonly PdfLine[][], pageNumbers: readonly number[]): PdfParagraph[] {
+  const all = body.flat();
+  const step = lineStep(body);
+  const size = median(all.map((l) => l.fontSize)) ?? 12;
+  // The widest line starting at each left edge, across the document: what "runs to the end of the line" is measured against.
+  const edge = (x: number) => Math.round(x / size);
+  const widest = new Map<number, number>();
+  for (const l of all) widest.set(edge(l.x), Math.max(widest.get(edge(l.x)) ?? 0, l.width));
+  const out: PdfParagraph[] = [];
+  let lastPiece: readonly PdfLine[] | undefined;
+  let lastPage = -1;
+  body.forEach((lines, k) => {
+    for (const piece of readingOrder(lines, step, size)) {
+      if (!piece.length) continue;
+      const paragraphs = paragraphsOf(piece, pageNumbers[k]!, step, widest.get(edge(piece[0]!.x)) ?? 0);
+      const first = paragraphs[0];
+      const last = out.at(-1);
+      // A new page, or a new column (a piece that starts higher than the last one ended), continues the
+      // last paragraph when it runs on; a piece below a gap on the same column never does.
+      const newColumn = lastPiece !== undefined && piece[0]!.baseline > lastPiece.at(-1)!.baseline;
+      const continues = first && last && (lastPage !== k || newColumn);
+      if (continues && runsOn(last, first)) {
+        last.text = joinText(last.text, first.text);
+        last.lastWidth = first.lastWidth;
+        last.pieceWidth = first.pieceWidth;
+        paragraphs.shift();
+      }
+      out.push(...paragraphs);
+      lastPiece = piece;
+      lastPage = k;
+    }
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------- the document
+
+/** What pdf.js read, as the shared language. */
+export function toDocument(pdf: PdfText, name: string, sizeBytes: number): DocumentModel {
+  const { body, bands } = splitHeadersFooters(pdf.pages);
+  const paragraphs = story(body, pdf.pages.map((p) => p.number));
+  const blocks: Block[] = paragraphs.map((p) => ({ kind: 'paragraph', inlines: [{ kind: 'text', text: p.text, format: PLAIN }], placement: { page: p.page } }));
+  const band = (kind: 'header' | 'footer') => {
+    const found = bands.find((b) => b.kind === kind);
+    const hf = found && bandToHeaderFooter(found);
+    return hf ? [hf] : [];
+  };
+  const pages: PageInfo[] = pdf.pages.map((p) => ({ number: p.number, size: { width: p.width, height: p.height }, scanned: p.lines.length === 0 }));
+  // Decision 77: what a PDF result does not compare yet. Data only; the words come in C3.
+  const notCompared: ('pdfPicturesAndLayout' | 'pdfPagesWithoutText')[] = ['pdfPicturesAndLayout'];
+  if (pdf.pages.some((p) => p.lines.length === 0)) notCompared.push('pdfPagesWithoutText');
+  return {
+    kind: 'document', format: 'pdf',
+    details: { name, sizeBytes, format: 'pdf', pageCount: pdf.pageCount },
+    properties: pdf.properties, story: blocks, headers: band('header'), footers: band('footer'), pages, notCompared,
+  };
+}

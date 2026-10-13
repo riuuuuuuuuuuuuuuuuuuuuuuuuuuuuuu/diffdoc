@@ -14,6 +14,8 @@ export interface FixturePage {
   readonly rotate?: number;
   /** Extra entries for the page dictionary, e.g. "/Annots [7 0 R]". */
   readonly extra?: string;
+  /** Replaces the content stream: its bytes (Latin-1) and a /Filter, to make a broken page. */
+  readonly rawContent?: { readonly data: string; readonly filter?: string };
 }
 
 export interface FixturePdf {
@@ -51,11 +53,12 @@ export function buildPdf(spec: FixturePdf): Uint8Array {
     const pageNumber = next++;
     const contentNumber = next++;
     pageNumbers.push(pageNumber);
-    const ops = page.texts.map((t) => `BT /F1 ${t.size ?? 12} Tf ${t.x} ${t.y} Td ${pdfString(t.text)} Tj ET`).join('\n');
+    const ops = page.rawContent?.data ?? page.texts.map((t) => `BT /F1 ${t.size ?? 12} Tf ${t.x} ${t.y} Td ${pdfString(t.text)} Tj ET`).join('\n');
+    const filter = page.rawContent?.filter ? ` /Filter ${page.rawContent.filter}` : '';
     pageObjects.push(
       `${pageNumber} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.width ?? 595} ${page.height ?? 842}]`
       + `${page.rotate ? ` /Rotate ${page.rotate}` : ''} /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentNumber} 0 R ${page.extra ?? ''}>>\nendobj\n`,
-      `${contentNumber} 0 obj\n<< /Length ${ops.length} >>\nstream\n${ops}\nendstream\nendobj\n`,
+      `${contentNumber} 0 obj\n<< /Length ${ops.length}${filter} >>\nstream\n${ops}\nendstream\nendobj\n`,
     );
   }
   const extraObjects = (spec.objects ?? []).map((o) => {

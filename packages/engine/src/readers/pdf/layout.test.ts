@@ -1,0 +1,231 @@
+// PDF lines into the shared language and compared (Part C2; SPEC Stage 4 decisions 72 to 79).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { zlibSync } from 'fflate';
+import { readPdf, readPdfText } from './read.ts';
+import { buildPdf, type FixturePage, type FixtureText } from './fixture.ts';
+import { ReadRefusal } from '../refusal.ts';
+import { MESSAGES } from '../../model/messages.ts';
+import { compareWithUnfinishedReaders } from '../../compare.ts';
+import { formatLocation } from '../../model/location.ts';
+import { summarize } from '../../model/result.ts';
+import { textOf, isTextBlock } from '../../compare/text.ts';
+import type { ChangeCard } from '../../model/change.ts';
+
+/**
+ * A page of one column: each string is a line, "" a paragraph gap. Lines
+ * start at the top (y 742) every 18 points; a gap adds 12 more.
+ */
+function column(lines: readonly string[], x = 72, top = 742): FixtureText[] {
+  const out: FixtureText[] = [];
+  let y = top;
+  for (const line of lines) {
+    if (line === '') { y -= 12; continue; }
+    out.push({ text: line, x, y });
+    y -= 18;
+  }
+  return out;
+}
+const page = (lines: readonly string[], more: Partial<FixturePage> = {}): FixturePage => ({ texts: column(lines), ...more });
+const pdf = (...pages: FixturePage[]) => buildPdf({ pages });
+const paragraphs = async (bytes: Uint8Array) => (await readPdf(bytes, 'x.pdf')).story.filter(isTextBlock).map((b) => `p${b.placement.page}: ${textOf(b)}`);
+async function compare(a: Uint8Array, b: Uint8Array) {
+  const outcome = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: a }, { name: 'b.pdf', bytes: b });
+  if (outcome.kind !== 'result') throw new Error(outcome.message);
+  return outcome;
+}
+const brief = (c: ChangeCard) => `${c.label} @ ${formatLocation(c.location)}${c.oldLocation ? ` from ${formatLocation(c.oldLocation)}` : ''}`;
+const FULL = 'This line of body text is written so that it runs right across the width of the text area here';
+
+// ---- Step 1: never skip a page silently (decision 72)
+
+test('a page pdf.js cannot fully read refuses the whole file; a page with no text reads as empty', async () => {
+  const garbage = buildPdf({ pages: [page(['Page one.']), { texts: [], rawContent: { data: 'BT not a flate stream ET', filter: '/FlateDecode' } }, page(['Page three.'])] });
+  await assert.rejects(readPdfText(garbage), (e) => e instanceof ReadRefusal && e.refusal === MESSAGES.unsafe);
+  const empty = await readPdfText(pdf(page(['Page one.']), { texts: [] }, page(['Page three.'])));
+  assert.deepEqual(empty.pages.map((p) => p.lines.length), [1, 0, 1]);
+});
+
+test('known limit: a cut-off compressed stream that pdf.js decodes without a warning reads as partial (decision 79)', async () => {
+  const ops = 'BT /F1 12 Tf 72 700 Td (Page two) Tj ET';
+  const packed = Array.from(zlibSync(Uint8Array.from(ops, (c) => c.charCodeAt(0))), (c) => String.fromCharCode(c)).join('');
+  const cut = buildPdf({ pages: [page(['Page one.']), { texts: [], rawContent: { data: packed.slice(0, Math.floor(packed.length / 2)), filter: '/FlateDecode' } }] });
+  const read = await readPdfText(cut);
+  assert.deepEqual(read.pages.map((p) => p.lines.length), [1, 0]);
+});
+
+// ---- Step 2: lines into paragraphs in reading order (decision 73)
+
+test('small raised or lowered text joins its line; it never becomes a line of its own', async () => {
+  const bytes = buildPdf({ pages: [{ texts: [
+    // Right after the word they belong to, as real files place them ("1932" ends at about x 222, "H" at about 128).
+    { text: 'The bridge was built in 1932', x: 72, y: 700 }, { text: '1', x: 222.5, y: 705, size: 7 }, { text: ' and painted.', x: 226.5, y: 700 },
+    { text: 'Water is H', x: 72, y: 682 }, { text: '2', x: 128.2, y: 679, size: 7 }, { text: 'O here.', x: 132.3, y: 682 },
+  ] }] });
+  const lines = (await readPdfText(bytes)).pages[0]!.lines.map((l) => l.text);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0]!, /^The bridge was built in 1932 ?1 ?and painted\.$/);
+  assert.match(lines[1]!, /^Water is H ?2 ?O here\.$/);
+});
+
+const left = (lines: string[]) => column(lines, 72, 700);
+const right = (lines: string[]) => column(lines, 320, 700);
+
+test('reading order: a full-width title above two columns reads title, left column, right column', async () => {
+  const bytes = buildPdf({ pages: [{ texts: [
+    { text: 'A full width title that runs across both of the columns below it', x: 72, y: 760, size: 16 },
+    ...right(['Right column one', 'right column two.']), ...left(['Left column one', 'left column two.']),
+  ] }] });
+  assert.deepEqual(await paragraphs(bytes), [
+    'p1: A full width title that runs across both of the columns below it',
+    'p1: Left column one left column two.', 'p1: Right column one right column two.',
+  ]);
+});
+
+test('reading order: three columns, left to right', async () => {
+  const bytes = buildPdf({ pages: [{ texts: [...column(['Third one', 'third two.'], 400, 700), ...column(['First one', 'first two.'], 72, 700), ...column(['Second one', 'second two.'], 236, 700)] }] });
+  assert.deepEqual(await paragraphs(bytes), ['p1: First one first two.', 'p1: Second one second two.', 'p1: Third one third two.']);
+});
+
+test('a page of one column is never split, even with short and indented lines', async () => {
+  const bytes = pdf(page(['A short line', '    Indented a little', 'A much longer line of text that runs on and on', 'end.']));
+  assert.equal((await paragraphs(bytes)).length <= 2, true);
+  assert.deepEqual((await readPdf(bytes, 'x.pdf')).story.flatMap((b) => (isTextBlock(b) ? [textOf(b)] : [])).join(' ').split(' ').filter(Boolean).length, 18);
+});
+
+test('paragraph breaks: a wide gap or an indent; lines join with one space; a line-end hyphen before lowercase is dropped', async () => {
+  const bytes = buildPdf({ pages: [{ texts: [
+    ...column(['The first paragraph has two', 'lines of text.', '', 'The second para-', 'graph is hyphenated.']),
+    { text: 'Indented third paragraph', x: 96, y: 640 }, { text: 'starts with an indent.', x: 72, y: 622 },
+  ] }] });
+  assert.deepEqual(await paragraphs(bytes), [
+    'p1: The first paragraph has two lines of text.', 'p1: The second paragraph is hyphenated.',
+    'p1: Indented third paragraph starts with an indent.',
+  ]);
+});
+
+test('known limit: a real compound word split at a line end loses its hyphen (decision 79)', async () => {
+  assert.deepEqual(await paragraphs(pdf(page(['A well-', 'known bridge.']))), ['p1: A wellknown bridge.']);
+});
+
+test('every PDF block is a plain paragraph, and PDF formatting is never reported (decision 74)', async () => {
+  const a = buildPdf({ pages: [{ texts: [{ text: 'Big title', x: 72, y: 760, size: 24 }, ...column(['Body text.'], 72, 700)] }] });
+  const b = buildPdf({ pages: [{ texts: [{ text: 'Big title', x: 72, y: 760, size: 12 }, ...column(['Body text.'], 72, 700)] }] });
+  const doc = await readPdf(a, 'a.pdf');
+  assert.deepEqual(doc.story.map((s) => s.kind), ['paragraph', 'paragraph']);
+  assert.deepEqual((await compare(a, b)).changes, []);
+});
+
+// ---- Step 3: headers and footers (decision 75)
+
+const withBands = (header: (n: number) => string, footer: (n: number) => string, bodies: string[][]) =>
+  buildPdf({ pages: bodies.map((body, k) => ({ texts: [{ text: header(k + 1), x: 72, y: 803 }, ...column(body), { text: footer(k + 1), x: 72, y: 40 }] })) });
+
+test('repeated lines in the top and bottom bands are the header and footer; page numbers become page fields', async () => {
+  const doc = await readPdf(withBands(() => 'Northwind | Report', (n) => `Page ${n} of 3`, [['One.'], ['Two.'], ['Three.']]), 'x.pdf');
+  assert.deepEqual(doc.story.filter(isTextBlock).map(textOf), ['One.', 'Two.', 'Three.']);
+  assert.deepEqual(doc.headers.map((h) => [h.page, h.inlines.map((i) => (i.kind === 'text' ? i.text : `{${i.shown}}`)).join('')]), [[1, 'Northwind | Report']]);
+  assert.deepEqual(doc.footers.map((h) => h.inlines.map((i) => (i.kind === 'text' ? i.text : `{${i.shown}}`)).join('')), ['Page {1} of 3']);
+});
+
+test('page numbers that start at 5 still count up; other numbers stay text', async () => {
+  const doc = await readPdf(withBands(() => 'Annex 2', (n) => `${n + 4}`, [['One.'], ['Two.'], ['Three.']]), 'x.pdf');
+  assert.deepEqual(doc.footers[0]!.inlines.map((i) => i.kind), ['field']);
+  assert.deepEqual(doc.headers[0]!.inlines.map((i) => (i.kind === 'text' ? i.text : '{}')), ['Annex 2']);
+});
+
+test('lines that vary from page to page stay body text; a one-page document has no header', async () => {
+  const doc = await readPdf(withBands((n) => ['Chapter one', 'Chapter two', 'Chapter three'][n - 1]!, () => 'Footer', [['One.'], ['Two.'], ['Three.']]), 'x.pdf');
+  assert.equal(doc.headers.length, 0);
+  assert.deepEqual(doc.story.filter(isTextBlock).map(textOf).slice(0, 2), ['Chapter one', 'One.']);
+  const single = await readPdf(withBands(() => 'Top', () => 'Bottom', [['Only.']]), 'x.pdf');
+  assert.deepEqual([single.headers.length, single.footers.length], [0, 0]);
+});
+
+test('a header edited on every page is one change at the first page, running throughout; counting pages is no change', async () => {
+  const bodies = [['One.'], ['Two.'], ['Three.']];
+  const old = withBands(() => 'Northwind | Quarterly report', (n) => `Page ${n} of 3`, bodies);
+  const neu = withBands(() => 'Northwind | Annual report', (n) => `Page ${n} of 3`, bodies);
+  const { changes } = await compare(old, neu);
+  assert.deepEqual(changes.map(brief), ['Header changed @ Header, page 1']);
+  assert.deepEqual(changes[0]!.label === 'Header changed' && changes[0]!.detail.runsThroughout, true);
+  // "Page 3 of 10" to "Page 3 of 12" is a change; the page number itself never is.
+  const twelve = withBands(() => 'Northwind | Quarterly report', (n) => `Page ${n} of 12`, bodies);
+  assert.deepEqual((await compare(old, twelve)).changes.map(brief), ['Footer changed @ Footer, page 1']);
+  assert.deepEqual((await compare(old, old)).changes, []);
+});
+
+// ---- Step 4: one story across pages (decision 76)
+
+test('a paragraph running onto the next page is one paragraph, at the page where it starts', async () => {
+  const doc = await paragraphs(pdf(page([FULL]), page(['continues on the next page.', '', 'New paragraph.'])));
+  assert.deepEqual(doc, [`p1: ${FULL} continues on the next page.`, 'p2: New paragraph.']);
+});
+
+test('an edit that pushes a paragraph over a page break, and back, is only the edit', async () => {
+  const before = pdf(page(['Short opening paragraph.', '', 'The second paragraph starts here and', 'ends here on the first page.']), page(['Last paragraph.']));
+  const after = pdf(page(['Short opening paragraph, now longer.', '', 'The second paragraph starts here and']), page(['ends here on the first page.', '', 'Last paragraph.']));
+  const forward = await compare(before, after);
+  assert.deepEqual(forward.changes.map(brief), ['Text changed @ Page 1']);
+  assert.deepEqual((await compare(after, before)).changes.map(brief), ['Text changed @ Page 1']);
+});
+
+test('a short paragraph before a page break is not joined to the next page\'s heading-like line', async () => {
+  assert.deepEqual(await paragraphs(pdf(page(['Thanks', '']), page(['Chapter Two', '', 'Body.']))), ['p1: Thanks', 'p2: Chapter Two', 'p2: Body.']);
+});
+
+// ---- Steps 5, 6 and 10: cards (decisions 34, 41, 59, 78)
+
+test('identical PDFs give no changes; one word edited is a Text changed on the right page', async () => {
+  const one = pdf(page(['First page.']), page(['The bridge was inspected in May.']));
+  assert.deepEqual((await compare(one, one)).changes, []);
+  const { changes } = await compare(one, pdf(page(['First page.']), page(['The bridge was inspected in June.'])));
+  assert.deepEqual(changes.map(brief), ['Text changed @ Page 2']);
+  assert.deepEqual(changes[0]!.label === 'Text changed' && changes[0]!.detail.words.filter((w) => w.op !== 'same').map((w) => w.text.trim()), ['May', 'June']);
+});
+
+test('a paragraph added and removed on different pages, and a paragraph moved to another page', async () => {
+  const base = pdf(page(['Alpha paragraph text.', '', 'Beta paragraph text.']), page(['Gamma paragraph text.']));
+  const edited = pdf(page(['Alpha paragraph text.']), page(['Gamma paragraph text.', '', 'Delta brand new words.']));
+  assert.deepEqual((await compare(base, edited)).changes.map(brief), ['Paragraph removed @ Page 1', 'Paragraph added @ Page 2']);
+  const moved = pdf(page(['Beta paragraph text.']), page(['Gamma paragraph text.', '', 'Alpha paragraph text.']));
+  const changes = (await compare(base, moved)).changes;
+  assert.deepEqual(changes.map(brief), ['Paragraph moved @ Page 2 from Page 1']);
+  assert.equal(changes[0]!.type, 'Modified');
+});
+
+test('a changed title is a Document property changed at Whole file; creator and dates are not compared', async () => {
+  const doc = (info: string) => buildPdf({ info, pages: [page(['Body.'])] });
+  const { changes } = await compare(doc('/Title (Plan) /Creator (A) /CreationDate (D:2026)'), doc('/Title (Plan B) /Creator (B) /CreationDate (D:2027) /Author ( )'));
+  assert.deepEqual(changes.map((c) => [brief(c), c.label === 'Document property changed' && c.detail.property]), [['Document property changed @ Whole file', 'title']]);
+});
+
+test('page numbers counting up are no change', async () => {
+  const bodies = [['One.'], ['Two.']];
+  const a = withBands(() => 'Report', (n) => `${n}`, bodies);
+  const b = withBands(() => 'Report', (n) => `${n}`, bodies);
+  assert.deepEqual((await compare(a, b)).changes, []);
+});
+
+// ---- Step 7: honest notices, as data (decision 77)
+
+test('notice flags: every PDF sets pictures-and-layout; a page with no text sets no-text; neither changes the count', async () => {
+  const a = pdf(page(['Text.']), { texts: [] });
+  const b = pdf(page(['Text edited.']), { texts: [] });
+  const outcome = await compare(a, b);
+  assert.deepEqual(outcome.notCompared, ['pdfPicturesAndLayout', 'pdfPagesWithoutText']);
+  assert.deepEqual(summarize(outcome.changes), { total: 1, added: 0, removed: 0, modified: 1 });
+  const plain = await compare(pdf(page(['Text.'])), pdf(page(['Other text.'])));
+  assert.deepEqual(plain.notCompared, ['pdfPicturesAndLayout']);
+});
+
+// ---- Step 9: cancel
+
+test('cancel stops a PDF comparison while it reads', async () => {
+  const many = buildPdf({ pages: Array.from({ length: 60 }, (_, k) => page([`Page ${k + 1} text.`])) });
+  const cancel = new AbortController();
+  const pending = compareWithUnfinishedReaders({ name: 'a.pdf', bytes: many }, { name: 'b.pdf', bytes: many }, {}, { signal: cancel.signal });
+  cancel.abort(); // the comparison has started and is waiting to read: cancel stops it
+  await assert.rejects(pending, (e) => e instanceof Error && e.name === 'AbortError');
+});

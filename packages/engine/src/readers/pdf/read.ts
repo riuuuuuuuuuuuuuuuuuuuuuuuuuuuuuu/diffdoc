@@ -19,6 +19,9 @@
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
+import { LINE_SPLIT_GAP, RAISED_REACH, SAME_LINE, SMALL_TEXT, WORD_GAP } from './thresholds.ts';
+import { toDocument } from './layout.ts';
+import type { DocumentModel } from '../../model/document.ts';
 
 export interface PdfLine {
   readonly text: string;
@@ -71,23 +74,69 @@ const LIGATURES: Readonly<Record<string, string>> = {
 };
 export const cleanText = (s: string) => s.replace(/[ﬀ-ﬆ]/g, (c) => LIGATURES[c]!).replace(/­/g, '');
 
-/** Items on one baseline within this share of the font size are one line; gaps wider than this share get a space. */
-const SAME_LINE = 0.2;
-const WORD_GAP = 0.15;
+export interface Item { text: string; x: number; y: number; width: number; size: number }
 
-interface Item { text: string; x: number; y: number; width: number; size: number }
-
-/** Groups a page's text items into lines: same baseline, left to right, a space where the gap is wide. */
+/**
+ * Groups a page's text items into lines (decision 73).
+ * - Items on one baseline (within SAME_LINE of the font size) are one line,
+ *   left to right, with a space where the gap is wider than WORD_GAP.
+ * - A gap wider than LINE_SPLIT_GAP splits a baseline into separate lines:
+ *   they sit side by side in different columns.
+ * - Small raised or lowered text (footnote markers, superscripts) joins the
+ *   line it sits on instead of becoming a line of its own.
+ */
 export function groupLines(items: readonly Item[]): PdfLine[] {
   const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x);
-  const lines: Item[][] = [];
+  // Rows: items on one baseline.
+  const rows: Item[][] = [];
   for (const item of sorted) {
-    const line = lines.at(-1);
-    const ref = line?.[0];
-    if (line && ref && Math.abs(ref.y - item.y) <= SAME_LINE * Math.max(ref.size, item.size)) line.push(item);
-    else lines.push([item]);
+    const row = rows.at(-1);
+    const ref = row?.[0];
+    if (row && ref && Math.abs(ref.y - item.y) <= SAME_LINE * Math.max(ref.size, item.size)) row.push(item);
+    else rows.push([item]);
+  }
+  // Lines: a row split where the gap is as wide as a column gutter.
+  let lines: Item[][] = [];
+  for (const row of rows) {
+    row.sort((a, b) => a.x - b.x);
+    let line: Item[] = [];
+    let end = -Infinity;
+    for (const item of row) {
+      if (line.length && item.x - end > LINE_SPLIT_GAP * item.size) { lines.push(line); line = []; end = -Infinity; }
+      line.push(item);
+      end = Math.max(end, item.x + item.width);
+    }
+    if (line.length) lines.push(line);
+  }
+  // Small raised or lowered text joins the nearest line it sits on.
+  const sizeOf = (line: Item[]) => Math.max(...line.map((i) => i.size));
+  const small = (line: Item[]) => lines.some((other) => other !== line && sizeOf(line) < SMALL_TEXT * sizeOf(other));
+  const host = (line: Item[]) => {
+    const first = line[0]!;
+    const last = line.at(-1)!;
+    let best: Item[] | undefined;
+    let distance = Infinity;
+    for (const other of lines) {
+      if (other === line || sizeOf(line) >= SMALL_TEXT * sizeOf(other)) continue;
+      const base = other[0]!.y;
+      const size = sizeOf(other);
+      const left = Math.min(...other.map((i) => i.x)) - size;
+      const right = Math.max(...other.map((i) => i.x + i.width)) + size;
+      const d = Math.abs(first.y - base);
+      if (d <= RAISED_REACH * size && first.x <= right && last.x + last.width >= left && d < distance) { best = other; distance = d; }
+    }
+    return best;
+  };
+  for (const line of [...lines]) {
+    if (!small(line)) continue;
+    const target = host(line);
+    if (!target) continue;
+    target.push(...line);
+    lines = lines.filter((l) => l !== line);
   }
   return lines.map((line) => {
+    const size = sizeOf(line);
+    const main = line.filter((i) => i.size >= SMALL_TEXT * size);
     line.sort((a, b) => a.x - b.x);
     let text = '';
     let end = -Infinity;
@@ -98,9 +147,8 @@ export function groupLines(items: readonly Item[]): PdfLine[] {
       end = Math.max(end, item.x + item.width);
     }
     const first = line[0]!;
-    const size = Math.max(...line.map((i) => i.size));
-    return { text, x: first.x, baseline: first.y, width: end - first.x, fontSize: size };
-  });
+    return { text, x: first.x, baseline: (main[0] ?? first).y, width: end - first.x, fontSize: size };
+  }).sort((a, b) => b.baseline - a.baseline || a.x - b.x);
 }
 
 /** The error a pdf.js failure becomes. Its exceptions cross the fake worker by name. */
@@ -110,6 +158,31 @@ function refusalFor(error: unknown): unknown {
   if (name === 'PasswordException') return new ReadRefusal(MESSAGES.passwordProtected);
   if (name === 'InvalidPDFException' || name === 'FormatError' || name === 'XRefParseException') return damaged();
   return unsafe();
+}
+
+/**
+ * Warnings pdf.js prints when it skips data it could not read: a content
+ * stream it could not decode, or an object it had to search the whole file for
+ * and still could not find. pdf.js then reads the page as empty or partly
+ * empty and goes on; DiffDoc refuses the file instead (decision 72). Font
+ * fallbacks and other harmless warnings are not on this list.
+ */
+const DATA_LOST = /Invalid stream|Indexing all PDF objects|ignoring errors during|FormatError|Bad XRef|XRefEntry|Invalid object ref|Unexpected end/i;
+
+/**
+ * pdf.js reports skipped data only as warnings, printed with console.warn
+ * ("Warning: ..."). While a PDF is read, those lines are taken out of the
+ * console and kept; everything else is printed as before.
+ */
+function listenForWarnings() {
+  const original = console.warn;
+  const seen: string[] = [];
+  console.warn = (...args: unknown[]) => {
+    const first = args[0];
+    if (typeof first === 'string' && first.startsWith('Warning: ')) seen.push(first);
+    else original.apply(console, args);
+  };
+  return { take: () => seen.splice(0), stop: () => { console.warn = original; } };
 }
 
 /** pdf.js, loaded on first use only (PERF-4). */
@@ -125,6 +198,7 @@ async function loadPdfJs() {
 export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {}): Promise<PdfText> {
   const pdfjs = await loadPdfJs();
   options.signal?.throwIfAborted();
+  const warnings = listenForWarnings();
   const task = pdfjs.getDocument({
     data: bytes.slice(), // pdf.js takes ownership of the buffer it is given
     useWasm: false,
@@ -135,7 +209,7 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
     disableStream: true,
     disableAutoFetch: true,
     isOffscreenCanvasSupported: false,
-    verbosity: 0,
+    verbosity: 1, // warnings: how pdf.js says it skipped data (DATA_LOST)
   });
   options.onTask?.(task);
   try {
@@ -153,6 +227,7 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
     const cap = options.maxCharacters ?? LIMITS.pdfMaxTextCharacters;
     let characters = 0;
     const pages: PdfPageText[] = [];
+    warnings.take(); // what pdf.js said while opening the file does not concern any page
     for (let n = 1; n <= doc.numPages; n++) {
       options.signal?.throwIfAborted();
       const page = await doc.getPage(n);
@@ -168,6 +243,8 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
           const [a = 0, b = 0, , , e = 0, f = 0] = raw.transform as number[];
           items.push({ text, x: e, y: f, width: raw.width, size: Math.hypot(a, b) || raw.height });
         }
+        // Never skip a page silently (decision 72): a page pdf.js could not fully read refuses the file.
+        if (warnings.take().some((w) => DATA_LOST.test(w))) throw unsafe();
         const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = page.view;
         pages.push({ number: n, width: x1 - x0, height: y1 - y0, rotation: page.rotate, lines: groupLines(items) });
         options.onPage?.(n);
@@ -179,6 +256,12 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
   } catch (error) {
     throw refusalFor(error);
   } finally {
+    warnings.stop();
     await task.destroy();
   }
+}
+
+/** Reads a PDF into the shared language (Part C2): paragraphs in one story, headers, footers, properties. */
+export async function readPdf(bytes: Uint8Array, name: string, options: ReadPdfOptions = {}): Promise<DocumentModel> {
+  return toDocument(await readPdfText(bytes, options), name, bytes.length);
 }
