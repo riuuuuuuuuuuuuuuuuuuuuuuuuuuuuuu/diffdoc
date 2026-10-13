@@ -5,7 +5,7 @@
 // wording and the document view.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  MESSAGES, fileDetailRows, formatLocation, summarize, summaryLine,
+  MESSAGES, cardWhere, fileDetailRows, formatLocation, summarize, summaryLine,
   type ChangeCard, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
@@ -21,12 +21,6 @@ const TABS: { id: Tab; name: string; icon: ReactNode }[] = [
 
 /** SPEC section 2: the type as a symbol as well as a colour. */
 const SYMBOL: Record<ChangeCard['type'], string> = { Added: '+', Removed: '−', Modified: '~' };
-
-/** The on-screen short form (SPEC section 5). A move shows both linked places (locked decision 1). */
-function where(card: ChangeCard): string {
-  const at = formatLocation(card.location);
-  return card.oldLocation ? `${formatLocation(card.oldLocation)} → ${at}` : at;
-}
 
 /**
  * What a Style changed or Formatting changed card changed, in words: the
@@ -387,7 +381,7 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
                     <span className={`symbol symbol--${card.type.toLowerCase()}`} aria-hidden="true">{SYMBOL[card.type]}</span>
                     <span className="visually-hidden">{card.type}: </span>
                     <span className="change__label">{card.label}</span>
-                    <span className="change__where">{where(card)}</span>
+                    <span className="change__where">{cardWhere(card)}</span>
                     {explain(card) && <span className="change__detail">{explain(card)}</span>}
                   </button>
                 </li>
