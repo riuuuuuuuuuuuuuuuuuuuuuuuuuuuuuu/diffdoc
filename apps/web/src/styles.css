@@ -311,6 +311,14 @@ button.dropzone:disabled { cursor: progress; }
 .info-notes li { display: flex; gap: 6px; align-items: flex-start; margin-top: 2px; }
 .info-notes svg { flex: none; margin-top: 2px; }
 .nothing .info-notes { display: inline-block; text-align: left; margin-top: 10px; }
+/* SPEC 3.11, decision 84: File details. Quiet like the notices: muted text, no colour. */
+.file-details { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.82rem; text-align: left; }
+.file-details h2 { margin: 0 0 4px; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.file-details table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.file-details th, .file-details td { padding: 2px 6px 2px 0; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+.file-details th[scope="row"] { width: 28%; font-weight: 500; }
+.file-details thead th { font-weight: 600; }
+.nothing .file-details { max-width: 520px; margin-left: auto; margin-right: auto; }
 .count { display: inline-flex; align-items: center; gap: 6px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; }
 .count--added .dot { background: var(--green); }
@@ -561,7 +569,7 @@ kbd {
   text-align: center;
 }
 .nothing__icon { color: var(--green); }
-.nothing h2 { font-size: 1.3rem; }
+.nothing > h2 { font-size: 1.3rem; }
 .nothing p { color: var(--subtle); overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: reduce) {

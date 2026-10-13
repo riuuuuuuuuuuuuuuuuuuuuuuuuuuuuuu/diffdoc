@@ -5,7 +5,7 @@
 // wording and the document view.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  MESSAGES, formatLocation, summarize, summaryLine,
+  MESSAGES, fileDetailRows, formatLocation, summarize, summaryLine,
   type ChangeCard, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
@@ -275,6 +275,27 @@ function Redline({ rows, current }: { rows: readonly Row[]; current: number | un
   );
 }
 
+/**
+ * SPEC 3.11, decision 84: the two files side by side. Quiet, like the notices;
+ * never a change, never counted, never in the change list. Not shown for
+ * byte-identical files, which have nothing to set side by side.
+ */
+function FileDetailsPanel({ shown }: { shown: Shown }) {
+  if (shown.notices.includes(MESSAGES.identical)) return null;
+  const rows = fileDetailRows(shown.fileDetails.old, shown.fileDetails.new);
+  return (
+    <section className="file-details" aria-labelledby="file-details-title">
+      <h2 id="file-details-title">File details</h2>
+      <table>
+        <thead><tr><td /><th scope="col">Old</th><th scope="col">New</th></tr></thead>
+        <tbody>
+          {rows.map((r) => <tr key={r.label}><th scope="row">{r.label}</th><td>{r.old}</td><td>{r.new}</td></tr>)}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) {
   const { changes } = shown;
   const [tab, setTab] = useState<Tab>('side');
@@ -352,6 +373,7 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
           <h2>{shown.notices[0] ?? MESSAGES.noDifferences}</h2>
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>
           {infoLines}
+          <FileDetailsPanel shown={shown} />
         </section>
       ) : (
         <div className="results__body">
@@ -371,6 +393,7 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
                 </li>
               ))}
             </ol>
+            <FileDetailsPanel shown={shown} />
           </aside>
 
           <section className="viewer" aria-label="Document">
