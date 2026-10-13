@@ -217,8 +217,15 @@ function bandRows(
     const n = (s: string) => Number(/\d+/.exec(s)?.[0] ?? 0);
     return n(x) - n(y) || x.localeCompare(y);
   });
-  // "(section N)" only when the file has more than one section whose headers differ.
-  const distinct = (list: readonly HeaderFooter[]) => new Set(list.map((h) => comparedText(h.inlines))).size > 1;
+  // "(section N)" only when the file has more than one section whose headers differ (decision 61).
+  // A section's first-page and even-page variants are its own, not another section.
+  const distinct = (list: readonly HeaderFooter[]) => {
+    const perSection = new Map<number, string[]>();
+    for (const h of list) {
+      if (h.section !== undefined) perSection.set(h.section, [...(perSection.get(h.section) ?? []), `${h.variant ?? 'default'}:${comparedText(h.inlines)}`]);
+    }
+    return new Set([...perSection.values()].map((v) => v.sort().join('\n'))).size > 1;
+  };
   const sectioned = distinct(olds) || distinct(news);
   return slots.map((s) => {
     const o = oldBy.get(s);

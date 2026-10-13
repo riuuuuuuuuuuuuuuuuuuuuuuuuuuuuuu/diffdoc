@@ -80,7 +80,7 @@ test('"(section N)" appears only when the file has more than one section whose h
   assert.deepEqual(await labels(doc('One', 'Two'), doc('One', 'Two')), ['Header, page 1 (section 1) (runs throughout)', 'Header, page 2 (section 2) (runs throughout)']);
 });
 
-test('only a default header runs throughout: a first-page band does not say it, and neither does its card', async () => {
+test('one section with a different first-page header: no "(section N)"; only the default band runs throughout, and its card says the same', async () => {
   const para = (t: string) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
   const doc = (first: string): DocxParts => ({
     body: para('A') + '<w:sectPr><w:headerReference w:type="default" r:id="h1"/><w:headerReference w:type="first" r:id="h2"/><w:titlePg/></w:sectPr>',
@@ -88,8 +88,19 @@ test('only a default header runs throughout: a first-page band does not say it, 
   });
   const { changes, view: v } = await view(buildDocx(doc('Cover')), buildDocx(doc('Front')));
   assert.deepEqual(v.rows.filter((r): r is ViewBand => r.kind === 'band').map((r) => r.label),
-    ['Header (section 1) (runs throughout)', 'Header (section 1) (first page)']);
+    ['Header (runs throughout)', 'Header (first page)']);
   assert.deepEqual(changes.map((c) => c.label === 'Header changed' && c.detail.runsThroughout), [false]);
+});
+
+test('two sections whose headers differ keep "(section N)", first-page variants included', async () => {
+  const para = (t: string) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
+  const sect = (d: string, f: string) => `<w:sectPr><w:headerReference w:type="default" r:id="${d}"/><w:headerReference w:type="first" r:id="${f}"/><w:titlePg/></w:sectPr>`;
+  const doc: DocxParts = {
+    body: para('A') + `<w:p><w:pPr>${sect('h1', 'h2')}</w:pPr></w:p>` + para('B') + sect('h3', 'h4'),
+    headers: [['h1', 'One'], ['h2', 'Cover'], ['h3', 'Two'], ['h4', 'Cover']].map(([id, t]) => ({ id: id!, kind: 'header' as const, body: para(t!) })),
+  };
+  const labels = (await view(buildDocx(doc), buildDocx(doc))).view.rows.filter((r): r is ViewBand => r.kind === 'band').map((r) => r.label);
+  assert.ok(labels.length > 0 && labels.every((l) => l.includes('(section ')), labels.join(' | '));
 });
 
 test('the worker lays out Word files from the documents it already read', async () => {
