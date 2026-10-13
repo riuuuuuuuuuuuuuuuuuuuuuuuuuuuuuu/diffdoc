@@ -130,6 +130,7 @@ const FOR_LATER = {
   'img-': 'Stage 5',
   'svg-': 'Stage 6',
   'unsafe-04-': 'Stage 6', // SVG cleaned before anything else
+  'pdf-real-01': 'Stage 4', // real-PDF paragraphs, scored once Part E step 2 is done
 };
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
 const READ = ['txt', 'md', 'docx', 'pdf'];

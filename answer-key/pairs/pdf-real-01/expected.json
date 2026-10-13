@@ -1,0 +1,121 @@
+{
+  "id": "pdf-real-01",
+  "category": "PDF",
+  "specRow": "Real PDF: headings, bullets and a table",
+  "tests": "Paragraphs",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 29526
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 29583
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Version: OLD",
+      "newValue": "Version: NEW",
+      "wordsRemoved": [
+        "OLD"
+      ],
+      "wordsAdded": [
+        "NEW"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Record the issue and any error message.",
+      "newValue": "Record the issue, the exact error message, and the affected feature.",
+      "wordsRemoved": [
+        "and",
+        "any"
+      ],
+      "wordsAdded": [
+        ",",
+        "the",
+        "exact",
+        ",",
+        "and",
+        "the",
+        "affected",
+        "feature"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Relevant timestamps, logs, and environment details.",
+      "newValue": "Relevant timestamps, logs, environment details, and the app version.",
+      "wordsRemoved": [
+        "and"
+      ],
+      "wordsAdded": [
+        ",",
+        "and",
+        "the",
+        "app",
+        "version"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 2",
+      "oldValue": "Required value Action and due date, if any",
+      "newValue": "Required value Action, owner, and due date, if any",
+      "wordsRemoved": [],
+      "wordsAdded": [
+        ",",
+        "owner",
+        ","
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 2",
+      "oldValue": "Keep customer updates brief. If a target is at risk, tell the customer before the target is missed.",
+      "newValue": "Keep customer updates brief. If a target is at risk, notify the customer before the target is missed.",
+      "wordsRemoved": [
+        "tell"
+      ],
+      "wordsAdded": [
+        "notify"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 5,
+    "added": 0,
+    "removed": 0,
+    "modified": 5
+  },
+  "notes": [
+    "Made with ReportLab by someone else, not by this generator; the files are copied from tools/answer-key/real/pdf-real-01/ unchanged.",
+    "Body text is 10.5 pt with a 14 pt line step; headings are 16 pt and 12 pt bold; the title is 20 pt and the version line 8.5 pt; table text is 9 pt. Bullets are the ZapfDingbats glyph \"l\" (12 pt), drawn first on each bullet line. A repeated footer carries the page number. The table splits across the page break and repeats its header row on page 2.",
+    "Every heading, the title, the version line and each bullet item is a paragraph of its own. Bullet values carry no bullet glyph (as decisions 29 and 43 for Markdown and Word).",
+    "The Investigation paragraph is set in 11.5 pt in new.pdf and 10.5 pt in old.pdf, with the same words: no change (decision 74).",
+    "The answer key that came with the files (DiffDoc_real_pdf_v2_answer_key.pdf, not kept) reads: Expected changes. 1. Text changed. Location: 1. Intake and triage, intake checklist, second bullet. Old: \"Record the issue and any error message.\" New: \"Record the issue, the exact error message, and the affected feature.\" 2. Text changed. Location: 2.1 Evidence to collect, third bullet. Old: \"Relevant timestamps, logs, and environment details.\" New: \"Relevant timestamps, logs, environment details, and the app version.\" 3. Text changed. Location: Closure record table, Follow-up row, Required value cell. Old: \"Action and due date, if any\" New: \"Action, owner, and due date, if any\" 4. Text changed. Location: Operational note paragraph. Old: \"tell the customer\" New: \"notify the customer\". Formatting / structure checks: the Investigation paragraph in the NEW PDF uses a slightly larger font size than in OLD, but its wording is identical. This should not be reported as a text change. If DiffDoc supports formatting-change detection for PDF text, it may report one formatting change, separately from text changes. Both files include numbered headings (1, 1.1, 2, 2.1, 3), bullet lists, a table, and repeated footer text with page numbers. The exact page breaks can depend on the PDF renderer; do not treat page number or text reflow alone as content changes. Expected unchanged areas: Purpose paragraph; all headings; the first and third intake bullets; response targets; investigation paragraph wording; the first two evidence bullets; resolution/handoff paragraph; first three table rows except the Follow-up value; and the Reference paragraph. Interpretation notes: the four text edits above are deliberate. Do not report the same edit twice because it appears in both extracted text and a rendered page view. A formatting-only change, if detected, should be classified as Modified and should not be represented as Removed + Added. The page count itself is not a change. Generated as controlled synthetic PDFs using ReportLab for reproducible software testing.",
+    "The \"Version: OLD\" to \"Version: NEW\" edit is not in that answer key; it is a real edit and is expected here (Stage 4 Part E)."
+  ],
+  "decisions": [
+    "Stage 4 decisions 74, 80"
+  ]
+}

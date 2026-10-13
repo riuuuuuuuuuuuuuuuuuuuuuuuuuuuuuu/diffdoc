@@ -1,7 +1,8 @@
 """Generate the DiffDoc answer key (SPEC.md section 10).
 
-Writes answer-key/pairs/<id>/{old.*, new.*, expected.json} for all 49 pairs
-and answer-key/index.json. Output is deterministic: running it twice gives
+Writes answer-key/pairs/<id>/{old.*, new.*, expected.json} for every pair
+and answer-key/index.json. Files made by other programs are copied from
+tools/answer-key/real/. Output is deterministic: running it twice gives
 the same bytes.
 
 Run from the repo root:
@@ -1479,6 +1480,79 @@ def gen_unsafe_extra():
          decisions=["Stage 4 decisions 38, 50"])
 
 
+REAL = Path(__file__).resolve().parent / "real"
+
+
+def gen_real():
+    """Real-world-style files made by other programs, kept as they came (Stage 4 Part E)."""
+    cat = "PDF"
+    src = REAL / "pdf-real-01"
+    old, new = (src / "old.pdf").read_bytes(), (src / "new.pdf").read_bytes()
+    checklist = ("Record the issue and any error message.",
+                 "Record the issue, the exact error message, and the affected feature.")
+    evidence = ("Relevant timestamps, logs, and environment details.",
+                "Relevant timestamps, logs, environment details, and the app version.")
+    note = "Keep customer updates brief. If a target is at risk, {} the customer before the target is missed."
+    emit("pdf-real-01", cat, "Real PDF: headings, bullets and a table", "Paragraphs", "find-it",
+         ("old.pdf", old), ("new.pdf", new),
+         {"changes": [
+             change("Text changed", "Text", "Page 1", oldValue="Version: OLD", newValue="Version: NEW",
+                    wordsRemoved=["OLD"], wordsAdded=["NEW"]),
+             change("Text changed", "Text", "Page 1", oldValue=checklist[0], newValue=checklist[1],
+                    wordsRemoved=["and", "any"],
+                    wordsAdded=[",", "the", "exact", ",", "and", "the", "affected", "feature"]),
+             change("Text changed", "Text", "Page 1", oldValue=evidence[0], newValue=evidence[1],
+                    wordsRemoved=["and"], wordsAdded=[",", "and", "the", "app", "version"]),
+             # Decision 80: the table is read as plain text, column by column, so the
+             # header cell above joins the Follow-up row's value cell.
+             change("Text changed", "Text", "Page 2", oldValue="Required value Action and due date, if any",
+                    newValue="Required value Action, owner, and due date, if any",
+                    wordsRemoved=[], wordsAdded=[",", "owner", ","]),
+             change("Text changed", "Text", "Page 2", oldValue=note.format("tell"),
+                    newValue=note.format("notify"), wordsRemoved=["tell"], wordsAdded=["notify"])]},
+         notes=["Made with ReportLab by someone else, not by this generator; the files are copied "
+                "from tools/answer-key/real/pdf-real-01/ unchanged.",
+                "Body text is 10.5 pt with a 14 pt line step; headings are 16 pt and 12 pt bold; the "
+                "title is 20 pt and the version line 8.5 pt; table text is 9 pt. Bullets are the "
+                "ZapfDingbats glyph \"l\" (12 pt), drawn first on each bullet line. A repeated footer "
+                "carries the page number. The table splits across the page break and repeats its "
+                "header row on page 2.",
+                "Every heading, the title, the version line and each bullet item is a paragraph of "
+                "its own. Bullet values carry no bullet glyph (as decisions 29 and 43 for Markdown "
+                "and Word).",
+                "The Investigation paragraph is set in 11.5 pt in new.pdf and 10.5 pt in old.pdf, "
+                "with the same words: no change (decision 74).",
+                "The answer key that came with the files (DiffDoc_real_pdf_v2_answer_key.pdf, not "
+                "kept) reads: Expected changes. 1. Text changed. Location: 1. Intake and triage, "
+                "intake checklist, second bullet. Old: \"Record the issue and any error message.\" "
+                "New: \"Record the issue, the exact error message, and the affected feature.\" "
+                "2. Text changed. Location: 2.1 Evidence to collect, third bullet. Old: \"Relevant "
+                "timestamps, logs, and environment details.\" New: \"Relevant timestamps, logs, "
+                "environment details, and the app version.\" 3. Text changed. Location: Closure "
+                "record table, Follow-up row, Required value cell. Old: \"Action and due date, if "
+                "any\" New: \"Action, owner, and due date, if any\" 4. Text changed. Location: "
+                "Operational note paragraph. Old: \"tell the customer\" New: \"notify the customer\". "
+                "Formatting / structure checks: the Investigation paragraph in the NEW PDF uses a "
+                "slightly larger font size than in OLD, but its wording is identical. This should "
+                "not be reported as a text change. If DiffDoc supports formatting-change detection "
+                "for PDF text, it may report one formatting change, separately from text changes. "
+                "Both files include numbered headings (1, 1.1, 2, 2.1, 3), bullet lists, a table, "
+                "and repeated footer text with page numbers. The exact page breaks can depend on the "
+                "PDF renderer; do not treat page number or text reflow alone as content changes. "
+                "Expected unchanged areas: Purpose paragraph; all headings; the first and third "
+                "intake bullets; response targets; investigation paragraph wording; the first two "
+                "evidence bullets; resolution/handoff paragraph; first three table rows except the "
+                "Follow-up value; and the Reference paragraph. Interpretation notes: the four text "
+                "edits above are deliberate. Do not report the same edit twice because it appears "
+                "in both extracted text and a rendered page view. A formatting-only change, if "
+                "detected, should be classified as Modified and should not be represented as "
+                "Removed + Added. The page count itself is not a change. Generated as controlled "
+                "synthetic PDFs using ReportLab for reproducible software testing.",
+                "The \"Version: OLD\" to \"Version: NEW\" edit is not in that answer key; it is a real "
+                "edit and is expected here (Stage 4 Part E)."],
+         decisions=["Stage 4 decisions 74, 80"])
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -1490,7 +1564,8 @@ def main():
     gen_svg()
     gen_unsafe()
     gen_unsafe_extra()
-    assert len(INDEX) == 53, len(INDEX)
+    gen_real()
+    assert len(INDEX) == 54, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

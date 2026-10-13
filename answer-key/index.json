@@ -1,8 +1,8 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 53,
+  "pairCount": 54,
   "kinds": {
-    "find-it": 38,
+    "find-it": 39,
     "leave-alone": 8,
     "safety": 7
   },
@@ -536,6 +536,16 @@
       "new": "pairs/unsafe-07-docx-pages/new.docx",
       "expected": "pairs/unsafe-07-docx-pages/expected.json",
       "changeCount": 0
+    },
+    {
+      "id": "pdf-real-01",
+      "category": "PDF",
+      "specRow": "Real PDF: headings, bullets and a table",
+      "kind": "find-it",
+      "old": "pairs/pdf-real-01/old.pdf",
+      "new": "pairs/pdf-real-01/new.pdf",
+      "expected": "pairs/pdf-real-01/expected.json",
+      "changeCount": 5
     }
   ]
 }

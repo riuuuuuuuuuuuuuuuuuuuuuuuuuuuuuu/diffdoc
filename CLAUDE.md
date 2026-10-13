@@ -79,7 +79,7 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
   `src/intake` (front desk), `src/model` (shared language), `src/readers/<format>`
   (one reader per format), `src/compare` (comparers).
 - `apps/web/`: the website. Only sees change cards from the engine.
-- `answer-key/`: the 53 test pairs from SPEC section 10 (49, plus unsafe-06, docx-09, docx-10 and unsafe-07 added in Stage 4). Format in its README.
+- `answer-key/`: the 54 test pairs from SPEC section 10 (49, plus unsafe-06, docx-09, docx-10, unsafe-07 and pdf-real-01 added in Stage 4). Format in its README.
 - `tools/answer-key/generate.py`: builds every answer-key file. Edit this, not
   the generated files.
 - `scripts/eval.mjs`: `npm run eval`. Checks the answer key, runs the engine
