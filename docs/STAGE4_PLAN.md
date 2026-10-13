@@ -369,6 +369,18 @@ cleanup commit (4).
    0 false alarms), and the browser checks through the built page for one
    TXT, one Markdown, one Word and one PDF pair.
 
+**Follow-up after Part D (done)**
+
+Commits: 2d6890e (step 1), 6b24ea7 (2), and the docs commit.
+
+1. Change-list cards say "(runs throughout)" (decision 86), through
+   `cardWhere` in `packages/engine/src/view/where.ts`.
+2. A one-section Word file with a different first-page header no longer shows
+   "(section 1)" on its bands (decision 87); the card already said "Header".
+3. The browser checks passed from `tools/browser-checks/`; the one-off
+   `~/diffdoc-perf` folder (with the C1 pdf.js probe) was deleted.
+4. Docs.
+
 **Stage 4 is done.**
 
 Part B was split in three: B1 steps 1 to 4, B2 steps 5 and 6, B3 steps 7 and
