@@ -229,3 +229,17 @@ test('cancel stops a PDF comparison while it reads', async () => {
   cancel.abort(); // the comparison has started and is waiting to read: cancel stops it
   await assert.rejects(pending, (e) => e instanceof Error && e.name === 'AbortError');
 });
+
+test('the two PDF notices (decision 83): pictures and layout always, no-text when a page has none; never on identical files or other formats', async () => {
+  const a = pdf(page(['Text.']), { texts: [] });
+  const b = pdf(page(['Text edited.']), { texts: [] });
+  const both = await compare(a, b);
+  assert.deepEqual(both.notices, [MESSAGES.pdfPicturesAndLayoutNotCompared, MESSAGES.pdfPagesWithoutText]);
+  assert.equal(both.changes.length, 1);
+  const nothing = await compare(pdf(page(['Same words.'])), buildPdf({ info: '/Producer (other)', pages: [page(['Same words.'])] }));
+  assert.deepEqual(nothing.notices, [MESSAGES.noDifferences, MESSAGES.pdfPicturesAndLayoutNotCompared]);
+  const same = pdf(page(['Same.']), { texts: [] });
+  assert.deepEqual((await compare(same, same)).notices, [MESSAGES.identical]);
+  assert.equal(MESSAGES.pdfPicturesAndLayoutNotCompared, "Pictures and page layout in PDF files aren't compared yet, so changes to them will not appear in this list.");
+  assert.equal(MESSAGES.pdfPagesWithoutText, "Some pages in these files have no text to read, so they may be scans. Those pages aren't compared yet.");
+});

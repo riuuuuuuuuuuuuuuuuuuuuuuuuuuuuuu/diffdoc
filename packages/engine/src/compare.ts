@@ -131,6 +131,8 @@ async function run(
     if (changes.length === 0) notices.push(MESSAGES.noDifferences);
     if (notCompared.has('pictures')) notices.push(MESSAGES.wordPicturesNotCompared);
     if (notCompared.has('notes')) notices.push(MESSAGES.wordNotesNotCompared);
+    if (notCompared.has('pdfPicturesAndLayout')) notices.push(MESSAGES.pdfPicturesAndLayoutNotCompared);
+    if (notCompared.has('pdfPagesWithoutText')) notices.push(MESSAGES.pdfPagesWithoutText);
   }
   // PDF only, for now: the flags themselves, which C3 turns into words on the screen.
   const pdfFlags = [...notCompared].filter((f) => f.startsWith('pdf'));

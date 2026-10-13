@@ -50,8 +50,11 @@ function targetId(card: ChangeCard, index: number, shown: Shown): string | undef
 
 type Row = ViewRow | ViewTable | ViewBand;
 
-/** Notices that say what is not compared (decision 64): shown as quiet information, apart from the other messages. */
-const INFO_NOTICES: ReadonlySet<string> = new Set([MESSAGES.wordPicturesNotCompared, MESSAGES.wordNotesNotCompared]);
+/** Notices that say what is not compared (decisions 64 and 83): shown as quiet information, apart from the other messages. */
+const INFO_NOTICES: ReadonlySet<string> = new Set([
+  MESSAGES.wordPicturesNotCompared, MESSAGES.wordNotesNotCompared,
+  MESSAGES.pdfPicturesAndLayoutNotCompared, MESSAGES.pdfPagesWithoutText, // decision 83
+]);
 
 const lineName = (line: number) => formatLocation({ kind: 'line', line });
 
