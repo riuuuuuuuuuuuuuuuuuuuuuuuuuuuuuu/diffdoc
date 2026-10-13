@@ -14,3 +14,6 @@ apps/web/dist/
 
 # Local screenshots, never committed
 docs/screenshots/
+
+# Built on demand by tools/browser-checks/make-pdfs.ts
+tools/browser-checks/pairs/
