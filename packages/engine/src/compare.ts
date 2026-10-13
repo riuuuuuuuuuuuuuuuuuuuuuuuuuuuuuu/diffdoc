@@ -35,7 +35,7 @@ export interface CompareHooks {
  * compareWithUnfinishedReaders.
  */
 const NOT_BUILT_YET: Partial<Record<FileFormat, string>> = {
-  pdf: 'Stage 4', png: 'Stage 5', jpg: 'Stage 5', webp: 'Stage 5', svg: 'Stage 6',
+  png: 'Stage 5', jpg: 'Stage 5', webp: 'Stage 5', svg: 'Stage 6',
 };
 
 /** The readers built so far, by format. */

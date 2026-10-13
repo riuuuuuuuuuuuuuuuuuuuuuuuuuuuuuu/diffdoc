@@ -156,7 +156,7 @@ test('a PDF with more text than the character cap is refused as unsafe', async (
   assert.equal(LIMITS.pdfMaxTextCharacters, 20_000_000);
 });
 
-test('wiring (decision 69): the answer-key path gives refusals and real results; the site still says PDF is not built yet', async () => {
+test('wiring: refusals and real results, on the answer-key path and on the site (decisions 69 and 81)', async () => {
   const { compareFiles, compareWithUnfinishedReaders } = await import('../../compare.ts');
   const file = (name: string, bytes: Uint8Array) => ({ name, bytes });
   const good = file('a.pdf', TWO_PAGES);
@@ -167,5 +167,25 @@ test('wiring (decision 69): the answer-key path gives refusals and real results;
   const same = await compareWithUnfinishedReaders(good, good);
   assert.equal(same.kind, 'result');
   assert.deepEqual(same.kind === 'result' && same.changes, []);
-  assert.deepEqual(await compareFiles(good, file('b.pdf', buildPdf({ pages: many(301) }))), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
+  assert.deepEqual(await compareFiles(good, file('b.pdf', buildPdf({ pages: many(301) }))), { kind: 'refused', file: 'new', message: MESSAGES.tooManyPages(301) });
+  const site = await compareFiles(good, good);
+  assert.deepEqual(site.kind === 'result' && site.changes, []);
+});
+
+test('PDF is on the site: the temporary message names it, images still get it, and PDF pairs only with PDF (decision 81)', async () => {
+  const { compareFiles } = await import('../../compare.ts');
+  assert.equal(MESSAGES.notBuiltYet, "This format isn't supported in this early version yet. Only TXT, MD, DOCX and PDF files can be compared right now.");
+  const png = { name: 'a.png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]) };
+  assert.deepEqual(await compareFiles(png, png), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
+  const good = { name: 'a.pdf', bytes: TWO_PAGES };
+  const { buildDocx } = await import('../docx/fixture.ts');
+  const others = [
+    { name: 'b.docx', bytes: buildDocx({ body: '<w:p><w:r><w:t>b</w:t></w:r></w:p>' }) },
+    { name: 'b.txt', bytes: new TextEncoder().encode('b') },
+    { name: 'b.md', bytes: new TextEncoder().encode('# b') },
+  ];
+  for (const other of others) {
+    assert.deepEqual(await compareFiles(good, other), { kind: 'refused', file: 'both', message: MESSAGES.cannotPair }, other.name);
+    assert.deepEqual(await compareFiles(other, good), { kind: 'refused', file: 'both', message: MESSAGES.cannotPair }, other.name);
+  }
 });
