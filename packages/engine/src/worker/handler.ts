@@ -32,7 +32,7 @@ export async function handleRequest(request: ToWorker, post: (message: FromWorke
     if (outcome.kind === 'result' && docs) {
       // Laid out here too, so the page never parses a file (PERF-1).
       const [oldDoc, newDoc] = docs;
-      const view = oldDoc.format === 'docx'
+      const view = oldDoc.format === 'docx' || oldDoc.format === 'pdf'
         ? buildWordView(oldDoc, newDoc, outcome.changes, request.options)
         : buildDocumentView(oldDoc, newDoc, outcome.changes, request.options);
       post({ type: 'done', id, outcome, view });

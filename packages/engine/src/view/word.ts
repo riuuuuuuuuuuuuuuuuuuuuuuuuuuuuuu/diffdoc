@@ -1,5 +1,7 @@
 // What the document views draw for two Word files (VIEW-1, VIEW-2; Stage 4
-// decision 44 and the Part B layout). Built like view/document.ts, from the
+// decision 44 and the Part B layout), and for two PDF files (decision 82):
+// the same rows, every paragraph with its page, and bands that say they run
+// throughout, because a PDF header or footer is the same on every page. Built like view/document.ts, from the
 // comparer's own cards and its own alignment, so the views never disagree
 // with the change list. Display data only.
 //
@@ -184,7 +186,7 @@ export function buildWordView(oldDoc: DocumentModel, newDoc: DocumentModel, chan
 
   const rows: (ViewRow | ViewTable | ViewBand)[] = [];
   const bands = (kind: 'header' | 'footer') => bandRows(kind, kind === 'header' ? oldDoc.headers : oldDoc.footers,
-    kind === 'header' ? newDoc.headers : newDoc.footers, bandMarks);
+    kind === 'header' ? newDoc.headers : newDoc.footers, bandMarks, newDoc.format === 'pdf');
   rows.push(...bands('header'));
   for (const p of lineUp(a, b, (w) => partner.get(w))) {
     const isTable = (p.old ?? p.new)!.item.kind === 'table';
@@ -207,7 +209,7 @@ const VARIANT_WORDS = { default: '', first: ' (first page)', even: ' (even pages
 
 function bandRows(
   kind: 'header' | 'footer', olds: readonly HeaderFooter[], news: readonly HeaderFooter[],
-  marks: ReadonlyMap<string, { card: ChangeCard; index: number }>,
+  marks: ReadonlyMap<string, { card: ChangeCard; index: number }>, throughout = false,
 ): ViewBand[] {
   const oldBy = new Map(olds.map((h) => [slot(h), h]));
   const newBy = new Map(news.map((h) => [slot(h), h]));
@@ -224,7 +226,7 @@ function bandRows(
     const at = n ?? o!;
     const mark = marks.get(`${kind} ${s}`);
     const location = mark ? formatLocation(mark.card.location) : formatLocation({ kind, ...(at.page !== undefined ? { page: at.page } : {}) });
-    const label = `${location}${sectioned && at.section !== undefined ? ` (section ${at.section})` : ''}${VARIANT_WORDS[at.variant ?? 'default']}`;
+    const label = `${location}${sectioned && at.section !== undefined ? ` (section ${at.section})` : ''}${VARIANT_WORDS[at.variant ?? 'default']}${throughout ? ' (runs throughout)' : ''}`;
     const id = `band-${kind}-${s.replace(/\s+/g, '-')}`;
     const words = mark && mark.card.label.endsWith('changed') && 'detail' in mark.card && mark.card.detail && 'words' in mark.card.detail
       ? mark.card.detail.words : undefined;
