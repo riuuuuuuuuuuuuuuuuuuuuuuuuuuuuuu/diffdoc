@@ -1,7 +1,7 @@
 # Stage 4 plan: Word (Part B) and PDF (Part C)
 
-**State (2026-10-12): Part A (Markdown) and Part B (Word) are done; Part C
-(PDF) is next.** Word works on the website. Every Word pair in the answer key
+**State (2026-10-13): Parts A (Markdown), B (Word) and C (PDF) are done;
+Part D is next.** Word works on the website. Every Word pair in the answer key
 passes and is scored (docx-01 to 04, 06 to 10, unsafe-03, unsafe-06,
 unsafe-07); docx-05 (images in Word) stays with Stage 6. The decisions Part B
 made are SPEC Stage 4 decisions 45 to 61.
@@ -344,9 +344,15 @@ decision 51 did for Word).
   pdf-08 pass. pdf.js was proved to run in the built browser worker under the
   real security policy (Chromium; Firefox and Safari are checked in Stage 10).
   Decisions 72 to 79. A 300-page PDF compares in about 4 seconds.
-- **C3 (next):** the PDF notices on the result screen (decision 77), PDF in
-  the document views with "p. N" on each row, and PDF off NOT_BUILT_YET once
-  all of Part C passes. Picture views stay Stage 6.
+- **C3 (done):** PDF on the website (decision 81), in Side by Side and
+  Redline with a page on every row and running-throughout bands (decision
+  82), with its two notices (decision 83). Checked through the built page in
+  headless Chromium: pdf-01, pdf-02, pdf-03, pdf-08, unsafe-01, a password
+  PDF, a 301-page PDF, a PDF with a page without text, and Cancel during a
+  large read; TXT, Markdown and Word screens unchanged.
+
+**Part C is done. Part D (next):** the File details panel (spec 3.11), the
+final checks of Stage 4, and the cleanup.
 
 Part B was split in three: B1 steps 1 to 4, B2 steps 5 and 6, B3 steps 7 and
 8 and taking DOCX off NOT_BUILT_YET, which happened at the end of B3
