@@ -31,10 +31,10 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 4 Part C (PDF): done, waiting for review.** Markdown (Part A), Word
-(Part B) and PDF (Part C) work on the website. Part D (File details panel,
-final checks, cleanup) is next; the plan is `docs/STAGE4_PLAN.md`. Do not
-start Part D until the user says so. Stages 1 to 3 are done.
+**Stage 4: done, waiting for review.** Markdown (Part A), Word (Part B) and
+PDF (Part C) work on the website, with the File details panel (Part D). The
+plan was `docs/STAGE4_PLAN.md`. Stage 5 (images) is next; do not start it
+until the user says so. Stages 1 to 3 are done.
 Decisions the answer key makes where the spec is silent are listed in
 `answer-key/README.md`. Decisions made during Stages 3 and 4 are in `docs/SPEC.md`
 under "Stage 3 decisions" and "Stage 4 decisions".
@@ -85,6 +85,9 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
 - `scripts/eval.mjs`: `npm run eval`. Checks the answer key, runs the engine
   on every pair it can handle, and reports missed changes and false alarms per
   pair. `answer-key/scored.json` lists the pairs it must score; that list only grows.
+- `tools/browser-checks/`: real-page checks of the built site in Chromium
+  (Playwright, not a repo dependency). Slow, so not in `npm run check`; run
+  by hand as its README says.
 - `scripts/build-oversized-pdf.mjs`: builds the one answer-key file too big
   to keep in the repo (the 53 MB, 412-page PDF). Eval runs it first.
 

@@ -1,7 +1,8 @@
 # Stage 4 plan: Word (Part B) and PDF (Part C)
 
-**State (2026-10-13): Parts A (Markdown), B (Word) and C (PDF) are done;
-Part D is next.** Word works on the website. Every Word pair in the answer key
+**State (2026-10-13): Stage 4 is done.** Parts A (Markdown), B (Word),
+C (PDF) and D (File details panel, final checks, cleanup) are done. Word and
+PDF work on the website. Every Word pair in the answer key
 passes and is scored (docx-01 to 04, 06 to 10, unsafe-03, unsafe-06,
 unsafe-07); docx-05 (images in Word) stays with Stage 6. The decisions Part B
 made are SPEC Stage 4 decisions 45 to 61.
@@ -329,7 +330,7 @@ compare, 7.0 s in all, 0.1 s to lay out the view.
 
 **Part C, PDF**
 
-PDF stays off the website until all of Part C is done (decision 69, as
+PDF stayed off the website until all of Part C was done (decision 69, as
 decision 51 did for Word).
 
 - **C1 (done):** pdfjs-dist 6.4.299 (legacy build) in our worker, loaded only
@@ -351,12 +352,28 @@ decision 51 did for Word).
   PDF, a 301-page PDF, a PDF with a page without text, and Cancel during a
   large read; TXT, Markdown and Word screens unchanged.
 
-**Part C is done. Part D (next):** the File details panel (spec 3.11), the
-final checks of Stage 4, and the cleanup.
+**Part D (done)**
+
+Commits: 5e17d39 (step 1), 74f6e6f (2), e5f82d1 (3), and the docs and
+cleanup commit (4).
+
+1. The File details panel (spec 3.11, decision 84): name, size, format, and
+   pages for Word and PDF, under the change list and inside "No differences
+   found"; never a change and never counted.
+2. Word header and footer bands say "(runs throughout)" when their card does
+   (decision 85).
+3. The real-page browser checks live in `tools/browser-checks/`, with a
+   README; they do not run in `npm run check`.
+4. Docs and cleanup.
+5. Final check: `npm run check` and `npm run eval` (27 pairs scored, 0 missed,
+   0 false alarms), and the browser checks through the built page for one
+   TXT, one Markdown, one Word and one PDF pair.
+
+**Stage 4 is done.**
 
 Part B was split in three: B1 steps 1 to 4, B2 steps 5 and 6, B3 steps 7 and
 8 and taking DOCX off NOT_BUILT_YET, which happened at the end of B3
-(decisions 51 and 60). PDF leaves NOT_BUILT_YET at the end of Part C (decision 69). `pdf-04` to `pdf-07` (pages and layout) stay Stage 6 and
+(decisions 51 and 60). PDF left NOT_BUILT_YET at the end of Part C (decisions 69 and 81). `pdf-04` to `pdf-07` (pages and layout) stay Stage 6 and
 `pdf-09` to `pdf-11` (scans) Stage 7.
 
 ---

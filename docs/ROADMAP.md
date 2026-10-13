@@ -185,7 +185,7 @@ Now we add translators. The comparer and result page from Stage 3 stay the same.
 
 **PDF.** The hardest. A PDF only knows "these letters sit at this spot on the page", so DiffDoc has to rebuild sentences, paragraphs, reading order and columns. It also has to work out which repeated lines are headers and footers. We compare the whole document as one continuous story, so text that simply flowed onto the next page isn't reported as a change. Every change still remembers its page number.
 
-**Document details.** For every document we also compare the basics: page count, file size and document properties (title, author and so on).
+**Document details.** For every document we also show the basics in the File details panel (spec 3.11): page count and file size are shown there, side by side, and are not compared. Document properties (title, author and so on) are compared.
 
 **Basic safety arrives with each reader.** A damaged file gets the damaged-file message, and a zip is refused if it has too many files, unpacks to too much data, or is compressed suspiciously well. Nothing may crash the page. Stage 10 hardens and tests this further.
 
@@ -316,7 +316,7 @@ Add a visible "Processed on your device" message and a plain-language privacy pa
 
 It only runs if the user agrees, every time. Files are processed and deleted straight away, and nothing is stored. Without the helper, those cases get a clear message instead of a broken result.
 
-**Speed.** Show the first changes quickly, keep long lists smooth, load heavy tools only when needed, and set clear limits for phones. Comparing two 300-page Word files with about 15,000 blocks takes about 6 seconds on the development machine; make it faster and check it on a phone. Serve pdf.js character maps from our own site if needed, and check the PDF reader in the browser worker in Firefox and Safari.
+**Speed.** Show the first changes quickly, keep long lists smooth, load heavy tools only when needed, and set clear limits for phones. Before a heavy job on a phone (above about 100 pages or 25 megapixels; locked decision 5), show "This is a big comparison for a phone and may take a few minutes." with Continue and Cancel (spec section 8). Comparing two 300-page Word files with about 15,000 blocks takes about 6 seconds on the development machine; make it faster and check it on a phone. Serve pdf.js character maps from our own site if needed, and check the PDF reader in the browser worker in Firefox and Safari.
 
 **Safety.** Protect against broken or harmful files: fake file types, booby-trapped Word files, SVGs with hidden code. Files DiffDoc can't open — damaged files and password-protected PDFs and Word files, which are out of scope for V1 — get a clear message naming the reason.
 
