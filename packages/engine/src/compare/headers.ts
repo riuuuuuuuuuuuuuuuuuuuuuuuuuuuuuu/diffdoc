@@ -41,6 +41,8 @@ export const comparedText = (inlines: readonly Inline[]) =>
   inlines.map((i) => (i.kind === 'text' ? i.text : i.field === 'page' ? '\u0001#\u0001' : '\u0001##\u0001')).join('');
 
 export const slot = (h: HeaderFooter) => (h.section !== undefined ? `s${h.section} ${h.variant ?? 'default'}` : `p${h.page ?? 0}`);
+/** A default header or footer runs throughout its section (3.6); a PDF one is section 1, so it runs throughout the file. */
+export const runsThroughout = (h: HeaderFooter) => (h.variant ?? 'default') === 'default' && h.section !== undefined;
 const order = (h: HeaderFooter) => (h.section ?? h.page ?? 0) * 10 + VARIANT_ORDER[h.variant ?? 'default'];
 
 function compareKind(kind: 'header' | 'footer', olds: readonly HeaderFooter[], news: readonly HeaderFooter[], options: CompareOptions): ChangeCard[] {
@@ -63,18 +65,17 @@ function compareKind(kind: 'header' | 'footer', olds: readonly HeaderFooter[], n
     const at = n ?? o!;
     const ref = { band: `${kind} ${s}` };
     const location = { kind, ...(at.page !== undefined ? { page: at.page } : {}) } as const;
-    const runsThroughout = (at.variant ?? 'default') === 'default' && at.section !== undefined;
     if (o && n) {
       cards.push(withRef({
         type: 'Modified', label: `${Kind} changed`, contentType: 'Text',
         significance: onlyMinorDifferences(oldText!, newText!) ? 'Minor' : 'Major',
         location, oldValue: oldText!, newValue: newText!,
-        detail: { runsThroughout, words: diffWords(oldText!, newText!, options) },
+        detail: { runsThroughout: runsThroughout(at), words: diffWords(oldText!, newText!, options) },
       } as ChangeCard, ref));
     } else if (n) {
-      cards.push(withRef({ type: 'Added', label: `${Kind} added`, contentType: 'Text', significance: 'Major', location, newValue: newText!, detail: { runsThroughout } } as ChangeCard, ref));
+      cards.push(withRef({ type: 'Added', label: `${Kind} added`, contentType: 'Text', significance: 'Major', location, newValue: newText!, detail: { runsThroughout: runsThroughout(at) } } as ChangeCard, ref));
     } else {
-      cards.push(withRef({ type: 'Removed', label: `${Kind} removed`, contentType: 'Text', significance: 'Major', location, oldValue: oldText!, detail: { runsThroughout } } as ChangeCard, ref));
+      cards.push(withRef({ type: 'Removed', label: `${Kind} removed`, contentType: 'Text', significance: 'Major', location, oldValue: oldText!, detail: { runsThroughout: runsThroughout(at) } } as ChangeCard, ref));
     }
   }
   return cards;

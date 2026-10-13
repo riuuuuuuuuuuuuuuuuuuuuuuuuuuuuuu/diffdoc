@@ -37,23 +37,24 @@ test('docx-03: the table is one grid; the changed row is marked cell by cell; it
   assert.ok(ids(v).has(v.targets[0]!));
 });
 
-test('docx-06: the header is a band labelled "Header"; its card jumps to it; the body is untouched', async () => {
-  const { view: v } = await view(...pair('docx-06-header-edited'));
+test('docx-06: the header is a band labelled "Header (runs throughout)", as its card says; its card jumps to it; the body is untouched', async () => {
+  const { changes, view: v } = await view(...pair('docx-06-header-edited'));
   const band = v.rows[0] as ViewBand;
   assert.equal(band.kind, 'band');
-  assert.equal(band.label, 'Header');
+  assert.equal(band.label, 'Header (runs throughout)');
+  assert.equal(changes[0]!.label === 'Header changed' && changes[0]!.detail.runsThroughout, true);
   assert.equal(band.new?.mark, 'changed');
   assert.equal(v.targets[0], band.new?.id);
   assert.ok(v.rows.filter((r) => r.kind === 'pair').every((r) => r.kind === 'pair' && r.new.mark === 'same'));
 });
 
-test('docx-07: rows show their page; the footer band reads "Footer, page 1" and nothing is marked', async () => {
+test('docx-07: rows show their page; the footer band reads "Footer, page 1 (runs throughout)" and nothing is marked', async () => {
   const { changes, view: v } = await view(...pair('docx-07-footer-page-numbers'));
   assert.equal(changes.length, 0);
   const pages = v.rows.flatMap((r) => (r.kind === 'pair' ? [r.new.page] : []));
   assert.deepEqual(pages, [1, 1, 2, 2, 3, 3]);
   const band = v.rows.at(-1) as ViewBand;
-  assert.deepEqual([band.kind, band.label, band.new?.mark], ['band', 'Footer, page 1', 'same']);
+  assert.deepEqual([band.kind, band.label, band.new?.mark], ['band', 'Footer, page 1 (runs throughout)', 'same']);
 });
 
 test('every card that has a place in the document jumps to an element that exists', async () => {
@@ -75,8 +76,20 @@ test('"(section N)" appears only when the file has more than one section whose h
     headers: [{ id: 'h1', kind: 'header', body: para(x) }, { id: 'h2', kind: 'header', body: para(y) }],
   });
   const labels = async (a: DocxParts, b: DocxParts) => (await view(buildDocx(a), buildDocx(b))).view.rows.filter((r): r is ViewBand => r.kind === 'band').map((r) => r.label);
-  assert.deepEqual(await labels(doc('Same', 'Same'), doc('Same', 'Same')), ['Header, page 1', 'Header, page 2']);
-  assert.deepEqual(await labels(doc('One', 'Two'), doc('One', 'Two')), ['Header, page 1 (section 1)', 'Header, page 2 (section 2)']);
+  assert.deepEqual(await labels(doc('Same', 'Same'), doc('Same', 'Same')), ['Header, page 1 (runs throughout)', 'Header, page 2 (runs throughout)']);
+  assert.deepEqual(await labels(doc('One', 'Two'), doc('One', 'Two')), ['Header, page 1 (section 1) (runs throughout)', 'Header, page 2 (section 2) (runs throughout)']);
+});
+
+test('only a default header runs throughout: a first-page band does not say it, and neither does its card', async () => {
+  const para = (t: string) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
+  const doc = (first: string): DocxParts => ({
+    body: para('A') + '<w:sectPr><w:headerReference w:type="default" r:id="h1"/><w:headerReference w:type="first" r:id="h2"/><w:titlePg/></w:sectPr>',
+    headers: [{ id: 'h1', kind: 'header', body: para('Every page') }, { id: 'h2', kind: 'header', body: para(first) }],
+  });
+  const { changes, view: v } = await view(buildDocx(doc('Cover')), buildDocx(doc('Front')));
+  assert.deepEqual(v.rows.filter((r): r is ViewBand => r.kind === 'band').map((r) => r.label),
+    ['Header (section 1) (runs throughout)', 'Header (section 1) (first page)']);
+  assert.deepEqual(changes.map((c) => c.label === 'Header changed' && c.detail.runsThroughout), [false]);
 });
 
 test('the worker lays out Word files from the documents it already read', async () => {
