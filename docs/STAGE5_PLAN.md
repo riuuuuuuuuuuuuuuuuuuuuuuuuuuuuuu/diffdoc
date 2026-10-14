@@ -1,28 +1,50 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-14): Part B1 continues with the browser decoder for JPEG and
-WebP.** Section 6 is answered: the answers are `docs/SPEC.md` "Stage 5
-decisions" 89 to 100 (SPEC decision 96 says 300 areas, not 100). Done: shared
-picture functions (`readers/raster/`) and the PNG reader. `jpeg-js` missed the
-3.13 budget (decode both 12 MP files in 1.5 s), so Rivon chose the browser
-decoder for JPEG as well as WebP (SPEC decision 89); `jpeg-js` is not used.
-Being built: the browser decoder, the JPEG and WebP readers, a faster
-reduction and the browser check.
+**State (2026-10-14): Part B1 done, waiting for review. Part B2 not started.**
+Section 6 is answered: the answers are `docs/SPEC.md` "Stage 5 decisions" 89
+to 100 (SPEC decision 96 says 300 areas, not 100). `jpeg-js` missed the 3.13
+budget (decode both 12 MP files in 1.5 s), so Rivon chose the browser decoder
+for JPEG as well as WebP (SPEC decision 89); `jpeg-js` is not used. Done:
+shared picture functions (`readers/raster/`), the PNG reader, the browser
+decoder with its self-test (`raster/browser.ts`), the JPEG and WebP readers, a
+faster reduction, and the browser check (`tools/browser-checks/decoders.mjs`).
 
-Decode times, development machine (Intel i5-9300H, Node 22, best of 2 or 3
-runs, one file):
+Browser check, Chromium 151: every lossless picture equals Node exactly, and
+every lossy one too (the budget allows 2 levels); the self-test passes, and
+fails with one level of injected noise; cut-off JPEG and WebP files give the
+damaged message. Found on the way: Chromium's `ImageDecoder` gives a JPEG with
+subsampled colour and a lossy WebP as YUV frames, and its conversion of those
+to RGB is up to 71 levels off; so `ImageDecoder` is used only when it gives an
+RGB frame, and the canvas path otherwise. Chromium also turns a JPEG by its
+orientation tag even when asked not to, so the readers hand it a copy with the
+tag set to upright. Partial transparency: through `ImageDecoder` (lossless and
+lossy WebP with alpha both come as RGB frames) equal to Node; through the
+canvas path the stored colour of a pixel with low alpha is up to 127 levels
+off (the canvas keeps colour premultiplied), which is at most 1 level once
+blended over white or black (decision 97), so small. CMYK JPEG: the browser
+and sharp convert differently (up to 136 levels); not fixed.
+
+Times, development machine (Intel i5-9300H; this machine runs a trivial
+JavaScript loop step in about 2.5 ns), best of 2 runs, one file:
 
 | File | 12 MP (4000 × 3000) | 50 MP (8660 × 5773) |
 | --- | --- | --- |
-| JPEG, `jpeg-js` 0.4.4, baseline, quality 90 | 2.6 s | 10.1 s |
-| JPEG, `jpeg-js`, progressive | 3.6 s | 13.1 s |
+| JPEG, Chromium, `decodeInBrowser` (`ImageDecoder` tried, then canvas) | 0.64 s | 3.5 s |
+| JPEG, Chromium, canvas path only | 0.62 s | 2.3 s |
+| WebP lossy, Chromium, `decodeInBrowser` | 0.58 s | 4.6 s |
+| WebP lossy, Chromium, canvas path only | 0.58 s | 4.0 s |
+| JPEG, `jpeg-js` 0.4.4, baseline, quality 90 (not used) | 2.6 s | 10.1 s |
+| JPEG, `jpeg-js`, progressive (not used) | 3.6 s | 13.1 s |
 | PNG, `readPng` (`fast-png` 8.0.0), 32 to 35 MB / 41 MB | 1.4 to 1.7 s | 5.9 s |
-| JPEG, native libjpeg-turbo (`sharp`), for comparison only | 0.2 s | 0.6 s |
-| WebP lossy / lossless, native libwebp (`sharp`), Node only, not the browser | 0.6 / 1.3 s | 2.2 / 3.4 s |
 
-Reducing a picture above 50 megapixels adds about 6 s at 50.0 MP and 9 s at
-63 MP. A 50 MP camera (8688 × 5792 = 50.3 MP) is just over the limit, so it
-is reduced.
+A 12 MP JPEG pair decodes in about 1.3 s and a WebP pair in about 1.2 s,
+within the 1.5 s budget. A 50 MP JPEG costs about 1.2 s more than it needs,
+because Chromium's `ImageDecoder` decodes it to YUV first and the canvas path
+decodes it again.
+
+Reduction of a 63 MP picture (9720 × 6480) to 50 MP: was 9.4 s in Node; now
+4.5 s in Node and 3.5 s in Chromium. The target was under 1.5 s: missed. A 50
+MP camera (8688 × 5792 = 50.3 MP) is just over the limit, so it is reduced.
 
 Sources read for this plan: ROADMAP Stages 5, 6 and 10; SPEC 3.4, 3.8, 3.11,
 4, 5, 7, 8, IMG-1 to IMG-8, VIEW-5 to VIEW-14, PRV-6 to PRV-8, PERF-1 to

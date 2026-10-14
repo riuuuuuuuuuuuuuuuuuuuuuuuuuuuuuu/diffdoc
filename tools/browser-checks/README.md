@@ -44,6 +44,26 @@ Options: `--phone` (a 390 px wide screen), `--dark` (dark colour scheme),
 `--label <name>` (added to every screenshot name), `--dist <dir>` (the built
 site, default `apps/web/dist`).
 
+## Picture decoders
+
+`decoders.mjs` checks the browser decoder for JPEG and WebP (SPEC Stage 5
+decision 89) in Chromium. It needs no built site: it bundles
+`decoders-worker.ts` (the engine's browser decoder, self-test, JPEG and WebP
+readers and reduction) with Vite, serves it from `127.0.0.1` (a secure
+context, so `ImageDecoder` exists), and runs it in a worker.
+
+    node tools/browser-checks/decoders.mjs              # parity, self-test, times
+    node tools/browser-checks/decoders.mjs --no-timing  # parity and self-test only
+
+It reads test pictures made with sharp through the readers in Chromium (once
+with `ImageDecoder`, once with it hidden, so the canvas path is used) and in
+Node (sharp standing in), and compares: lossless must be equal, lossy within 2
+levels per channel. It checks the self-test passes and fails with injected
+noise, and that cut-off files give the damaged message. Partial transparency
+and CMYK are reported, not judged. With timing it also decodes 12 MP and
+50 MP JPEG and WebP files and reduces a 63 MP picture in the worker (about a
+minute more). It exits with code 1 if a check fails.
+
 ## Generated files
 
 `make-pdfs.ts` writes four PDF pairs to `tools/browser-checks/pairs/`: a

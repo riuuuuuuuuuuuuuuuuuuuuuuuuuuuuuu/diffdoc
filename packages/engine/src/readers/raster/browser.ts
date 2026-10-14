@@ -1,7 +1,7 @@
 // JPEG and WebP are decoded by the browser (SPEC Stage 5 decision 89).
 //
-// - `ImageDecoder` (WebCodecs) where the browser has it: the first frame is
-//   copied out as RGBA with no canvas at all.
+// - `ImageDecoder` (WebCodecs) where the browser has it and it gives an RGB
+//   frame: the first frame is copied out as RGBA with no canvas at all.
 // - Otherwise `createImageBitmap`, with the pixels read back from a canvas a
 //   strip of rows at a time, so no canvas is ever larger than 4 megapixels.
 // - The browser is asked for the values as stored: no colour conversion and
@@ -44,30 +44,33 @@ export const decodeInBrowser: PictureDecoder = async (bytes, type) => {
   }
 };
 
-/** The first frame from WebCodecs, or undefined when this browser cannot copy it out as RGBA. */
+/**
+ * The first frame from WebCodecs, or undefined when it is not an RGB frame.
+ * Chromium gives a JPEG with subsampled colour and a lossy WebP as YUV
+ * frames, and its own conversion of those to RGB differs from the image
+ * decoders' by up to 71 levels on fine colour detail (measured in Chromium
+ * 151 with tools/browser-checks/decoders.mjs), so those go the canvas way,
+ * which gives what libjpeg-turbo and libwebp give.
+ */
 async function viaImageDecoder(bytes: Uint8Array, type: BrowserPictureType): Promise<Raster | undefined> {
   if (!(await ImageDecoder.isTypeSupported(type))) return undefined;
   const decoder = new ImageDecoder({ data: bytes, type, colorSpaceConversion: 'none', preferAnimation: false });
   try {
     const { image } = await decoder.decode({ frameIndex: 0 });
     try {
+      const format = image.format;
+      if (format !== 'RGBA' && format !== 'RGBX' && format !== 'BGRA' && format !== 'BGRX') return undefined;
       const { width, height } = image.visibleRect ?? { width: image.displayWidth, height: image.displayHeight };
       const data = new Uint8ClampedArray(width * height * 4);
-      try {
-        await image.copyTo(data, { format: 'RGBA', colorSpace: 'srgb', layout: [{ offset: 0, stride: width * 4 }] });
-        return { width, height, data };
-      } catch {
-        // An older WebCodecs copies only in the frame's own layout: fine for RGB frames, not for YUV ones.
-        const format = image.format;
-        if (format !== 'RGBA' && format !== 'RGBX' && format !== 'BGRA' && format !== 'BGRX') return undefined;
-        await image.copyTo(data, { layout: [{ offset: 0, stride: width * 4 }] });
-        const bgr = format === 'BGRA' || format === 'BGRX', opaque = format === 'RGBX' || format === 'BGRX';
+      await image.copyTo(data, { layout: [{ offset: 0, stride: width * 4 }] });
+      const bgr = format === 'BGRA' || format === 'BGRX', opaque = format === 'RGBX' || format === 'BGRX';
+      if (bgr || opaque) {
         for (let i = 0; i < data.length; i += 4) {
           if (bgr) { const b = data[i]!; data[i] = data[i + 2]!; data[i + 2] = b; }
           if (opaque) data[i + 3] = 255;
         }
-        return { width, height, data };
       }
+      return { width, height, data };
     } finally {
       image.close();
     }
