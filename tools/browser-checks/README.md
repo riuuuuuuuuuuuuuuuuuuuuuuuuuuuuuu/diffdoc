@@ -59,7 +59,8 @@ It reads test pictures made with sharp through the readers in Chromium (once
 with `ImageDecoder`, once with it hidden, so the canvas path is used) and in
 Node (sharp standing in), and compares: lossless must be equal, lossy within 2
 levels per channel. It checks the self-test passes and fails with injected
-noise, and that cut-off files give the damaged message. Partial transparency
+noise, that cut-off files give the damaged message, and that JPEG and
+WebP files with orientation tags 1 to 8 give the same upright pixels in both. Partial transparency
 and CMYK are reported, not judged. With timing it also decodes 12 MP and
 50 MP JPEG and WebP files and reduces a 63 MP picture in the worker (about a
 minute more). It exits with code 1 if a check fails.

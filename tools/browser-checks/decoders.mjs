@@ -65,6 +65,10 @@ const files = {
   'jpg-p3.jpg': [await opaque().jpeg({ quality: 90 }).withIccProfile('p3').toBuffer(), 2],
   'jpg-cmyk.jpg': [await opaque().toColourspace('cmyk').jpeg({ quality: 90 }).toBuffer(), 'report'],
 };
+for (let o = 1; o <= 8; o++) {
+  files[`jpg-orientation-${o}.jpg`] = [await opaque().jpeg({ quality: 90 }).withMetadata({ orientation: o }).toBuffer(), 2];
+  files[`webp-orientation-${o}.webp`] = [await opaque().webp({ lossless: true }).withMetadata({ orientation: o }).toBuffer(), 'exact'];
+}
 const whole = files['jpg-baseline.jpg'][0];
 files['jpg-truncated.jpg'] = [whole.subarray(0, Math.floor(whole.length * 0.6)), 'damaged'];
 const lossy = files['webp-lossy.webp'][0];

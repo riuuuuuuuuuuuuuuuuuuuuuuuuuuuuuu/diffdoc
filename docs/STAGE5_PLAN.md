@@ -1,6 +1,6 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-14): Part B1 done, waiting for review. Part B2 not started.**
+**State (2026-10-14): Part B1 accepted. Part B2 in progress.**
 Section 6 is answered: the answers are `docs/SPEC.md` "Stage 5 decisions" 89
 to 100 (SPEC decision 96 says 300 areas, not 100). `jpeg-js` missed the 3.13
 budget (decode both 12 MP files in 1.5 s), so Rivon chose the browser decoder
@@ -14,8 +14,8 @@ every lossy one too (the budget allows 2 levels); the self-test passes, and
 fails with one level of injected noise; cut-off JPEG and WebP files give the
 damaged message. Found on the way: Chromium's `ImageDecoder` gives a JPEG with
 subsampled colour and a lossy WebP as YUV frames, and its conversion of those
-to RGB is up to 71 levels off; so `ImageDecoder` is used only when it gives an
-RGB frame, and the canvas path otherwise. Chromium also turns a JPEG by its
+to RGB is up to 71 levels off; so `ImageDecoder` is used only when it gives RGB
+frames, and the canvas path otherwise. Chromium also turns a JPEG by its
 orientation tag even when asked not to, so the readers hand it a copy with the
 tag set to upright. Partial transparency: through `ImageDecoder` (lossless and
 lossy WebP with alpha both come as RGB frames) equal to Node; through the
@@ -68,8 +68,8 @@ Later parts reuse these. None of them is rebuilt.
 | What | Where | State |
 | --- | --- | --- |
 | Front desk | `src/intake/` (`checkFiles`, called first in `compare.ts`) | Finds the real type from the bytes, applies pairing (locked decision 6: PNG, JPG and WEBP pair in any mix), checks the 50 MB any-file limit. Per the engine README, the megapixel limit is **not** checked here; "page and megapixel limits are checked by the readers". Part B re-reads `intake.ts` before wiring, to confirm |
-| Limits | `src/model/limits.ts` | `imageMegapixels: 50`, `phoneWarningMegapixels: 25`, `anyFileBytes: 50_000_000`. No image pixel ceiling |
-| Messages | `src/model/messages.ts` | `reducedSize` (section 8 wording, reads `LIMITS.imageMegapixels`, decision 26), `damaged`, `unsafe`, `cannotPair`, `identical`, `noDifferences`, `cancelled`; `unsupportedFormat` already lists PNG, JPG and WEBP. `reducedSize` is already a `NoticeMessage` |
+| Limits | `src/model/limits.ts` | `imageMegapixels: 50`, `phoneWarningMegapixels: 25`, `anyFileBytes: 50_000_000`, and the 120 MP ceiling `imageCeilingMegapixels` (SPEC decision 94) |
+| Messages | `src/model/messages.ts` | `reducedSize` (section 8 wording, reads `LIMITS.imageMegapixels`, decision 26), `damaged`, `unsafe`, `cannotPair`, `identical`, `noDifferences`, `cancelled`, and the picture-data message `browserAltersPictures` (decision 89); `unsupportedFormat` already lists PNG, JPG and WEBP. `reducedSize` is already a `NoticeMessage` |
 | Not built yet | `src/compare.ts` `NOT_BUILT_YET` | `png`, `jpg`, `webp`: 'Stage 5'; `svg`: 'Stage 6' (decision 9, now worded by decision 81). Message: "Only TXT, MD, DOCX and PDF files can be compared right now." |
 | Unfinished-reader path | `compareWithUnfinishedReaders` in `compare.ts` | Lets the answer key reach a reader that is still off the site (Stage 4 decision 51). Today it only knows `DOCUMENT_READERS` and `ASYNC_READERS`; images need their own entry |
 | Formats and pixels | `src/model/file.ts` | `RASTER_FORMATS = ['png','jpg','webp']`; `Raster` (RGBA `Uint8ClampedArray`, ImageData layout, transferable); `Box`; `Size`; `FileDetails.dimensions` and `FileDetails.resolution {x, y}` in DPI |
@@ -147,7 +147,7 @@ transform). E and F do not depend on each other.
   (lossless equal to Node, lossy within 2 levels per channel), the self-test
   passes, and fails when noise is injected.
 - Decode times for 12 MP and 50 MP files of each format recorded in this
-  plan's state line (needed for decision 1's fallback rule).
+  plan's state line.
 
 **Must not touch:** `compare.ts`, the front desk, `NOT_BUILT_YET`, the web
 app, File details, SVG, document code, the generator's pairs, any
@@ -367,12 +367,12 @@ No maintained pure-JS WebP decoder was found, which is why option B keeps the
 browser for WebP only.
 
 **Recommendation: B**, with two guards and one fallback rule.
-- Guard 1, a self-test: at worker start, decode a tiny embedded lossless WebP
+- Guard 1, a self-test: once per worker, just before the first JPEG or WebP is decoded, decode a tiny embedded lossless WebP
   with known pixels through the browser path. If the pixels come back altered,
   the browser is tampering with readback; a WebP comparison then stops with a
   message instead of reporting false changes (wording is part of decision 1).
   Where `ImageDecoder` (WebCodecs) exists it gives pixels without a canvas;
-  Part B checks support and prefers it.
+  `ImageDecoder` is used only when it gives RGB frames.
 - Guard 2, the parity browser check Rivon proposed, run on every image pair:
   lossless pixels identical, lossy within 2 levels per channel, Node result
   equal to browser result.
@@ -382,10 +382,8 @@ browser for WebP only.
   `jpeg-js` is not used. The browser is asked for stored values (no
   orientation, no colour conversion, no premultiplied alpha); orientation and
   colour are ours.
-- Library capabilities still to verify in Part B before relying on them:
-  16-bit and ICC output in `fast-png`,
-  `exifr` on PNG in the browser (its own table says PNG ICC needs zlib in Node;
-  `fflate`, already installed, can inflate `iCCP`).
+- Library capability still to verify in Part B2: `exifr` on PNG, JPEG and WebP
+  inside the worker.
 
 ### 3.2 Colour and transparency
 

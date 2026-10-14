@@ -338,7 +338,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
   - Collect feedback, then open it to everyone.
   - Lead the launch message with the privacy promise and the all-in-one angle.
 - **Preview link, deploy and CI:** every change gets a preview link and is checked in CI. Needs a GitHub remote; until then the local pre-commit hook does the check.
-- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88). No new result-screen notices.
+- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97). No new result-screen notices.
 
 ---
 
