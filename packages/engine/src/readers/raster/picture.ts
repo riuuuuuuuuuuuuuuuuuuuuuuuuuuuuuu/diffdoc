@@ -18,6 +18,11 @@ export interface FinishedPicture {
   readonly reducedFrom?: Size;
 }
 
+/** What each image reader gives: the finished picture, and whether the file is animated (decision 91: only its first frame is here). */
+export interface OpenedPicture extends FinishedPicture {
+  readonly animated: boolean;
+}
+
 export function finishPicture(decoded: Raster, orientation: Orientation, icc: Uint8Array | undefined): FinishedPicture {
   convertToSrgb(decoded, icc);
   const target = reducedSize(decoded);
