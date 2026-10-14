@@ -7,7 +7,7 @@ only sees the shared language and the change cards this package produces.
 | --- | --- | --- |
 | `src/intake/` | Front desk | Real file type from the bytes, pairing rules (locked decision 6), size limits (section 7). Page and megapixel limits are checked by the readers that open the files |
 | `src/model/` | Shared language | Done in Stage 2. See below |
-| `src/readers/<format>/` | Translators | One reader per format: `txt` (Stage 3), `md` (Stage 4), `docx` (Stage 4, being built: off the site until done); `pdf`, `png`, `jpg`, `webp`, `svg` later |
+| `src/readers/<format>/` | Translators | One reader per format: `txt` (Stage 3), `md` (Stage 4), `docx` and `pdf` (Stage 4); `png`, `jpg`, `webp` (Stage 5, being built: off the site until Part E), sharing `raster/` for header sizes, orientation, colour and reduction; `svg` later |
 | `src/compare/` | Comparers | `text.ts`: paragraphs, headings and list items lined up, moves, word diffs, style and formatting changes. `properties.ts`: document properties. Tables, headers, images and SVG later |
 | `src/compare.ts` | | `compareFiles`: front desk, reader, comparer, start to finish |
 | `src/worker/` | | Runs `compareFiles` in a Web Worker with progress and cancel (`ComparisonWorker`) |
@@ -42,6 +42,9 @@ All are bundled and served from our own site; none is loaded from a CDN (PRV-2).
 | DOCX | `fflate` (synchronous streaming `Inflate` only) + `saxes` (streaming XML, no DOM), installed in Stage 4, reading WordprocessingML directly (`docs/STAGE4_PLAN.md`) | mammoth drops headers, footers and most formatting (DOC-4, DOC-8). fflate reports each entry's unpacked size before inflating, which is how the zip-bomb pair is refused |
 | PDF | `pdfjs-dist` | Text with positions and fonts for reading order (DOC-10), page rendering for Stage 6, runs in a worker |
 | OCR | `tesseract.js` with English data, worker and wasm core served from our site | English, word boxes and confidence (OCR-2); language is a setting (locked decision 4) |
-| PNG, JPG, WEBP | browser `createImageBitmap` + canvas; `exifr` for metadata | Native decoding in every target browser; exifr reads EXIF, orientation and DPI |
+| PNG | `fast-png` (bundled, installed in Stage 5) | Same pixels in every browser and in Node tests, no canvas size limit, 16-bit, palette and `iCCP`; plain JS, so no WebAssembly (the CSP allows none). Changed in Stage 5 (SPEC Stage 5 decision 89): the Stage 2 choice was the browser decoder for all three formats |
+| JPG | `jpeg-js` (bundled, installed in Stage 5) | Same reasons as PNG: baseline, progressive and Adobe CMYK, with its maximum size set by us. If it misses the speed budget, JPEG may move to the browser path only after Rivon agrees (decision 89) |
+| WEBP | the browser's decoder: `ImageDecoder`, else `createImageBitmap` with canvas readback in strips; a self-test at worker start stops WebP comparison in a browser that alters picture data. `sharp` stands in for it in Node tests only (devDependency) | No maintained pure-JS WebP decoder exists |
+| PNG, JPG, WEBP metadata | `exifr`, chosen in Stage 2, decided in Stage 5 Part B2 | EXIF, XMP and DPI. Orientation, size and colour profile are read by our own small parsers in `src/readers/raster/` |
 | SVG | `dompurify` (SVG profile) then `DOMParser`; drawn via canvas | SVG-1 cleaning before anything else |
 | Word-level diff | `diff` (jsdiff) | Word diffs for Text changed (Stage 3) |

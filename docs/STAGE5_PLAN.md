@@ -1,9 +1,8 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-14): planned, not started.** Nothing in this plan is built.
-Stage 5 starts only when Rivon says so, after answering section 6. The
-answers go into `docs/SPEC.md` as "Stage 5 decisions", continuing the Stage 4
-numbering, before Part B writes any code.
+**State (2026-10-14): Part B1 in progress.** Section 6 is answered: the
+answers are `docs/SPEC.md` "Stage 5 decisions" 89 to 100 (decision 8 there
+says 300 areas, not 100). Decode times are recorded here by Part B1.
 
 Sources read for this plan: ROADMAP Stages 5, 6 and 10; SPEC 3.4, 3.8, 3.11,
 4, 5, 7, 8, IMG-1 to IMG-8, VIEW-5 to VIEW-14, PRV-6 to PRV-8, PERF-1 to
@@ -49,7 +48,7 @@ Later parts reuse these. None of them is rebuilt.
 
 ## 2. Parts
 
-Rivon's suggested split (B to F) is kept, with four changes, each explained:
+Rivon's suggested split (B to F) is kept, with five changes, each explained:
 
 1. **Part C also brings both pictures to one frame when the canvas size
    differs** (scaling by the canvas ratio). Without it, `img-11` (same picture
@@ -61,26 +60,58 @@ Rivon's suggested split (B to F) is kept, with four changes, each explained:
    slider and settles the default; it must keep `img-04` green.
 3. **Part E also tunes on real photos** (as Stage 4 Part E did with
    `pdf-real-01`), so it has real work beyond a slider.
-4. **Images go on the website at the end of Part D** (decision 2), the first
-   point at which results are truthful for moved pictures. Until then, Parts B
-   to D wire the screen behind a development-only switch that the production
-   build removes.
+4. **Images go on the website at the end of Part E** (decision 2, answered as
+   SPEC decision 90), once the slider has settled the default sensitivity.
+   Until then, Parts B2 to E wire the screen behind a development-only switch
+   that the production build removes.
+5. **Part B is split in two.** B1 opens the pictures; B2 reports the file
+   facts and wires them in. Each part adds its own new answer-key pairs (the
+   "Scores" line of each part), not all in B.
 
-Order: B, C, D, E, F. F depends on C (boxes) and D (alignment transform). E
-and F do not depend on each other.
+Order: B1, B2, C, D, E, F. F depends on C (boxes) and D (alignment
+transform). E and F do not depend on each other.
 
-### Part B: open the pictures, report the file facts
+### Part B1: open the pictures
 
 **Scope**
 - Readers `src/readers/png/`, `src/readers/jpg/`, `src/readers/webp/` (one
   folder per format, per the engine README), sharing `src/readers/raster/` for
-  orientation, colour, size reduction and DPI.
+  header sizes, orientation, colour and size reduction.
 - Read the size from the file header first (PNG IHDR, JPEG SOF, WebP
-  VP8/VP8L/VP8X). Refuse above the pixel ceiling (decision 6) before decoding.
-- Decode behind one interface (section 3.1), bytes in, RGBA out.
-- Orientation tags 1 to 8 applied, including the mirrored ones (3.3).
-- Colour made consistent (3.2).
-- Over 50 megapixels: reduce, set `reducedFrom`, add the `reducedSize` notice (3.4).
+  VP8/VP8L/VP8X). Refuse above the pixel ceiling (SPEC decision 94) before
+  decoding.
+- Decode behind one interface (section 3.1), bytes in, RGBA out: `fast-png`,
+  `jpeg-js`, and the browser for WebP with the self-test (SPEC decision 89).
+- Orientation tags 1 to 8 applied, including the mirrored ones (3.3). A small
+  parser of our own reads the orientation tag only; B2 may replace it.
+- Colour made consistent (3.2): 16-bit, grayscale, palette with transparency,
+  CMYK, and matrix-and-curve ICC profiles converted to sRGB.
+- Over 50 megapixels: reduce, with `reducedFrom` set to the real size (3.4).
+- Animated PNG and WebP: the first frame, and an "animated" flag for B2.
+
+**Scores:** no pairs. Nothing is wired into `compare.ts` yet.
+
+**Model: Opus.**
+
+**Done when**
+- `npm run check` green.
+- Unit tests: all eight orientations on a 3 × 2 test picture; each conversion;
+  ICC conversion; reduction maths; header sizes; a truncated PNG gives the
+  damaged message; a 1-bit 20000 × 20000 PNG is refused by the ceiling
+  without decoding; lossless WebP equals the same picture as PNG.
+- Browser check (`tools/browser-checks/`): decoder parity in Chromium
+  (lossless equal to Node, lossy within 2 levels per channel), the self-test
+  passes, and fails when noise is injected.
+- Decode times for 12 MP and 50 MP files of each format recorded in this
+  plan's state line (needed for decision 1's fallback rule).
+
+**Must not touch:** `compare.ts`, the front desk, `NOT_BUILT_YET`, the web
+app, File details, SVG, document code, the generator's pairs, any
+`expected.json`, the CSP, `LIMITS` values (it adds the ceiling only).
+
+### Part B2: report the file facts
+
+**Scope**
 - Metadata and DPI read (3.9). Cards: Format changed, Dimensions changed,
   Resolution changed, Metadata changed. Order of whole-file cards: Format,
   Dimensions, Resolution, then Metadata by property name.
@@ -95,35 +126,35 @@ and F do not depend on each other.
   none; the row is hidden when neither file stores one).
 - A plain side-by-side picture of the two files from blob URLs, fitted to the
   pane, no zoom. Behind the development-only switch.
-- Animated files: first frame only, per decision 3.
-- Significance: Part B reads how the existing "ignore minor differences"
-  switches decide Major and Minor. If no rule covers image cards, it asks Rivon
-  rather than inventing one.
-- Generator: adds every edge pair of section 4.2 (expected files only become
-  scored when their part is done).
+- Animated files: the first-frame notice (SPEC decision 91) when B1's
+  "animated" flag is set on either side.
+- The over-50-megapixel notice (`reducedSize`) when either side has
+  `reducedFrom`.
+- Significance: every Metadata changed card is minor and they share one group
+  (SPEC decision 93). For the other image cards, Part B2 reads how the
+  existing "ignore minor differences" switches decide Major and Minor. If no
+  rule covers them, it asks Rivon rather than inventing one.
+- Generator: adds B2's own pairs below (expected files only become scored
+  when their part is done).
 
 **Scores:** `img-09`, `img-11`, `img-12`, plus new `img-14` (resolution),
-`unsafe-08` (pixel ceiling, if decision 6 adds one), `unsafe-09` (damaged
-image).
+`unsafe-08` (pixel ceiling, SPEC decision 94), `unsafe-09` (damaged image).
 
-**Model: Sonnet.** Library glue, byte-level header and chunk parsing, and fixed
-rules, all checkable by unit tests and the answer key. No open-ended judgment.
+**Model: Sonnet.** Library glue, byte-level chunk parsing, and fixed rules,
+all checkable by unit tests and the answer key. No open-ended judgment.
 
 **Done when**
 - `npm run check` green; `scored.json` gains the pairs above.
-- Unit tests: all eight orientations on a 3 × 2 test picture; DPI from PNG
-  pHYs, JPEG JFIF, JPEG EXIF, WebP EXIF; metadata allow-list; header sizes;
-  16-bit, grayscale, palette with transparency, CMYK decode.
+- Unit tests: DPI from PNG pHYs, JPEG JFIF, JPEG EXIF, WebP EXIF; metadata
+  allow-list.
 - Browser check: the production build still refuses images with the not-built
   message; the development switch shows the two pictures and the new File
   details rows, light and dark, phone width.
-- Browser check: decoder parity (section 3.1) on every image pair.
-- Decode times for a 12 MP and a 50 MP photo recorded in this plan's state
-  line (needed for decision 1's fallback rule).
+- Browser check: B1's decoder parity check on every image pair.
 
 **Must not touch:** document readers and comparers, SVG, the CSP, `NOT_BUILT_YET`
-in the production path, `LIMITS` values (except adding the ceiling if decision
-6 says so), change-card shapes and labels.
+in the production path, `LIMITS` values, change-card shapes and labels, B1's
+decoding (bug fixes only, with a test).
 
 ### Part C: pixel comparison, numbered areas, crops
 
@@ -161,7 +192,7 @@ need judgment, not just code.
 **Must not touch:** readers (bug fixes only, with a test), alignment, slider,
 view modes, document code.
 
-### Part D: shift, scale and rotation, then go live
+### Part D: shift, scale and rotation
 
 **Scope**
 - Alignment in `src/compare/pictures/align.ts` (section 3.8): estimate,
@@ -171,10 +202,6 @@ view modes, document code.
   Dimensions changed (SPEC 3.8).
 - Strips revealed by the move are handled by decision 7.
 - `onPictures` passes the alignment so Part F can line the views up.
-- Go live (decision 2): delete `png`, `jpg`, `webp` from `NOT_BUILT_YET`; the
-  temporary message becomes "Only TXT, MD, DOCX, PDF, PNG, JPG and WEBP files
-  can be compared right now."; update its test, the CLAUDE.md TEMPORARY note
-  and the decision list in SPEC.
 
 **Scores:** `img-05`, `img-06`, `img-07`, `img-08`, and new `img-24` (crop).
 
@@ -187,13 +214,11 @@ both kinds of error at once.
 - Sweep tests on generated pictures: shifts of 1, 7 and 200 px; scales of 50,
   80, 125 and 200%; rotations of 1, 5, 15, 45, 90 and 180 degrees; each
   reported within the accuracy of 3.8, and unchanged pictures reporting nothing.
-- Browser check: the production build compares images; a PNG against a WEBP
-  works; the old message no longer appears for images; SVG still gets it.
 
 **Must not touch:** grouping and classification rules (only their input
 changes), slider, views, document code.
 
-### Part E: sensitivity slider, its default, real photos
+### Part E: sensitivity slider, its default, real photos, then go live
 
 **Scope**
 - `CompareOptions.sensitivity` in `src/compare/options.ts`.
@@ -209,6 +234,10 @@ changes), slider, views, document code.
   `img-real-01`, `img-real-02`.
 - Summary counts update with the slider (they are filters on what is shown,
   SPEC section 4).
+- Go live, last (SPEC decision 90): delete `png`, `jpg`, `webp` from
+  `NOT_BUILT_YET`; the temporary message becomes "Only TXT, MD, DOCX, PDF,
+  PNG, JPG and WEBP files can be compared right now."; update its test, the
+  CLAUDE.md TEMPORARY note and the decision list in SPEC.
 
 **Scores:** `img-real-01`, `img-real-02` (if the files are supplied).
 
@@ -216,7 +245,9 @@ changes), slider, views, document code.
 
 **Done when:** `npm run check` green; every scored image pair green at the new
 default; regroup on a 12 MP pair within 3.13; screen test of the slider
-changing the count; browser check of the slider.
+changing the count; browser check of the slider; browser check that the
+production build compares images, a PNG against a WEBP works, the old message
+no longer appears for images and SVG still gets it.
 
 **Must not touch:** readers, alignment, the distance formula (only its
 threshold), views.
@@ -233,6 +264,10 @@ threshold), views.
 - VIEW-14: offered only for images now; built on two picture sources, a
   transform and a box list, so Stage 6 plugs in PDF pages and SVG.
 - Keyboard, mouse wheel, pinch on phones, dark mode, phone width, per the mockup.
+- A file with an orientation tag is shown as a picture made by DiffDoc from
+  its upright pixels, not as the original file, because browsers differ in how
+  they apply the tag (this replaces the `<img>` reasoning of 3.3 and 3.10 for
+  those files).
 
 **Scores:** none (no answer-key change). Covered by screen tests and browser
 checks.
@@ -607,10 +642,10 @@ fingerprint(raster) → small signature, for matching pictures quickly
 | `img-06-scaled` | Image scaled 125% | D |
 | `img-07-rotated` | Image rotated 15° clockwise | D |
 | `img-08-shifted-with-edit` | Image shifted −30, 20 plus one Area changed | D |
-| `img-09-png-vs-webp` | Format changed PNG to WEBP only | B |
+| `img-09-png-vs-webp` | Format changed PNG to WEBP only | B2 |
 | `img-10-orientation` | Nothing | C |
-| `img-11-different-size` | Dimensions changed 800 × 600 to 400 × 300 only | B |
-| `img-12-camera-data-edited` | Metadata changed, Model | B |
+| `img-11-different-size` | Dimensions changed 800 × 600 to 400 × 300 only | B2 |
+| `img-12-camera-data-edited` | Metadata changed, Model | B2 |
 
 ### 4.2 Proposed extra pairs (gaps)
 
@@ -622,7 +657,7 @@ pairs" wording in CLAUDE.md and the answer-key README updated.
 | Pair | Files | Expected | Part |
 | --- | --- | --- | --- |
 | `img-13-area-added` | A new shape on plain background | One Area added | C |
-| `img-14-resolution-changed` | Same pixels, PNG `pHYs` 72 DPI and 300 DPI | Resolution changed, 72 DPI to 300 DPI | B |
+| `img-14-resolution-changed` | Same pixels, PNG `pHYs` 72 DPI and 300 DPI | Resolution changed, 72 DPI to 300 DPI | B2 |
 | `img-15-transparent-png` | RGBA PNG, transparent background; one shape recoloured; the hidden colour under fully transparent pixels differs everywhere | One Area changed only | C |
 | `img-16-one-pixel` | 1 × 1 PNG, colour changes | One Area changed, Area 1 · centre, box 0, 0, 1, 1 | C |
 | `img-17-animated-webp` | Two animated WebPs, same first frame, different second frame | Per decision 3 (recommended: no changes, plus the first-frame notice) | C |
@@ -633,8 +668,8 @@ pairs" wording in CLAUDE.md and the answer-key README updated.
 | `img-22-over-50mp` | 8200 × 6200 PNGs (50.84 MP), flat background, one large shape recoloured; small file, as flat areas compress | One Area changed, the reduced-size notice, File details 8200 × 6200 | C |
 | `img-23-jpg-vs-png` | Same picture, JPG quality 95 against PNG | Format changed JPG to PNG only | C |
 | `img-24-cropped` | 800 × 600 against its left 600 × 600 | Per decision 4 (recommended: Dimensions changed only) | D |
-| `unsafe-08-pixel-bomb` | 1-bit PNG, 20000 × 20000 (well under 1 MB) | Per decision 6 (recommended: "This file couldn't be opened safely, so DiffDoc stopped.") | B |
-| `unsafe-09-damaged-image` | PNG with the image data cut off | "This file is damaged and couldn't be opened." | B |
+| `unsafe-08-pixel-bomb` | 1-bit PNG, 20000 × 20000 (well under 1 MB) | Per decision 6 (recommended: "This file couldn't be opened safely, so DiffDoc stopped.") | B2 |
+| `unsafe-09-damaged-image` | PNG with the image data cut off | "This file is damaged and couldn't be opened." | B2 |
 | `img-real-01`, `img-real-02` | Real photos, re-saved and edited (Part E) | Nothing for the re-saves; the real edit as areas | E |
 
 **Generator needs:** no new Python package. Pillow 12.3.0 already in
@@ -667,7 +702,7 @@ pictures producing hundreds of areas (decision 8).
 
 ---
 
-## 6. Decisions needed from Rivon
+## 6. Decisions needed from Rivon (answered: SPEC decisions 89 to 100)
 
 1. **How are images decoded?**
    (a) The browser's own decoder for all three formats (the Stage 2 choice):
