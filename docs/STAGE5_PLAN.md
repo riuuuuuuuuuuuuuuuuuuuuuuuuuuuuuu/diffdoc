@@ -1,6 +1,6 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-14): Part B1 accepted. Part B2 in progress.**
+**State (2026-10-14): Part B2 done, waiting for review. Part C not started.**
 Section 6 is answered: the answers are `docs/SPEC.md` "Stage 5 decisions" 89
 to 100 (SPEC decision 96 says 300 areas, not 100). `jpeg-js` missed the 3.13
 budget (decode both 12 MP files in 1.5 s), so Rivon chose the browser decoder
@@ -8,6 +8,17 @@ for JPEG as well as WebP (SPEC decision 89); `jpeg-js` is not used. Done:
 shared picture functions (`readers/raster/`), the PNG reader, the browser
 decoder with its self-test (`raster/browser.ts`), the JPEG and WebP readers, a
 faster reduction, and the browser check (`tools/browser-checks/decoders.mjs`).
+
+Part B2 added the four file-fact cards (Format, Dimensions, Resolution and
+Metadata changed), the image branch in `compare.ts` with the `onPictures`
+hook, the Dimensions and Resolution rows in File details, and a
+development-only side-by-side picture view (`?pictures` on the dev server).
+Metadata and DPI are read by our own parsers (`readers/raster/facts.ts`), not
+`exifr`. Six new scored pairs (img-09, img-11, img-12, img-14, unsafe-08,
+unsafe-09), 35 scored in all; 58 pairs in the key (41 find-it, 8 leave-alone,
+9 safety). Tests: 340 engine and 15 web. The browser-check parity run took
+about 15 minutes with every pair file in it (see the browser-checks README for
+its speed now).
 
 Browser check, Chromium 151: every lossless picture equals Node exactly, and
 every lossy one too (the budget allows 2 levels); the self-test passes, and
@@ -71,18 +82,18 @@ Later parts reuse these. None of them is rebuilt.
 | Limits | `src/model/limits.ts` | `imageMegapixels: 50`, `phoneWarningMegapixels: 25`, `anyFileBytes: 50_000_000`, and the 120 MP ceiling `imageCeilingMegapixels` (SPEC decision 94) |
 | Messages | `src/model/messages.ts` | `reducedSize` (section 8 wording, reads `LIMITS.imageMegapixels`, decision 26), `damaged`, `unsafe`, `cannotPair`, `identical`, `noDifferences`, `cancelled`, and the picture-data message `browserAltersPictures` (decision 89); `unsupportedFormat` already lists PNG, JPG and WEBP. `reducedSize` is already a `NoticeMessage` |
 | Not built yet | `src/compare.ts` `NOT_BUILT_YET` | `png`, `jpg`, `webp`: 'Stage 5'; `svg`: 'Stage 6' (decision 9, now worded by decision 81). Message: "Only TXT, MD, DOCX and PDF files can be compared right now." |
-| Unfinished-reader path | `compareWithUnfinishedReaders` in `compare.ts` | Lets the answer key reach a reader that is still off the site (Stage 4 decision 51). Today it only knows `DOCUMENT_READERS` and `ASYNC_READERS`; images need their own entry |
+| Unfinished-reader path | `compareWithUnfinishedReaders` in `compare.ts` | Lets the answer key reach a reader that is still off the site (Stage 4 decision 51). Since B2 it also reaches `IMAGE_READERS` (PNG, JPG, WEBP); the production path still stops them at `NOT_BUILT_YET` |
 | Formats and pixels | `src/model/file.ts` | `RASTER_FORMATS = ['png','jpg','webp']`; `Raster` (RGBA `Uint8ClampedArray`, ImageData layout, transferable); `Box`; `Size`; `FileDetails.dimensions` and `FileDetails.resolution {x, y}` in DPI |
 | Image model | `src/model/picture.ts` | `ImageModel { format, details, pixels (already upright), metadata: Record<string,string> (orientation never listed), reducedFrom?: Size }` |
 | Labels | `src/model/catalogue.ts` | All ten SPEC 3.8 labels with type, content type and location: Area added/removed/changed (Image, `area`); Image shifted/scaled/rotated (Image, `wholeFile`); Dimensions/Resolution/Format/Metadata changed (Metadata, `wholeFile`). `AreaLabel` type |
 | Card detail | `src/model/change.ts` | `AreaDetail { box, crops: { old: Raster, new: Raster } }` (box in new-image pixels, old-image pixels for Area removed); `Image shifted { dx, dy }` (positive right and down); `Image scaled { percent }`; `Image rotated { degrees, direction }`; `Metadata changed { property }`; `AreaCard` for SVG picture views |
 | Locations | `src/model/location.ts` | `AREA_POSITIONS` (the 3 by 3 grid), `AreaLocation`, `formatLocation` writes "Area 3 · top right" and "Whole file" |
 | Result | `src/model/result.ts` | `ComparisonResult.fileDetails` old and new; `pictureView` (SVG only, never counted); `summarize` |
-| Worker | `src/worker/` `ComparisonWorker` | Runs `compareFiles` off the page with progress and cancel (Stage 3). `CompareHooks { onProgress, signal, onDocuments }` |
-| File details panel | `apps/web` (decision 84) | Name, size, format, pages. Decision 84 says image dimensions and resolution "come with images in Stage 5" |
+| Worker | `src/worker/` `ComparisonWorker` | Runs `compareFiles` off the page with progress and cancel (Stage 3). `CompareHooks { onProgress, signal, onDocuments, onPictures }`; B2 adds a development-only worker entry (`dev-pictures.worker.ts`) that reads pictures |
+| File details panel | `apps/web` (decision 84) | Name, size, format, pages; since B2 also Dimensions and Resolution for pictures (decision 84) |
 | CSP | `apps/web/vite.config.ts`, `<meta>` tag | Seven entries, unchanged by this stage. `img-src 'self' data: blob:` already lets the page show the user's own files from blob URLs. No `script-src`, so `default-src 'self'` governs scripts and WebAssembly is **not** allowed |
-| Library choice | `packages/engine/README.md` | Stage 2 chose browser `createImageBitmap` + canvas for decoding and `exifr` for metadata. Not installed. Section 3.1 below re-tests the first half |
-| Answer key | `answer-key/pairs/img-01` to `img-12`, `index.json` | 12 image pairs, all generated, none scored yet (`scored.json` has no `img-*`) |
+| Library choice | `packages/engine/README.md` | Stage 2 chose browser `createImageBitmap` + canvas for decoding and `exifr` for metadata. B2 did not use `exifr` (own parsers, `readers/raster/facts.ts`). Section 3.1 below re-tests the first half |
+| Answer key | `answer-key/pairs/img-01` to `img-12` and `img-14`, `index.json` | 58 pairs in the key. Scored from B2: img-09, img-11, img-12, img-14, unsafe-08, unsafe-09; img-01 to img-08 and img-10 wait for later parts |
 | Generator | `tools/answer-key/generate.py` `gen_images()` | Pillow 12.3.0. Helpers: `scene()`, `shape_box()`, `content_layer()`, `on_bg()`, `shifted()`, `scaled()`, `splice_exif()` (writes EXIF over APP0 without re-encoding), `area()` with `area_position()` (box centre in thirds), tag ids `MAKE`, `MODEL`, `ORIENTATION`, `DATETIME`. Canvas 800 × 600, background (244, 241, 234) |
 | Matching rules | `answer-key/README.md` | An area matches when the reported box overlaps the expected box; areas numbered top to bottom, then left to right; removed content points into the old file |
 
@@ -203,6 +214,9 @@ decoding (bug fixes only, with a test).
 ### Part C: pixel comparison, numbered areas, crops
 
 **Scope**
+- First: an image result with no card currently says "No differences found."
+  even when the pixels differ (images are off the site until Part E). Part C
+  must make that impossible.
 - `src/compare/pictures/`, a format-free module: pixels in, findings out
   (section 3.14).
 - Same-frame step (change 1 above).
@@ -382,8 +396,7 @@ browser for WebP only.
   `jpeg-js` is not used. The browser is asked for stored values (no
   orientation, no colour conversion, no premultiplied alpha); orientation and
   colour are ours.
-- Library capability still to verify in Part B2: `exifr` on PNG, JPEG and WebP
-  inside the worker.
+- Done in B2: exifr not used, own parsers.
 
 ### 3.2 Colour and transparency
 
