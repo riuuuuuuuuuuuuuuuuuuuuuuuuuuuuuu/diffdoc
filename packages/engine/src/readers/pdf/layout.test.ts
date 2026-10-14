@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { zlibSync } from 'fflate';
-import { readPdf, readPdfText, type PdfLine } from './read.ts';
+import { groupLines, readPdf, readPdfText, type PdfLine } from './read.ts';
 import { lineSteps } from './layout.ts';
 import { buildPdf, type FixturePage, type FixtureText } from './fixture.ts';
 import { ReadRefusal } from '../refusal.ts';
@@ -132,6 +132,29 @@ test('paragraph breaks: a step wider than 1.4 times the normal step for the size
     'p1: The first paragraph has a first line and a second line. The second paragraph is one line and so is the third.',
     'p1: The intake checklist is:', 'p1: Item one.', 'p1: Item two.', 'p1: Item three.', 'p1: Item four.',
   ]);
+});
+
+test('a line whose size differs by more than 10 percent from the line above starts a paragraph; headings stay plain paragraphs (decision 88)', async () => {
+  // As pdf-real-01: 20 pt title, 8.5 pt label, 16 pt heading, 10.5 pt body; each step is close to the body's.
+  const bytes = buildPdf({ pages: [{ texts: [
+    { text: 'Northstar Support Guide', x: 72, y: 714, size: 20 }, { text: 'Version: OLD', x: 72, y: 700, size: 8.5 },
+    { text: 'Purpose', x: 72, y: 684, size: 16 },
+    { text: 'This guide explains how the team', x: 72, y: 670, size: 10.5 }, { text: 'receives requests.', x: 72, y: 656, size: 10.5 },
+    { text: 'Slightly bigger text', x: 72, y: 642, size: 11 },
+  ] }] });
+  assert.deepEqual(await paragraphs(bytes), [
+    'p1: Northstar Support Guide', 'p1: Version: OLD', 'p1: Purpose',
+    'p1: This guide explains how the team receives requests. Slightly bigger text',
+  ]);
+  assert.deepEqual((await readPdf(bytes, 'x.pdf')).story.map((b) => b.kind), ['paragraph', 'paragraph', 'paragraph', 'paragraph']);
+});
+
+test('a line\'s size is the size of most of its characters, not its biggest glyph (decision 88)', () => {
+  const lines = groupLines([
+    { text: 'x', x: 63.6, y: 517.2, width: 9.5, size: 12 },
+    { text: 'Confirm the customer\'s preferred contact method.', x: 76, y: 518.7, width: 208.9, size: 10.5 },
+  ]);
+  assert.deepEqual(lines.map((l) => [l.fontSize, l.baseline]), [[10.5, 518.7]]);
 });
 
 test('known limit: a real compound word split at a line end loses its hyphen (decision 79)', async () => {

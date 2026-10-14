@@ -57,6 +57,13 @@ export const STEP_CLUSTER = 0.1;
 export const MIN_STEPS = 3;
 export const DEFAULT_STEP = 1.25;
 
+/**
+ * A line whose font size (the size of most of its characters) differs from
+ * the line above by more than this share of the upper line's size starts a
+ * paragraph: headings, titles and small labels stand alone (decision 88).
+ */
+export const SIZE_CHANGE = 0.1;
+
 /** A line starting further right than the line above by more than this share of the font size starts a paragraph (an indent). */
 export const INDENT = 1.0;
 

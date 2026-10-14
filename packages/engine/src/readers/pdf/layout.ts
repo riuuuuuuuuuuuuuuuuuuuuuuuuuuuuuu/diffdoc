@@ -8,7 +8,8 @@
 //    first (vertical strips with no text) and otherwise at the widest
 //    paragraph gap, and the pieces are read top to bottom, left to right.
 // 3. Paragraphs: inside a piece, a step bigger than PARAGRAPH_GAP times the
-//    normal line step for that font size (decision 88), or an indent, starts a paragraph. Lines join
+//    normal line step for that font size, an indent, or a change of font size
+//    (decision 88) starts a paragraph. Lines join
 //    with a space; a hyphen at a line end before a lowercase letter is dropped.
 // 4. One story: a paragraph that runs on past a column or page break is
 //    joined with the next one (decision 76). A paragraph's page is the page
@@ -19,7 +20,7 @@ import type { Block, DocumentModel, HeaderFooter, Inline, PageInfo, RunFormat } 
 import type { PdfLine, PdfPageText, PdfText } from './read.ts';
 import {
   COLUMN_GAP, DEFAULT_STEP, FULL_LINE, HEADER_BAND, HEADER_MIN_PAGES, HEADER_SHARE, INDENT, MIN_COLUMN_LINES, MIN_STEPS,
-  PARAGRAPH_GAP, SAME_LINE, STEP_CLUSTER, STEP_RANGE,
+  PARAGRAPH_GAP, SAME_LINE, SIZE_CHANGE, STEP_CLUSTER, STEP_RANGE,
 } from './thresholds.ts';
 
 const PLAIN: RunFormat = { bold: false, italic: false, underline: false };
@@ -225,7 +226,9 @@ export function joinText(before: string, after: string): string {
 /**
  * One piece's lines as paragraphs (decisions 73 and 88). A step bigger than
  * PARAGRAPH_GAP times the normal step for the size of the line above starts a
- * paragraph, as does an indent.
+ * paragraph, as do an indent and a font size more than SIZE_CHANGE away from
+ * the line above (so headings, titles and small labels stand alone; they are
+ * still plain paragraphs, decision 74).
  */
 export function paragraphsOf(piece: readonly PdfLine[], page: number, steps: LineSteps, columnWidth = 0): PdfParagraph[] {
   const out: PdfParagraph[] = [];
@@ -235,8 +238,9 @@ export function paragraphsOf(piece: readonly PdfLine[], page: number, steps: Lin
     const gap = prev ? prev.baseline - line.baseline : 0;
     const wide = prev ? gap > PARAGRAPH_GAP * steps(prev.fontSize) : false;
     const indent = prev ? line.x - prev.x > INDENT * line.fontSize : false;
+    const resized = prev ? Math.abs(line.fontSize - prev.fontSize) > SIZE_CHANGE * prev.fontSize : false;
     const current = out.at(-1);
-    if (!current || wide || indent) {
+    if (!current || wide || indent || resized) {
       out.push({ text: line.text, page, lastWidth: line.width, pieceWidth });
     } else {
       current.text = joinText(current.text, line.text);

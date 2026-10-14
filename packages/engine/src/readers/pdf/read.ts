@@ -77,6 +77,18 @@ export const cleanText = (s: string) => s.replace(/[ﬀ-ﬆ]/g, (c) => LIGATURES
 export interface Item { text: string; x: number; y: number; width: number; size: number }
 
 /**
+ * A line's font size: the size of most of its characters, not its biggest
+ * glyph, so a bigger bullet or a raised marker never changes it (decision 88).
+ */
+function mainSize(line: readonly Item[]): number {
+  const count = new Map<number, number>();
+  for (const item of line) count.set(item.size, (count.get(item.size) ?? 0) + item.text.trim().length);
+  let best = line[0]!.size;
+  for (const [size, n] of count) if (n > count.get(best)! || (n === count.get(best)! && size > best)) best = size;
+  return best;
+}
+
+/**
  * Groups a page's text items into lines (decision 73).
  * - Items on one baseline (within SAME_LINE of the font size) are one line,
  *   left to right, with a space where the gap is wider than WORD_GAP.
@@ -135,8 +147,8 @@ export function groupLines(items: readonly Item[]): PdfLine[] {
     lines = lines.filter((l) => l !== line);
   }
   return lines.map((line) => {
-    const size = sizeOf(line);
-    const main = line.filter((i) => i.size >= SMALL_TEXT * size);
+    const size = mainSize(line);
+    const main = line.filter((i) => i.size === size);
     line.sort((a, b) => a.x - b.x);
     let text = '';
     let end = -Infinity;
