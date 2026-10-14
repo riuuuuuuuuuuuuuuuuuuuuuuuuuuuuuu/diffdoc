@@ -31,20 +31,24 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 4: done, including Part E, waiting for review.** Markdown (Part A),
-Word (Part B) and PDF (Part C) work on the website, with the File details
-panel (Part D) and PDF paragraphs tuned on real files (Part E: decision 88,
-pair `pdf-real-01`). The plan was `docs/STAGE4_PLAN.md`. Stage 5 (images) has
-not started; do not start it until the user says so. Stages 1 to 3 are done.
-Decisions the answer key makes where the spec is silent are listed in
-`answer-key/README.md`. Decisions made during Stages 3 and 4 are in `docs/SPEC.md`
-under "Stage 3 decisions" and "Stage 4 decisions".
+**Stage 5 (images) is in progress: Part B2 done, waiting for review. Part C
+has not started; do not start it until the user says so.** The plan is
+`docs/STAGE5_PLAN.md`; its decisions are `docs/SPEC.md` "Stage 5 decisions" 89
+to 101. Done so far: the PNG, JPEG and WebP readers (Part B1) and the file-fact
+cards (Format, Dimensions, Resolution, Metadata changed), the image branch in
+`compare.ts`, and the Dimensions and Resolution rows in File details (Part
+B2). There is no pixel comparison yet. Images stay OFF the production site
+until the end of Part E (decision 90); the dev server shows them with
+`?pictures` (development only). Stages 1 to 4 are done. Decisions the answer
+key makes where the spec is silent are listed in `answer-key/README.md`.
+Decisions made during Stages 3 to 5 are in `docs/SPEC.md` under "Stage 3
+decisions", "Stage 4 decisions" and "Stage 5 decisions".
 
 **TEMPORARY:** formats not built yet get the message "This format isn't
 supported in this early version yet. Only TXT, MD, DOCX and PDF files can be
 compared right now." (`MESSAGES.notBuiltYet`, `NOT_BUILT_YET` in
 `packages/engine/src/compare.ts`). Each stage deletes its formats' entries
-and names the new format in the message: MD, DOCX and PDF (done in Stage 4); PNG, JPG and WEBP in Stage 5; SVG in Stage 6,
+and names the new format in the message: MD, DOCX and PDF (done in Stage 4); PNG, JPG and WEBP at the end of Stage 5 Part E; SVG in Stage 6,
 which also deletes the message, the table and its test.
 
 ## Locked V1 decisions (ROADMAP.md, Stage 1)
