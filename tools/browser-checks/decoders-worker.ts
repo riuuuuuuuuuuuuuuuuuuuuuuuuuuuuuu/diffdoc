@@ -5,13 +5,14 @@
 import { decodeInBrowser, decoderIsFaithful, type PictureDecoder } from '../../packages/engine/src/readers/raster/browser.ts';
 import { readJpg } from '../../packages/engine/src/readers/jpg/read.ts';
 import { readWebp } from '../../packages/engine/src/readers/webp/read.ts';
+import { readPng } from '../../packages/engine/src/readers/png/read.ts';
 import { reduce, reducedSize } from '../../packages/engine/src/readers/raster/reduce.ts';
 import { ReadRefusal } from '../../packages/engine/src/readers/refusal.ts';
 
 /** `canvas`: hide ImageDecoder for this request, so the canvas path is used. */
 type Request = { canvas?: boolean } & (
   | { op: 'selfTest' }
-  | { op: 'read'; url: string; format: 'jpg' | 'webp' }
+  | { op: 'read'; url: string; format: 'jpg' | 'webp' | 'png' }
   | { op: 'decode'; url: string; type: 'image/jpeg' | 'image/webp'; keep: boolean }
   | { op: 'reduce'; width: number; height: number });
 
@@ -34,7 +35,7 @@ async function handle(request: Request): Promise<unknown> {
     case 'read': {
       const bytes = await fetchBytes(request.url);
       try {
-        const read = await (request.format === 'jpg' ? readJpg(bytes) : readWebp(bytes));
+        const read = await (request.format === 'jpg' ? readJpg(bytes) : request.format === 'png' ? readPng(bytes) : readWebp(bytes));
         return { size: read.size, animated: read.animated, data: Array.from(read.pixels.data) };
       } catch (error) {
         return { refusal: error instanceof ReadRefusal ? error.refusal : String(error) };

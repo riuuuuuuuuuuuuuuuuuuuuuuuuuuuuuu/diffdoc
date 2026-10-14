@@ -11,17 +11,20 @@
 // 3. Checks the self-test passes in Chromium, and fails with injected noise.
 // 4. Times decoding of 12 MP and 50 MP JPEG and WebP files, and the
 //    reduction of a 63 MP picture, in the browser worker.
+// 5. The same parity check on every file of every picture pair in the answer
+//    key (img-* and the unsafe pairs that hold pictures), Stage 5 Part B2.
 //
 // Usage: node tools/browser-checks/decoders.mjs [--no-timing]
 // Exits with code 1 if a parity or self-test check fails.
 import { createServer } from 'node:http';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, extname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { readJpg } from '../../packages/engine/src/readers/jpg/read.ts';
 import { readWebp } from '../../packages/engine/src/readers/webp/read.ts';
+import { readPng } from '../../packages/engine/src/readers/png/read.ts';
 import { useDecoder } from '../../packages/engine/src/readers/raster/browser.ts';
 import { sharpDecoder } from '../../packages/engine/src/readers/raster/sharp-decoder.node.ts';
 import { MESSAGES } from '../../packages/engine/src/model/messages.ts';
@@ -71,6 +74,19 @@ for (let o = 1; o <= 8; o++) {
 }
 const whole = files['jpg-baseline.jpg'][0];
 files['jpg-truncated.jpg'] = [whole.subarray(0, Math.floor(whole.length * 0.6)), 'damaged'];
+// 5. Every picture file of the answer key: PNG and lossless WebP must be equal, JPEG within 2 levels,
+// and a refused file must be refused the same way in both. PNG is plain JavaScript, so it is the
+// same code in both; it is here so that every file of every picture pair is read in Chromium.
+const keyPairs = join(here, '../../answer-key/pairs');
+for (const id of readdirSync(keyPairs).filter((d) => d.startsWith('img-') || ['unsafe-08-pixel-bomb', 'unsafe-09-damaged-image'].includes(d)).sort()) {
+  const expected = JSON.parse(readFileSync(join(keyPairs, id, 'expected.json'), 'utf8'));
+  for (const side of ['old', 'new']) {
+    const file = readdirSync(join(keyPairs, id)).find((f) => f.startsWith(`${side}.`));
+    const refused = expected.outcome === 'refuse' && expected.file === side;
+    const expect = refused ? (expected.message === MESSAGES.unsafe ? 'unsafe' : 'damaged') : file.endsWith('.jpg') ? 2 : 'exact';
+    files[`${id}-${file}`] = [readFileSync(join(keyPairs, id, file)), expect];
+  }
+}
 const lossy = files['webp-lossy.webp'][0];
 files['webp-truncated.webp'] = [lossy.subarray(0, Math.floor(lossy.length * 0.6)), 'damaged'];
 for (const [name, [bytes]] of Object.entries(files)) writeFileSync(join(dir, name), bytes);
@@ -78,7 +94,7 @@ for (const [name, [bytes]] of Object.entries(files)) writeFileSync(join(dir, nam
 useDecoder(sharpDecoder);
 const nodeRead = async (name, bytes) => {
   try {
-    const read = await (name.endsWith('.jpg') ? readJpg(new Uint8Array(bytes)) : readWebp(new Uint8Array(bytes)));
+    const read = await (name.endsWith('.jpg') ? readJpg(new Uint8Array(bytes)) : name.endsWith('.png') ? readPng(new Uint8Array(bytes)) : readWebp(new Uint8Array(bytes)));
     return { size: read.size, animated: read.animated, data: Array.from(read.pixels.data) };
   } catch (error) {
     return { refusal: error.refusal ?? String(error) };
@@ -138,12 +154,13 @@ for (const canvas of [false, true]) {
   console.log(`  self-test: ${st.faithful ? 'passes' : 'FAILS'}; with injected noise: ${st.noisy ? 'PASSES' : 'fails, as it should'}`);
   if (!st.faithful || st.noisy) fail(`self-test on ${path}`);
   for (const [name, [bytes, expect]] of Object.entries(files)) {
-    const [inBrowser, inNode] = [await ask({ op: 'read', url: `/${name}`, format: name.endsWith('.jpg') ? 'jpg' : 'webp', canvas }), await nodeRead(name, bytes)];
+    const [inBrowser, inNode] = [await ask({ op: 'read', url: `/${name}`, format: name.endsWith('.jpg') ? 'jpg' : name.endsWith('.png') ? 'png' : 'webp', canvas }), await nodeRead(name, bytes)];
     if (inBrowser.error) { fail(`${name}: ${inBrowser.error}`); continue; }
-    if (expect === 'damaged') {
-      const ok = inBrowser.refusal === MESSAGES.damaged && inNode.refusal === MESSAGES.damaged;
+    if (expect === 'damaged' || expect === 'unsafe') {
+      const want = MESSAGES[expect];
+      const ok = inBrowser.refusal === want && inNode.refusal === want;
       console.log(`  ${name}: browser "${inBrowser.refusal}", Node "${inNode.refusal}"`);
-      if (!ok) fail(`${name} should be damaged`);
+      if (!ok) fail(`${name} should be ${expect}`);
       continue;
     }
     if (inBrowser.refusal || inNode.refusal) { fail(`${name}: browser ${inBrowser.refusal}, Node ${inNode.refusal}`); continue; }

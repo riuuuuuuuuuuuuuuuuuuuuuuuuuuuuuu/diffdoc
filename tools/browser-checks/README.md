@@ -40,6 +40,13 @@ Each job is `<folder>::<pair>`; the pair folder holds `old.<ext>` and
 names). Put `cancel:` in front of a job to click Cancel while the files
 are read (use `tools/browser-checks/pairs::pdf-large-cancel`).
 
+Pictures (PNG, JPG, WEBP) are refused by the built site until Stage 5 puts
+them on it (SPEC decision 90). To see them before then, start the dev server
+(`npm run dev -- --port 5199 --strictPort`) and pass `--dev http://localhost:5199`:
+the page opens with `?pictures`, a development-only worker reads the pictures,
+and the two files are drawn side by side from blob URLs under the result. The
+production build has no path to any of this.
+
 Options: `--phone` (a 390 px wide screen), `--dark` (dark colour scheme),
 `--label <name>` (added to every screenshot name), `--dist <dir>` (the built
 site, default `apps/web/dist`).
@@ -55,6 +62,8 @@ context, so `ImageDecoder` exists), and runs it in a worker.
     node tools/browser-checks/decoders.mjs              # parity, self-test, times
     node tools/browser-checks/decoders.mjs --no-timing  # parity and self-test only
 
+It also reads every file of every picture pair in the answer key (img-* and
+unsafe-08, unsafe-09) the same way, which makes a run take about 15 minutes.
 It reads test pictures made with sharp through the readers in Chromium (once
 with `ImageDecoder`, once with it hidden, so the canvas path is used) and in
 Node (sharp standing in), and compares: lossless must be equal, lossy within 2
