@@ -5,15 +5,24 @@ import { readTxt } from './readers/txt/read.ts';
 import { readMd } from './readers/md/read.ts';
 import { readDocx } from './readers/docx/read.ts';
 import { readPdf } from './readers/pdf/read.ts';
+import { readPng } from './readers/png/read.ts';
+import { readJpg } from './readers/jpg/read.ts';
+import { readWebp } from './readers/webp/read.ts';
+import { readFacts } from './readers/raster/facts.ts';
+import { checkedSize } from './readers/raster/size.ts';
+import { swapsSides } from './readers/raster/orientation.ts';
+import type { OpenedPicture } from './readers/raster/picture.ts';
 import { ReadRefusal } from './readers/refusal.ts';
 import type { DocumentModel } from './model/document.ts';
 import { compareText } from './compare/text.ts';
 import { compareProperties } from './compare/properties.ts';
 import { compareHeadersFooters } from './compare/headers.ts';
+import { comparePictureFacts } from './compare/picture.ts';
 import type { CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
 import type { ComparisonOutcome, Refusal } from './model/result.ts';
-import type { FileFormat } from './model/file.ts';
+import { RASTER_FORMATS, type FileDetails, type FileFormat, type RasterFormat } from './model/file.ts';
+import type { ImageModel } from './model/picture.ts';
 
 export interface CompareHooks {
   /** 0 to 1. */
@@ -21,6 +30,8 @@ export interface CompareHooks {
   readonly signal?: AbortSignal;
   /** Called with both files as read, so the document views need not read them again. */
   readonly onDocuments?: (oldDoc: DocumentModel, newDoc: DocumentModel) => void;
+  /** Called with both pictures as read (upright, sRGB, at most 50 megapixels), so the views need not decode them again. */
+  readonly onPictures?: (oldPicture: ImageModel, newPicture: ImageModel) => void;
 }
 
 /**
@@ -49,6 +60,15 @@ const DOCUMENT_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: str
 export function readDocument(format: FileFormat, bytes: Uint8Array, name: string): DocumentModel | undefined {
   return DOCUMENT_READERS[format]?.(bytes, name);
 }
+
+/** The image readers, by format (Stage 5). PNG, JPG and WEBP are still in NOT_BUILT_YET, so only the answer key reaches them. */
+const IMAGE_READERS: Record<RasterFormat, (bytes: Uint8Array) => Promise<OpenedPicture>> = {
+  png: async (bytes) => readPng(bytes),
+  jpg: readJpg,
+  webp: readWebp,
+};
+
+const isRaster = (format: FileFormat): format is RasterFormat => (RASTER_FORMATS as readonly string[]).includes(format);
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
@@ -104,11 +124,13 @@ async function run(
   if (intake.kind === 'refused') return intake;
   progress(0.05);
 
-  const built = (format: FileFormat) => !(format in NOT_BUILT_YET) || (unfinished && (format in DOCUMENT_READERS || format in ASYNC_READERS));
+  const built = (format: FileFormat) =>
+    !(format in NOT_BUILT_YET) || (unfinished && (format in DOCUMENT_READERS || format in ASYNC_READERS || format in IMAGE_READERS));
   if (!built(intake.old) || !built(intake.new)) {
     // TEMPORARY, see NOT_BUILT_YET.
     return { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet };
   }
+  if (isRaster(intake.old) && isRaster(intake.new)) return runImages(oldFile, newFile, intake.old, intake.new, hooks, progress);
   const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal);
   if (oldDoc.kind === 'refused') return oldDoc;
   const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal);
@@ -143,4 +165,66 @@ async function run(
     notices,
     ...(pdfFlags.length && !identical ? { notCompared: pdfFlags } : {}),
   };
+}
+
+/** Read one picture: its pixels and the facts the file states. A reader's refusal is a refusal of that file. */
+async function readPicture(format: RasterFormat, file: InputFile, side: 'old' | 'new'): Promise<{ picture: ImageModel; animated: boolean } | Refusal> {
+  try {
+    const opened = await IMAGE_READERS[format](file.bytes);
+    const facts = readFacts(file.bytes, format);
+    const details: FileDetails = {
+      name: file.name, sizeBytes: file.bytes.length, format, dimensions: opened.size,
+      ...(facts.resolution ? { resolution: facts.resolution } : {}),
+    };
+    const picture: ImageModel = {
+      kind: 'image', format, details, pixels: opened.pixels, metadata: facts.metadata,
+      ...(opened.reducedFrom ? { reducedFrom: opened.reducedFrom } : {}),
+    };
+    return { picture, animated: opened.animated };
+  } catch (error) {
+    if (error instanceof ReadRefusal) return { kind: 'refused', file: side, message: error.refusal };
+    throw error;
+  }
+}
+
+/** File details for a picture that is not decoded: the header size, turned by the orientation tag. */
+function headerDetails(format: RasterFormat, file: InputFile): FileDetails {
+  const stored = checkedSize(file.bytes, format);
+  const facts = readFacts(file.bytes, format);
+  return {
+    name: file.name, sizeBytes: file.bytes.length, format,
+    dimensions: swapsSides(facts.orientation) ? { width: stored.height, height: stored.width } : stored,
+    ...(facts.resolution ? { resolution: facts.resolution } : {}),
+  };
+}
+
+/** Two pictures. So far only what the files say about themselves is compared: format, size, resolution, metadata. */
+async function runImages(
+  oldFile: InputFile, newFile: InputFile, oldFormat: RasterFormat, newFormat: RasterFormat,
+  hooks: CompareHooks, progress: (fraction: number) => void,
+): Promise<ComparisonOutcome> {
+  if (sameBytes(oldFile.bytes, newFile.bytes)) {
+    // Nothing to decode: the same bytes are the same picture.
+    try {
+      const [oldDetails, newDetails] = [headerDetails(oldFormat, oldFile), headerDetails(newFormat, newFile)];
+      return { kind: 'result', changes: [], fileDetails: { old: oldDetails, new: newDetails }, notices: [MESSAGES.identical] };
+    } catch (error) {
+      if (error instanceof ReadRefusal) return { kind: 'refused', file: 'both', message: error.refusal };
+      throw error;
+    }
+  }
+  const oldRead = await readPicture(oldFormat, oldFile, 'old');
+  if ('kind' in oldRead) return oldRead;
+  progress(0.4);
+  const newRead = await readPicture(newFormat, newFile, 'new');
+  if ('kind' in newRead) return newRead;
+  hooks.onPictures?.(oldRead.picture, newRead.picture);
+  progress(0.8);
+
+  const changes = comparePictureFacts(oldRead.picture, newRead.picture);
+  const notices: NoticeMessage[] = [];
+  if (changes.length === 0) notices.push(MESSAGES.noDifferences);
+  if (oldRead.animated || newRead.animated) notices.push(MESSAGES.animatedFirstFrame);
+  if (oldRead.picture.reducedFrom || newRead.picture.reducedFrom) notices.push(MESSAGES.reducedSize);
+  return { kind: 'result', changes, fileDetails: { old: oldRead.picture.details, new: newRead.picture.details }, notices };
 }

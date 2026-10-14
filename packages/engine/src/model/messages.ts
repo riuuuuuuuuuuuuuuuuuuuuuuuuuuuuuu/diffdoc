@@ -58,6 +58,8 @@ export const MESSAGES = {
   get reducedSize() {
     return `This image is larger than ${LIMITS.imageMegapixels} megapixels, so it was compared at reduced size. Very small changes may not show.` as const;
   },
+  /** Stage 5 decision 91: shown when either image is an animated PNG or WebP. Information, not an error. */
+  animatedFirstFrame: 'Only the first frame of an animated image is compared.',
   /** Stage 5 decision 89: the worker-start self-test found the browser's JPEG or WebP decoding altered. */
   browserAltersPictures: "This browser changes picture data, so these images can't be compared reliably here. Try another browser.",
   scanned: 'This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors.',
@@ -82,4 +84,4 @@ export type RefusalMessage = MessageText<
 >;
 
 /** Shown alongside a result. */
-export type NoticeMessage = MessageText<'identical' | 'noDifferences' | 'reducedSize' | 'scanned' | 'wordPicturesNotCompared' | 'wordNotesNotCompared' | 'pdfPicturesAndLayoutNotCompared' | 'pdfPagesWithoutText'>;
+export type NoticeMessage = MessageText<'identical' | 'noDifferences' | 'reducedSize' | 'animatedFirstFrame' | 'scanned' | 'wordPicturesNotCompared' | 'wordNotesNotCompared' | 'pdfPicturesAndLayoutNotCompared' | 'pdfPagesWithoutText'>;

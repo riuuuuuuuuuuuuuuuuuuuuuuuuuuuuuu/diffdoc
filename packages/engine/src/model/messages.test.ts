@@ -9,6 +9,10 @@ test('messages show the section 8 wording at the V1 limits', () => {
     'This image is larger than 50 megapixels, so it was compared at reduced size. Very small changes may not show.');
 });
 
+test('the animated-image notice is the section 8 wording', () => {
+  assert.equal(MESSAGES.animatedFirstFrame, 'Only the first frame of an animated image is compared.');
+});
+
 test('changing a limit changes the message (locked decision 5)', () => {
   const limits = LIMITS as { -readonly [K in keyof typeof LIMITS]: number };
   const saved = { ...limits };
