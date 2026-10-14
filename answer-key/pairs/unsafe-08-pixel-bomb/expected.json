@@ -1,0 +1,29 @@
+{
+  "id": "unsafe-08-pixel-bomb",
+  "category": "Difficult and unsafe files",
+  "specRow": "Small PNG that claims a huge picture",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4400
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 48610
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.png is 48,610 bytes but its header says 20000 x 20000 pixels (400 megapixels, over the 120 megapixel ceiling). It must be refused from the header without decoding a pixel, and without crashing or freezing the page (PRV-7)."
+  ],
+  "decisions": [
+    "Stage 5 decision 94"
+  ]
+}

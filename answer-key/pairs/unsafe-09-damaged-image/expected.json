@@ -1,0 +1,27 @@
+{
+  "id": "unsafe-09-damaged-image",
+  "category": "Difficult and unsafe files",
+  "specRow": "PNG with its image data cut off",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4400
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 2640
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.png is old.png cut off 60 percent of the way through its file, inside the image data. The header is good, so the size is known, but the picture is incomplete. It must be refused with the damaged message and must not crash the page (PRV-7)."
+  ],
+  "decisions": []
+}

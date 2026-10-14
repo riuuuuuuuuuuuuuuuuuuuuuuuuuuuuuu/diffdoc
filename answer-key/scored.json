@@ -29,6 +29,12 @@
     "pdf-03-two-columns",
     "pdf-08-header-footer-edited",
     "pdf-real-01",
-    "pdf-real-02"
+    "pdf-real-02",
+    "img-09-png-vs-webp",
+    "img-11-different-size",
+    "img-12-camera-data-edited",
+    "img-14-resolution-changed",
+    "unsafe-08-pixel-bomb",
+    "unsafe-09-damaged-image"
   ]
 }

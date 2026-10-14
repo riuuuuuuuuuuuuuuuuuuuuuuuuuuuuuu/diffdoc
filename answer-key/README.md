@@ -1,8 +1,10 @@
 # Answer key
 
-The 55 file pairs from SPEC.md section 10 (the 49 of Stage 1, plus
+The 58 file pairs from SPEC.md section 10 (the 49 of Stage 1, plus
 `unsafe-06-docx-password`, `docx-09-properties`, `docx-10-properties-ignored`,
-`unsafe-07-docx-pages`, `pdf-real-01` and `pdf-real-02`, added in Stage 4). `npm run eval` runs them all and
+`unsafe-07-docx-pages`, `pdf-real-01` and `pdf-real-02`, added in Stage 4, and
+`img-14-resolution-changed`, `unsafe-08-pixel-bomb` and `unsafe-09-damaged-image`,
+added in Stage 5 Part B2). `npm run eval` runs them all and
 reports missed changes and false alarms (SPEC section 11).
 
 - `index.json` lists every pair.

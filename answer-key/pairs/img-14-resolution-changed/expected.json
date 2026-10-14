@@ -1,0 +1,42 @@
+{
+  "id": "img-14-resolution-changed",
+  "category": "Images",
+  "specRow": "Resolution changed, same picture",
+  "tests": "Resolution",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4421
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 4421
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Resolution changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "oldValue": "72 DPI",
+      "newValue": "300 DPI"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Every pixel is the same. Only the PNG pHYs chunk differs: 2835 dots per metre (72 DPI) against 11811 (300 DPI)."
+  ],
+  "decisions": [
+    "Stage 5 decision 93"
+  ]
+}

@@ -1592,6 +1592,53 @@ def gen_real():
          decisions=["Stage 4 decisions 74, 80"])
 
 
+def gen_images_extra():
+    """Pairs added in Stage 5 Part B2 (docs/STAGE5_PLAN.md section 4.2)."""
+    cat = "Images"
+    base = scene()
+
+    def png_at(dpi):
+        buf = io.BytesIO()
+        base.save(buf, "PNG", dpi=(dpi, dpi))
+        return buf.getvalue()
+
+    old_png, new_png = png_at(72), png_at(300)
+    # Pillow writes pHYs as dots per metre: 72 DPI is 2835 and 300 DPI is 11811.
+    assert [round(Image.open(io.BytesIO(b)).info["dpi"][0]) for b in (old_png, new_png)] == [72, 300]
+    assert ImageChops.difference(Image.open(io.BytesIO(old_png)).convert("RGB"), Image.open(io.BytesIO(new_png)).convert("RGB")).getbbox() is None
+    emit("img-14-resolution-changed", cat, "Resolution changed, same picture", "Resolution", "find-it",
+         ("old.png", old_png), ("new.png", new_png),
+         {"changes": [change("Resolution changed", "Metadata", "Whole file", oldValue="72 DPI", newValue="300 DPI")]},
+         notes=["Every pixel is the same. Only the PNG pHYs chunk differs: 2835 dots per metre "
+                "(72 DPI) against 11811 (300 DPI)."],
+         decisions=["Stage 5 decision 93"])
+
+    cat = "Difficult and unsafe files"
+    # A 1-bit picture of 20000 x 20000 pixels (400 megapixels) packs into a few KB.
+    # The header alone is enough to refuse it (Stage 5 decision 94), before a pixel is decoded.
+    Image.MAX_IMAGE_PIXELS = None
+    bomb = io.BytesIO()
+    Image.new("1", (20000, 20000), 0).save(bomb, "PNG", compress_level=9)
+    bomb = bomb.getvalue()
+    assert len(bomb) < 1_000_000, len(bomb)
+    emit("unsafe-08-pixel-bomb", cat, "Small PNG that claims a huge picture", "Safety", "safety",
+         ("old.png", png_bytes(base)), ("new.png", bomb),
+         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         notes=[f"new.png is {len(bomb):,} bytes but its header says 20000 x 20000 pixels (400 "
+                "megapixels, over the 120 megapixel ceiling). It must be refused from the header "
+                "without decoding a pixel, and without crashing or freezing the page (PRV-7)."],
+         decisions=["Stage 5 decision 94"])
+
+    whole = png_bytes(base)
+    emit("unsafe-09-damaged-image", cat, "PNG with its image data cut off", "Safety", "safety",
+         ("old.png", whole), ("new.png", whole[:len(whole) * 6 // 10]),
+         {"outcome": "refuse", "file": "new", "message": MSG_DAMAGED},
+         notes=["new.png is old.png cut off 60 percent of the way through its file, inside the "
+                "image data. The header is good, so the size is known, but the picture is "
+                "incomplete. It must be refused with the damaged message and must not crash "
+                "the page (PRV-7)."])
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -1604,7 +1651,8 @@ def main():
     gen_unsafe()
     gen_unsafe_extra()
     gen_real()
-    assert len(INDEX) == 55, len(INDEX)
+    gen_images_extra()
+    assert len(INDEX) == 58, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

@@ -1,10 +1,10 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 55,
+  "pairCount": 58,
   "kinds": {
-    "find-it": 40,
+    "find-it": 41,
     "leave-alone": 8,
-    "safety": 7
+    "safety": 9
   },
   "pairs": [
     {
@@ -556,6 +556,36 @@
       "new": "pairs/pdf-real-02/new.pdf",
       "expected": "pairs/pdf-real-02/expected.json",
       "changeCount": 8
+    },
+    {
+      "id": "img-14-resolution-changed",
+      "category": "Images",
+      "specRow": "Resolution changed, same picture",
+      "kind": "find-it",
+      "old": "pairs/img-14-resolution-changed/old.png",
+      "new": "pairs/img-14-resolution-changed/new.png",
+      "expected": "pairs/img-14-resolution-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-08-pixel-bomb",
+      "category": "Difficult and unsafe files",
+      "specRow": "Small PNG that claims a huge picture",
+      "kind": "safety",
+      "old": "pairs/unsafe-08-pixel-bomb/old.png",
+      "new": "pairs/unsafe-08-pixel-bomb/new.png",
+      "expected": "pairs/unsafe-08-pixel-bomb/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-09-damaged-image",
+      "category": "Difficult and unsafe files",
+      "specRow": "PNG with its image data cut off",
+      "kind": "safety",
+      "old": "pairs/unsafe-09-damaged-image/old.png",
+      "new": "pairs/unsafe-09-damaged-image/new.png",
+      "expected": "pairs/unsafe-09-damaged-image/expected.json",
+      "changeCount": 0
     }
   ]
 }
