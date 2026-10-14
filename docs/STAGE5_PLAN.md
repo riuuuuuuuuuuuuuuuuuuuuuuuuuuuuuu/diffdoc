@@ -1,8 +1,26 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-14): Part B1 in progress.** Section 6 is answered: the
-answers are `docs/SPEC.md` "Stage 5 decisions" 89 to 100 (decision 8 there
-says 300 areas, not 100). Decode times are recorded here by Part B1.
+**State (2026-10-14): Part B1 stopped at step 4 (JPEG), waiting for Rivon.**
+Section 6 is answered: the answers are `docs/SPEC.md` "Stage 5 decisions" 89
+to 100 (decision 8 there says 300 areas, not 100). Done: shared picture
+functions (`readers/raster/`) and the PNG reader. Not built: the JPEG and
+WebP readers and the browser check. `jpeg-js` misses the 3.13 budget (decode
+both 12 MP files in 1.5 s), so by decision 89 JPEG waits for Rivon's choice.
+
+Decode times, development machine (Intel i5-9300H, Node 22, best of 2 or 3
+runs, one file):
+
+| File | 12 MP (4000 × 3000) | 50 MP (8660 × 5773) |
+| --- | --- | --- |
+| JPEG, `jpeg-js` 0.4.4, baseline, quality 90 | 2.6 s | 10.1 s |
+| JPEG, `jpeg-js`, progressive | 3.6 s | 13.1 s |
+| PNG, `readPng` (`fast-png` 8.0.0), 32 to 35 MB / 41 MB | 1.4 to 1.7 s | 5.9 s |
+| JPEG, native libjpeg-turbo (`sharp`), for comparison only | 0.2 s | 0.6 s |
+| WebP lossy / lossless, native libwebp (`sharp`), Node only, not the browser | 0.6 / 1.3 s | 2.2 / 3.4 s |
+
+Reducing a picture above 50 megapixels adds about 6 s at 50.0 MP and 9 s at
+63 MP. A 50 MP camera (8688 × 5792 = 50.3 MP) is just over the limit, so it
+is reduced.
 
 Sources read for this plan: ROADMAP Stages 5, 6 and 10; SPEC 3.4, 3.8, 3.11,
 4, 5, 7, 8, IMG-1 to IMG-8, VIEW-5 to VIEW-14, PRV-6 to PRV-8, PERF-1 to
