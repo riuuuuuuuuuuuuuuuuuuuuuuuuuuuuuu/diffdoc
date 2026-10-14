@@ -17,26 +17,48 @@ const SHORT = 3;
  * 1, upright: a broken tag never stops a comparison.
  */
 export function exifOrientation(exif: Uint8Array): Orientation {
-  let t = exif;
-  if (t.length >= 6 && t[0] === 0x45 && t[1] === 0x78 && t[2] === 0x69 && t[3] === 0x66 && t[4] === 0 && t[5] === 0) t = t.subarray(6);
-  if (t.length < 8) return 1;
+  const found = findOrientation(exif);
+  if (!found) return 1;
+  const value = new DataView(exif.buffer, exif.byteOffset, exif.byteLength).getUint16(found.at, found.little);
+  return value >= 1 && value <= 8 ? (value as Orientation) : 1;
+}
+
+/** Where the orientation tag's value sits in an EXIF block, and its byte order; undefined when there is no readable tag. */
+function findOrientation(exif: Uint8Array): { at: number; little: boolean } | undefined {
+  let start = 0;
+  if (exif.length >= 6 && exif[0] === 0x45 && exif[1] === 0x78 && exif[2] === 0x69 && exif[3] === 0x66 && exif[4] === 0 && exif[5] === 0) start = 6;
+  const t = exif.subarray(start);
+  if (t.length < 8) return undefined;
   const little = t[0] === 0x49 && t[1] === 0x49;
-  if (!little && !(t[0] === 0x4d && t[1] === 0x4d)) return 1;
+  if (!little && !(t[0] === 0x4d && t[1] === 0x4d)) return undefined;
   const view = new DataView(t.buffer, t.byteOffset, t.byteLength);
   const u16 = (i: number) => view.getUint16(i, little);
-  if (u16(2) !== 42) return 1;
+  if (u16(2) !== 42) return undefined;
   const ifd = view.getUint32(4, little);
-  if (ifd + 2 > t.length) return 1;
+  if (ifd + 2 > t.length) return undefined;
   const count = u16(ifd);
   for (let n = 0; n < count; n++) {
     const entry = ifd + 2 + n * 12;
-    if (entry + 12 > t.length) return 1;
+    if (entry + 12 > t.length) return undefined;
     if (u16(entry) !== ORIENTATION_TAG) continue;
-    if (u16(entry + 2) !== SHORT) return 1;
-    const value = u16(entry + 8);
-    return value >= 1 && value <= 8 ? (value as Orientation) : 1;
+    if (u16(entry + 2) !== SHORT) return undefined;
+    return { at: start + entry + 8, little };
   }
-  return 1;
+  return undefined;
+}
+
+/**
+ * The file with its orientation tag set to 1, upright, so a decoder that
+ * applies the tag whatever it is asked (Chromium does, for a JPEG) gives the
+ * stored pixels. `exif` is the EXIF block inside `file`. A copy is made only
+ * when the tag is there and not already 1.
+ */
+export function clearOrientation(file: Uint8Array, exif: Uint8Array): Uint8Array {
+  const found = findOrientation(exif);
+  if (!found || exifOrientation(exif) === 1) return file;
+  const copy = file.slice();
+  new DataView(copy.buffer).setUint16(exif.byteOffset - file.byteOffset + found.at, 1, found.little);
+  return copy;
 }
 
 /** True when the orientation turns the picture a quarter turn, so width and height swap. */
