@@ -1,0 +1,728 @@
+# Stage 5 plan: images (PNG, JPG, WEBP)
+
+**State (2026-10-14): planned, not started.** Nothing in this plan is built.
+Stage 5 starts only when Rivon says so, after answering section 6. The
+answers go into `docs/SPEC.md` as "Stage 5 decisions", continuing the Stage 4
+numbering, before Part B writes any code.
+
+Sources read for this plan: ROADMAP Stages 5, 6 and 10; SPEC 3.4, 3.8, 3.11,
+4, 5, 7, 8, IMG-1 to IMG-8, VIEW-5 to VIEW-14, PRV-6 to PRV-8, PERF-1 to
+PERF-5, locked decisions 5 and 6, Stage 3 and 4 decisions 9, 26, 81 and 84,
+the section 10 Images table; `packages/engine/README.md`; `src/model/`; the
+plug-in part of `src/compare.ts`; the 12 `img-*` expected files; the image part
+of `tools/answer-key/generate.py`. Also checked: the answer-key README matching
+rules (lines 94 to 112), where the CSP is set (`apps/web/vite.config.ts`, a
+`<meta>` tag), and package facts on the npm registry on 2026-10-14.
+
+This plan does not disagree with the spec. It does depart from one Stage 2
+choice in `packages/engine/README.md` (how images are decoded); that is
+decision 1 in section 6, not a spec change.
+
+---
+
+## 1. What already exists
+
+Later parts reuse these. None of them is rebuilt.
+
+| What | Where | State |
+| --- | --- | --- |
+| Front desk | `src/intake/` (`checkFiles`, called first in `compare.ts`) | Finds the real type from the bytes, applies pairing (locked decision 6: PNG, JPG and WEBP pair in any mix), checks the 50 MB any-file limit. Per the engine README, the megapixel limit is **not** checked here; "page and megapixel limits are checked by the readers". Part B re-reads `intake.ts` before wiring, to confirm |
+| Limits | `src/model/limits.ts` | `imageMegapixels: 50`, `phoneWarningMegapixels: 25`, `anyFileBytes: 50_000_000`. No image pixel ceiling |
+| Messages | `src/model/messages.ts` | `reducedSize` (section 8 wording, reads `LIMITS.imageMegapixels`, decision 26), `damaged`, `unsafe`, `cannotPair`, `identical`, `noDifferences`, `cancelled`; `unsupportedFormat` already lists PNG, JPG and WEBP. `reducedSize` is already a `NoticeMessage` |
+| Not built yet | `src/compare.ts` `NOT_BUILT_YET` | `png`, `jpg`, `webp`: 'Stage 5'; `svg`: 'Stage 6' (decision 9, now worded by decision 81). Message: "Only TXT, MD, DOCX and PDF files can be compared right now." |
+| Unfinished-reader path | `compareWithUnfinishedReaders` in `compare.ts` | Lets the answer key reach a reader that is still off the site (Stage 4 decision 51). Today it only knows `DOCUMENT_READERS` and `ASYNC_READERS`; images need their own entry |
+| Formats and pixels | `src/model/file.ts` | `RASTER_FORMATS = ['png','jpg','webp']`; `Raster` (RGBA `Uint8ClampedArray`, ImageData layout, transferable); `Box`; `Size`; `FileDetails.dimensions` and `FileDetails.resolution {x, y}` in DPI |
+| Image model | `src/model/picture.ts` | `ImageModel { format, details, pixels (already upright), metadata: Record<string,string> (orientation never listed), reducedFrom?: Size }` |
+| Labels | `src/model/catalogue.ts` | All ten SPEC 3.8 labels with type, content type and location: Area added/removed/changed (Image, `area`); Image shifted/scaled/rotated (Image, `wholeFile`); Dimensions/Resolution/Format/Metadata changed (Metadata, `wholeFile`). `AreaLabel` type |
+| Card detail | `src/model/change.ts` | `AreaDetail { box, crops: { old: Raster, new: Raster } }` (box in new-image pixels, old-image pixels for Area removed); `Image shifted { dx, dy }` (positive right and down); `Image scaled { percent }`; `Image rotated { degrees, direction }`; `Metadata changed { property }`; `AreaCard` for SVG picture views |
+| Locations | `src/model/location.ts` | `AREA_POSITIONS` (the 3 by 3 grid), `AreaLocation`, `formatLocation` writes "Area 3 · top right" and "Whole file" |
+| Result | `src/model/result.ts` | `ComparisonResult.fileDetails` old and new; `pictureView` (SVG only, never counted); `summarize` |
+| Worker | `src/worker/` `ComparisonWorker` | Runs `compareFiles` off the page with progress and cancel (Stage 3). `CompareHooks { onProgress, signal, onDocuments }` |
+| File details panel | `apps/web` (decision 84) | Name, size, format, pages. Decision 84 says image dimensions and resolution "come with images in Stage 5" |
+| CSP | `apps/web/vite.config.ts`, `<meta>` tag | Seven entries, unchanged by this stage. `img-src 'self' data: blob:` already lets the page show the user's own files from blob URLs. No `script-src`, so `default-src 'self'` governs scripts and WebAssembly is **not** allowed |
+| Library choice | `packages/engine/README.md` | Stage 2 chose browser `createImageBitmap` + canvas for decoding and `exifr` for metadata. Not installed. Section 3.1 below re-tests the first half |
+| Answer key | `answer-key/pairs/img-01` to `img-12`, `index.json` | 12 image pairs, all generated, none scored yet (`scored.json` has no `img-*`) |
+| Generator | `tools/answer-key/generate.py` `gen_images()` | Pillow 12.3.0. Helpers: `scene()`, `shape_box()`, `content_layer()`, `on_bg()`, `shifted()`, `scaled()`, `splice_exif()` (writes EXIF over APP0 without re-encoding), `area()` with `area_position()` (box centre in thirds), tag ids `MAKE`, `MODEL`, `ORIENTATION`, `DATETIME`. Canvas 800 × 600, background (244, 241, 234) |
+| Matching rules | `answer-key/README.md` | An area matches when the reported box overlaps the expected box; areas numbered top to bottom, then left to right; removed content points into the old file |
+
+---
+
+## 2. Parts
+
+Rivon's suggested split (B to F) is kept, with four changes, each explained:
+
+1. **Part C also brings both pictures to one frame when the canvas size
+   differs** (scaling by the canvas ratio). Without it, `img-11` (same picture
+   at half size) would show areas everywhere in Part C, and `img-10` could not
+   be compared. This is not alignment; it is the "resized with the canvas" case
+   that SPEC 3.8 says is fully explained by Dimensions changed.
+2. **Part C scores `img-04` (re-saved JPG).** Pixel comparison cannot run
+   without some default, so Part C ships a provisional one. Part E builds the
+   slider and settles the default; it must keep `img-04` green.
+3. **Part E also tunes on real photos** (as Stage 4 Part E did with
+   `pdf-real-01`), so it has real work beyond a slider.
+4. **Images go on the website at the end of Part D** (decision 2), the first
+   point at which results are truthful for moved pictures. Until then, Parts B
+   to D wire the screen behind a development-only switch that the production
+   build removes.
+
+Order: B, C, D, E, F. F depends on C (boxes) and D (alignment transform). E
+and F do not depend on each other.
+
+### Part B: open the pictures, report the file facts
+
+**Scope**
+- Readers `src/readers/png/`, `src/readers/jpg/`, `src/readers/webp/` (one
+  folder per format, per the engine README), sharing `src/readers/raster/` for
+  orientation, colour, size reduction and DPI.
+- Read the size from the file header first (PNG IHDR, JPEG SOF, WebP
+  VP8/VP8L/VP8X). Refuse above the pixel ceiling (decision 6) before decoding.
+- Decode behind one interface (section 3.1), bytes in, RGBA out.
+- Orientation tags 1 to 8 applied, including the mirrored ones (3.3).
+- Colour made consistent (3.2).
+- Over 50 megapixels: reduce, set `reducedFrom`, add the `reducedSize` notice (3.4).
+- Metadata and DPI read (3.9). Cards: Format changed, Dimensions changed,
+  Resolution changed, Metadata changed. Order of whole-file cards: Format,
+  Dimensions, Resolution, then Metadata by property name.
+- `compare.ts`: an `IMAGE_READERS` table, an image branch next to the document
+  branch, `compareWithUnfinishedReaders` reaching it, byte-identical files
+  getting "These two files are identical." without decoding, a new
+  `CompareHooks.onPictures` (both pictures and, from Part D, the alignment) so
+  the views need not decode again. Hooks are not part of the model, so the
+  model gains nothing.
+- File details rows: Dimensions ("800 × 600", after orientation) and Resolution
+  ("300 DPI", "300 × 150 DPI" when x and y differ, "Unknown" when a file stores
+  none; the row is hidden when neither file stores one).
+- A plain side-by-side picture of the two files from blob URLs, fitted to the
+  pane, no zoom. Behind the development-only switch.
+- Animated files: first frame only, per decision 3.
+- Significance: Part B reads how the existing "ignore minor differences"
+  switches decide Major and Minor. If no rule covers image cards, it asks Rivon
+  rather than inventing one.
+- Generator: adds every edge pair of section 4.2 (expected files only become
+  scored when their part is done).
+
+**Scores:** `img-09`, `img-11`, `img-12`, plus new `img-14` (resolution),
+`unsafe-08` (pixel ceiling, if decision 6 adds one), `unsafe-09` (damaged
+image).
+
+**Model: Sonnet.** Library glue, byte-level header and chunk parsing, and fixed
+rules, all checkable by unit tests and the answer key. No open-ended judgment.
+
+**Done when**
+- `npm run check` green; `scored.json` gains the pairs above.
+- Unit tests: all eight orientations on a 3 × 2 test picture; DPI from PNG
+  pHYs, JPEG JFIF, JPEG EXIF, WebP EXIF; metadata allow-list; header sizes;
+  16-bit, grayscale, palette with transparency, CMYK decode.
+- Browser check: the production build still refuses images with the not-built
+  message; the development switch shows the two pictures and the new File
+  details rows, light and dark, phone width.
+- Browser check: decoder parity (section 3.1) on every image pair.
+- Decode times for a 12 MP and a 50 MP photo recorded in this plan's state
+  line (needed for decision 1's fallback rule).
+
+**Must not touch:** document readers and comparers, SVG, the CSP, `NOT_BUILT_YET`
+in the production path, `LIMITS` values (except adding the ceiling if decision
+6 says so), change-card shapes and labels.
+
+### Part C: pixel comparison, numbered areas, crops
+
+**Scope**
+- `src/compare/pictures/`, a format-free module: pixels in, findings out
+  (section 3.14).
+- Same-frame step (change 1 above).
+- Changed-pixel measure with the transparency rule and a 3 × 3 neighbourhood
+  tolerance (3.6); provisional default sensitivity.
+- Grouping, minimum size, Added/Removed/Changed rule, reading-order numbering,
+  grid position, boxes (3.7).
+- Crops (3.11) and the image comparer that turns findings into Area cards.
+- Screen: crops in each area card, numbered boxes on the static side-by-side
+  (new-image boxes on the new side, old-image boxes on the old side), card
+  click highlights its box. Colours and styling from `docs/mockup.jpg`, each
+  box carrying its number so colour is never the only signal.
+
+**Scores:** `img-01`, `img-02`, `img-03`, `img-04`, `img-10`, and new `img-13`,
+`img-15`, `img-16`, `img-17`, `img-18`, `img-19`, `img-20`, `img-21`,
+`img-22`, `img-23`.
+
+**Model: Opus.** The false-alarm and missed-change trade-offs live here
+(threshold, neighbourhood tolerance, merge distance, plain-region rule) and
+need judgment, not just code.
+
+**Done when**
+- `npm run check` green with the pairs above scored, and `img-09`, `img-11`
+  still green (no stray areas).
+- `img-05` to `img-08` are still unscored; eval shows them failing, as
+  expected before Part D.
+- Speed of the comparison step on a 12 MP pair within section 3.13.
+- Screen tests for an area card with crops; browser check of boxes on the
+  side-by-side.
+
+**Must not touch:** readers (bug fixes only, with a test), alignment, slider,
+view modes, document code.
+
+### Part D: shift, scale and rotation, then go live
+
+**Scope**
+- Alignment in `src/compare/pictures/align.ts` (section 3.8): estimate,
+  accept or reject, report Image shifted / scaled / rotated, compare the new
+  picture through the found transform.
+- Canvas-ratio and crop hypotheses (decision 4), so Image scaled never repeats
+  Dimensions changed (SPEC 3.8).
+- Strips revealed by the move are handled by decision 7.
+- `onPictures` passes the alignment so Part F can line the views up.
+- Go live (decision 2): delete `png`, `jpg`, `webp` from `NOT_BUILT_YET`; the
+  temporary message becomes "Only TXT, MD, DOCX, PDF, PNG, JPG and WEBP files
+  can be compared right now."; update its test, the CLAUDE.md TEMPORARY note
+  and the decision list in SPEC.
+
+**Scores:** `img-05`, `img-06`, `img-07`, `img-08`, and new `img-24` (crop).
+
+**Model: Opus.** Hardest maths in the stage, and a wrong acceptance rule causes
+both kinds of error at once.
+
+**Done when**
+- `npm run check` green with the pairs above scored; every pair Part C scored
+  still reports no shift, scale or rotation.
+- Sweep tests on generated pictures: shifts of 1, 7 and 200 px; scales of 50,
+  80, 125 and 200%; rotations of 1, 5, 15, 45, 90 and 180 degrees; each
+  reported within the accuracy of 3.8, and unchanged pictures reporting nothing.
+- Browser check: the production build compares images; a PNG against a WEBP
+  works; the old message no longer appears for images; SVG still gets it.
+
+**Must not touch:** grouping and classification rules (only their input
+changes), slider, views, document code.
+
+### Part E: sensitivity slider, its default, real photos
+
+**Scope**
+- `CompareOptions.sensitivity` in `src/compare/options.ts`.
+- The worker keeps the last image comparison's difference map, so moving the
+  slider regroups in the worker without decoding or aligning again (3.12).
+  Released per PRV-6 (3.5).
+- The slider on the result screen, placed and styled as the mockup shows. If
+  the mockup does not show it, Part E asks Rivon where it goes.
+- Default settled by the rule in 3.6, measured on every image pair plus real
+  photos: two to four real phone or camera JPEGs, each paired with itself
+  re-saved by two common tools, and one real edit. Real files come from Rivon
+  or a public-domain source with the licence recorded, added as
+  `img-real-01`, `img-real-02`.
+- Summary counts update with the slider (they are filters on what is shown,
+  SPEC section 4).
+
+**Scores:** `img-real-01`, `img-real-02` (if the files are supplied).
+
+**Model: Sonnet.** UI plus a calibration rule already written down here.
+
+**Done when:** `npm run check` green; every scored image pair green at the new
+default; regroup on a 12 MP pair within 3.13; screen test of the slider
+changing the count; browser check of the slider.
+
+**Must not touch:** readers, alignment, the distance formula (only its
+threshold), views.
+
+### Part F: picture views
+
+**Scope**
+- VIEW-5 to VIEW-10 and VIEW-12 for images: side by side (now with zoom),
+  overlay, slider, fade, flicker, difference. One zoom and pan state shared by
+  both sides (3.10).
+- Overlay, slider, fade, flicker and difference show the new picture through
+  the alignment from Part D, so content lines up.
+- Difference view from the engine's difference picture (3.10).
+- VIEW-14: offered only for images now; built on two picture sources, a
+  transform and a box list, so Stage 6 plugs in PDF pages and SVG.
+- Keyboard, mouse wheel, pinch on phones, dark mode, phone width, per the mockup.
+
+**Scores:** none (no answer-key change). Covered by screen tests and browser
+checks.
+
+**Model: Sonnet.** Well-known UI patterns; the engine already supplies every
+number.
+
+**Done when:** screen tests for each view switch; browser checks that zoom and
+pan stay in step in every view on desktop and phone width; flicker respects
+reduced-motion settings; no engine result changes.
+
+**Must not touch:** engine results, readers, slider logic, SVG and PDF code.
+
+---
+
+## 3. Technical approach
+
+Each item: options, trade-off, recommendation. In this plan a bare number such
+as (3.6) points to a part of this section; spec sections are written "SPEC 3.8".
+
+### 3.1 Decoding
+
+The interface Rivon proposed is kept: `decodeRaster(bytes, format) → Raster`
+plus the stored size, nothing else. The question is what sits behind it.
+
+**Testing Rivon's idea (browser decoder in the app, a development-only decoder
+in Node tests, a browser check that both agree).** It holds as an interface. It
+fails as stated in three places:
+
+1. **"Matching" can only mean "within a tolerance" for JPEG and lossy WebP.**
+   Decoders differ in IDCT rounding and chroma upsampling, so the same JPEG
+   gives values a few levels apart in Chrome, Safari and a Node library. PNG
+   and lossless WebP can match exactly; JPEG cannot.
+2. **The browser path has failures a Chromium check cannot see.** Reading
+   pixels back from a canvas (`getImageData`) is deliberately randomised by
+   anti-fingerprinting in some browsers and modes (Safari's fingerprinting
+   protection, Brave, Firefox with resist-fingerprinting). For a diff tool that
+   means every image differs everywhere. iOS Safari also caps canvas area
+   (about 16.7 million pixels per canvas, to confirm on a real iPhone in Part B), below the 50 megapixel limit. And
+   each browser applies colour profiles its own way.
+3. **`npm run eval` would score pixels that users never get.** The leave-alone
+   pairs (`img-04`, `img-10`) are exactly where decoder differences show up.
+
+**Options**
+
+| Option | Speed | 50 MP memory | Colour | Same pixels in browser and Node | PRV-2, CSP |
+| --- | --- | --- | --- | --- | --- |
+| A. Browser decoder for all three (the Stage 2 choice), dev decoder in tests | Fastest (native) | Bitmap + canvas + readback copy, about 3 × 200 MB; blocked on iOS above 16.7 MP without tiling | Browser-dependent; can be switched off with `colorSpaceConversion: 'none'` | No (see above) | Fine |
+| B. Bundled pure-JS decoders for PNG (`fast-png` 8.0.0, MIT) and JPEG (`jpeg-js` 0.4.4, BSD-3-Clause); browser decoder only for WebP, with `sharp` 0.35.5 as a dev-only WebP decoder in Node | PNG fine; JPEG slower than native, to be measured | One output buffer plus decoder planes, no canvas limit | Ours, identical everywhere | Yes for PNG and JPEG; WebP within tolerance | Fine (plain JS) |
+| C. WebAssembly builds of libpng, libjpeg-turbo and libwebp (`@jsquash/*`) everywhere | Near native | Good | Ours | Yes | **Needs `'wasm-unsafe-eval'`**, which the seven-entry policy does not allow. Out unless the policy changes |
+
+No maintained pure-JS WebP decoder was found, which is why option B keeps the
+browser for WebP only.
+
+**Recommendation: B**, with two guards and one fallback rule.
+- Guard 1, a self-test: at worker start, decode a tiny embedded lossless WebP
+  with known pixels through the browser path. If the pixels come back altered,
+  the browser is tampering with readback; a WebP comparison then stops with a
+  message instead of reporting false changes (wording is part of decision 1).
+  Where `ImageDecoder` (WebCodecs) exists it gives pixels without a canvas;
+  Part B checks support and prefers it.
+- Guard 2, the parity browser check Rivon proposed, run on every image pair:
+  lossless pixels identical, lossy within 2 levels per channel, Node result
+  equal to browser result.
+- Fallback: if `jpeg-js` misses the 3.13 decode budget, JPEG moves to the
+  browser path with the same two guards. Part B measures and records it.
+- Library capabilities still to verify in Part B before relying on them:
+  progressive and CMYK JPEG in `jpeg-js`, 16-bit and ICC output in `fast-png`,
+  `exifr` on PNG in the browser (its own table says PNG ICC needs zlib in Node;
+  `fflate`, already installed, can inflate `iCCP`).
+
+### 3.2 Colour and transparency
+
+**Colour options:** (a) compare stored values as they are; (b) let the browser
+convert to sRGB; (c) convert ourselves with the embedded profile.
+
+**Recommendation: (c) for matrix-and-curve RGB profiles** (sRGB, Display P3,
+Adobe RGB: three curves and a 3 × 3 matrix, read with `exifr`'s ICC parser),
+then compare in sRGB. Other profiles (lookup-table and CMYK profiles) are
+compared as stored. Grayscale becomes RGB by copying; palette expands with its
+transparency; 16-bit becomes 8-bit by rounding (`(v * 255 + 32767) / 65535`);
+CMYK JPEGs are converted with the plain formula (inverted for Adobe files). The
+roadmap asks for "making colours consistent"; (c) does it the same way in
+every browser and in Node, (b) does not, and (a) would mark a P3 photo and its
+sRGB export as changed everywhere.
+
+**Transparency options:** (a) compare RGBA channels directly; (b) flatten on
+white; (c) blend over white and over black and take the larger difference.
+
+**Recommendation: (c).** Fully transparent pixels compare equal whatever colour
+they hide (editors leave junk there); an alpha change shows against at least
+one background; nothing depends on a chosen page colour. A fully transparent
+region counts as "plain" for Area added and removed.
+
+### 3.3 Orientation
+
+Read the EXIF Orientation (JPEG APP1; PNG `eXIf`; WebP `EXIF` chunk) and apply
+all eight cases (rotate 90/180/270, mirror, mirror plus rotate) to the decoded
+pixels before anything else. Dimensions in File details, Dimensions changed,
+box coordinates and the views all use the upright picture. Orientation is
+consumed: never in `metadata`, never a Metadata changed (SPEC 3.8). The views show
+the original files through `<img>`, which browsers already turn upright
+(`image-orientation: from-image` is the CSS default), so screen and engine
+agree. `img-10` checks it; unit tests cover all eight.
+
+### 3.4 Reducing very large images
+
+**Options:** (a) decode at full size, then shrink with an area average;
+(b) decode at reduced size where the decoder allows (JPEG DCT scaling,
+browser `createImageBitmap` resize options); (c) refuse.
+
+**Recommendation: (a)**, because it gives the same pixels everywhere and the
+pure-JS decoders do not scale while decoding; bounded by the ceiling of
+decision 6 so the full-size step cannot exhaust memory. Scale factor
+`sqrt(50,000,000 / (width × height))`, applied to each file on its own, area
+average (box filter), done in row bands so the full-size and reduced buffers
+are the only two alive.
+
+**Trigger:** the reader sets `reducedFrom` when `width × height` is strictly
+more than `LIMITS.imageMegapixels × 1,000,000` (a megapixel is 1,000,000
+pixels, matching MB in section 7). `compare.ts` adds `MESSAGES.reducedSize`
+once if either side has `reducedFrom`. File details and Dimensions changed
+keep the real size. Boxes and crops are drawn in the reduced picture and scaled
+back to real pixel coordinates.
+
+### 3.5 Memory
+
+A 50 MP picture is 200 MB as RGBA. Budget for a 50 MP pair, desktop: under
+about 700 MB at peak. Phones: the 25 MP warning is Stage 10's; Stage 5 makes
+sure nothing makes it worse.
+
+- Decode one file, free the decoder's temporary planes, then the other.
+- Never hold a warped copy: the comparison samples the new picture through the
+  transform as it goes.
+- Difference map: one byte per pixel (50 MB at 50 MP).
+- Alignment works on small grayscale copies (at most 1 MP).
+- Crops are small copies (3.11), so the big buffers are not pinned by cards.
+- The views never touch decoded buffers: they show the original files from blob
+  URLs and a display-size difference picture.
+- **PRV-6:** the worker keeps the decoded pictures and the difference map only
+  for the slider (Part E). They are dropped when a new comparison starts, when
+  the result is closed, and on cancel; image comparisons run in a worker that
+  is terminated afterwards, which is the only release a browser guarantees.
+  Part B checks how `ComparisonWorker` handles its lifetime today and keeps
+  Stage 3's behaviour for documents.
+- Browser check: a 50 MP pair compares without the page crashing, and memory
+  falls back after the result is closed (Chromium's performance memory reading).
+
+### 3.6 Changed-pixel measure and the default sensitivity
+
+**Options:** (a) largest per-channel difference; (b) straight RGB distance;
+(c) a brightness-weighted distance in the YIQ colour space (the formula
+`pixelmatch` uses: weights 0.5053, 0.299, 0.1957); (d) CIEDE2000.
+
+**Recommendation: (c).** Close to what people notice, cheap (no powers or
+roots per pixel), and well tested in screenshot tools. (d) is better but about
+ten times slower on 12 MP. Each pixel's value is normalised so 0 is identical
+and 1 is black against white, after the transparency rule of 3.2.
+
+**Neighbourhood tolerance:** a pixel counts as changed only if it differs from
+every pixel in the 3 × 3 neighbourhood of the matching place in the other
+picture. This removes the one-pixel seams that resampling and anti-aliasing
+leave along every edge after a resize, scale or rotation, without hiding real
+edits, which are wider than one pixel.
+
+**Default:** the difference map stores this value as a byte. The slider sets
+the cut-off. What the default means, in plain words: "a pixel counts as changed
+when its colour has moved more than about a tenth of the way from black to
+white". Starting value 0.10 (pixelmatch's default). Part E's rule: the default
+is the lowest cut-off that gives zero changes on every leave-alone image pair
+and every real-photo re-save, multiplied by 1.5 for margin, and it must still
+find every find-it pair. One named constant.
+
+### 3.7 Grouping changed pixels into areas
+
+- **Merge distance:** changed pixels closer than `max(4 px, 1% of the shorter
+  side)` belong to one area (dilate, then connected components with 8
+  neighbours, then merge boxes that overlap or touch). On the 800 × 600 key
+  this is 6 px; the shapes in `img-02` are more than 100 px apart.
+- **Minimum size:** an area needs at least `max(1, round(width × height ×
+  0.000005))` changed pixels (2 on 800 × 600, 60 on 12 MP). A 1 × 1 image can
+  still have one area (`img-16`). Both numbers are named constants Part C
+  tunes on the key.
+- **Box:** bounding box of the area's changed pixels, in new-image pixels;
+  Area removed uses the old-image box (the transform from Part D maps it).
+- **Added, Removed or Changed (SPEC 3.8):** take a ring of unchanged pixels around
+  the box (width = merge distance). A side is **plain** when at least 95% of
+  its pixels inside the area match the ring's main colour within the cut-off,
+  or are fully transparent. Old plain, new not: Area added. New plain, old
+  not: Area removed. Otherwise Area changed. Using the ring, not the area's own
+  flatness, matters: in `img-01` the old blue rectangle is perfectly flat but
+  is content, not background.
+- **Numbering:** reading order by box top, then box left (answer-key README),
+  all areas placed in the new picture's frame so removed and added interleave
+  correctly.
+- **Position:** the ninth of the picture holding the box centre, the same rule
+  as `area_position()` in the generator.
+
+### 3.8 Alignment
+
+**Options:**
+(a) Fourier-Mellin: phase correlation on a log-polar transform for rotation
+and scale, then phase correlation for shift. Whole-picture, unaffected by
+local edits, deterministic, pure JS (an FFT on 512 × 512).
+(b) Feature points plus RANSAC (ORB-like). Copes with large changes and partial
+overlap, but the good libraries are WebAssembly (blocked by the CSP) or old.
+(c) Coarse-to-fine search over shift, scale and angle on an image pyramid.
+Simple, but slow over three parameters and can lock onto a wrong minimum.
+
+**Recommendation: (a) to estimate, then a small (c)-style refinement** on the
+pyramid to sub-pixel accuracy, scored by a trimmed difference that ignores the
+worst 20% of pixels (so a real edit does not pull the estimate). Range: any
+rotation, scale 50% to 200%, shift up to half the picture.
+
+**Accept or reject:** a transform is used only if, at the provisional cut-off,
+it cuts the count of changed pixels in the overlap by at least half compared
+with no transform. Otherwise there is no move, and the differences are areas.
+This stops a single big edit being "explained" as a shift.
+
+**Accuracy and reporting:** shift to the nearest whole pixel; scale to the
+nearest whole percent; rotation to the nearest whole degree. A card is made
+only when the rounded value is not zero (shift), not 100 (scale), not 0
+(rotation). Internally the estimate must be within 0.5 px at the picture
+corners, so the neighbourhood tolerance hides what is left. Part D first checks
+how `scripts/eval.mjs` compares `dx`, `dy`, `percent` and `degrees`.
+
+**Image scaled stays apart from Dimensions changed:** before estimating, two
+starting frames are tried. (1) The content was resized with the canvas: scale
+new by the canvas ratio. (2) The canvas was cut or extended and the content
+was not scaled (decision 4). The better fit wins. Image scaled is reported only
+for scale left over **after** the winning frame, so `img-11` (resized with the
+canvas) is Dimensions changed only and `img-06` (canvas unchanged) is Image
+scaled 125%. When the two sides have different aspect ratios, frame (1) uses
+the smaller of the two ratios.
+
+### 3.9 Metadata
+
+**Counts as Metadata changed** (recommended allow-list, decision 5), named by
+their standard tag names because `img-12` expects `Model`:
+`Make`, `Model`, `LensModel`, `DateTimeOriginal` (date taken), `Software`,
+`ImageDescription`, `Artist`, `Copyright`, `ExposureTime`, `FNumber`, `ISO`,
+`FocalLength`, `GPS position` (latitude and longitude as one value), XMP
+title, description and creator, and PNG text keys `Title`, `Author`,
+`Description`, `Copyright`, `Comment`. One card per property.
+
+**Never counts:** `Orientation` (consumed, SPEC 3.8), thumbnails, maker notes and
+other binary blobs, `DateTime` (the modify date, rewritten by editors on every
+save), width and height tags (Dimensions covers them), resolution tags
+(Resolution covers them), colour profile (colours are converted, 3.2), bit
+depth, compression, quality, JFIF version, file system dates (not in the file
+at all).
+
+**DPI, by format:** JPEG: EXIF `XResolution`/`YResolution` with
+`ResolutionUnit` (2 inch, 3 cm), else JFIF density with units 1 (inch) or 2
+(cm); JFIF units 0 means no DPI. PNG: `pHYs` with unit 1 (metre), times
+0.0254, rounded to a whole number (2835 per metre is 72 DPI). WebP: only an
+EXIF chunk's resolution tags; otherwise none. Values rounded to whole DPI.
+
+**One side only:** for an allow-listed field, recommended: a change (the
+camera data was stripped, or added), with only the old or only the new value
+filled. For DPI: not a change when either side stores none; File details shows
+"Unknown". This keeps a PNG against a WebP of the same picture at Format
+changed only.
+
+**Format changed:** values `PNG`, `JPG`, `WEBP` (as `img-09`).
+**Dimensions changed:** values like `800 × 600` (as `img-11`).
+**Resolution changed:** `72 DPI` to `300 DPI`.
+
+### 3.10 Views
+
+**Options:** (a) one `<canvas>` per side, redrawn on every zoom and pan;
+(b) `<img>` elements in a shared CSS-transformed container; (c) WebGL.
+
+**Recommendation: (b).** The browser decodes, colour-manages and turns the
+original files upright on the GPU; zoom and pan are a CSS `transform`, smooth
+on phones, and no pixels are read back. Overlay is opacity; slider is a
+`clip-path` that follows the handle; fade is opacity on a range input; flicker
+swaps visibility on a timer (paused under reduced motion); difference shows the
+engine's difference picture (a display-size image, at most about 4 MP, built
+in the worker from the difference map) drawn into one canvas, never read back.
+Boxes are one SVG layer inside the same transformed container, so they move
+with the picture.
+
+**Keeping zoom and pan in step:** one state `{ scale, x, y }` in the new
+picture's pixel coordinates, owned by the view. Wheel, drag, pinch and keys
+change only that state. The new side applies it directly; the old side applies
+it combined with the alignment transform (in the aligned views) or the
+canvas-ratio frame (side by side), so the same content point sits under the
+pointer in both.
+
+### 3.11 Crops
+
+In the worker, after grouping: the area box plus 8 px padding, cut from the
+old picture (through the inverse transform) and from the new picture, then
+shrunk with an area average to at most 96 px on the longest side. Each crop is
+at most 36 KB and costs one pass over its own pixels. Crop buffers are
+transferred to the page, not copied. Because they are copies, the large
+pictures can be released (3.5). The cost grows with the number of areas, not
+the picture; the area count question is decision 8.
+
+### 3.12 Where the work runs
+
+All decoding, alignment, comparison, grouping and crops run in the existing
+comparison worker (PERF-1). Image decoders load only when an image pair
+arrives (dynamic import, PERF-4). The page transfers both files' bytes; the
+worker transfers back the result (cards with crop buffers), the alignment and
+the difference picture. Progress, using Stage 3's hook: front desk 0 to 0.05,
+read old 0.05 to 0.3, read new 0.3 to 0.55, align 0.55 to 0.75, compare and
+group 0.75 to 0.95, crops 0.95 to 1. Cancel is checked between steps and every
+few hundred rows inside long loops, through the same `signal`, and ends with
+"Comparison cancelled. Nothing was uploaded." Part E adds one message: regroup
+at a new sensitivity, using the kept difference map.
+
+### 3.13 Speed
+
+Target for a normal 12 MP pair (4000 × 3000 JPEGs), development machine:
+
+| Step | Budget |
+| --- | --- |
+| Decode both | 1.5 s |
+| Orientation, colour | 0.2 s |
+| Alignment (on 1 MP copies) | 0.5 s |
+| Compare and group | 0.5 s |
+| Crops | 0.1 s |
+| **Total, file drop to result** | **under 3 s** |
+| Slider regroup | under 0.3 s |
+
+Mid-range phone: under 10 s total. A 50 MP pair: under 12 s on the
+development machine. Part B records the measured decode times.
+
+### 3.14 Reuse in Stage 6
+
+The picture module knows nothing about file types:
+
+```
+comparePictures(old: Raster, new: Raster, options) → {
+  transform,            // shift, scale, rotation, frame; or none
+  findings,             // areas: kind, box, old box, crops
+  differenceMap,        // kept for regroup and the difference view
+}
+regroup(differenceMap, sensitivity) → findings
+fingerprint(raster) → small signature, for matching pictures quickly
+```
+
+- **Image files (Stage 5):** findings become Area cards; the transform becomes
+  Image shifted / scaled / rotated.
+- **PDF pages (Stage 6):** pdf.js draws each page to a `Raster`; `fingerprint`
+  pairs pages, so a reordered page is Page moved, not everything changed; a
+  page's transform with no content findings is Page layout changed; findings on
+  an embedded picture's rectangle become Image changed on that page. The views
+  of 3.10 take two picture sources, a transform and boxes, so VIEW-13 is a
+  page picker in front of them. Note for Stage 6: drawing pages needs a canvas
+  readback, so the guard of 3.1 applies there too.
+- **SVG pictures (Stage 6):** the cleaned SVG is drawn to a `Raster`;
+  findings become `pictureView.areas` (`AreaCard`), never counted (SPEC 3.9).
+- **Word pictures (Stage 6):** the embedded picture's bytes go through the
+  same readers, then `comparePictures` decides Image changed.
+
+---
+
+## 4. Answer key
+
+### 4.1 The 12 pairs
+
+| Pair | Expected | Scored by |
+| --- | --- | --- |
+| `img-01-one-area-edited` | One Area changed, Area 1 · top right | C |
+| `img-02-several-areas-edited` | Three Area changed, numbered in reading order | C |
+| `img-03-object-removed` | One Area removed, bottom left | C |
+| `img-04-resaved-jpg` | Nothing, at the default sensitivity | C (kept green by E) |
+| `img-05-shifted` | Image shifted 40, 25 (right and down) | D |
+| `img-06-scaled` | Image scaled 125% | D |
+| `img-07-rotated` | Image rotated 15° clockwise | D |
+| `img-08-shifted-with-edit` | Image shifted −30, 20 plus one Area changed | D |
+| `img-09-png-vs-webp` | Format changed PNG to WEBP only | B |
+| `img-10-orientation` | Nothing | C |
+| `img-11-different-size` | Dimensions changed 800 × 600 to 400 × 300 only | B |
+| `img-12-camera-data-edited` | Metadata changed, Model | B |
+
+### 4.2 Proposed extra pairs (gaps)
+
+The key has no pair for Area added, Resolution changed, transparency, unusual
+pixel formats, very large or damaged images. Each new pair is made by
+`gen_images()` (or `gen_unsafe_extra()`), counted in `index.json`, and the "55
+pairs" wording in CLAUDE.md and the answer-key README updated.
+
+| Pair | Files | Expected | Part |
+| --- | --- | --- | --- |
+| `img-13-area-added` | A new shape on plain background | One Area added | C |
+| `img-14-resolution-changed` | Same pixels, PNG `pHYs` 72 DPI and 300 DPI | Resolution changed, 72 DPI to 300 DPI | B |
+| `img-15-transparent-png` | RGBA PNG, transparent background; one shape recoloured; the hidden colour under fully transparent pixels differs everywhere | One Area changed only | C |
+| `img-16-one-pixel` | 1 × 1 PNG, colour changes | One Area changed, Area 1 · centre, box 0, 0, 1, 1 | C |
+| `img-17-animated-webp` | Two animated WebPs, same first frame, different second frame | Per decision 3 (recommended: no changes, plus the first-frame notice) | C |
+| `img-18-cmyk-jpeg` | CMYK JPEG pair, one shape recoloured | One Area changed | C |
+| `img-19-16bit-png` | 16-bit RGB PNG against the 8-bit PNG of the same picture | Nothing | C |
+| `img-20-grayscale` | Grayscale PNG against the same picture as RGB | Nothing | C |
+| `img-21-colour-profile` | Same picture: sRGB values, no profile, against Display P3 values with a P3 profile | Nothing (colours converted, 3.2) | C |
+| `img-22-over-50mp` | 8200 × 6200 PNGs (50.84 MP), flat background, one large shape recoloured; small file, as flat areas compress | One Area changed, the reduced-size notice, File details 8200 × 6200 | C |
+| `img-23-jpg-vs-png` | Same picture, JPG quality 95 against PNG | Format changed JPG to PNG only | C |
+| `img-24-cropped` | 800 × 600 against its left 600 × 600 | Per decision 4 (recommended: Dimensions changed only) | D |
+| `unsafe-08-pixel-bomb` | 1-bit PNG, 20000 × 20000 (well under 1 MB) | Per decision 6 (recommended: "This file couldn't be opened safely, so DiffDoc stopped.") | B |
+| `unsafe-09-damaged-image` | PNG with the image data cut off | "This file is damaged and couldn't be opened." | B |
+| `img-real-01`, `img-real-02` | Real photos, re-saved and edited (Part E) | Nothing for the re-saves; the real edit as areas | E |
+
+**Generator needs:** no new Python package. Pillow 12.3.0 already in
+`requirements.txt` covers RGBA, grayscale, palette, 1-bit, CMYK JPEG, PNG
+`dpi=`, lossless and animated WebP (`save_all=True`; Part B checks the
+build's WebP animation support with `PIL.features`), and the sRGB profile
+through `ImageCms`. Two things are written by hand with `struct` and `zlib`,
+as `build_pdf` already does: the 16-bit RGB PNG (if Pillow cannot write 48-bit
+PNG) and a small Display P3 ICC profile (matrix and curves). The two large
+pairs set `Image.MAX_IMAGE_PIXELS = None` locally. Real photos are added as
+files, not generated.
+
+---
+
+## 5. Risks
+
+The five most likely ways Stage 5 gets the answer wrong:
+
+| # | Risk | Effect | Guard |
+| --- | --- | --- | --- |
+| 1 | Different pixels from different decoders, or tampered canvas readback, or colour handling that differs by browser | False alarms on leave-alone pairs, in some browsers only | B: one decoder in browser and Node for PNG and JPEG, colour conversion done by us, readback self-test, parity browser check. E: default set with margin over measured noise |
+| 2 | Alignment wrong: a move missed, or an edit "explained" as a move | A moved picture shows as 100% changed, or a real edit disappears | D: accept only if it halves the changed pixels; trimmed scoring; sweep tests; every Part C pair must still report no move |
+| 3 | Edge seams after resize, scale or rotation | Dozens of thin false areas along every edge (`img-06`, `img-07`, `img-11`) | C: 3 × 3 neighbourhood tolerance, minimum area size, compare in one frame; D: sub-pixel refinement |
+| 4 | Wrong grouping or classification | One edit split into many areas, two edits merged, a recoloured shape called Area added, wrong numbering | C: ring-based plain rule, merge distance from picture size, `img-01` to `img-03`, `img-13`, `img-15`, ordered checks |
+| 5 | Metadata noise and one-sided fields | Every re-save reports Metadata changed (modify date, software), or PNG against WebP reports Resolution changed | B: allow-list, `DateTime` excluded, DPI one-sided is not a change, `img-09`, `img-14`, `img-23` |
+
+Also watched, not top five: reduction hiding a small change in a huge picture
+(the notice says so, section 8); memory on phones (3.5); two unrelated
+pictures producing hundreds of areas (decision 8).
+
+---
+
+## 6. Decisions needed from Rivon
+
+1. **How are images decoded?**
+   (a) The browser's own decoder for all three formats (the Stage 2 choice):
+   fastest, but results can differ by browser and some privacy modes add noise.
+   (b) Our own bundled decoders for PNG and JPEG, the browser for WebP only,
+   with a self-test: same results in every browser and in our tests; JPEG
+   somewhat slower; a little more to download (Part B measures both). (c) WebAssembly decoders:
+   needs a change to the security policy, which is fixed.
+   **Recommended: (b).** Sub-question: when a browser is found to alter
+   picture data, what does the user see? Recommended: a new one-line message,
+   "This browser changes picture data, so these images can't be compared
+   reliably here. Try another browser.", added to SPEC section 8.
+
+2. **When do images appear on the website?**
+   (a) End of Part D, once moves are handled (no slider and no extra views
+   yet). (b) End of Part F, all at once.
+   **Recommended: (a).** It follows decision 51: on the site only when the
+   answers are right.
+
+3. **Animated WebP (and animated PNG): what is compared?**
+   (a) The first frame, with a new notice "Only the first frame of an animated
+   image is compared." (b) The first frame, silently. (c) Refused as not
+   supported.
+   **Recommended: (a).** The notice needs a SPEC section 8 line.
+
+4. **A cropped picture (part of the canvas cut away, content not scaled): what
+   is reported?** (a) Dimensions changed only. (b) Dimensions changed plus
+   Image shifted when the cut was on the left or top.
+   **Recommended: (a)**, the same reasoning as the SPEC 3.8 resize rule: the canvas
+   change explains it.
+
+5. **Which stored details count as Metadata changed, and does a detail present
+   on one side only count?** Recommended: the allow-list in 3.9 (camera, lens,
+   date taken, software, description, author, copyright, exposure, GPS, PNG
+   text); never the modify date, thumbnails, orientation or colour profile;
+   one card per detail; a listed detail present on one side only **is** a
+   change (camera data stripped). DPI on one side only is **not** a change.
+   Alternative: count only fields present on both sides.
+
+6. **Is there an upper size beyond which an image is refused?** Spec section 7
+   reduces anything above 50 MP, with no ceiling, but a PNG under 1 MB can claim
+   400 MP and crash the page (PRV-7).
+   (a) Refuse above 120 MP as "This file couldn't be opened safely, so DiffDoc
+   stopped." (covers every current camera up to 102 MP). (b) 200 MP. (c) No
+   ceiling.
+   **Recommended: (a)**, as a new limit in `limits.ts` and a SPEC section 7 line.
+
+7. **After a shift, scale or rotation, are the strips that only one picture
+   covers compared?** (a) No: Image shifted (or scaled, rotated) explains them.
+   (b) Yes: report them as areas.
+   **Recommended: (a)**; otherwise every moved picture also gets edge areas.
+
+8. **Two very different pictures: how many areas?** (a) List every area the
+   grouping finds, however many. (b) Above 100 areas, show one Area changed
+   covering everything that changed. (c) Above 100 areas, widen the merge
+   distance until 100 or fewer remain.
+   **Recommended: (b)**: an honest "this is a different picture", fast, and
+   it keeps memory for crops bounded.
