@@ -66,13 +66,20 @@ export const SIZE_CHANGE = 0.1;
 
 /**
  * A line starting with a bullet starts a paragraph, and the bullet is dropped
- * from its text (decision 88). A bullet is one of BULLET_GLYPHS, or a single
- * character in another font than the text after it (ZapfDingbats, Symbol,
- * Wingdings) set apart from it by at least BULLET_GAP times that text's font
- * size: wider than a word space, as narrow as the usual bullet indent.
+ * from its text (decision 88). A Unicode or private-use bullet is one on its
+ * own, in any font. A letter is a bullet only when ALL hold: its font differs
+ * from every other item on the line; its size is within BULLET_SIZE times the
+ * line's text size; the gap to the next item is within BULLET_GAP times that
+ * size; and the same character in the same font starts at least
+ * BULLET_MIN_LINES lines of the document at one left edge (within
+ * EDGE_TOLERANCE points).
  */
 export const BULLET_GLYPHS: readonly string[] = ['•', '◦', '▪', '■', '□', '●', '○', '‣', '⁃', '·'];
-export const BULLET_GAP = 0.8;
+export const BULLET_PRIVATE_USE: readonly string[] = ['\uF0B7', '\uF0A7', '\uF076', '\uF0D8'];
+export const BULLET_SIZE = [0.85, 1.35] as const;
+export const BULLET_GAP = [0.3, 2.5] as const;
+export const BULLET_MIN_LINES = 2;
+export const EDGE_TOLERANCE = 0.5;
 
 /** A line starting further right than the line above by more than this share of the font size starts a paragraph (an indent). */
 export const INDENT = 1.0;

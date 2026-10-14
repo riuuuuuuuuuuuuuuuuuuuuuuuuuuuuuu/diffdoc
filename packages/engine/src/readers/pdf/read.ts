@@ -19,7 +19,7 @@
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
-import { BULLET_GAP, BULLET_GLYPHS, LINE_SPLIT_GAP, RAISED_REACH, SAME_LINE, SMALL_TEXT, WORD_GAP } from './thresholds.ts';
+import { BULLET_GAP, BULLET_GLYPHS, BULLET_MIN_LINES, BULLET_PRIVATE_USE, BULLET_SIZE, EDGE_TOLERANCE, LINE_SPLIT_GAP, RAISED_REACH, SAME_LINE, SMALL_TEXT, WORD_GAP } from './thresholds.ts';
 import { toDocument } from './layout.ts';
 import type { DocumentModel } from '../../model/document.ts';
 
@@ -84,17 +84,66 @@ export interface Item {
 
 const BULLET_START = new RegExp(`^[${BULLET_GLYPHS.join('')}]\\s+`, 'u');
 
+/** Where lines start with one character, per font and character: the left edges (decision 88). */
+export type LetterStarts = ReadonlyMap<string, readonly number[]>;
+
+/** Items on one baseline (within SAME_LINE of the font size), left to right. */
+function rowsOf(items: readonly Item[]): Item[][] {
+  const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x);
+  const rows: Item[][] = [];
+  for (const item of sorted) {
+    const row = rows.at(-1);
+    const ref = row?.[0];
+    if (row && ref && Math.abs(ref.y - item.y) <= SAME_LINE * Math.max(ref.size, item.size)) row.push(item);
+    else rows.push([item]);
+  }
+  for (const row of rows) row.sort((a, b) => a.x - b.x);
+  return rows;
+}
+
+const startKey = (item: Item) => `${item.font ?? ''}\u0000${item.text.trim()}`;
+
 /**
- * Whether an item, first on its line, is a bullet before `next` (decision 88):
- * a bullet glyph on its own, or one character in another font than the text
- * after it, set apart from it by at least BULLET_GAP (a ZapfDingbats "l", a
- * Symbol or Wingdings glyph). pdf.js does not tell us the font's real name.
+ * Where each single character, in each font, starts a line on a page (decision
+ * 88). Merge a page's tally into the document's with `mergeStarts`.
  */
-function isBullet(first: Item, next: Item): boolean {
+export function startingLetters(items: readonly Item[]): Map<string, number[]> {
+  const starts = new Map<string, number[]>();
+  for (const row of rowsOf(items)) {
+    const first = row[0]!;
+    if ([...first.text.trim()].length !== 1) continue;
+    const key = startKey(first);
+    starts.set(key, [...(starts.get(key) ?? []), first.x]);
+  }
+  return starts;
+}
+
+export function mergeStarts(into: Map<string, number[]>, page: LetterStarts): void {
+  for (const [key, xs] of page) into.set(key, [...(into.get(key) ?? []), ...xs]);
+}
+
+/**
+ * Whether an item, first on its line, is a bullet before the items `others`
+ * (decision 88). A single-character first item is a bullet in one of two ways:
+ * - a Unicode or private-use bullet (BULLET_GLYPHS, BULLET_PRIVATE_USE) is one
+ *   on its own, in any font, whatever its size or gap;
+ * - any letter is one only if ALL hold: its font differs from every other item
+ *   on the line; its size is BULLET_SIZE times the line's text size; the gap to
+ *   the next item is BULLET_GAP times that size; and the same character in the
+ *   same font starts at least BULLET_MIN_LINES lines of the document at its
+ *   left edge. pdf.js does not tell us the font's real name, so a font is only
+ *   told apart, never named, and ZapfDingbats letters get no special rule.
+ */
+function isBullet(first: Item, others: readonly Item[], starts: LetterStarts): boolean {
   const mark = first.text.trim();
-  if (BULLET_GLYPHS.includes(mark)) return true;
-  return [...mark].length === 1 && first.font !== undefined && first.font !== next.font
-    && next.x - (first.x + first.width) >= BULLET_GAP * next.size;
+  if ([...mark].length !== 1 || !others.length) return false;
+  if (BULLET_GLYPHS.includes(mark) || BULLET_PRIVATE_USE.includes(mark)) return true;
+  const text = mainSize(others);
+  const gap = others[0]!.x - (first.x + first.width);
+  if (first.font === undefined || others.some((o) => o.font === first.font)) return false;
+  if (first.size < BULLET_SIZE[0] * text || first.size > BULLET_SIZE[1] * text) return false;
+  if (gap < BULLET_GAP[0] * text || gap > BULLET_GAP[1] * text) return false;
+  return (starts.get(startKey(first)) ?? []).filter((x) => Math.abs(x - first.x) <= EDGE_TOLERANCE).length >= BULLET_MIN_LINES;
 }
 
 /**
@@ -119,24 +168,16 @@ function mainSize(line: readonly Item[]): number {
  * - Small raised or lowered text (footnote markers, superscripts) joins the
  *   line it sits on instead of becoming a line of its own.
  */
-export function groupLines(items: readonly Item[]): PdfLine[] {
-  const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x);
+export function groupLines(items: readonly Item[], starts: LetterStarts = startingLetters(items)): PdfLine[] {
   // Rows: items on one baseline.
-  const rows: Item[][] = [];
-  for (const item of sorted) {
-    const row = rows.at(-1);
-    const ref = row?.[0];
-    if (row && ref && Math.abs(ref.y - item.y) <= SAME_LINE * Math.max(ref.size, item.size)) row.push(item);
-    else rows.push([item]);
-  }
+  const rows = rowsOf(items);
   // Lines: a row split where the gap is as wide as a column gutter.
   let lines: Item[][] = [];
   for (const row of rows) {
-    row.sort((a, b) => a.x - b.x);
     let line: Item[] = [];
     let end = -Infinity;
     for (const item of row) {
-      const bullet = line.length === 1 && isBullet(line[0]!, item);
+      const bullet = line.length === 1 && isBullet(line[0]!, row.slice(row.indexOf(item)), starts);
       if (line.length && !bullet && item.x - end > LINE_SPLIT_GAP * item.size) { lines.push(line); line = []; end = -Infinity; }
       line.push(item);
       end = Math.max(end, item.x + item.width);
@@ -172,7 +213,7 @@ export function groupLines(items: readonly Item[]): PdfLine[] {
   return lines.map((line): PdfLine => {
     line.sort((a, b) => a.x - b.x);
     // A bullet is dropped from the text, and the line starts where its text starts (decision 88).
-    let bullet = line.length > 1 && isBullet(line[0]!, line[1]!);
+    let bullet = isBullet(line[0]!, line.slice(1), starts);
     if (bullet) line = line.slice(1);
     const glyph = BULLET_START.exec(line[0]!.text);
     if (!bullet && glyph && glyph[0].length < line[0]!.text.length) {
@@ -272,6 +313,8 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
     const cap = options.maxCharacters ?? LIMITS.pdfMaxTextCharacters;
     let characters = 0;
     const pages: PdfPageText[] = [];
+    const pageItems: Item[][] = [];
+    const starts = new Map<string, number[]>();
     warnings.take(); // what pdf.js said while opening the file does not concern any page
     for (let n = 1; n <= doc.numPages; n++) {
       options.signal?.throwIfAborted();
@@ -291,13 +334,16 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
         // Never skip a page silently (decision 72): a page pdf.js could not fully read refuses the file.
         if (warnings.take().some((w) => DATA_LOST.test(w))) throw unsafe();
         const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = page.view;
-        pages.push({ number: n, width: x1 - x0, height: y1 - y0, rotation: page.rotate, lines: groupLines(items) });
+        pageItems.push(items);
+        mergeStarts(starts, startingLetters(items));
+        pages.push({ number: n, width: x1 - x0, height: y1 - y0, rotation: page.rotate, lines: [] });
         options.onPage?.(n);
       } finally {
         page.cleanup();
       }
     }
-    return { pageCount: doc.numPages, properties, pages };
+    // Lines are grouped once every page is read: a letter bullet counts by how often it starts a line in the whole document (decision 88).
+    return { pageCount: doc.numPages, properties, pages: pages.map((p, i) => ({ ...p, lines: groupLines(pageItems[i]!, starts) })) };
   } catch (error) {
     throw refusalFor(error);
   } finally {

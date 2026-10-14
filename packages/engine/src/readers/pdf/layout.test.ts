@@ -175,13 +175,59 @@ test('bullets: a glyph in another font, first on its line, stays on its line and
   ]);
 });
 
-test('bullets: listed glyphs are dropped; a one-letter word, or a letter in the same font, is not a bullet (decision 88)', () => {
-  const at = (text: string, x: number, width: number, font = 'f1'): Item => ({ text, x, y: 700, width, size: 10, font });
+test('bullets: Unicode and private-use bullets count on their own, in any font (decision 88c)', () => {
+  const at = (text: string, x: number, width: number, font = 'f1', size = 10): Item => ({ text, x, y: 700, width, size, font });
   const read = (...items: Item[]) => groupLines(items).map((l) => [l.text, l.bullet ?? false]);
+  const body = at('Text of the item after the mark', 85, 120);
+  // "• text" in one item, in the text's own font: dropped.
   assert.deepEqual(read(at('• Glyph and text in one item', 72, 150)), [['Glyph and text in one item', true]]);
-  assert.deepEqual(read(at('▪', 72, 5), at('Glyph on its own', 90, 80)), [['Glyph on its own', true]]);
-  assert.deepEqual(read(at('A', 72, 7, 'f2'), at('word in italics after a word space', 81.5, 150)), [['A word in italics after a word space', false]]);
-  assert.deepEqual(read(at('l', 72, 5), at('same font, wide gap', 90, 80)), [['l', false], ['same font, wide gap', false]]);
+  // Its own item, same font, any size and gap: dropped.
+  assert.deepEqual(read(at('•', 72, 5), body), [['Text of the item after the mark', true]]);
+  assert.deepEqual(read(at('▪', 72, 5, 'f1', 20), { ...body, x: 78 }), [['Text of the item after the mark', true]]);
+  // Private-use bullets (Symbol, Wingdings): dropped, in the same font or another.
+  for (const mark of ['\uF0B7', '\uF0A7', '\uF076', '\uF0D8']) {
+    assert.deepEqual(read(at(mark, 72, 5), body), [['Text of the item after the mark', true]]);
+    assert.deepEqual(read(at(mark, 72, 5, 'f2'), body), [['Text of the item after the mark', true]]);
+  }
+  // A glyph inside an item with no space after it is text.
+  assert.deepEqual(read(at('•Glyph glued to its text', 72, 150)), [['•Glyph glued to its text', false]]);
+});
+
+test('bullets: a letter needs every safeguard: other font, size, gap and a repeat at one left edge (decision 88c)', () => {
+  const at = (text: string, x: number, y: number, width: number, size: number, font: string): Item => ({ text, x, y, width, size, font });
+  const read = (...items: Item[]) => groupLines(items).map((l) => [l.text, l.bullet ?? false]);
+  const pair = (mark: string, x: number, y: number, size = 10, font = 'f2', gapX = 85) => [
+    at(mark, x, y, 5, size, font), at(`Item text ${y}`, gapX, y, 60, 10, 'f1'),
+  ];
+  const twice = (mark = 'l', size = 10, font = 'f2', gapX = 85) => [...pair(mark, 72, 700, size, font, gapX), ...pair(mark, 72, 686, size, font, gapX)];
+  const flags = (items: Item[]) => read(...items).map((l) => l[1]);
+  // Two "l" lines at one edge, other font, in range: bullets, text without the letter.
+  assert.deepEqual(read(...twice()), [['Item text 700', true], ['Item text 686', true]]);
+  assert.deepEqual(flags(twice('x')), [true, true], 'any letter, not only l n u o p q v m');
+  // A one-off "l" stays text, even in range.
+  assert.deepEqual(read(...pair('l', 72, 700)), [['l Item text 700', false]]);
+  // Each safeguard failing keeps both letters as text.
+  assert.deepEqual(flags(twice('l', 10, 'f1')), [false, false], 'same font as the text');
+  assert.deepEqual(flags(twice('l', 14)), [false, false], 'too big');
+  assert.deepEqual(flags(twice('l', 7)), [false, false], 'too small');
+  assert.deepEqual(flags(twice('l', 10, 'f2', 78)), [false, false], 'gap under 0.3 of the size');
+  assert.deepEqual(flags(twice('l', 10, 'f2', 120)).length, 4, 'gap over 2.5 times the size splits the line');
+  assert.deepEqual(flags([...pair('l', 72, 700), ...pair('l', 90, 686)]), [false, false], 'another left edge');
+  assert.deepEqual(flags([...pair('l', 72, 700), ...pair('l', 72, 686, 10, 'f3')]), [false, false], 'another font');
+  // A one-letter word is text.
+  assert.deepEqual(read(at('A', 72, 700, 7, 10, 'f2'), at('word in italics after a word space', 81.5, 700, 150, 10, 'f1')), [['A word in italics after a word space', false]]);
+});
+
+test('bullets: a drop-cap letter and a footnote letter stay text (decision 88c)', () => {
+  const at = (text: string, x: number, y: number, width: number, size: number, font: string): Item => ({ text, x, y, width, size, font });
+  const read = (...items: Item[]) => groupLines(items).map((l) => [l.text, l.bullet ?? false]);
+  // Each twice, so only the size test keeps it as text.
+  const drop = (y: number) => [at('T', 72, y, 12, 30, 'f9'), at('he bridge was built in 1932.', 88, y, 130, 10, 'f1')];
+  assert.deepEqual(read(...drop(700), ...drop(600)).map((l) => l[1]), [false, false]);
+  assert.deepEqual(read(...drop(700))[0], ['T he bridge was built in 1932.', false]);
+  const note = (y: number) => [at('a', 72, y + 3, 4, 6, 'f9'), at('See the note at the foot of the page.', 80, y, 150, 10, 'f1')];
+  assert.deepEqual(read(...note(700), ...note(600)).map((l) => l[1]), [false, false]);
+  assert.deepEqual(read(...note(700))[0], ['a See the note at the foot of the page.', false]);
 });
 
 test('bullets start paragraphs; a wrapped item continues at its text edge; no bullet glyph in the text (decision 88)', async () => {
