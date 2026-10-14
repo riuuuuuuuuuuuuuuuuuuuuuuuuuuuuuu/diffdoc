@@ -1,0 +1,86 @@
+// The picture comparison (plan 3.14): two pictures in, numbered areas out.
+// Knows nothing about file types, so Stage 6 can feed it PDF pages and SVG
+// drawings. The image comparer (compare/image.ts) turns its findings into
+// cards.
+
+import type { Box, Raster, Size } from '../../model/file.ts';
+import { AREA_POSITIONS, type AreaPosition } from '../../model/location.ts';
+import { groupAreas, type AreaKind, type FrameArea } from './group.ts';
+import { changedMask, cutoffByte, differenceMap, frameFor, framedReader, reader, type DifferenceMap, type Frame } from './measure.ts';
+import { SENSITIVITY } from './settings.ts';
+
+export interface PictureOptions {
+  /** The cut-off, 0 to 1 (SPEC decision 100). The provisional default is SENSITIVITY. */
+  readonly sensitivity?: number;
+  /**
+   * The pictures' real sizes, when they were compared at reduced size
+   * (decision 99): boxes are given in real pixels.
+   */
+  readonly oldSize?: Size;
+  readonly newSize?: Size;
+  /** Called between steps and every few hundred rows; throws to stop. */
+  readonly checkCancel?: () => void;
+}
+
+export interface PictureFinding {
+  readonly kind: AreaKind;
+  /** Area 1, Area 2, ... in reading order. */
+  readonly number: number;
+  /** Where the box centre sits on the 3 × 3 grid (SPEC 3.8), in the picture the area is shown on: the old one for removed, else the new one. */
+  readonly position: AreaPosition;
+  /** The box in each picture's real pixels. */
+  readonly oldBox: Box;
+  readonly newBox: Box;
+  /** The box in each picture's compared pixels (reduced, when it was), for the crops. */
+  readonly oldRegion: Box;
+  readonly newRegion: Box;
+}
+
+export interface PictureComparison {
+  readonly findings: readonly PictureFinding[];
+  /** Kept for the slider and the difference view (Part E, Part F). */
+  readonly differenceMap: DifferenceMap;
+  readonly frame: Frame;
+}
+
+/** A box in one space, scaled into another of the given size: edges rounded outwards, kept inside. */
+function scaleBox(x0: number, y0: number, x1: number, y1: number, sx: number, sy: number, size: Size): Box {
+  const left = Math.min(size.width - 1, Math.max(0, Math.floor(x0 * sx)));
+  const top = Math.min(size.height - 1, Math.max(0, Math.floor(y0 * sy)));
+  const right = Math.min(size.width, Math.max(left + 1, Math.ceil(x1 * sx)));
+  const bottom = Math.min(size.height, Math.max(top + 1, Math.ceil(y1 * sy)));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** The ninth of the picture holding the box centre (SPEC 3.8; the generator's area_position). */
+export function areaPosition(box: Box, size: Size): AreaPosition {
+  const col = Math.min(2, Math.floor((3 * (box.x + box.width / 2)) / size.width));
+  const row = Math.min(2, Math.floor((3 * (box.y + box.height / 2)) / size.height));
+  return AREA_POSITIONS[row * 3 + col]!;
+}
+
+const sizeOf = (r: Raster): Size => ({ width: r.width, height: r.height });
+
+export function comparePictures(oldPicture: Raster, newPicture: Raster, options: PictureOptions = {}): PictureComparison {
+  const checkCancel = options.checkCancel ?? (() => {});
+  const cutoff = options.sensitivity ?? SENSITIVITY;
+  const frame = frameFor(oldPicture, newPicture);
+  const map = differenceMap(oldPicture, newPicture, frame, checkCancel);
+  checkCancel();
+  const oldAt = reader(oldPicture), newAt = framedReader(newPicture, frame);
+  const mask = changedMask(oldPicture, newPicture, frame, map, cutoffByte(cutoff), checkCancel);
+  const areas = groupAreas({ mask, cut: cutoffByte(cutoff), covered: frame.covered, oldAt, newAt, checkCancel });
+  const oldReal = options.oldSize ?? sizeOf(oldPicture), newReal = options.newSize ?? sizeOf(newPicture);
+  const finding = (a: FrameArea, k: number): PictureFinding => {
+    // Frame boxes are inclusive; from here on a box is x, y, width, height.
+    const [x0, y0, x1, y1] = [a.x0, a.y0, a.x1 + 1, a.y1 + 1];
+    const oldRegion = scaleBox(x0, y0, x1, y1, 1, 1, sizeOf(oldPicture));
+    const newRegion = scaleBox(x0, y0, x1, y1, 1 / frame.scale, 1 / frame.scale, sizeOf(newPicture));
+    const oldBox = scaleBox(x0, y0, x1, y1, oldReal.width / oldPicture.width, oldReal.height / oldPicture.height, oldReal);
+    const newBox = scaleBox(newRegion.x, newRegion.y, newRegion.x + newRegion.width, newRegion.y + newRegion.height,
+      newReal.width / newPicture.width, newReal.height / newPicture.height, newReal);
+    const position = a.kind === 'removed' ? areaPosition(oldBox, oldReal) : areaPosition(newBox, newReal);
+    return { kind: a.kind, number: k + 1, position, oldBox, newBox, oldRegion, newRegion };
+  };
+  return { findings: areas.map(finding), differenceMap: map, frame };
+}

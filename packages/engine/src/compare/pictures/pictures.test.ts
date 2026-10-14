@@ -1,0 +1,188 @@
+// The picture comparison (plan 3.6, 3.7, 3.14; SPEC decisions 95 to 97, 99, 100).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Raster } from '../../model/file.ts';
+import { comparePictures, areaPosition } from './compare.ts';
+import { cutoffByte, differenceMap, frameFor, pixelDifference } from './measure.ts';
+import { mergeDistance, minimumPixels } from './group.ts';
+import { MAX_AREAS, SENSITIVITY } from './settings.ts';
+
+type Rgba = readonly [number, number, number, number];
+const BG: Rgba = [244, 241, 234, 255];
+
+function picture(width: number, height: number, fill: Rgba = BG): Raster {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < data.length; i += 4) data.set(fill, i);
+  return { width, height, data };
+}
+
+function paint(r: Raster, x: number, y: number, w: number, h: number, colour: Rgba): Raster {
+  for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) r.data.set(colour, (yy * r.width + xx) * 4);
+  return r;
+}
+
+const kinds = (r: ReturnType<typeof comparePictures>) => r.findings.map((f) => f.kind);
+
+test('the measure: 0 identical, 1 black against white, 0.10 for a grey 25.5 levels lighter (decision 100)', () => {
+  assert.equal(pixelDifference([9, 80, 200, 255], [9, 80, 200, 255]), 0);
+  assert.equal(pixelDifference([0, 0, 0, 255], [255, 255, 255, 255]), 1);
+  assert.ok(Math.abs(pixelDifference([100, 100, 100, 255], [125.5, 125.5, 125.5, 255]) - 0.1) < 1e-6);
+  // Colour shifts on the same scale, never above 1.
+  assert.ok(pixelDifference([255, 0, 0, 255], [0, 0, 255, 255]) <= 1);
+  assert.equal(cutoffByte(SENSITIVITY), 26);
+});
+
+test('transparency: fully transparent equals fully transparent whatever colour it hides; an alpha change shows (decision 97)', () => {
+  assert.equal(pixelDifference([255, 0, 0, 0], [0, 255, 0, 0]), 0);
+  // Opaque black against transparent: invisible over black, black against white over white.
+  assert.equal(pixelDifference([0, 0, 0, 255], [0, 0, 0, 0]), 1);
+  assert.ok(pixelDifference([200, 30, 30, 128], [200, 30, 30, 255]) > SENSITIVITY);
+});
+
+test('the difference map is one byte per pixel of the old frame', () => {
+  const a = picture(30, 20), b = paint(picture(30, 20), 5, 5, 4, 4, [0, 0, 0, 255]);
+  const map = differenceMap(a, b, frameFor(a, b));
+  assert.ok(map.data instanceof Uint8Array);
+  assert.deepEqual([map.width, map.height, map.data.length], [30, 20, 600]);
+  assert.equal(map.data[7 * 30 + 7], Math.round(255 * pixelDifference(BG, [0, 0, 0, 255])));
+  assert.equal(map.data[0], 0);
+});
+
+test('neighbourhood tolerance: an edge moved by one pixel, or blended over one pixel, is no change', () => {
+  const a = paint(picture(60, 40), 20, 10, 20, 20, [30, 111, 217, 255]);
+  const seam = paint(picture(60, 40), 21, 10, 20, 20, [30, 111, 217, 255]);
+  assert.deepEqual(comparePictures(a, seam).findings, []);
+  const blended = paint(paint(picture(60, 40), 20, 10, 20, 20, [30, 111, 217, 255]), 19, 10, 1, 20, [137, 176, 225, 255]);
+  assert.deepEqual(comparePictures(a, blended).findings, []);
+});
+
+test('neighbourhood tolerance, both ways: an edit three pixels wide is found, one two pixels wide is not (decision 102)', () => {
+  const a = picture(60, 40);
+  const three = paint(picture(60, 40), 45, 10, 3, 8, [0, 0, 0, 255]);
+  const found = comparePictures(a, three).findings;
+  assert.deepEqual(found.map((f) => [f.kind, f.newBox]), [['added', { x: 46, y: 11, width: 1, height: 6 }]]);
+  assert.deepEqual(comparePictures(a, paint(picture(60, 40), 45, 10, 2, 8, [0, 0, 0, 255])).findings, []);
+});
+
+test('identical pixels in different bytes give no findings', () => {
+  const a = paint(picture(40, 30), 3, 3, 10, 10, [1, 2, 3, 255]);
+  const b = { ...a, data: a.data.slice() };
+  assert.deepEqual(comparePictures(a, b).findings, []);
+});
+
+test('a recoloured shape is Area changed, boxed in new-image pixels', () => {
+  const a = paint(picture(800, 600), 560, 70, 160, 110, [30, 111, 217, 255]);
+  const b = paint(picture(800, 600), 560, 70, 160, 110, [240, 140, 30, 255]);
+  const [f, ...rest] = comparePictures(a, b).findings;
+  assert.equal(rest.length, 0);
+  assert.deepEqual([f!.kind, f!.number, f!.position], ['changed', 1, 'top right']);
+  assert.deepEqual(f!.newBox, { x: 560, y: 70, width: 160, height: 110 });
+});
+
+test('a shape on plain background is Area added; one taken away is Area removed, boxed in the old picture', () => {
+  const plainPicture = picture(200, 150);
+  const shape = paint(picture(200, 150), 20, 100, 30, 30, [230, 180, 20, 255]);
+  const added = comparePictures(plainPicture, shape).findings;
+  assert.deepEqual(added.map((f) => [f.kind, f.position]), [['added', 'bottom left']]);
+  const removed = comparePictures(shape, plainPicture).findings;
+  assert.deepEqual(removed.map((f) => [f.kind, f.position]), [['removed', 'bottom left']]);
+  // The edge pixels of the shape match the background next to them, so the box stops one pixel inside.
+  assert.deepEqual(removed[0]!.oldBox, { x: 21, y: 101, width: 28, height: 28 });
+});
+
+test('the ring decides plain, not flatness: a flat shape recoloured is changed, not added', () => {
+  const a = paint(picture(100, 100), 30, 30, 40, 40, [30, 111, 217, 255]);
+  const b = paint(picture(100, 100), 30, 30, 40, 40, [46, 158, 91, 255]);
+  assert.deepEqual(kinds(comparePictures(a, b)), ['changed']);
+});
+
+test('a fully transparent region counts as plain, whatever colour it hides (decision 97)', () => {
+  const clear = (hidden: number) => picture(80, 60, [hidden, hidden, hidden, 0]);
+  const shape = paint(clear(200), 10, 10, 20, 20, [210, 50, 50, 255]);
+  assert.deepEqual(kinds(comparePictures(clear(10), shape)), ['added']);
+  assert.deepEqual(comparePictures(clear(10), clear(200)).findings, []);
+});
+
+test('changed pixels within the merge distance are one area; further apart, two, numbered in reading order', () => {
+  assert.equal(mergeDistance(800, 600), 6);
+  assert.equal(mergeDistance(100, 100), 4);
+  // Grey squares turned black: recoloured, so each box is the whole square.
+  const squares = (colour: Rgba, xs: readonly (readonly [number, number])[]) => xs.reduce((r, [x, y]) => paint(r, x, y, 5, 5, colour), picture(200, 100));
+  const grey: Rgba = [120, 120, 120, 255], black: Rgba = [0, 0, 0, 255];
+  const near = [[10, 10], [17, 10]] as const; // 3 pixels apart
+  assert.equal(comparePictures(squares(grey, near), squares(black, near)).findings.length, 1);
+  const apart = [[10, 10], [18, 10]] as const; // 4 apart
+  assert.equal(comparePictures(squares(grey, apart), squares(black, apart)).findings.length, 2);
+  const three = [[150, 10], [10, 60], [10, 12]] as const;
+  const found = comparePictures(squares(grey, three), squares(black, three)).findings;
+  assert.deepEqual(found.map((f) => [f.number, f.newBox.x, f.newBox.y]), [[1, 150, 10], [2, 10, 12], [3, 10, 60]]);
+});
+
+test('minimum size: a change smaller than the minimum is dropped', () => {
+  assert.equal(minimumPixels(800, 600), 2);
+  assert.equal(minimumPixels(4000, 3000), 60);
+  const base = picture(4000, 3000);
+  const speck = paint(picture(4000, 3000), 100, 100, 9, 9, [0, 0, 0, 255]); // 49 found, under 60
+  assert.deepEqual(comparePictures(base, speck).findings, []);
+  const blot = paint(picture(4000, 3000), 100, 100, 10, 10, [0, 0, 0, 255]); // 64 found: the edge pixels match the background beside them
+  assert.equal(comparePictures(base, blot).findings.length, 1);
+});
+
+test('a 1 × 1 picture whose colour changes is one Area changed, centre, box 0, 0, 1, 1', () => {
+  const [f, ...rest] = comparePictures(picture(1, 1, [10, 20, 30, 255]), picture(1, 1, [200, 20, 30, 255])).findings;
+  assert.equal(rest.length, 0);
+  assert.deepEqual([f!.kind, f!.position, f!.newBox], ['changed', 'centre', { x: 0, y: 0, width: 1, height: 1 }]);
+});
+
+test(`more than ${MAX_AREAS} areas: one Area changed covering everything (decision 96)`, () => {
+  const base = picture(400, 400);
+  const dots = picture(400, 400);
+  for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) paint(dots, 5 + x * 19, 5 + y * 19, 3, 3, [0, 0, 0, 255]);
+  const found = comparePictures(base, dots).findings;
+  assert.deepEqual(found.map((f) => [f.kind, f.newBox]), [['changed', { x: 6, y: 6, width: 362, height: 362 }]]);
+});
+
+test('same frame: the same picture at half size gives no areas; an edit in it is boxed in its own pixels', () => {
+  const big = paint(picture(800, 600), 560, 70, 160, 110, [30, 111, 217, 255]);
+  const half = paint(picture(400, 300), 280, 35, 80, 55, [30, 111, 217, 255]);
+  assert.deepEqual(comparePictures(big, half).findings, []);
+  paint(half, 20, 200, 40, 40, [0, 0, 0, 255]);
+  const found = comparePictures(big, half).findings;
+  assert.deepEqual(found.map((f) => [f.kind, f.newBox]), [['added', { x: 20, y: 200, width: 40, height: 40 }]]);
+  assert.deepEqual(found[0]!.oldBox, { x: 40, y: 400, width: 80, height: 80 });
+});
+
+test('strips only one picture covers are not compared (decision 95)', () => {
+  // The new picture has another shape of canvas: scaled by the smaller ratio, it covers the old frame's left 600 × 600.
+  const old = paint(picture(800, 600), 700, 100, 50, 50, [0, 0, 0, 255]); // only in the strip
+  const now = picture(300, 300);
+  assert.deepEqual(frameFor(old, now).covered, { x: 0, y: 0, width: 600, height: 600 });
+  assert.deepEqual(comparePictures(old, now).findings, []);
+});
+
+test('reduced pictures: boxes are found in the reduced pixels and given in real ones (decision 99)', () => {
+  const a = picture(100, 80), b = paint(picture(100, 80), 10, 20, 10, 10, [0, 0, 0, 255]);
+  const [f] = comparePictures(a, b, { oldSize: { width: 1000, height: 800 }, newSize: { width: 1000, height: 800 } }).findings;
+  assert.deepEqual(f!.newBox, { x: 110, y: 210, width: 80, height: 80 });
+  assert.deepEqual(f!.newRegion, { x: 11, y: 21, width: 8, height: 8 });
+});
+
+test('positions follow the generator: the ninth holding the box centre', () => {
+  const size = { width: 800, height: 600 };
+  assert.equal(areaPosition({ x: 340, y: 240, width: 120, height: 110 }, size), 'centre');
+  assert.equal(areaPosition({ x: 88, y: 413, width: 124, height: 121 }, size), 'bottom left');
+  assert.equal(areaPosition({ x: 560, y: 70, width: 160, height: 110 }, size), 'top right');
+});
+
+test('the map stores each pixel difference as round(value × 255), transparent or not', () => {
+  let seed = 3;
+  const next = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed >> 8; };
+  const a = picture(64, 64), b = picture(64, 64);
+  for (let i = 0; i < a.data.length; i++) { a.data[i] = next() & 255; b.data[i] = (i & 3) === 3 && next() % 3 ? a.data[i]! : next() & 255; }
+  const map = differenceMap(a, b, frameFor(a, b));
+  for (let p = 0; p < 64 * 64; p++) {
+    const px = (r: Raster) => Array.from(r.data.subarray(p * 4, p * 4 + 4));
+    assert.equal(map.data[p], Math.round(255 * pixelDifference(px(a), px(b))), `pixel ${p}`);
+  }
+});
