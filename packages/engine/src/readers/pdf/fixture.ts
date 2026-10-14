@@ -5,6 +5,8 @@ export interface FixtureText {
   readonly x: number;
   readonly y: number;
   readonly size?: number;
+  /** Draw it in a second font, ZapfDingbats (for bullets), instead of Helvetica. */
+  readonly dingbats?: boolean;
 }
 
 export interface FixturePage {
@@ -49,15 +51,18 @@ export function buildPdf(spec: FixturePdf): Uint8Array {
   const pageNumbers: number[] = [];
   let next = 5;
   const pageObjects: string[] = [];
+  // ZapfDingbats, only when a text uses it: the last object, so no other object number moves.
+  const dingbats = spec.pages.some((p) => p.texts.some((t) => t.dingbats)) ? 5 + 2 * spec.pages.length + (spec.objects ?? []).length : 0;
+  const fonts = `/F1 3 0 R${dingbats ? ` /F2 ${dingbats} 0 R` : ''}`;
   for (const page of spec.pages) {
     const pageNumber = next++;
     const contentNumber = next++;
     pageNumbers.push(pageNumber);
-    const ops = page.rawContent?.data ?? page.texts.map((t) => `BT /F1 ${t.size ?? 12} Tf ${t.x} ${t.y} Td ${pdfString(t.text)} Tj ET`).join('\n');
+    const ops = page.rawContent?.data ?? page.texts.map((t) => `BT /F${t.dingbats ? 2 : 1} ${t.size ?? 12} Tf ${t.x} ${t.y} Td ${pdfString(t.text)} Tj ET`).join('\n');
     const filter = page.rawContent?.filter ? ` /Filter ${page.rawContent.filter}` : '';
     pageObjects.push(
       `${pageNumber} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.width ?? 595} ${page.height ?? 842}]`
-      + `${page.rotate ? ` /Rotate ${page.rotate}` : ''} /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentNumber} 0 R ${page.extra ?? ''}>>\nendobj\n`,
+      + `${page.rotate ? ` /Rotate ${page.rotate}` : ''} /Resources << /Font << ${fonts} >> >> /Contents ${contentNumber} 0 R ${page.extra ?? ''}>>\nendobj\n`,
       `${contentNumber} 0 obj\n<< /Length ${ops.length}${filter} >>\nstream\n${ops}\nendstream\nendobj\n`,
     );
   }
@@ -73,6 +78,7 @@ export function buildPdf(spec: FixturePdf): Uint8Array {
     `4 0 obj\n<< ${spec.info ?? ''} >>\nendobj\n`,
     ...pageObjects,
     ...extraObjects,
+    ...(dingbats ? [`${dingbats} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>\nendobj\n`] : []),
   );
   let body = '%PDF-1.7\n%âãÏÓ\n';
   const offsets: number[] = [];

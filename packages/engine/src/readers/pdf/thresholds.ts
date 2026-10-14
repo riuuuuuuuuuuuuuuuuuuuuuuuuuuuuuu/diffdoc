@@ -64,6 +64,16 @@ export const DEFAULT_STEP = 1.25;
  */
 export const SIZE_CHANGE = 0.1;
 
+/**
+ * A line starting with a bullet starts a paragraph, and the bullet is dropped
+ * from its text (decision 88). A bullet is one of BULLET_GLYPHS, or a single
+ * character in another font than the text after it (ZapfDingbats, Symbol,
+ * Wingdings) set apart from it by at least BULLET_GAP times that text's font
+ * size: wider than a word space, as narrow as the usual bullet indent.
+ */
+export const BULLET_GLYPHS: readonly string[] = ['•', '◦', '▪', '■', '□', '●', '○', '‣', '⁃', '·'];
+export const BULLET_GAP = 0.8;
+
 /** A line starting further right than the line above by more than this share of the font size starts a paragraph (an indent). */
 export const INDENT = 1.0;
 

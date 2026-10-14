@@ -19,7 +19,7 @@
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
-import { LINE_SPLIT_GAP, RAISED_REACH, SAME_LINE, SMALL_TEXT, WORD_GAP } from './thresholds.ts';
+import { BULLET_GAP, BULLET_GLYPHS, LINE_SPLIT_GAP, RAISED_REACH, SAME_LINE, SMALL_TEXT, WORD_GAP } from './thresholds.ts';
 import { toDocument } from './layout.ts';
 import type { DocumentModel } from '../../model/document.ts';
 
@@ -31,6 +31,8 @@ export interface PdfLine {
   readonly width: number;
   /** Points. */
   readonly fontSize: number;
+  /** It started with a bullet, now dropped from its text (decision 88). */
+  readonly bullet?: true;
 }
 
 export interface PdfPageText {
@@ -74,7 +76,26 @@ const LIGATURES: Readonly<Record<string, string>> = {
 };
 export const cleanText = (s: string) => s.replace(/[ﬀ-ﬆ]/g, (c) => LIGATURES[c]!).replace(/­/g, '');
 
-export interface Item { text: string; x: number; y: number; width: number; size: number }
+export interface Item {
+  text: string; x: number; y: number; width: number; size: number;
+  /** pdf.js's name for the item's font within the page ("g_d0_f4"); only told apart, never read. */
+  font?: string;
+}
+
+const BULLET_START = new RegExp(`^[${BULLET_GLYPHS.join('')}]\\s+`, 'u');
+
+/**
+ * Whether an item, first on its line, is a bullet before `next` (decision 88):
+ * a bullet glyph on its own, or one character in another font than the text
+ * after it, set apart from it by at least BULLET_GAP (a ZapfDingbats "l", a
+ * Symbol or Wingdings glyph). pdf.js does not tell us the font's real name.
+ */
+function isBullet(first: Item, next: Item): boolean {
+  const mark = first.text.trim();
+  if (BULLET_GLYPHS.includes(mark)) return true;
+  return [...mark].length === 1 && first.font !== undefined && first.font !== next.font
+    && next.x - (first.x + first.width) >= BULLET_GAP * next.size;
+}
 
 /**
  * A line's font size: the size of most of its characters, not its biggest
@@ -93,7 +114,8 @@ function mainSize(line: readonly Item[]): number {
  * - Items on one baseline (within SAME_LINE of the font size) are one line,
  *   left to right, with a space where the gap is wider than WORD_GAP.
  * - A gap wider than LINE_SPLIT_GAP splits a baseline into separate lines:
- *   they sit side by side in different columns.
+ *   they sit side by side in different columns. A bullet and its text are
+ *   never split this way (decision 88).
  * - Small raised or lowered text (footnote markers, superscripts) joins the
  *   line it sits on instead of becoming a line of its own.
  */
@@ -114,7 +136,8 @@ export function groupLines(items: readonly Item[]): PdfLine[] {
     let line: Item[] = [];
     let end = -Infinity;
     for (const item of row) {
-      if (line.length && item.x - end > LINE_SPLIT_GAP * item.size) { lines.push(line); line = []; end = -Infinity; }
+      const bullet = line.length === 1 && isBullet(line[0]!, item);
+      if (line.length && !bullet && item.x - end > LINE_SPLIT_GAP * item.size) { lines.push(line); line = []; end = -Infinity; }
       line.push(item);
       end = Math.max(end, item.x + item.width);
     }
@@ -146,10 +169,20 @@ export function groupLines(items: readonly Item[]): PdfLine[] {
     target.push(...line);
     lines = lines.filter((l) => l !== line);
   }
-  return lines.map((line) => {
+  return lines.map((line): PdfLine => {
+    line.sort((a, b) => a.x - b.x);
+    // A bullet is dropped from the text, and the line starts where its text starts (decision 88).
+    let bullet = line.length > 1 && isBullet(line[0]!, line[1]!);
+    if (bullet) line = line.slice(1);
+    const glyph = BULLET_START.exec(line[0]!.text);
+    if (!bullet && glyph && glyph[0].length < line[0]!.text.length) {
+      const item = line[0]!;
+      const shift = item.width * (glyph[0].length / item.text.length);
+      line = [{ ...item, text: item.text.slice(glyph[0].length), x: item.x + shift, width: item.width - shift }, ...line.slice(1)];
+      bullet = true;
+    }
     const size = mainSize(line);
     const main = line.filter((i) => i.size === size);
-    line.sort((a, b) => a.x - b.x);
     let text = '';
     let end = -Infinity;
     for (const item of line) {
@@ -159,7 +192,7 @@ export function groupLines(items: readonly Item[]): PdfLine[] {
       end = Math.max(end, item.x + item.width);
     }
     const first = line[0]!;
-    return { text, x: first.x, baseline: (main[0] ?? first).y, width: end - first.x, fontSize: size };
+    return { text, x: first.x, baseline: (main[0] ?? first).y, width: end - first.x, fontSize: size, ...(bullet ? { bullet: true as const } : {}) };
   }).sort((a, b) => b.baseline - a.baseline || a.x - b.x);
 }
 
@@ -253,7 +286,7 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
           characters += text.length;
           if (characters > cap) throw unsafe();
           const [a = 0, b = 0, , , e = 0, f = 0] = raw.transform as number[];
-          items.push({ text, x: e, y: f, width: raw.width, size: Math.hypot(a, b) || raw.height });
+          items.push({ text, x: e, y: f, width: raw.width, size: Math.hypot(a, b) || raw.height, font: raw.fontName });
         }
         // Never skip a page silently (decision 72): a page pdf.js could not fully read refuses the file.
         if (warnings.take().some((w) => DATA_LOST.test(w))) throw unsafe();

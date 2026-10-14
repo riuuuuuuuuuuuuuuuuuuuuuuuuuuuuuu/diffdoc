@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { zlibSync } from 'fflate';
-import { groupLines, readPdf, readPdfText, type PdfLine } from './read.ts';
+import { groupLines, readPdf, readPdfText, type Item, type PdfLine } from './read.ts';
 import { lineSteps } from './layout.ts';
 import { buildPdf, type FixturePage, type FixtureText } from './fixture.ts';
 import { ReadRefusal } from '../refusal.ts';
@@ -155,6 +155,47 @@ test('a line\'s size is the size of most of its characters, not its biggest glyp
     { text: 'Confirm the customer\'s preferred contact method.', x: 76, y: 518.7, width: 208.9, size: 10.5 },
   ]);
   assert.deepEqual(lines.map((l) => [l.fontSize, l.baseline]), [[10.5, 518.7]]);
+});
+
+test('bullets: a glyph in another font, first on its line, stays on its line and is dropped (pdf.js item order from pdf-real-01, decision 88)', () => {
+  // Exactly as pdf.js gives them: the 12 pt ZapfDingbats "l" first, 1.5 pt lower, then its text 12.5 pt to the right.
+  // (The space item between them is dropped as only spaces.) The gap is over one font size, so before
+  // decision 88 the glyph became a line of its own and, being lower, was read after its text.
+  const lines = groupLines([
+    { text: 'The intake checklist is:', x: 63.6, y: 539.7, width: 97.1, size: 10.5, font: 'g_d0_f2' },
+    { text: 'l', x: 63.6, y: 517.2, width: 9.5, size: 12, font: 'g_d0_f4' },
+    { text: 'Confirm the customer\'s preferred contact method.', x: 85.6, y: 518.7, width: 208.9, size: 10.5, font: 'g_d0_f2' },
+    { text: 'l', x: 63.6, y: 496.2, width: 9.5, size: 12, font: 'g_d0_f4' },
+    { text: 'Record the issue and any error message.', x: 85.6, y: 497.7, width: 168.8, size: 10.5, font: 'g_d0_f2' },
+  ]);
+  assert.deepEqual(lines.map((l) => [l.text, l.x, l.fontSize, l.bullet ?? false]), [
+    ['The intake checklist is:', 63.6, 10.5, false],
+    ['Confirm the customer\'s preferred contact method.', 85.6, 10.5, true],
+    ['Record the issue and any error message.', 85.6, 10.5, true],
+  ]);
+});
+
+test('bullets: listed glyphs are dropped; a one-letter word, or a letter in the same font, is not a bullet (decision 88)', () => {
+  const at = (text: string, x: number, width: number, font = 'f1'): Item => ({ text, x, y: 700, width, size: 10, font });
+  const read = (...items: Item[]) => groupLines(items).map((l) => [l.text, l.bullet ?? false]);
+  assert.deepEqual(read(at('• Glyph and text in one item', 72, 150)), [['Glyph and text in one item', true]]);
+  assert.deepEqual(read(at('▪', 72, 5), at('Glyph on its own', 90, 80)), [['Glyph on its own', true]]);
+  assert.deepEqual(read(at('A', 72, 7, 'f2'), at('word in italics after a word space', 81.5, 150)), [['A word in italics after a word space', false]]);
+  assert.deepEqual(read(at('l', 72, 5), at('same font, wide gap', 90, 80)), [['l', false], ['same font, wide gap', false]]);
+});
+
+test('bullets start paragraphs; a wrapped item continues at its text edge; no bullet glyph in the text (decision 88)', async () => {
+  const at = (text: string, y: number, x = 94): FixtureText => ({ text, x, y, size: 10.5 });
+  const dot = (y: number): FixtureText => ({ text: 'l', x: 72, y: y - 1.5, size: 12, dingbats: true });
+  const bytes = buildPdf({ pages: [{ texts: [
+    at('The checklist is:', 700, 72),
+    dot(679), at('First item, on one line.', 679),
+    dot(658), at('Second item, long enough that it', 658), at('wraps onto a second line.', 644),
+    dot(623), at('Third item.', 623),
+  ] }] });
+  assert.deepEqual(await paragraphs(bytes), [
+    'p1: The checklist is:', 'p1: First item, on one line.', 'p1: Second item, long enough that it wraps onto a second line.', 'p1: Third item.',
+  ]);
 });
 
 test('known limit: a real compound word split at a line end loses its hyphen (decision 79)', async () => {
