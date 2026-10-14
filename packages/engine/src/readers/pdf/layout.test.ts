@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { zlibSync } from 'fflate';
-import { readPdf, readPdfText } from './read.ts';
+import { readPdf, readPdfText, type PdfLine } from './read.ts';
+import { lineSteps } from './layout.ts';
 import { buildPdf, type FixturePage, type FixtureText } from './fixture.ts';
 import { ReadRefusal } from '../refusal.ts';
 import { MESSAGES } from '../../model/messages.ts';
@@ -102,6 +103,34 @@ test('paragraph breaks: a wide gap or an indent; lines join with one space; a li
   assert.deepEqual(await paragraphs(bytes), [
     'p1: The first paragraph has two lines of text.', 'p1: The second paragraph is hyphenated.',
     'p1: Indented third paragraph starts with an indent.',
+  ]);
+});
+
+test('normal line step: per font size, from lines at one left edge, the smallest common step (decision 88)', () => {
+  const line = (baseline: number, x = 63.6, fontSize = 10.5): PdfLine => ({ text: 't', x, baseline, width: 100, fontSize });
+  // 10.5 pt: steps of 14 inside paragraphs and 21 between one-line items; 9 pt: a table at 22.
+  const steps = lineSteps([[
+    line(700), line(686), line(672), line(651), line(637), line(616), line(595, 85.6), line(574, 85.6), line(553, 85.6), line(532, 85.6),
+    line(400, 87, 9), line(378, 87, 9), line(356, 87, 9), line(334, 87, 9),
+  ]]);
+  assert.equal(steps(10.5), 14);
+  assert.equal(steps(9), 22);
+  // A size with too few steps uses single spacing.
+  assert.equal(steps(16), 1.25 * 16);
+});
+
+test('paragraph breaks: a step wider than 1.4 times the normal step for the size, even when most steps are wide (decision 88)', async () => {
+  // As pdf-real-01: a two-line paragraph at 14 pt steps, then one-line items 21 pt apart.
+  const at = (text: string, y: number, x = 72): FixtureText => ({ text, x, y, size: 10.5 });
+  const bytes = buildPdf({ pages: [{ texts: [
+    at('The first paragraph has a first line', 700), at('and a second line.', 686),
+    at('The second paragraph is one line', 672), at('and so is the third.', 658),
+    at('The intake checklist is:', 637),
+    at('Item one.', 616, 94), at('Item two.', 595, 94), at('Item three.', 574, 94), at('Item four.', 553, 94),
+  ] }] });
+  assert.deepEqual(await paragraphs(bytes), [
+    'p1: The first paragraph has a first line and a second line. The second paragraph is one line and so is the third.',
+    'p1: The intake checklist is:', 'p1: Item one.', 'p1: Item two.', 'p1: Item three.', 'p1: Item four.',
   ]);
 });
 

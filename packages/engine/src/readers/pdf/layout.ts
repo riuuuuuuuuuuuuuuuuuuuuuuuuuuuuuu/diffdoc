@@ -8,7 +8,7 @@
 //    first (vertical strips with no text) and otherwise at the widest
 //    paragraph gap, and the pieces are read top to bottom, left to right.
 // 3. Paragraphs: inside a piece, a step bigger than PARAGRAPH_GAP times the
-//    page's normal line step, or an indent, starts a paragraph. Lines join
+//    normal line step for that font size (decision 88), or an indent, starts a paragraph. Lines join
 //    with a space; a hyphen at a line end before a lowercase letter is dropped.
 // 4. One story: a paragraph that runs on past a column or page break is
 //    joined with the next one (decision 76). A paragraph's page is the page
@@ -19,7 +19,7 @@ import type { Block, DocumentModel, HeaderFooter, Inline, PageInfo, RunFormat } 
 import type { PdfLine, PdfPageText, PdfText } from './read.ts';
 import {
   COLUMN_GAP, DEFAULT_STEP, FULL_LINE, HEADER_BAND, HEADER_MIN_PAGES, HEADER_SHARE, INDENT, MIN_COLUMN_LINES, MIN_STEPS,
-  PARAGRAPH_GAP, SAME_LINE, STEP_RANGE,
+  PARAGRAPH_GAP, SAME_LINE, STEP_CLUSTER, STEP_RANGE,
 } from './thresholds.ts';
 
 const PLAIN: RunFormat = { bold: false, italic: false, underline: false };
@@ -116,23 +116,49 @@ export function bandToHeaderFooter(band: Band): HeaderFooter | undefined {
 
 // ---------------------------------------------------------------- reading order
 
+/** The normal line step for a font size (decision 88). */
+export type LineSteps = (size: number) => number;
+
+const sizeKey = (size: number) => Math.round(size * 10) / 10;
+
 /**
- * The document's normal line step: the typical distance from one baseline to
- * the next, measured on each page. Steps outside STEP_RANGE times the font
- * size are gaps or overlaps, not line steps; with fewer than MIN_STEPS
- * samples, a usual single spacing (DEFAULT_STEP times the font size) is used.
+ * The document's normal line step for each font size (decision 88): measured
+ * between lines one under the other with the same size and left edge, as the
+ * smallest common step. Steps outside STEP_RANGE times the font size are gaps
+ * or overlaps, not line steps. The steps are sorted and grouped, each group
+ * holding steps within STEP_CLUSTER of its smallest; the lowest group with at
+ * least MIN_STEPS steps gives the normal step (its median), so the wider
+ * steps between one-line paragraphs or list items never raise it. A size
+ * without such a group uses a usual single spacing, DEFAULT_STEP times the size.
  */
-export function lineStep(pages: readonly (readonly PdfLine[])[]): number {
-  const size = median(pages.flat().map((l) => l.fontSize)) ?? 12;
-  const steps: number[] = [];
+export function lineSteps(pages: readonly (readonly PdfLine[])[]): LineSteps {
+  const bySize = new Map<number, number[]>();
   for (const lines of pages) {
-    const baselines = [...new Set(lines.map((l) => Math.round(l.baseline * 10) / 10))].sort((a, b) => b - a);
-    for (let k = 1; k < baselines.length; k++) {
-      const d = baselines[k - 1]! - baselines[k]!;
-      if (d >= STEP_RANGE[0] * size && d <= STEP_RANGE[1] * size) steps.push(d);
+    const last = new Map<string, PdfLine>();
+    for (const line of [...lines].sort((a, b) => b.baseline - a.baseline)) {
+      const size = sizeKey(line.fontSize);
+      const key = `${size}|${Math.round(line.x)}`;
+      const above = last.get(key);
+      last.set(key, line);
+      if (!above) continue;
+      const d = above.baseline - line.baseline;
+      if (d < STEP_RANGE[0] * size || d > STEP_RANGE[1] * size) continue;
+      const steps = bySize.get(size) ?? [];
+      steps.push(d);
+      bySize.set(size, steps);
     }
   }
-  return steps.length >= MIN_STEPS ? median(steps)! : DEFAULT_STEP * size;
+  const normal = new Map<number, number>();
+  for (const [size, steps] of bySize) {
+    steps.sort((a, b) => a - b);
+    for (let start = 0; start < steps.length;) {
+      let end = start + 1;
+      while (end < steps.length && steps[end]! <= steps[start]! * (1 + STEP_CLUSTER)) end++;
+      if (end - start >= MIN_STEPS) { normal.set(size, median(steps.slice(start, end))!); break; }
+      start = end;
+    }
+  }
+  return (size) => normal.get(sizeKey(size)) ?? DEFAULT_STEP * size;
 }
 
 /**
@@ -140,7 +166,7 @@ export function lineStep(pages: readonly (readonly PdfLine[])[]): number {
  * column gap if there is one, else at the widest paragraph gap; recursively.
  * A region of one column is never cut vertically.
  */
-export function readingOrder(lines: readonly PdfLine[], step: number, size: number): PdfLine[][] {
+export function readingOrder(lines: readonly PdfLine[], steps: LineSteps, size: number): PdfLine[][] {
   if (lines.length <= 1) return [lines.slice()];
   // Vertical: strips of x that no line covers.
   const spans = lines.map((l) => [l.x, l.x + l.width] as const).sort((a, b) => a[0] - b[0]);
@@ -158,20 +184,20 @@ export function readingOrder(lines: readonly PdfLine[], step: number, size: numb
   if (best) {
     const cut = best.at;
     return [
-      ...readingOrder(lines.filter((l) => l.x + l.width <= cut), step, size),
-      ...readingOrder(lines.filter((l) => l.x + l.width > cut), step, size),
+      ...readingOrder(lines.filter((l) => l.x + l.width <= cut), steps, size),
+      ...readingOrder(lines.filter((l) => l.x + l.width > cut), steps, size),
     ];
   }
-  // Horizontal: the widest step between rows, if it is a paragraph gap.
+  // Horizontal: the widest step between rows that is a paragraph gap for the upper row's size.
   const rows = [...lines].sort((a, b) => b.baseline - a.baseline);
   let cutAt = -1;
-  let widest = PARAGRAPH_GAP * step;
+  let widest = 0;
   for (let k = 1; k < rows.length; k++) {
     const gap = rows[k - 1]!.baseline - rows[k]!.baseline;
-    if (gap > widest && gap > SAME_LINE * rows[k]!.fontSize) { widest = gap; cutAt = k; }
+    if (gap > widest && gap > PARAGRAPH_GAP * steps(rows[k - 1]!.fontSize) && gap > SAME_LINE * rows[k]!.fontSize) { widest = gap; cutAt = k; }
   }
   if (cutAt > 0) {
-    return [...readingOrder(rows.slice(0, cutAt), step, size), ...readingOrder(rows.slice(cutAt), step, size)];
+    return [...readingOrder(rows.slice(0, cutAt), steps, size), ...readingOrder(rows.slice(cutAt), steps, size)];
   }
   return [rows.sort((a, b) => b.baseline - a.baseline || a.x - b.x)];
 }
@@ -196,16 +222,21 @@ export function joinText(before: string, after: string): string {
   return `${before} ${after}`;
 }
 
-/** One piece's lines as paragraphs (decision 73). */
-export function paragraphsOf(piece: readonly PdfLine[], page: number, step: number, columnWidth = 0): PdfParagraph[] {
+/**
+ * One piece's lines as paragraphs (decisions 73 and 88). A step bigger than
+ * PARAGRAPH_GAP times the normal step for the size of the line above starts a
+ * paragraph, as does an indent.
+ */
+export function paragraphsOf(piece: readonly PdfLine[], page: number, steps: LineSteps, columnWidth = 0): PdfParagraph[] {
   const out: PdfParagraph[] = [];
   const pieceWidth = Math.max(columnWidth, ...piece.map((l) => l.width));
   let prev: PdfLine | undefined;
   for (const line of piece) {
     const gap = prev ? prev.baseline - line.baseline : 0;
+    const wide = prev ? gap > PARAGRAPH_GAP * steps(prev.fontSize) : false;
     const indent = prev ? line.x - prev.x > INDENT * line.fontSize : false;
     const current = out.at(-1);
-    if (!current || gap > PARAGRAPH_GAP * step || indent) {
+    if (!current || wide || indent) {
       out.push({ text: line.text, page, lastWidth: line.width, pieceWidth });
     } else {
       current.text = joinText(current.text, line.text);
@@ -229,7 +260,7 @@ export function runsOn(before: PdfParagraph, after: PdfParagraph): boolean {
 /** Every page's body as one story of paragraphs, in reading order. */
 export function story(body: readonly PdfLine[][], pageNumbers: readonly number[]): PdfParagraph[] {
   const all = body.flat();
-  const step = lineStep(body);
+  const steps = lineSteps(body);
   const size = median(all.map((l) => l.fontSize)) ?? 12;
   // The widest line starting at each left edge, across the document: what "runs to the end of the line" is measured against.
   const edge = (x: number) => Math.round(x / size);
@@ -239,9 +270,9 @@ export function story(body: readonly PdfLine[][], pageNumbers: readonly number[]
   let lastPiece: readonly PdfLine[] | undefined;
   let lastPage = -1;
   body.forEach((lines, k) => {
-    for (const piece of readingOrder(lines, step, size)) {
+    for (const piece of readingOrder(lines, steps, size)) {
       if (!piece.length) continue;
-      const paragraphs = paragraphsOf(piece, pageNumbers[k]!, step, widest.get(edge(piece[0]!.x)) ?? 0);
+      const paragraphs = paragraphsOf(piece, pageNumbers[k]!, steps, widest.get(edge(piece[0]!.x)) ?? 0);
       const first = paragraphs[0];
       const last = out.at(-1);
       // A new page, or a new column (a piece that starts higher than the last one ended), continues the

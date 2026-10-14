@@ -38,17 +38,22 @@ export const MIN_COLUMN_LINES = 2;
 
 /**
  * A step from one line's baseline to the next bigger than this share of the
- * page's normal line step is a paragraph break (and a place a region may be
- * cut horizontally, e.g. under a full-width title).
+ * normal line step for the upper line's font size is a paragraph break (and,
+ * against the body text's step, a place a region may be cut horizontally,
+ * e.g. under a full-width title).
  */
 export const PARAGRAPH_GAP = 1.4;
 
 /**
- * The normal line step is measured from steps between STEP_RANGE times the
- * font size (closer is an overlap, further is a gap); with fewer than
- * MIN_STEPS of them, DEFAULT_STEP times the font size (single spacing) is used.
+ * The normal line step of each font size is measured from steps between
+ * STEP_RANGE times the font size (closer is an overlap, further is a gap),
+ * between lines with that size and the same left edge. Steps within
+ * STEP_CLUSTER of each other form a group; the lowest group with at least
+ * MIN_STEPS steps is the normal step. Without one, DEFAULT_STEP times the
+ * font size (single spacing) is used (decision 88).
  */
 export const STEP_RANGE = [0.8, 3] as const;
+export const STEP_CLUSTER = 0.1;
 export const MIN_STEPS = 3;
 export const DEFAULT_STEP = 1.25;
 
