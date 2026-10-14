@@ -103,6 +103,13 @@ describe('File details panel (decision 84)', () => {
     expect(panel()).not.toBeNull();
   });
 
+  it('a result with no change and no verdict from the engine never reads "No differences found"', async () => {
+    const base = await asPictures({ name: 'old.png', width: 8, height: 6 }, { name: 'new.png', width: 8, height: 6 });
+    show({ ...base, changes: [], notices: [] });
+    expect(screen.queryByText(MESSAGES.noDifferences)).toBeNull();
+    expect(screen.queryByText(MESSAGES.identical)).toBeNull();
+  });
+
   it('never adds to the change count or the change list', async () => {
     show(await txt());
     expect(screen.getByText('1 change detected')).toBeTruthy();

@@ -346,6 +346,7 @@ export function Result({ shown, onBack, devView }: { shown: Shown; onBack: () =>
   const info = shown.notices.filter((m) => INFO_NOTICES.has(m));
   const notices = shown.notices.filter((m) => !INFO_NOTICES.has(m)
     && (changes.length > 0 || (m !== MESSAGES.identical && m !== MESSAGES.noDifferences)));
+  const verdict = shown.notices.find((m) => m === MESSAGES.identical || m === MESSAGES.noDifferences);
   const infoLines = info.length > 0 && (
     <ul className="info-notes">
       {info.map((m) => <li key={m}><InfoIcon /> {m}</li>)}
@@ -370,7 +371,8 @@ export function Result({ shown, onBack, devView }: { shown: Shown; onBack: () =>
         // RES-5. The engine says which: identical bytes, or no differences.
         <section className="nothing" role="status">
           <span className="nothing__icon"><CheckIcon /></span>
-          <h2>{shown.notices[0] ?? MESSAGES.noDifferences}</h2>
+          {/* Only the engine's own verdict: a result it has not checked in full never reads "No differences found." */}
+          {verdict && <h2>{verdict}</h2>}
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>
           {infoLines}
           {devView}

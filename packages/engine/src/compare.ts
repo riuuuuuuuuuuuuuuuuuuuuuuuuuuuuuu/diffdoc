@@ -223,7 +223,7 @@ async function runImages(
 
   const changes = comparePictureFacts(oldRead.picture, newRead.picture);
   const notices: NoticeMessage[] = [];
-  if (changes.length === 0) notices.push(MESSAGES.noDifferences);
+  // No "No differences found." here: the pixels are not compared yet, so no card does not mean no difference.
   if (oldRead.animated || newRead.animated) notices.push(MESSAGES.animatedFirstFrame);
   if (oldRead.picture.reducedFrom || newRead.picture.reducedFrom) notices.push(MESSAGES.reducedSize);
   return { kind: 'result', changes, fileDetails: { old: oldRead.picture.details, new: newRead.picture.details }, notices };

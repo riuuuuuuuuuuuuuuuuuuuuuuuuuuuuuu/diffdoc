@@ -17,7 +17,7 @@ development-only side-by-side picture view (`?pictures` on the dev server).
 Metadata and DPI are read by our own parsers (`readers/raster/facts.ts`), not
 `exifr`. Six new scored pairs (img-09, img-11, img-12, img-14, unsafe-08,
 unsafe-09), 35 scored in all; 58 pairs in the key (41 find-it, 8 leave-alone,
-9 safety). Tests: 340 engine and 15 web. The browser-check parity run took
+9 safety). Tests: 335 engine and 15 web. The browser-check parity run took
 about 22 minutes with every pair file in it; it now runs by default in about 10 s (110 s with the speed section) on one representative file per format and feature, and `--full --no-timing` runs every file of every pair in 37 s.
 
 Browser check, Chromium 151: every lossless picture equals Node exactly, and

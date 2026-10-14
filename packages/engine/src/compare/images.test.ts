@@ -103,10 +103,10 @@ test('a picture over the megapixel limit gets the reduced-size notice, on either
   }
 });
 
-test('no changes at all reads "No differences found."', async () => {
+test('pictures whose pixels differ never claim "No differences found."', async () => {
   useDecoder(sharpDecoder);
   const out = result(await compareWithUnfinishedReaders(file('a.png', await png(10)), file('b.png', await png(200))));
-  assert.deepEqual([out.changes.length, out.notices], [0, [MESSAGES.noDifferences]]);
+  assert.ok(!out.notices.includes(MESSAGES.noDifferences), out.notices.join('|'));
 });
 
 test('a picture whose header claims more than the ceiling is refused as unsafe, and a cut-off one as damaged', async () => {
