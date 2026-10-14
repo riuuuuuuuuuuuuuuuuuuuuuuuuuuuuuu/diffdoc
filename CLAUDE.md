@@ -31,10 +31,11 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 4: done, waiting for review.** Markdown (Part A), Word (Part B) and
-PDF (Part C) work on the website, with the File details panel (Part D). The
-plan was `docs/STAGE4_PLAN.md`. Stage 5 (images) is next; do not start it
-until the user says so. Stages 1 to 3 are done.
+**Stage 4: done, including Part E, waiting for review.** Markdown (Part A),
+Word (Part B) and PDF (Part C) work on the website, with the File details
+panel (Part D) and PDF paragraphs tuned on real files (Part E: decision 88,
+pair `pdf-real-01`). The plan was `docs/STAGE4_PLAN.md`. Stage 5 (images) has
+not started; do not start it until the user says so. Stages 1 to 3 are done.
 Decisions the answer key makes where the spec is silent are listed in
 `answer-key/README.md`. Decisions made during Stages 3 and 4 are in `docs/SPEC.md`
 under "Stage 3 decisions" and "Stage 4 decisions".

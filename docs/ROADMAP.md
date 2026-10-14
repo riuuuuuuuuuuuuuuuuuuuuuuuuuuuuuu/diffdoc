@@ -33,7 +33,7 @@ We studied Diffchecker, Draftable, Adobe Acrobat, Litera Compare, FileDuel, File
 - **Filters by type of change and by type of content**: text, formatting, image, table, page (Draftable, Adobe).
 - **A simple switch to hide formatting-only changes** (Adobe, Litera).
 - **A summary page at the start of the PDF report**, linking to the first change (Adobe).
-- **Basic document details compared**: page count, file size, document properties (Diffchecker).
+- **Document details**: document properties (title, author and so on) are compared. File name, size, format and pages are only shown in File details, never compared (Diffchecker; SPEC 3.11).
 - **Accuracy as the main promise:** no missed changes and no false alarms (Litera).
 - **The privacy promise in plain words**: no upload, no account, no tracking (FileDuel, FileDiffs, doff).
 
@@ -133,12 +133,12 @@ If a file is over a limit, DiffDoc says so clearly before starting, instead of f
   - the content type (text, formatting, image, table, page, metadata, SVG element)
   - the old and new values
 - Choose the tools: one modern website framework, plus ready-made libraries that read PDFs, read Word files and read text out of scans. We don't reinvent those.
-- Set up the project so every change is automatically checked against the answer key and gets a preview link.
+- Set up the project so every commit is checked against the answer key by a local pre-commit hook. The preview link, the deploy and the check on every change in CI move to Stage 11.
 
 **Why**
 Every later step plugs into this. Recording the content type now is what makes the content filters in Stage 8 possible.
 
-**Done when:** the shared language and change card are written down, and an empty project runs and deploys.
+**Done when:** the shared language and change card are written down, and an empty project runs and is checked on every commit.
 
 ---
 
@@ -179,9 +179,10 @@ Now we add translators. The comparer and result page from Stage 3 stay the same.
 **Word (DOCX).** Read:
 - text and formatting (bold, size, colour…)
 - headings, lists and tables
-- images
 - **headers and footers**, kept separate from the main text
 - page and section breaks
+
+Word text, formatting, tables, headers, footers and sections are compared. Word pictures show only a notice until Stage 6 (answer-key pair docx-05).
 
 **PDF.** The hardest. A PDF only knows "these letters sit at this spot on the page", so DiffDoc has to rebuild sentences, paragraphs, reading order and columns. It also has to work out which repeated lines are headers and footers. We compare the whole document as one continuous story, so text that simply flowed onto the next page isn't reported as a change. Every change still remembers its page number.
 
@@ -191,7 +192,7 @@ Now we add translators. The comparer and result page from Stage 3 stay the same.
 
 **Why this order?** Each one is harder than the last and builds on what the previous one taught.
 
-**Done when:** all four document formats pass their answer-key examples, with page, location and content type on every change.
+**Done when:** Markdown, Word and PDF work on the website and pass the answer-key pairs scored for them (`npm run eval`), with page, location and content type on every change. Pictures in Word and PDF are not compared until Stage 6.
 
 ---
 
@@ -336,6 +337,8 @@ It only runs if the user agrees, every time. Files are processed and deleted str
   - Put it online and run a beta with real users.
   - Collect feedback, then open it to everyone.
   - Lead the launch message with the privacy promise and the all-in-one angle.
+- **Preview link, deploy and CI:** every change gets a preview link and is checked in CI. Needs a GitHub remote; until then the local pre-commit hook does the check.
+- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88). No new result-screen notices.
 
 ---
 

@@ -14,7 +14,10 @@ export interface ComparisonResult {
   /** SPEC 3.11, old and new side by side. */
   readonly fileDetails: { readonly old: FileDetails; readonly new: FileDetails };
   readonly notices: readonly NoticeMessage[];
-  /** PDF: what the files have that is not compared (decision 77). Data only for now; never counted. */
+  /**
+   * PDF: what the files have that is not compared (decision 77). Never counted. The web app does not
+   * read it: the notices come from the readers' flags in compare.ts. Kept as data for the Stage 9 exports.
+   */
   readonly notCompared?: readonly NotCompared[];
 }
 

@@ -134,7 +134,7 @@ async function run(
     if (notCompared.has('pdfPicturesAndLayout')) notices.push(MESSAGES.pdfPicturesAndLayoutNotCompared);
     if (notCompared.has('pdfPagesWithoutText')) notices.push(MESSAGES.pdfPagesWithoutText);
   }
-  // PDF only, for now: the flags themselves, which C3 turns into words on the screen.
+  // PDF only, for now: the flags themselves, kept as data for the Stage 9 exports (the notices above are the words).
   const pdfFlags = [...notCompared].filter((f) => f.startsWith('pdf'));
   return {
     kind: 'result',
