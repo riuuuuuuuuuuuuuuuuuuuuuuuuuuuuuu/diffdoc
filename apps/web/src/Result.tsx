@@ -269,6 +269,11 @@ function Redline({ rows, current }: { rows: readonly Row[]; current: number | un
   );
 }
 
+/** A long file name may wrap after "_", "-" and "." first (display only; the text is unchanged). */
+function breakableName(name: string): ReactNode {
+  return name.split(/(?<=[_.-])/).map((part, i) => <span key={i}>{part}<wbr /></span>);
+}
+
 /**
  * SPEC 3.11, decision 84: the two files side by side. Quiet, like the notices;
  * never a change, never counted, never in the change list. Not shown for
@@ -283,7 +288,7 @@ function FileDetailsPanel({ shown }: { shown: Shown }) {
       <table>
         <thead><tr><td /><th scope="col">Old</th><th scope="col">New</th></tr></thead>
         <tbody>
-          {rows.map((r) => <tr key={r.label}><th scope="row">{r.label}</th><td>{r.old}</td><td>{r.new}</td></tr>)}
+          {rows.map((r) => <tr key={r.label}><th scope="row">{r.label}</th><td>{r.label === 'File name' ? breakableName(r.old) : r.old}</td><td>{r.label === 'File name' ? breakableName(r.new) : r.new}</td></tr>)}
         </tbody>
       </table>
     </section>

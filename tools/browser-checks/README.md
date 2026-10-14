@@ -36,7 +36,8 @@ Then either have `playwright` resolvable from this folder, or point
       answer-key/pairs::pdf-04-page-added
 
 Each job is `<folder>::<pair>`; the pair folder holds `old.<ext>` and
-`new.<ext>`. Put `cancel:` in front of a job to click Cancel while the files
+`new.<ext>` (or names ending `_old.<ext>` and `_new.<ext>`, to test real file
+names). Put `cancel:` in front of a job to click Cancel while the files
 are read (use `tools/browser-checks/pairs::pdf-large-cancel`).
 
 Options: `--phone` (a 390 px wide screen), `--dark` (dark colour scheme),

@@ -49,7 +49,7 @@ for (const job of jobs) {
   await page.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => { (window.__v ||= []).push(`${e.violatedDirective} ${e.blockedURI}`); }));
   await page.goto(origin + '/');
   const files = readdirSync(join(dir, pair));
-  const pick = (side) => join(dir, pair, files.find((f) => f.startsWith(side + '.')));
+  const pick = (side) => join(dir, pair, files.find((f) => f.startsWith(side + '.') || f.includes(`_${side}.`)));
   const inputs = page.locator('input[type=file]');
   await inputs.nth(0).setInputFiles(pick('old'));
   await inputs.nth(1).setInputFiles(pick('new'));
