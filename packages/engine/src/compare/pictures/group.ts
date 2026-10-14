@@ -7,7 +7,7 @@
 // - Minimum size: an area needs MIN_AREA_SHARE of the frame's pixels changed,
 //   and at least one, counted in the coarser picture's pixels: when the new
 //   picture is smaller and sampled up into the old frame, each of its pixels
-//   covers scale² frame pixels (decision 102).
+//   covers scale² frame pixels (SPEC decision 104).
 // - Kind, by the ring rule: a ring of unchanged pixels around the box (as wide
 //   as the merge distance) gives each picture's main colour there. A side is
 //   plain when at least PLAIN_SHARE of the area's changed pixels match that

@@ -12,14 +12,16 @@
 //   black, and the larger difference counts.
 // - The measure (decision 100): the brightness-weighted YIQ distance, 0 for
 //   identical and 1 for black against white, stored as round(value × 255).
-// - The map keeps each pixel's own difference. A pixel counts as changed at
-//   a cut-off when its byte is over the cut-off's byte (`cutoffByte`) and the
-//   neighbourhood tolerance holds (plan 3.6, `changedMask`): both ways (old
-//   pixel against the new picture's 3 × 3 neighbourhood, new pixel against
-//   the old one) it differs from every neighbour by more than the cut-off. So
-//   the one-pixel seams resampling and anti-aliasing leave along edges are not
-//   changes. A change less than three pixels wide is not either (decision
-//   102). The map serves every cut-off, so the slider (Part E) only regroups.
+// - The map keeps each pixel's own difference; changed means its byte is over
+//   the cut-off's byte (`cutoffByte`). Pictures of the same size are compared
+//   pixel to pixel, with no tolerance, so an edit one pixel wide is found.
+// - Neighbourhood tolerance (plan 3.6, SPEC decision 102), only when the new
+//   picture was resampled (the same-frame step; Part D's transform): a pixel
+//   is changed only when, both ways (old pixel against the new picture's
+//   3 × 3 neighbourhood, new pixel against the old one), it differs from every
+//   neighbour by more than the cut-off. So the one-pixel seams resampling
+//   leaves along edges are not changes. Known limit: in a resampled picture an
+//   edit less than three pixels wide is not found either.
 
 import type { Box, Raster } from '../../model/file.ts';
 
@@ -180,31 +182,6 @@ function sameSizeMap(o32: Uint32Array, n32: Uint32Array, map: Uint8Array, w: num
   }
 }
 
-/** True when `word` differs at the match limit from every neighbour of p (at x, y) in `other`, within the w × h compared part of a row length `stride`. */
-function differsFromAll(word: number, other: Uint32Array, x: number, y: number, p: number, stride: number, w: number, h: number, match: number): boolean {
-  const left = x > 0 ? -1 : 0, right = x < w - 1 ? 1 : 0;
-  for (let dy = y > 0 ? -1 : 0, bottom = y < h - 1 ? 1 : 0; dy <= bottom; dy++) {
-    for (let dx = left, q = p + dy * stride + left; dx <= right; dx++, q++) {
-      if ((dx | dy) !== 0 && wordDistance(word, other[q]!) < match) return false;
-    }
-  }
-  return true;
-}
-
-/** The changed mask of two pictures of the same size, read as words. */
-function sameSizeMask(o32: Uint32Array, n32: Uint32Array, data: Uint8Array, bits: Uint8Array, stride: number, w: number, h: number, cut: number, checkCancel: () => void): void {
-  const match = matchLimit(cut);
-  for (let y = 0; y < h; y++) {
-    if (y % 256 === 0) checkCancel();
-    for (let x = 0, p = y * stride; x < w; x++, p++) {
-      if (data[p]! <= cut) continue;
-      if (differsFromAll(o32[p]!, n32, x, y, p, stride, w, h, match) && differsFromAll(n32[p]!, o32, x, y, p, stride, w, h, match)) {
-        bits[p >> 3] = bits[p >> 3]! | (1 << (p & 7));
-      }
-    }
-  }
-}
-
 /** One byte per pixel of the old frame, row by row: the pixel's own difference, round(value × 255). */
 export interface DifferenceMap {
   readonly width: number;
@@ -249,22 +226,23 @@ export const isChanged = (mask: ChangedMask, p: number) => (mask.bits[p >> 3]! &
 
 /**
  * The pixels that count as changed at a cut-off byte: their own difference is
- * over it, and the neighbourhood tolerance holds both ways (old pixel against
- * every pixel of the new picture's 3 × 3 neighbourhood, and new against old).
- * Only pixels over the cut-off are looked at, so the cost grows with them.
+ * over it. When the new picture was resampled, the neighbourhood tolerance
+ * must hold too, both ways; only pixels over the cut-off are looked at, so
+ * the cost grows with them.
  */
 export function changedMask(
   oldPicture: Raster, newPicture: Raster, frame: Frame, map: DifferenceMap, cut: number, checkCancel: () => void = () => {},
 ): ChangedMask {
   const { width: w, data } = map;
   const bits = new Uint8Array(Math.ceil((w * map.height) / 8));
-  const match = matchLimit(cut);
-  const { width: cw, height: ch } = frame.covered;
   const set = (p: number) => { bits[p >> 3] = bits[p >> 3]! | (1 << (p & 7)); };
   if (frame.scale === 1) {
-    sameSizeMask(words(oldPicture), words(newPicture), data, bits, w, cw, ch, cut, checkCancel);
+    // Nothing was resampled: pixel to pixel, no tolerance.
+    for (let p = 0; p < data.length; p++) if (data[p]! > cut) set(p);
     return { width: w, height: map.height, bits };
   }
+  const match = matchLimit(cut);
+  const { width: cw, height: ch } = frame.covered;
   const oldAt = reader(oldPicture), newAt = framedReader(newPicture, frame);
   const op = new Float64Array(4), np = new Float64Array(4), q = new Float64Array(4);
   const differsFromAll = (pixel: Float64Array, other: PixelReader, x: number, y: number) => {

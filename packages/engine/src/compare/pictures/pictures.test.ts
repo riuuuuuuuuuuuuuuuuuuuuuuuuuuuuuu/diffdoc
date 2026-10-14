@@ -49,20 +49,25 @@ test('the difference map is one byte per pixel of the old frame', () => {
   assert.equal(map.data[0], 0);
 });
 
-test('neighbourhood tolerance: an edge moved by one pixel, or blended over one pixel, is no change', () => {
-  const a = paint(picture(60, 40), 20, 10, 20, 20, [30, 111, 217, 255]);
-  const seam = paint(picture(60, 40), 21, 10, 20, 20, [30, 111, 217, 255]);
-  assert.deepEqual(comparePictures(a, seam).findings, []);
-  const blended = paint(paint(picture(60, 40), 20, 10, 20, 20, [30, 111, 217, 255]), 19, 10, 1, 20, [137, 176, 225, 255]);
-  assert.deepEqual(comparePictures(a, blended).findings, []);
+test('same size, nothing resampled: pixel to pixel, so a line one pixel wide is found (decision 102)', () => {
+  const a = picture(60, 40);
+  const one = paint(picture(60, 40), 45, 10, 1, 8, [0, 0, 0, 255]);
+  assert.deepEqual(comparePictures(a, one).findings.map((f) => [f.kind, f.newBox]), [['added', { x: 45, y: 10, width: 1, height: 8 }]]);
+  // An edge moved by one pixel is a change too: a one-pixel strip on each side.
+  const shape = paint(picture(60, 40), 20, 10, 20, 20, [30, 111, 217, 255]);
+  const moved = paint(picture(60, 40), 21, 10, 20, 20, [30, 111, 217, 255]);
+  assert.ok(comparePictures(shape, moved).findings.length > 0);
 });
 
-test('neighbourhood tolerance, both ways: an edit three pixels wide is found, one two pixels wide is not (decision 102)', () => {
-  const a = picture(60, 40);
-  const three = paint(picture(60, 40), 45, 10, 3, 8, [0, 0, 0, 255]);
-  const found = comparePictures(a, three).findings;
-  assert.deepEqual(found.map((f) => [f.kind, f.newBox]), [['added', { x: 46, y: 11, width: 1, height: 6 }]]);
-  assert.deepEqual(comparePictures(a, paint(picture(60, 40), 45, 10, 2, 8, [0, 0, 0, 255])).findings, []);
+test('resampled: the tolerance holds both ways, so seams vanish, and so do edits under three pixels wide (decision 102)', () => {
+  // The new picture at half size is sampled up: its edges blend over a pixel, which is no change.
+  const big = paint(picture(800, 600), 560, 70, 160, 110, [30, 111, 217, 255]);
+  const half = paint(picture(400, 300), 280, 35, 80, 55, [30, 111, 217, 255]);
+  assert.deepEqual(comparePictures(big, half).findings, []);
+  // Known limit: a line two pixels wide in the old picture is not found against a resized new one.
+  assert.deepEqual(comparePictures(paint(picture(800, 600), 300, 100, 2, 50, [0, 0, 0, 255]), picture(400, 300)).findings, []);
+  // Three pixels wide is: its middle column differs both ways.
+  assert.equal(comparePictures(paint(picture(800, 600), 300, 100, 3, 50, [0, 0, 0, 255]), picture(400, 300)).findings.length, 1);
 });
 
 test('identical pixels in different bytes give no findings', () => {
@@ -87,8 +92,7 @@ test('a shape on plain background is Area added; one taken away is Area removed,
   assert.deepEqual(added.map((f) => [f.kind, f.position]), [['added', 'bottom left']]);
   const removed = comparePictures(shape, plainPicture).findings;
   assert.deepEqual(removed.map((f) => [f.kind, f.position]), [['removed', 'bottom left']]);
-  // The edge pixels of the shape match the background next to them, so the box stops one pixel inside.
-  assert.deepEqual(removed[0]!.oldBox, { x: 21, y: 101, width: 28, height: 28 });
+  assert.deepEqual(removed[0]!.oldBox, { x: 20, y: 100, width: 30, height: 30 });
 });
 
 test('the ring decides plain, not flatness: a flat shape recoloured is changed, not added', () => {
@@ -123,9 +127,9 @@ test('minimum size: a change smaller than the minimum is dropped', () => {
   assert.equal(minimumPixels(800, 600), 2);
   assert.equal(minimumPixels(4000, 3000), 60);
   const base = picture(4000, 3000);
-  const speck = paint(picture(4000, 3000), 100, 100, 9, 9, [0, 0, 0, 255]); // 49 found, under 60
+  const speck = paint(picture(4000, 3000), 100, 100, 7, 7, [0, 0, 0, 255]); // 49 pixels, under 60
   assert.deepEqual(comparePictures(base, speck).findings, []);
-  const blot = paint(picture(4000, 3000), 100, 100, 10, 10, [0, 0, 0, 255]); // 64 found: the edge pixels match the background beside them
+  const blot = paint(picture(4000, 3000), 100, 100, 8, 8, [0, 0, 0, 255]); // 64 pixels
   assert.equal(comparePictures(base, blot).findings.length, 1);
 });
 
@@ -140,7 +144,7 @@ test(`more than ${MAX_AREAS} areas: one Area changed covering everything (decisi
   const dots = picture(400, 400);
   for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) paint(dots, 5 + x * 19, 5 + y * 19, 3, 3, [0, 0, 0, 255]);
   const found = comparePictures(base, dots).findings;
-  assert.deepEqual(found.map((f) => [f.kind, f.newBox]), [['changed', { x: 6, y: 6, width: 362, height: 362 }]]);
+  assert.deepEqual(found.map((f) => [f.kind, f.newBox]), [['changed', { x: 5, y: 5, width: 364, height: 364 }]]);
 });
 
 test('same frame: the same picture at half size gives no areas; an edit in it is boxed in its own pixels', () => {
@@ -154,10 +158,10 @@ test('same frame: the same picture at half size gives no areas; an edit in it is
 });
 
 test('minimum size in the coarser picture: four old-frame pixels are one pixel of a half-size new picture', () => {
-  // A 4 × 4 block: its 2 × 2 core differs both ways, four changed pixels in the old frame.
+  // A 4 × 4 block. Against a half-size picture, sampled up, its 2 × 2 core differs both ways: four
+  // old-frame pixels, which are one pixel of the new picture, under the minimum of 2 (decision 104).
   const big = paint(picture(800, 600), 100, 100, 4, 4, [0, 0, 0, 255]);
   assert.equal(comparePictures(big, picture(800, 600)).findings.length, 1);
-  // Against a picture of half the size, those four pixels are one of its pixels, under the minimum of 2.
   assert.deepEqual(comparePictures(big, picture(400, 300)).findings, []);
 });
 
@@ -172,8 +176,8 @@ test('strips only one picture covers are not compared (decision 95)', () => {
 test('reduced pictures: boxes are found in the reduced pixels and given in real ones (decision 99)', () => {
   const a = picture(100, 80), b = paint(picture(100, 80), 10, 20, 10, 10, [0, 0, 0, 255]);
   const [f] = comparePictures(a, b, { oldSize: { width: 1000, height: 800 }, newSize: { width: 1000, height: 800 } }).findings;
-  assert.deepEqual(f!.newBox, { x: 110, y: 210, width: 80, height: 80 });
-  assert.deepEqual(f!.newRegion, { x: 11, y: 21, width: 8, height: 8 });
+  assert.deepEqual(f!.newBox, { x: 100, y: 200, width: 100, height: 100 });
+  assert.deepEqual(f!.newRegion, { x: 10, y: 20, width: 10, height: 10 });
 });
 
 test('positions follow the generator: the ninth holding the box centre', () => {

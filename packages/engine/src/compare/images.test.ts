@@ -133,7 +133,7 @@ test('whole-file cards come first, then the areas in numbered order; onPictures 
   const out = result(await compareWithUnfinishedReaders(file('a.png', a), file('b.png', b), {}, { onPictures: (_o, _n, c) => { seen = c; } }));
   assert.deepEqual(out.changes.map((c) => [c.label, c.location.kind === 'area' ? c.location.area : 0]),
     [['Resolution changed', 0], ['Area added', 1], ['Area added', 2], ['Area added', 3]]);
-  assert.deepEqual(out.changes.slice(1).map((c) => (c.label === 'Area added' ? [c.detail.box.x, c.detail.box.y] : [])), [[11, 11], [91, 61], [61, 71]]);
+  assert.deepEqual(out.changes.slice(1).map((c) => (c.label === 'Area added' ? [c.detail.box.x, c.detail.box.y] : [])), [[10, 10], [90, 60], [60, 70]]);
   assert.ok(seen && typeof seen === 'object' && 'findings' in seen && 'differenceMap' in seen);
 });
 
