@@ -26,6 +26,13 @@ const noisy: PictureDecoder = async (bytes, type) => {
   return raster;
 };
 
+/** Pixels as base64: a few MB of text, where an array of numbers took seconds to send. */
+function base64(data: Uint8ClampedArray): string {
+  let out = '';
+  for (let i = 0; i < data.length; i += 0x8000) out += String.fromCharCode(...data.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+
 const fetchBytes = async (url: string) => new Uint8Array(await (await fetch(url)).arrayBuffer());
 
 async function handle(request: Request): Promise<unknown> {
@@ -36,7 +43,7 @@ async function handle(request: Request): Promise<unknown> {
       const bytes = await fetchBytes(request.url);
       try {
         const read = await (request.format === 'jpg' ? readJpg(bytes) : request.format === 'png' ? readPng(bytes) : readWebp(bytes));
-        return { size: read.size, animated: read.animated, data: Array.from(read.pixels.data) };
+        return { size: read.size, animated: read.animated, data: base64(read.pixels.data) };
       } catch (error) {
         return { refusal: error instanceof ReadRefusal ? error.refusal : String(error) };
       }

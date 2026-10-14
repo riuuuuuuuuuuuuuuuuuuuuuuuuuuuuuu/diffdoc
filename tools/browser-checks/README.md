@@ -61,9 +61,16 @@ context, so `ImageDecoder` exists), and runs it in a worker.
 
     node tools/browser-checks/decoders.mjs              # parity, self-test, times
     node tools/browser-checks/decoders.mjs --no-timing  # parity and self-test only
+    node tools/browser-checks/decoders.mjs --full --no-timing  # every orientation and every pair file
 
-It also reads every file of every picture pair in the answer key (img-* and
-unsafe-08, unsafe-09) the same way, which makes a run take about 15 minutes.
+By default it also reads one representative file per format and feature: a
+PNG, a JPEG, a lossless WebP, a JPEG stored sideways, a 16-bit PNG, alpha,
+CMYK, an animated WebP, and the two refused pair files (unsafe-08, unsafe-09).
+`--full` reads every orientation tag 1 to 8 and every file of every picture
+pair in the answer key (img-* and the unsafe ones). Times on the development
+machine: default with `--no-timing` about 10 s, `--full --no-timing` about
+37 s, default with the speed section about 110 s. (Before, with every pair
+file and pixels sent as arrays of numbers, a run took about 22 minutes.)
 It reads test pictures made with sharp through the readers in Chromium (once
 with `ImageDecoder`, once with it hidden, so the canvas path is used) and in
 Node (sharp standing in), and compares: lossless must be equal, lossy within 2

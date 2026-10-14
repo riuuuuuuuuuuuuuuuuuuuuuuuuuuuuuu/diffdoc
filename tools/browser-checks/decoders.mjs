@@ -14,7 +14,9 @@
 // 5. The same parity check on every file of every picture pair in the answer
 //    key (img-* and the unsafe pairs that hold pictures), Stage 5 Part B2.
 //
-// Usage: node tools/browser-checks/decoders.mjs [--no-timing]
+// Usage: node tools/browser-checks/decoders.mjs [--no-timing] [--full]
+//   --full  every orientation tag 1 to 8 and every file of every picture pair; the default checks one
+//           representative file per format and per feature (orientation, alpha, CMYK, animated, 16-bit)
 // Exits with code 1 if a parity or self-test check fails.
 import { createServer } from 'node:http';
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
@@ -30,6 +32,7 @@ import { sharpDecoder } from '../../packages/engine/src/readers/raster/sharp-dec
 import { MESSAGES } from '../../packages/engine/src/model/messages.ts';
 
 const timing = !process.argv.includes('--no-timing');
+const full = process.argv.includes('--full');
 const here = fileURLToPath(new URL('.', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'diffdoc-decoders-'));
 const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
@@ -68,7 +71,11 @@ const files = {
   'jpg-p3.jpg': [await opaque().jpeg({ quality: 90 }).withIccProfile('p3').toBuffer(), 2],
   'jpg-cmyk.jpg': [await opaque().toColourspace('cmyk').jpeg({ quality: 90 }).toBuffer(), 'report'],
 };
-for (let o = 1; o <= 8; o++) {
+// A 16-bit RGB PNG (the same plain-JavaScript reader runs in both, so this checks it loads in the worker).
+const sixteen = Buffer.alloc(W * H * 3 * 2);
+for (let i = 0; i < W * H * 3; i++) sixteen.writeUInt16LE((i * 257) & 0xffff, i * 2);
+files['png-16bit.png'] = [await sharp(sixteen, { raw: { width: W, height: H, channels: 3, depth: 'ushort' } }).png().toBuffer(), 'exact'];
+for (let o = 1; o <= 8 && full; o++) {
   files[`jpg-orientation-${o}.jpg`] = [await opaque().jpeg({ quality: 90 }).withMetadata({ orientation: o }).toBuffer(), 2];
   files[`webp-orientation-${o}.webp`] = [await opaque().webp({ lossless: true }).withMetadata({ orientation: o }).toBuffer(), 'exact'];
 }
@@ -78,9 +85,13 @@ files['jpg-truncated.jpg'] = [whole.subarray(0, Math.floor(whole.length * 0.6)),
 // and a refused file must be refused the same way in both. PNG is plain JavaScript, so it is the
 // same code in both; it is here so that every file of every picture pair is read in Chromium.
 const keyPairs = join(here, '../../answer-key/pairs');
+// By default one representative per format and feature: a PNG, a JPEG, a lossless WebP, a JPEG stored
+// sideways, and the two refused files.
+const representatives = { 'img-01-one-area-edited': ['old'], 'img-12-camera-data-edited': ['old'], 'img-09-png-vs-webp': ['new'], 'img-10-orientation': ['new'], 'unsafe-08-pixel-bomb': ['new'], 'unsafe-09-damaged-image': ['new'] };
 for (const id of readdirSync(keyPairs).filter((d) => d.startsWith('img-') || ['unsafe-08-pixel-bomb', 'unsafe-09-damaged-image'].includes(d)).sort()) {
+  if (!full && !(id in representatives)) continue;
   const expected = JSON.parse(readFileSync(join(keyPairs, id, 'expected.json'), 'utf8'));
-  for (const side of ['old', 'new']) {
+  for (const side of full ? ['old', 'new'] : representatives[id]) {
     const file = readdirSync(join(keyPairs, id)).find((f) => f.startsWith(`${side}.`));
     const refused = expected.outcome === 'refuse' && expected.file === side;
     const expect = refused ? (expected.message === MESSAGES.unsafe ? 'unsafe' : 'damaged') : file.endsWith('.jpg') ? 2 : 'exact';
@@ -95,11 +106,12 @@ useDecoder(sharpDecoder);
 const nodeRead = async (name, bytes) => {
   try {
     const read = await (name.endsWith('.jpg') ? readJpg(new Uint8Array(bytes)) : name.endsWith('.png') ? readPng(new Uint8Array(bytes)) : readWebp(new Uint8Array(bytes)));
-    return { size: read.size, animated: read.animated, data: Array.from(read.pixels.data) };
+    return { size: read.size, animated: read.animated, data: read.pixels.data };
   } catch (error) {
     return { refusal: error.refusal ?? String(error) };
   }
 };
+const nodeReads = new Map(); // each file is read in Node once, not once per path
 
 /**
  * Largest difference per channel and how many values differ, leaving out the
@@ -154,8 +166,9 @@ for (const canvas of [false, true]) {
   console.log(`  self-test: ${st.faithful ? 'passes' : 'FAILS'}; with injected noise: ${st.noisy ? 'PASSES' : 'fails, as it should'}`);
   if (!st.faithful || st.noisy) fail(`self-test on ${path}`);
   for (const [name, [bytes, expect]] of Object.entries(files)) {
-    const [inBrowser, inNode] = [await ask({ op: 'read', url: `/${name}`, format: name.endsWith('.jpg') ? 'jpg' : name.endsWith('.png') ? 'png' : 'webp', canvas }), await nodeRead(name, bytes)];
+    const [inBrowser, inNode] = [await ask({ op: 'read', url: `/${name}`, format: name.endsWith('.jpg') ? 'jpg' : name.endsWith('.png') ? 'png' : 'webp', canvas }), (nodeReads.get(name) ?? nodeReads.set(name, await nodeRead(name, bytes)).get(name))];
     if (inBrowser.error) { fail(`${name}: ${inBrowser.error}`); continue; }
+    if (inBrowser.data) inBrowser.data = Buffer.from(inBrowser.data, 'base64');
     if (expect === 'damaged' || expect === 'unsafe') {
       const want = MESSAGES[expect];
       const ok = inBrowser.refusal === want && inNode.refusal === want;
