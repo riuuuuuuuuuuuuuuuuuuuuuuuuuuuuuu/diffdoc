@@ -6,13 +6,13 @@
 // - The chunks are walked here, not by the decoder: IHDR, PLTE and tRNS for
 //   the pixels, iCCP for the colour profile, eXIf for the orientation, and
 //   acTL, fcTL and fdAT for an animated PNG (APNG).
-// - The image data is unpacked once first, 4 KB of packed data at a time,
-//   only to count it: PNG data can unpack to far more than it holds, so no
-//   more than the picture needs is ever unpacked. Data that ends early is a
-//   damaged file. Data that runs on past the picture is cut to the picture.
+// - The image data is unpacked here, 64 KB of packed data at a time, into a
+//   buffer exactly the size the picture needs: PNG data can unpack to far more
+//   than it holds, and unpacking stops once the picture is complete. Data
+//   that ends early is a damaged file.
 // - `fast-png` then decodes a clean PNG made of IHDR, PLTE, tRNS and that
-//   image data only, so it never sees a chunk it would unpack without a limit
-//   (it does so for iCCP).
+//   image data, stored without compression, so it never unpacks anything
+//   without a limit (it would, for IDAT and iCCP).
 // - An animated PNG gives its first frame. When the file's own image is not
 //   part of the animation (no fcTL before IDAT), the first frame is the first
 //   fcTL and its fdAT chunks, drawn on a transparent canvas.
@@ -21,7 +21,7 @@
 //   decoded as a small picture of its own, and the passes put back together.
 
 import { decode as decodePng, type DecodedPng } from 'fast-png';
-import { Unzlib, zlibSync } from 'fflate';
+import { Unzlib } from 'fflate';
 import type { Raster } from '../../model/file.ts';
 import { ReadRefusal, damaged } from '../refusal.ts';
 import { samplesToRgba, type BitDepth, type Samples } from '../raster/convert.ts';
@@ -30,7 +30,7 @@ import { finishPicture, type OpenedPicture } from '../raster/picture.ts';
 import { checkedSize } from '../raster/size.ts';
 
 /** Packed bytes handed to the inflater at a time. */
-const CHUNK = 4096;
+const CHUNK = 65_536; // unpacks to about 68 MB at most
 /** A colour profile larger than this unpacked is ignored, as if the file had none. */
 const MAX_PROFILE_BYTES = 16_000_000;
 
@@ -121,53 +121,91 @@ function imageDataSize(h: Header): number {
 }
 
 /**
- * Unpacks a zlib stream up to `limit` bytes, CHUNK packed bytes at a time.
- * Returns how many bytes it unpacks to (`limit + 1` when it runs on past the
- * limit), and the bytes themselves when `keep` is set. A broken stream is a
- * damaged file.
+ * Unpacks a zlib stream CHUNK packed bytes at a time, and stops as soon as it
+ * has `limit` bytes, so a stream that unpacks to far more costs no more than
+ * the picture. Fills `into` when given (its length is the limit), otherwise
+ * collects up to `limit` bytes. A stream that is broken or ends before the
+ * limit is damaged; one that breaks after the limit is not, since nothing
+ * after it is used.
  */
-function inflate(zlib: Uint8Array, limit: number, keep: boolean): { size: number; data?: Uint8Array } {
-  const data = keep ? new Uint8Array(limit) : undefined;
+function inflate(zlib: Uint8Array, limit: number, into?: Uint8Array): Uint8Array {
+  const parts: Uint8Array[] = [];
   let size = 0;
   const full = new Error('full');
   const inflater = new Unzlib((chunk) => {
-    const room = limit - size;
-    data?.set(chunk.subarray(0, room), size);
-    size += Math.min(room, chunk.length);
-    if (chunk.length > room) { size = limit + 1; throw full; }
+    const take = chunk.subarray(0, limit - size);
+    if (into) into.set(take, size);
+    else parts.push(take.slice());
+    size += take.length;
+    if (size === limit) throw full;
   });
   try {
-    for (let at = 0; at < zlib.length; at += CHUNK) inflater.push(zlib.subarray(at, at + CHUNK), at + CHUNK >= zlib.length);
     if (zlib.length === 0) throw damaged();
+    for (let at = 0; at < zlib.length; at += CHUNK) inflater.push(zlib.subarray(at, at + CHUNK), at + CHUNK >= zlib.length);
   } catch (error) {
-    if (error !== full) throw error instanceof ReadRefusal ? error : damaged();
+    if (error !== full && (into ? size < limit : true)) throw error instanceof ReadRefusal ? error : damaged();
   }
-  return data ? { size, data } : { size };
+  if (into) {
+    if (size < limit) throw damaged();
+    return into;
+  }
+  return join(parts);
 }
 
 /**
- * A PNG holding only what fast-png needs: IHDR, PLTE, tRNS and one IDAT. A
- * gray or RGB colour key is read by `colourKey` instead: fast-png 8.0.0
- * refuses an RGB key on a picture of fewer than three pixels.
+ * A PNG holding only what fast-png needs: IHDR, PLTE, tRNS, and one IDAT
+ * holding the already unpacked image data as stored (not compressed) zlib
+ * blocks, which fast-png unpacks with a plain copy. A gray or RGB colour key
+ * is read by `colourKey` instead: fast-png 8.0.0 refuses an RGB key on a
+ * picture of fewer than three pixels.
  */
-function cleanPng(h: Header, zlib: Uint8Array, plte: Chunk | undefined, trns: Chunk | undefined): Uint8Array {
+function cleanPng(h: Header, filtered: Uint8Array, plte: Chunk | undefined, trns: Chunk | undefined): Uint8Array {
   const ihdr = new Uint8Array(13);
   const view = new DataView(ihdr.buffer);
   view.setUint32(0, h.width);
   view.setUint32(4, h.height);
   ihdr.set([h.depth, h.colourType, 0, 0, h.interlaced ? 1 : 0], 8);
-  const chunks: Chunk[] = [{ type: 'IHDR', data: ihdr }, ...(plte ? [plte] : []), ...(trns && h.colourType === 3 ? [trns] : []), { type: 'IDAT', data: zlib }, { type: 'IEND', data: new Uint8Array(0) }];
-  const out = new Uint8Array(8 + chunks.reduce((n, c) => n + 12 + c.data.length, 0));
-  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const blocks = Math.max(1, Math.ceil(filtered.length / STORED_BLOCK));
+  const idatLength = 2 + blocks * 5 + filtered.length + 4;
+  const chunks: Chunk[] = [{ type: 'IHDR', data: ihdr }, ...(plte ? [plte] : []), ...(trns && h.colourType === 3 ? [trns] : [])];
+  const out = new Uint8Array(8 + chunks.reduce((n, c) => n + 12 + c.data.length, 0) + 12 + idatLength + 12);
   const outView = new DataView(out.buffer);
+  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   let at = 8;
-  for (const c of chunks) {
-    outView.setUint32(at, c.data.length);
-    out.set(Array.from(c.type, (ch) => ch.charCodeAt(0)), at + 4);
-    out.set(c.data, at + 8);
-    at += 12 + c.data.length; // the CRC is left at zero: fast-png does not check it unless asked
+  const head = (type: string, length: number) => {
+    outView.setUint32(at, length);
+    out.set(Array.from(type, (ch) => ch.charCodeAt(0)), at + 4);
+    at += 8;
+  };
+  // Each chunk's CRC is left at zero: fast-png does not check it unless asked.
+  for (const c of chunks) { head(c.type, c.data.length); out.set(c.data, at); at += c.data.length + 4; }
+  head('IDAT', idatLength);
+  out.set([0x78, 0x01], at); // zlib header: deflate, no dictionary
+  at += 2;
+  for (let b = 0; b < blocks; b++) {
+    const start = b * STORED_BLOCK, length = Math.min(STORED_BLOCK, filtered.length - start);
+    out.set([b === blocks - 1 ? 1 : 0, length & 255, length >> 8, ~length & 255, (~length >> 8) & 255], at);
+    out.set(filtered.subarray(start, start + length), at + 5);
+    at += 5 + length;
   }
+  outView.setUint32(at, adler32(filtered));
+  at += 8;
+  head('IEND', 0);
   return out;
+}
+
+/** Bytes in one stored deflate block, the most it can hold. */
+const STORED_BLOCK = 65_535;
+
+function adler32(data: Uint8Array): number {
+  let a = 1, b = 0;
+  for (let i = 0; i < data.length;) {
+    const end = Math.min(data.length, i + 5552); // the most bytes before the sums can overflow
+    for (; i < end; i++) { a += data[i]!; b += a; }
+    a %= 65521;
+    b %= 65521;
+  }
+  return ((b << 16) | a) >>> 0;
 }
 
 function decodeWithFastPng(png: Uint8Array): DecodedPng {
@@ -197,12 +235,9 @@ function toSamples(h: Header, decoded: DecodedPng, data: Samples['data'], trns: 
 function decodeImage(h: Header, zlib: Uint8Array, plte: Chunk | undefined, trns: Chunk | undefined): Raster {
   if (h.colourType === 3 && !plte) throw damaged();
   const needed = imageDataSize(h);
-  const { size } = inflate(zlib, needed, false);
-  if (size < needed) throw damaged();
-  if (h.interlaced && h.depth < 8) return decodePasses(h, inflate(zlib, needed, true).data!, plte, trns);
-  // Data that runs on past the picture is cut to it, so fast-png never unpacks more than the picture.
-  const stream = size === needed ? zlib : zlibSync(inflate(zlib, needed, true).data!, { level: 0 });
-  const decoded = decodeWithFastPng(cleanPng(h, stream, plte, trns));
+  const filtered = () => inflate(zlib, needed, new Uint8Array(needed));
+  if (h.interlaced && h.depth < 8) return decodePasses(h, filtered(), plte, trns);
+  const decoded = decodeWithFastPng(cleanPng(h, filtered(), plte, trns));
   return samplesToRgba(toSamples(h, decoded, decoded.data, trns));
 }
 
@@ -218,7 +253,7 @@ function decodePasses(h: Header, filtered: Uint8Array, plte: Chunk | undefined, 
     const passRow = Math.ceil((width * h.depth) / 8);
     const passBytes = height * (1 + passRow);
     const pass = { ...h, width, height, interlaced: false };
-    decoded = decodeWithFastPng(cleanPng(pass, zlibSync(filtered.subarray(at, at + passBytes), { level: 0 }), plte, trns));
+    decoded = decodeWithFastPng(cleanPng(pass, filtered.subarray(at, at + passBytes), plte, trns));
     at += passBytes;
     const mask = (1 << h.depth) - 1;
     for (let py = 0; py < height; py++) {
@@ -252,8 +287,8 @@ function readProfile(iccp: Uint8Array | undefined): Uint8Array | undefined {
   if (nameEnd < 0 || iccp[nameEnd + 1] !== 0) return undefined;
   const zlib = iccp.subarray(nameEnd + 2);
   try {
-    const { size } = inflate(zlib, MAX_PROFILE_BYTES, false);
-    return size <= MAX_PROFILE_BYTES ? inflate(zlib, size, true).data : undefined;
+    const profile = inflate(zlib, MAX_PROFILE_BYTES + 1);
+    return profile.length <= MAX_PROFILE_BYTES ? profile : undefined;
   } catch {
     return undefined; // a broken profile is no profile
   }

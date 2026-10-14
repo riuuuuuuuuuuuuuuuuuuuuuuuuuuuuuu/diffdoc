@@ -46,7 +46,9 @@ function packedSample(data: Samples['data'], rowStart: number, x: number, depth:
 
 export function samplesToRgba(s: Samples): Raster {
   const { width, height, data, depth, channels, palette, key } = s;
-  const out = new Uint8ClampedArray(width * height * 4);
+  const n = width * height;
+  const out = new Uint8ClampedArray(n * 4);
+  const colours = palette && paletteTable(palette);
   if (depth < 8) {
     // Gray or palette index, packed. Gray scales to 0..255: 1-bit by 255, 2-bit by 85, 4-bit by 17.
     const rowBytes = Math.ceil((width * depth) / 8);
@@ -54,7 +56,7 @@ export function samplesToRgba(s: Samples): Raster {
     for (let y = 0, o = 0; y < height; y++) {
       for (let x = 0; x < width; x++, o += 4) {
         const v = packedSample(data, y * rowBytes, x, depth);
-        if (palette) setPalette(out, o, palette, v);
+        if (colours) out.set(colours.subarray(v * 4, v * 4 + 4), o);
         else {
           out[o] = out[o + 1] = out[o + 2] = v * scale;
           out[o + 3] = key && v === key[0] ? 0 : 255;
@@ -63,37 +65,47 @@ export function samplesToRgba(s: Samples): Raster {
     }
     return { width, height, data: out };
   }
-  const t = depth === 16 ? to8bitTable() : undefined;
-  const at = (i: number) => (t ? t[data[i]!]! : data[i]!);
-  const n = width * height;
-  for (let p = 0, i = 0, o = 0; p < n; p++, i += channels, o += 4) {
-    switch (channels) {
-      case 1:
-        if (palette) { setPalette(out, o, palette, data[i]!); break; }
-        out[o] = out[o + 1] = out[o + 2] = at(i);
-        out[o + 3] = key && data[i] === key[0] ? 0 : 255;
-        break;
-      case 2:
-        out[o] = out[o + 1] = out[o + 2] = at(i);
-        out[o + 3] = at(i + 1);
-        break;
-      case 3:
-        out[o] = at(i); out[o + 1] = at(i + 1); out[o + 2] = at(i + 2);
-        out[o + 3] = key && data[i] === key[0] && data[i + 1] === key[1] && data[i + 2] === key[2] ? 0 : 255;
-        break;
-      case 4:
-        out[o] = at(i); out[o + 1] = at(i + 1); out[o + 2] = at(i + 2); out[o + 3] = at(i + 3);
-        break;
+  // 16-bit samples first become 8-bit, so each layout has one plain loop.
+  const v = depth === 16 ? narrow(data) : data;
+  if (colours) {
+    for (let p = 0, o = 0; p < n; p++, o += 4) {
+      const e = v[p]! * 4;
+      out[o] = colours[e]!; out[o + 1] = colours[e + 1]!; out[o + 2] = colours[e + 2]!; out[o + 3] = colours[e + 3]!;
+    }
+  } else if (channels === 4) {
+    out.set(v);
+  } else if (channels === 3) {
+    for (let p = 0, i = 0, o = 0; p < n; p++, i += 3, o += 4) {
+      out[o] = v[i]!; out[o + 1] = v[i + 1]!; out[o + 2] = v[i + 2]!; out[o + 3] = 255;
+    }
+  } else {
+    for (let p = 0, i = 0, o = 0; p < n; p++, i += channels, o += 4) {
+      out[o] = out[o + 1] = out[o + 2] = v[i]!;
+      out[o + 3] = channels === 2 ? v[i + 1]! : 255;
+    }
+  }
+  if (key && !palette) {
+    // Compared on the stored samples, before any rounding to 8 bits.
+    for (let p = 0, i = 0; p < n; p++, i += channels) {
+      if (data[i] === key[0] && (channels === 1 || (data[i + 1] === key[1] && data[i + 2] === key[2]))) out[p * 4 + 3] = 0;
     }
   }
   return { width, height, data: out };
 }
 
-/** An index past the end of the palette is opaque black. */
-function setPalette(out: Uint8ClampedArray, o: number, palette: NonNullable<Samples['palette']>, index: number) {
-  const entry = palette[index];
-  out[o] = entry?.[0] ?? 0;
-  out[o + 1] = entry?.[1] ?? 0;
-  out[o + 2] = entry?.[2] ?? 0;
-  out[o + 3] = entry?.[3] ?? 255;
+function narrow(data: Samples['data']): Uint8Array {
+  const table = to8bitTable();
+  const out = new Uint8Array(data.length);
+  for (let i = 0; i < data.length; i++) out[i] = table[data[i]!]!;
+  return out;
+}
+
+/** The palette as 256 RGBA entries. An index past the end of the palette is opaque black. */
+function paletteTable(palette: NonNullable<Samples['palette']>): Uint8Array {
+  const table = new Uint8Array(256 * 4);
+  for (let i = 0; i < 256; i++) {
+    const entry = palette[i];
+    table.set([entry?.[0] ?? 0, entry?.[1] ?? 0, entry?.[2] ?? 0, entry?.[3] ?? 255], i * 4);
+  }
+  return table;
 }
