@@ -5,7 +5,9 @@
 //   closer than the merge distance (the larger of MERGE_MIN_PX and MERGE_SHARE
 //   of the shorter side) merge, box against box, until none are.
 // - Minimum size: an area needs MIN_AREA_SHARE of the frame's pixels changed,
-//   and at least one.
+//   and at least one, counted in the coarser picture's pixels: when the new
+//   picture is smaller and sampled up into the old frame, each of its pixels
+//   covers scale² frame pixels (decision 102).
 // - Kind, by the ring rule: a ring of unchanged pixels around the box (as wide
 //   as the merge distance) gives each picture's main colour there. A side is
 //   plain when at least PLAIN_SHARE of the area's changed pixels match that
@@ -181,6 +183,8 @@ export interface GroupInput {
   readonly cut: number;
   /** The part of the frame that was compared (decision 95). */
   readonly covered: Box;
+  /** Frame pixels per new-picture pixel, across (measure.ts Frame.scale). */
+  readonly scale: number;
   readonly oldAt: PixelReader;
   /** The new picture as read in the old frame. */
   readonly newAt: PixelReader;
@@ -189,10 +193,10 @@ export interface GroupInput {
 
 /** The areas, numbered in reading order (the array order is the numbering). */
 export function groupAreas(input: GroupInput): FrameArea[] {
-  const { mask, cut, covered, oldAt, newAt, checkCancel = () => {} } = input;
+  const { mask, cut, covered, scale, oldAt, newAt, checkCancel = () => {} } = input;
   const match = matchLimit(cut);
   const merging = mergeDistance(covered.width, covered.height);
-  const least = minimumPixels(covered.width, covered.height);
+  const least = minimumPixels(covered.width, covered.height) * Math.max(1, scale * scale);
   const kept = merge(blobs(mask, checkCancel), merging).filter((b) => b.pixels >= least);
   checkCancel();
   if (kept.length > MAX_AREAS) {

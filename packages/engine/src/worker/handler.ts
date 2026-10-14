@@ -5,17 +5,25 @@ import { compareFiles } from '../compare.ts';
 import { buildDocumentView } from '../view/document.ts';
 import { buildWordView } from '../view/word.ts';
 import type { DocumentModel } from '../model/document.ts';
+import type { ComparisonOutcome } from '../model/result.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 
 /** Progress is sent at most this often, so messages never flood the page. */
 const PROGRESS_INTERVAL_MS = 100;
+
+/** The crop buffers of the area cards, moved to the page rather than copied (plan 3.11). */
+function cropBuffers(outcome: ComparisonOutcome): ArrayBuffer[] {
+  if (outcome.kind !== 'result') return [];
+  return outcome.changes.flatMap((c) => (c.label === 'Area added' || c.label === 'Area removed' || c.label === 'Area changed'
+    ? [c.detail.crops.old.data.buffer as ArrayBuffer, c.detail.crops.new.data.buffer as ArrayBuffer] : []));
+}
 
 /**
  * `compare` is compareFiles on the site. The development-only picture worker
  * (dev-pictures.worker.ts) hands in the version that reads unfinished formats.
  */
 export async function handleRequest(
-  request: ToWorker, post: (message: FromWorker) => void, compare: typeof compareFiles = compareFiles,
+  request: ToWorker, post: (message: FromWorker, transfer?: Transferable[]) => void, compare: typeof compareFiles = compareFiles,
 ): Promise<void> {
   const { id } = request;
   let lastSent = -Infinity;
@@ -43,7 +51,7 @@ export async function handleRequest(
         : buildDocumentView(oldDoc, newDoc, outcome.changes, request.options);
       post({ type: 'done', id, outcome, view });
     } else {
-      post({ type: 'done', id, outcome });
+      post({ type: 'done', id, outcome }, cropBuffers(outcome));
     }
   } catch (error) {
     post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });

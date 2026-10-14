@@ -69,7 +69,7 @@ export function comparePictures(oldPicture: Raster, newPicture: Raster, options:
   checkCancel();
   const oldAt = reader(oldPicture), newAt = framedReader(newPicture, frame);
   const mask = changedMask(oldPicture, newPicture, frame, map, cutoffByte(cutoff), checkCancel);
-  const areas = groupAreas({ mask, cut: cutoffByte(cutoff), covered: frame.covered, oldAt, newAt, checkCancel });
+  const areas = groupAreas({ mask, cut: cutoffByte(cutoff), covered: frame.covered, scale: frame.scale, oldAt, newAt, checkCancel });
   const oldReal = options.oldSize ?? sizeOf(oldPicture), newReal = options.newSize ?? sizeOf(newPicture);
   const finding = (a: FrameArea, k: number): PictureFinding => {
     // Frame boxes are inclusive; from here on a box is x, y, width, height.

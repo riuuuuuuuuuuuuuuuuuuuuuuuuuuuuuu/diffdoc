@@ -18,6 +18,8 @@ import { compareText } from './compare/text.ts';
 import { compareProperties } from './compare/properties.ts';
 import { compareHeadersFooters } from './compare/headers.ts';
 import { comparePictureFacts } from './compare/picture.ts';
+import { compareImagePixels } from './compare/image.ts';
+import type { PictureComparison } from './compare/pictures/compare.ts';
 import type { CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
 import type { ComparisonOutcome, Refusal } from './model/result.ts';
@@ -30,8 +32,11 @@ export interface CompareHooks {
   readonly signal?: AbortSignal;
   /** Called with both files as read, so the document views need not read them again. */
   readonly onDocuments?: (oldDoc: DocumentModel, newDoc: DocumentModel) => void;
-  /** Called with both pictures as read (upright, sRGB, at most 50 megapixels), so the views need not decode them again. */
-  readonly onPictures?: (oldPicture: ImageModel, newPicture: ImageModel) => void;
+  /**
+   * Called with both pictures as read (upright, sRGB, at most 50 megapixels) and their pixel comparison
+   * (areas, difference map, frame), so the views need not decode or compare them again.
+   */
+  readonly onPictures?: (oldPicture: ImageModel, newPicture: ImageModel, comparison: PictureComparison) => void;
 }
 
 /**
@@ -198,7 +203,7 @@ function headerDetails(format: RasterFormat, file: InputFile): FileDetails {
   };
 }
 
-/** Two pictures. So far only what the files say about themselves is compared: format, size, resolution, metadata. */
+/** Two pictures: what the files say about themselves (format, size, resolution, metadata), then their pixels. */
 async function runImages(
   oldFile: InputFile, newFile: InputFile, oldFormat: RasterFormat, newFormat: RasterFormat,
   hooks: CompareHooks, progress: (fraction: number) => void,
@@ -215,15 +220,19 @@ async function runImages(
   }
   const oldRead = await readPicture(oldFormat, oldFile, 'old');
   if ('kind' in oldRead) return oldRead;
-  progress(0.4);
+  progress(0.3);
   const newRead = await readPicture(newFormat, newFile, 'new');
   if ('kind' in newRead) return newRead;
-  hooks.onPictures?.(oldRead.picture, newRead.picture);
-  progress(0.8);
+  progress(0.55);
 
-  const changes = comparePictureFacts(oldRead.picture, newRead.picture);
+  // Whole-file cards first, then the areas in their numbered order.
+  const { cards: areas, comparison } = compareImagePixels(oldRead.picture, newRead.picture, () => hooks.signal?.throwIfAborted());
+  progress(0.95);
+  hooks.onPictures?.(oldRead.picture, newRead.picture, comparison);
+  const changes = [...comparePictureFacts(oldRead.picture, newRead.picture), ...areas];
   const notices: NoticeMessage[] = [];
-  // No "No differences found." here: the pixels are not compared yet, so no card does not mean no difference.
+  // Only a pixel comparison that found nothing, and no file fact, may say so.
+  if (comparison.findings.length === 0 && changes.length === 0) notices.push(MESSAGES.noDifferences);
   if (oldRead.animated || newRead.animated) notices.push(MESSAGES.animatedFirstFrame);
   if (oldRead.picture.reducedFrom || newRead.picture.reducedFrom) notices.push(MESSAGES.reducedSize);
   return { kind: 'result', changes, fileDetails: { old: oldRead.picture.details, new: newRead.picture.details }, notices };

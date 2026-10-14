@@ -153,6 +153,14 @@ test('same frame: the same picture at half size gives no areas; an edit in it is
   assert.deepEqual(found[0]!.oldBox, { x: 40, y: 400, width: 80, height: 80 });
 });
 
+test('minimum size in the coarser picture: four old-frame pixels are one pixel of a half-size new picture', () => {
+  // A 4 × 4 block: its 2 × 2 core differs both ways, four changed pixels in the old frame.
+  const big = paint(picture(800, 600), 100, 100, 4, 4, [0, 0, 0, 255]);
+  assert.equal(comparePictures(big, picture(800, 600)).findings.length, 1);
+  // Against a picture of half the size, those four pixels are one of its pixels, under the minimum of 2.
+  assert.deepEqual(comparePictures(big, picture(400, 300)).findings, []);
+});
+
 test('strips only one picture covers are not compared (decision 95)', () => {
   // The new picture has another shape of canvas: scaled by the smaller ratio, it covers the old frame's left 600 × 600.
   const old = paint(picture(800, 600), 700, 100, 50, 50, [0, 0, 0, 255]); // only in the strip

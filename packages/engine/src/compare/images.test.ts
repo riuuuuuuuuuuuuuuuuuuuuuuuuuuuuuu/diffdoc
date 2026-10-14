@@ -1,4 +1,4 @@
-// The image branch of compare.ts (Stage 5 Part B2): file facts only, no pixel comparison yet.
+// The image branch of compare.ts: file facts (Stage 5 Part B2), then the pixels (Part C).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -103,10 +103,38 @@ test('a picture over the megapixel limit gets the reduced-size notice, on either
   }
 });
 
-test('pictures whose pixels differ never claim "No differences found."', async () => {
+test('pictures whose pixels differ never claim "No differences found."; they get an area with crops', async () => {
   useDecoder(sharpDecoder);
   const out = result(await compareWithUnfinishedReaders(file('a.png', await png(10)), file('b.png', await png(200))));
   assert.ok(!out.notices.includes(MESSAGES.noDifferences), out.notices.join('|'));
+  const [card, ...rest] = out.changes;
+  assert.equal(rest.length, 0);
+  assert.ok(card?.label === 'Area changed');
+  assert.deepEqual([card.location, card.detail.box], [{ kind: 'area', area: 1, position: 'centre' }, { x: 0, y: 0, width: 40, height: 30 }]);
+  assert.deepEqual([card.detail.crops.old.width, card.detail.crops.old.height, card.detail.crops.new.data[0]], [40, 30, 200]);
+});
+
+test('"No differences found." only when the pixels were compared and found equal', async () => {
+  useDecoder(sharpDecoder);
+  const [a, b] = await Promise.all([0, 9].map(async (level) => new Uint8Array(await sharp(colour(10)).png({ compressionLevel: level }).toBuffer())));
+  assert.notDeepEqual(a, b);
+  const out = result(await compareWithUnfinishedReaders(file('a.png', a!), file('b.png', b!)));
+  assert.deepEqual([out.changes, out.notices], [[], [MESSAGES.noDifferences]]);
+});
+
+test('whole-file cards come first, then the areas in numbered order; onPictures gets the comparison', async () => {
+  useDecoder(sharpDecoder);
+  const scene = (dots: readonly (readonly [number, number])[]) => sharp(colour(240, 120, 90)).composite(dots.map(([left, top]) => ({
+    input: { create: { width: 12, height: 12, channels: 3 as const, background: { r: 0, g: 0, b: 0 } } }, left, top,
+  }))).png();
+  const a = new Uint8Array(await scene([]).toBuffer());
+  const b = new Uint8Array(await (await scene([[90, 60], [10, 10], [60, 70]])).withMetadata({ density: 300 }).toBuffer());
+  let seen: unknown;
+  const out = result(await compareWithUnfinishedReaders(file('a.png', a), file('b.png', b), {}, { onPictures: (_o, _n, c) => { seen = c; } }));
+  assert.deepEqual(out.changes.map((c) => [c.label, c.location.kind === 'area' ? c.location.area : 0]),
+    [['Resolution changed', 0], ['Area added', 1], ['Area added', 2], ['Area added', 3]]);
+  assert.deepEqual(out.changes.slice(1).map((c) => (c.label === 'Area added' ? [c.detail.box.x, c.detail.box.y] : [])), [[11, 11], [91, 61], [61, 71]]);
+  assert.ok(seen && typeof seen === 'object' && 'findings' in seen && 'differenceMap' in seen);
 });
 
 test('a picture whose header claims more than the ceiling is refused as unsafe, and a cut-off one as damaged', async () => {
@@ -144,4 +172,17 @@ test('the worker handler compares with the function it is given (the development
   const done = messages.at(-1);
   assert.ok(done?.type === 'done' && done.outcome.kind === 'result' && done.outcome.changes[0]?.label === 'Resolution changed');
   assert.equal(done.type === 'done' && done.view, undefined);
+});
+
+test('the worker hands the area crops to the page as transferable buffers', async () => {
+  useDecoder(sharpDecoder);
+  const request = (name: string, bytes: Uint8Array) => ({ name, bytes: bytes.slice().buffer });
+  const sent: { message: FromWorker; transfer: Transferable[] }[] = [];
+  const message = { type: 'compare' as const, id: 2, options: {}, old: request('a.png', await png(10)), new: request('b.png', await png(200)) };
+  await handleRequest(message, (m, transfer = []) => sent.push({ message: m, transfer }), compareWithUnfinishedReaders);
+  const last = sent.at(-1)!;
+  assert.ok(last.message.type === 'done' && last.message.outcome.kind === 'result');
+  const card = last.message.outcome.changes[0];
+  assert.ok(card?.label === 'Area changed');
+  assert.deepEqual(last.transfer, [card.detail.crops.old.data.buffer, card.detail.crops.new.data.buffer]);
 });

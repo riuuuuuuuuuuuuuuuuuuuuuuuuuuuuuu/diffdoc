@@ -9,9 +9,9 @@ import type { FromWorker, ToWorker } from './protocol.ts';
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<ToWorker>) => void) | null;
-  postMessage(message: FromWorker): void;
+  postMessage(message: FromWorker, transfer?: Transferable[]): void;
 };
 
 scope.onmessage = (event) => {
-  void handleRequest(event.data, (message) => scope.postMessage(message), compareWithUnfinishedReaders);
+  void handleRequest(event.data, (message, transfer) => scope.postMessage(message, transfer ?? []), compareWithUnfinishedReaders);
 };
