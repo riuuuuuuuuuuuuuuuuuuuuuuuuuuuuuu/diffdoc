@@ -6,6 +6,11 @@ export const LIMITS = {
   documentPages: 300,
   scannedPages: 50,
   imageMegapixels: 50,
+  /**
+   * An image above this is refused as unsafe, from its header, before any pixel
+   * is decoded (SPEC Stage 5 decision 94). A megapixel is 1,000,000 pixels.
+   */
+  imageCeilingMegapixels: 120,
   textBytes: 10_000_000,
   svgBytes: 10_000_000,
   phoneWarningPages: 100,
