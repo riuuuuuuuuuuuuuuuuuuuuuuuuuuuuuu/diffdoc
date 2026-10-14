@@ -186,7 +186,7 @@ Word text, formatting, tables, headers, footers and sections are compared. Word 
 
 **PDF.** The hardest. A PDF only knows "these letters sit at this spot on the page", so DiffDoc has to rebuild sentences, paragraphs, reading order and columns. It also has to work out which repeated lines are headers and footers. We compare the whole document as one continuous story, so text that simply flowed onto the next page isn't reported as a change. Every change still remembers its page number.
 
-**Document details.** For every document we also show the basics in the File details panel (spec 3.11): page count and file size are shown there, side by side, and are not compared. Document properties (title, author and so on) are compared.
+**Document details.** The File details panel (spec 3.11) shows file name, size, format, and pages for Word and PDF only, side by side; none of it is compared. Document properties (title, author and so on) are compared.
 
 **Basic safety arrives with each reader.** A damaged file gets the damaged-file message, and a zip is refused if it has too many files, unpacks to too much data, or is compressed suspiciously well. Nothing may crash the page. Stage 10 hardens and tests this further.
 
