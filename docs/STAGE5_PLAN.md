@@ -2,7 +2,8 @@
 
 **State (2026-10-14): Part B2 done, waiting for review. Part C not started.**
 Section 6 is answered: the answers are `docs/SPEC.md` "Stage 5 decisions" 89
-to 100 (SPEC decision 96 says 300 areas, not 100). `jpeg-js` missed the 3.13
+to 101 (SPEC decision 96 says 300 areas, not 100). Decision 101: Format,
+Dimensions and Resolution changed are Major; Metadata changed is Minor. `jpeg-js` missed the 3.13
 budget (decode both 12 MP files in 1.5 s), so Rivon chose the browser decoder
 for JPEG as well as WebP (SPEC decision 89); `jpeg-js` is not used. Done:
 shared picture functions (`readers/raster/`), the PNG reader, the browser
@@ -17,8 +18,7 @@ Metadata and DPI are read by our own parsers (`readers/raster/facts.ts`), not
 `exifr`. Six new scored pairs (img-09, img-11, img-12, img-14, unsafe-08,
 unsafe-09), 35 scored in all; 58 pairs in the key (41 find-it, 8 leave-alone,
 9 safety). Tests: 340 engine and 15 web. The browser-check parity run took
-about 15 minutes with every pair file in it (see the browser-checks README for
-its speed now).
+about 22 minutes with every pair file in it; it now runs by default in about 10 s (110 s with the speed section) on one representative file per format and feature, and `--full --no-timing` runs every file of every pair in 37 s.
 
 Browser check, Chromium 151: every lossless picture equals Node exactly, and
 every lossy one too (the budget allows 2 levels); the self-test passes, and
