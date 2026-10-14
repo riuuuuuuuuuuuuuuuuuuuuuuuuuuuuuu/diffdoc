@@ -1,11 +1,13 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-14): Part B1 stopped at step 4 (JPEG), waiting for Rivon.**
-Section 6 is answered: the answers are `docs/SPEC.md` "Stage 5 decisions" 89
-to 100 (decision 8 there says 300 areas, not 100). Done: shared picture
-functions (`readers/raster/`) and the PNG reader. Not built: the JPEG and
-WebP readers and the browser check. `jpeg-js` misses the 3.13 budget (decode
-both 12 MP files in 1.5 s), so by decision 89 JPEG waits for Rivon's choice.
+**State (2026-10-14): Part B1 continues with the browser decoder for JPEG and
+WebP.** Section 6 is answered: the answers are `docs/SPEC.md` "Stage 5
+decisions" 89 to 100 (SPEC decision 96 says 300 areas, not 100). Done: shared
+picture functions (`readers/raster/`) and the PNG reader. `jpeg-js` missed the
+3.13 budget (decode both 12 MP files in 1.5 s), so Rivon chose the browser
+decoder for JPEG as well as WebP (SPEC decision 89); `jpeg-js` is not used.
+Being built: the browser decoder, the JPEG and WebP readers, a faster
+reduction and the browser check.
 
 Decode times, development machine (Intel i5-9300H, Node 22, best of 2 or 3
 runs, one file):
@@ -98,12 +100,14 @@ transform). E and F do not depend on each other.
 - Read the size from the file header first (PNG IHDR, JPEG SOF, WebP
   VP8/VP8L/VP8X). Refuse above the pixel ceiling (SPEC decision 94) before
   decoding.
-- Decode behind one interface (section 3.1), bytes in, RGBA out: `fast-png`,
-  `jpeg-js`, and the browser for WebP with the self-test (SPEC decision 89).
+- Decode behind one interface (section 3.1), bytes in, RGBA out: `fast-png`
+  for PNG, and the browser for JPEG and WebP with the self-test (SPEC
+  decision 89).
 - Orientation tags 1 to 8 applied, including the mirrored ones (3.3). A small
   parser of our own reads the orientation tag only; B2 may replace it.
 - Colour made consistent (3.2): 16-bit, grayscale, palette with transparency,
-  CMYK, and matrix-and-curve ICC profiles converted to sRGB.
+  and matrix-and-curve ICC profiles converted to sRGB (CMYK JPEG: the browser
+  converts it).
 - Over 50 megapixels: reduce, with `reducedFrom` set to the real size (3.4).
 - Animated PNG and WebP: the first frame, and an "animated" flag for B2.
 
@@ -350,10 +354,14 @@ browser for WebP only.
 - Guard 2, the parity browser check Rivon proposed, run on every image pair:
   lossless pixels identical, lossy within 2 levels per channel, Node result
   equal to browser result.
-- Fallback: if `jpeg-js` misses the 3.13 decode budget, JPEG moves to the
-  browser path with the same two guards. Part B measures and records it.
+- **Final choice (SPEC decision 89):** `jpeg-js` missed the 3.13 decode
+  budget, so JPEG uses the browser path with the same two guards, and the
+  self-test decodes a tiny JPEG as well as the WebP. PNG stays on `fast-png`.
+  `jpeg-js` is not used. The browser is asked for stored values (no
+  orientation, no colour conversion, no premultiplied alpha); orientation and
+  colour are ours.
 - Library capabilities still to verify in Part B before relying on them:
-  progressive and CMYK JPEG in `jpeg-js`, 16-bit and ICC output in `fast-png`,
+  16-bit and ICC output in `fast-png`,
   `exifr` on PNG in the browser (its own table says PNG ICC needs zlib in Node;
   `fflate`, already installed, can inflate `iCCP`).
 
@@ -363,11 +371,11 @@ browser for WebP only.
 convert to sRGB; (c) convert ourselves with the embedded profile.
 
 **Recommendation: (c) for matrix-and-curve RGB profiles** (sRGB, Display P3,
-Adobe RGB: three curves and a 3 × 3 matrix, read with `exifr`'s ICC parser),
+Adobe RGB: three curves and a 3 × 3 matrix, read with our own parser),
 then compare in sRGB. Other profiles (lookup-table and CMYK profiles) are
 compared as stored. Grayscale becomes RGB by copying; palette expands with its
 transparency; 16-bit becomes 8-bit by rounding (`(v * 255 + 32767) / 65535`);
-CMYK JPEGs are converted with the plain formula (inverted for Adobe files). The
+a CMYK JPEG is converted by the browser's decoder, not by us (SPEC decision 97). The
 roadmap asks for "making colours consistent"; (c) does it the same way in
 every browser and in Node, (b) does not, and (a) would mark a P3 photo and its
 sRGB export as changed everywhere.
@@ -389,7 +397,7 @@ box coordinates and the views all use the upright picture. Orientation is
 consumed: never in `metadata`, never a Metadata changed (SPEC 3.8). The views show
 the original files through `<img>`, which browsers already turn upright
 (`image-orientation: from-image` is the CSS default), so screen and engine
-agree. `img-10` checks it; unit tests cover all eight.
+agree (files with an orientation tag: see Part F). `img-10` checks it; unit tests cover all eight.
 
 ### 3.4 Reducing very large images
 
@@ -424,7 +432,8 @@ sure nothing makes it worse.
 - Alignment works on small grayscale copies (at most 1 MP).
 - Crops are small copies (3.11), so the big buffers are not pinned by cards.
 - The views never touch decoded buffers: they show the original files from blob
-  URLs and a display-size difference picture.
+  URLs (files with an orientation tag: see Part F) and a display-size
+  difference picture.
 - **PRV-6:** the worker keeps the decoded pictures and the difference map only
   for the slider (Part E). They are dropped when a new comparison starts, when
   the result is closed, and on cancel; image comparisons run in a worker that
@@ -560,7 +569,7 @@ changed only.
 (b) `<img>` elements in a shared CSS-transformed container; (c) WebGL.
 
 **Recommendation: (b).** The browser decodes, colour-manages and turns the
-original files upright on the GPU; zoom and pan are a CSS `transform`, smooth
+original files upright on the GPU (files with an orientation tag: see Part F); zoom and pan are a CSS `transform`, smooth
 on phones, and no pixels are read back. Overlay is opacity; slider is a
 `clip-path` that follows the handle; fade is opacity on a range input; flicker
 swaps visibility on a timer (paused under reduced motion); difference shows the
@@ -615,6 +624,10 @@ Target for a normal 12 MP pair (4000 × 3000 JPEGs), development machine:
 
 Mid-range phone: under 10 s total. A 50 MP pair: under 12 s on the
 development machine. Part B records the measured decode times.
+
+PNG is decoded in plain JavaScript (`fast-png`), measured at 1.4 to 1.7 s per
+12 MP file, so a 12 MP PNG pair may take up to 3.5 s to decode, over the
+1.5 s above. The 1.5 s decode budget stands for JPEG and WebP.
 
 ### 3.14 Reuse in Stage 6
 
@@ -721,6 +734,9 @@ pictures producing hundreds of areas (decision 8).
 ---
 
 ## 6. Decisions needed from Rivon (answered: SPEC decisions 89 to 100)
+
+Plan decision to SPEC number: 1 → 89, 2 → 90, 3 → 91, 4 → 92, 5 → 93,
+6 → 94, 7 → 95, 8 → 96.
 
 1. **How are images decoded?**
    (a) The browser's own decoder for all three formats (the Stage 2 choice):
