@@ -3,6 +3,7 @@
 // counted, never in the change list.
 
 import type { FileDetails } from '../model/file.ts';
+import { resolutionText, sizeText } from '../compare/picture.ts';
 
 /** File sizes as the mockup writes them ("452 KB"): bytes under 1,000, then whole KB, then MB with one decimal (Stage 3 decision 20). */
 export function formatSize(bytes: number): string {
@@ -23,7 +24,10 @@ const PAGED = new Set(['docx', 'pdf']);
 /**
  * The rows of the panel: file name, size and format, and the page count for
  * Word and PDF. A Word file that does not know its pages shows "Unknown".
- * Image dimensions and resolution come with the image readers (Stage 5).
+ * A picture pair has Dimensions ("800 × 600", after the orientation tag) and
+ * Resolution instead of Pages: "300 DPI", "300 × 150 DPI" when the two
+ * directions differ, "Unknown" for a file that stores none, and no row at all
+ * when neither file stores one (Stage 5).
  */
 export function fileDetailRows(oldFile: FileDetails, newFile: FileDetails): DetailRow[] {
   const rows: DetailRow[] = [
@@ -34,6 +38,13 @@ export function fileDetailRows(oldFile: FileDetails, newFile: FileDetails): Deta
   if (PAGED.has(oldFile.format) || PAGED.has(newFile.format)) {
     const pages = (d: FileDetails) => (d.pageCount !== undefined ? String(d.pageCount) : 'Unknown');
     rows.push({ label: 'Pages', old: pages(oldFile), new: pages(newFile) });
+  }
+  if (oldFile.dimensions || newFile.dimensions) {
+    rows.push({ label: 'Dimensions', old: sizeText(oldFile) ?? 'Unknown', new: sizeText(newFile) ?? 'Unknown' });
+  }
+  if (oldFile.resolution || newFile.resolution) {
+    const dpi = (d: FileDetails) => (d.resolution ? resolutionText(d.resolution) : 'Unknown');
+    rows.push({ label: 'Resolution', old: dpi(oldFile), new: dpi(newFile) });
   }
   return rows;
 }

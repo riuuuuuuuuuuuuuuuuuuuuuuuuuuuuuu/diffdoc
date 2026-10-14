@@ -295,7 +295,8 @@ function FileDetailsPanel({ shown }: { shown: Shown }) {
   );
 }
 
-export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) {
+/** `devView`: the plain pictures of the development-only ?pictures switch (devPictures.tsx); undefined on the site. */
+export function Result({ shown, onBack, devView }: { shown: Shown; onBack: () => void; devView?: ReactNode }) {
   const { changes } = shown;
   const [tab, setTab] = useState<Tab>('side');
   const [current, setCurrent] = useState<number | undefined>(undefined);
@@ -372,6 +373,7 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
           <h2>{shown.notices[0] ?? MESSAGES.noDifferences}</h2>
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>
           {infoLines}
+          {devView}
           <FileDetailsPanel shown={shown} />
         </section>
       ) : (
@@ -422,9 +424,9 @@ export function Result({ shown, onBack }: { shown: Shown; onBack: () => void }) 
             </div>
 
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
-              {shown.view && (tab === 'side'
+              {shown.view ? (tab === 'side'
                 ? <SideBySide rows={shown.view.rows} current={current} shown={shown} />
-                : <Redline rows={shown.view.rows} current={current} />)}
+                : <Redline rows={shown.view.rows} current={current} />) : devView}
             </div>
           </section>
         </div>

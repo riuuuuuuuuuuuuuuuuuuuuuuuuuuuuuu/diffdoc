@@ -59,3 +59,18 @@ test('file details are never changes and never counted, even when every detail d
   assert.notEqual(leave.rows[1]!.split(' | ')[0], leave.rows[1]!.split(' | ')[1]);
   assert.deepEqual(leave.outcome.changes, []);
 });
+
+test('pictures: Dimensions and Resolution rows, no Pages row', () => {
+  const pic = (name: string, format: 'png' | 'jpg', width: number, height: number, resolution?: { x: number; y: number }) => ({
+    name, sizeBytes: 5000, format, dimensions: { width, height }, ...(resolution ? { resolution } : {}),
+  });
+  const rows = (a: ReturnType<typeof pic>, b: ReturnType<typeof pic>) => fileDetailRows(a, b).map((r) => `${r.label}: ${r.old} | ${r.new}`);
+  assert.deepEqual(rows(pic('a.png', 'png', 800, 600, { x: 72, y: 72 }), pic('b.jpg', 'jpg', 400, 300, { x: 300, y: 150 })), [
+    'File name: a.png | b.jpg', 'File size: 5 KB | 5 KB', 'Format: PNG | JPG',
+    'Dimensions: 800 × 600 | 400 × 300', 'Resolution: 72 DPI | 300 × 150 DPI',
+  ]);
+  // A file that stores none says "Unknown"; with neither storing one the row is hidden.
+  assert.equal(rows(pic('a.png', 'png', 8, 6, { x: 300, y: 300 }), pic('b.png', 'png', 8, 6)).at(-1), 'Resolution: 300 DPI | Unknown');
+  assert.equal(rows(pic('a.png', 'png', 8, 6), pic('b.png', 'png', 8, 6, { x: 96, y: 96 })).at(-1), 'Resolution: Unknown | 96 DPI');
+  assert.deepEqual(rows(pic('a.png', 'png', 8, 6), pic('b.png', 'png', 8, 6)).map((r) => r.split(':')[0]), ['File name', 'File size', 'Format', 'Dimensions']);
+});

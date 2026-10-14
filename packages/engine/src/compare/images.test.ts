@@ -7,6 +7,8 @@ import { compareFiles, compareWithUnfinishedReaders } from '../compare.ts';
 import { useDecoder, type PictureDecoder } from '../readers/raster/browser.ts';
 import { sharpDecoder } from '../readers/raster/sharp-decoder.node.ts';
 import { MESSAGES } from '../model/messages.ts';
+import { handleRequest } from '../worker/handler.ts';
+import type { FromWorker } from '../worker/protocol.ts';
 import { LIMITS } from '../model/limits.ts';
 import type { ImageModel } from '../model/picture.ts';
 import type { ComparisonOutcome } from '../model/result.ts';
@@ -127,4 +129,19 @@ test('a browser that alters picture data stops a JPEG comparison with its messag
   } finally {
     useDecoder(sharpDecoder);
   }
+});
+
+test('the worker handler compares with the function it is given (the development picture worker)', async () => {
+  useDecoder(sharpDecoder);
+  const [a, b] = [await png(10, 72), await png(10, 300)];
+  const request = (name: string, bytes: Uint8Array) => ({ name, bytes: bytes.slice().buffer });
+  const messages: FromWorker[] = [];
+  const message = { type: 'compare' as const, id: 1, options: {}, old: request('a.png', a), new: request('b.png', b) };
+  await handleRequest(message, (m) => messages.push(m));
+  assert.deepEqual(messages.at(-1), { type: 'done', id: 1, outcome: { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet } });
+  messages.length = 0;
+  await handleRequest({ ...message, old: request('a.png', a), new: request('b.png', b) }, (m) => messages.push(m), compareWithUnfinishedReaders);
+  const done = messages.at(-1);
+  assert.ok(done?.type === 'done' && done.outcome.kind === 'result' && done.outcome.changes[0]?.label === 'Resolution changed');
+  assert.equal(done.type === 'done' && done.view, undefined);
 });

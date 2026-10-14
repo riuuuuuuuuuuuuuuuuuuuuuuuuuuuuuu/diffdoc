@@ -10,12 +10,18 @@ import type { FromWorker, ToWorker } from './protocol.ts';
 /** Progress is sent at most this often, so messages never flood the page. */
 const PROGRESS_INTERVAL_MS = 100;
 
-export async function handleRequest(request: ToWorker, post: (message: FromWorker) => void): Promise<void> {
+/**
+ * `compare` is compareFiles on the site. The development-only picture worker
+ * (dev-pictures.worker.ts) hands in the version that reads unfinished formats.
+ */
+export async function handleRequest(
+  request: ToWorker, post: (message: FromWorker) => void, compare: typeof compareFiles = compareFiles,
+): Promise<void> {
   const { id } = request;
   let lastSent = -Infinity;
   let docs: [DocumentModel, DocumentModel] | undefined;
   try {
-    const outcome = await compareFiles(
+    const outcome = await compare(
       { name: request.old.name, bytes: new Uint8Array(request.old.bytes) },
       { name: request.new.name, bytes: new Uint8Array(request.new.bytes) },
       request.options,

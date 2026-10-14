@@ -123,3 +123,57 @@ describe('summary line', () => {
     expect(summary.textContent).toBe('8 changes detected · 1 added · 0 removed · 7 modified');
   });
 });
+
+/** The real TXT result as a picture pair: its own file details (dimensions, resolution), same changes. */
+async function asPictures(
+  old: { name: string; width: number; height: number; dpi?: [number, number] },
+  now: { name: string; width: number; height: number; dpi?: [number, number] },
+): Promise<Shown> {
+  const base = await txt();
+  const details = (p: typeof old): FileDetails => ({
+    name: p.name, sizeBytes: 48_000, format: p.name.endsWith('.png') ? 'png' : 'jpg', dimensions: { width: p.width, height: p.height },
+    ...(p.dpi ? { resolution: { x: p.dpi[0], y: p.dpi[1] } } : {}),
+  });
+  return { ...base, fileDetails: { old: details(old), new: details(now) } };
+}
+
+describe('File details for pictures (Stage 5)', () => {
+  const rowsOf = () => within(panel()!).getAllByRole('row').slice(1).map((r) => Array.from(r.children, (c) => c.textContent));
+
+  it('shows Dimensions and Resolution, and no Pages row', async () => {
+    show(await asPictures({ name: 'old.png', width: 800, height: 600, dpi: [72, 72] }, { name: 'new.jpg', width: 400, height: 300, dpi: [300, 300] }));
+    expect(rowsOf()).toEqual([
+      ['File name', 'old.png', 'new.jpg'],
+      ['File size', '48 KB', '48 KB'],
+      ['Format', 'PNG', 'JPG'],
+      ['Dimensions', '800 × 600', '400 × 300'],
+      ['Resolution', '72 DPI', '300 DPI'],
+    ]);
+  });
+
+  it('writes a resolution that differs by direction as "300 × 150 DPI"', async () => {
+    show(await asPictures({ name: 'old.png', width: 8, height: 6, dpi: [300, 150] }, { name: 'new.png', width: 8, height: 6, dpi: [300, 300] }));
+    expect(rowsOf().at(-1)).toEqual(['Resolution', '300 × 150 DPI', '300 DPI']);
+  });
+
+  it('says "Unknown" for the side that stores no resolution', async () => {
+    show(await asPictures({ name: 'old.png', width: 8, height: 6 }, { name: 'new.png', width: 8, height: 6, dpi: [96, 96] }));
+    expect(rowsOf().at(-1)).toEqual(['Resolution', 'Unknown', '96 DPI']);
+  });
+
+  it('hides the Resolution row when neither file stores one', async () => {
+    show(await asPictures({ name: 'old.png', width: 8, height: 6 }, { name: 'new.png', width: 8, height: 6 }));
+    expect(rowsOf().map((r) => r[0])).toEqual(['File name', 'File size', 'Format', 'Dimensions']);
+  });
+});
+
+describe('the development picture view', () => {
+  it('is shown only when it is given', async () => {
+    const shown = await asPictures({ name: 'old.png', width: 8, height: 6 }, { name: 'new.png', width: 8, height: 6 });
+    const without = show(shown);
+    expect(screen.queryByLabelText('Development only: the two files as pictures')).toBeNull();
+    without.unmount();
+    render(<Result shown={shown} onBack={() => {}} devView={<div aria-label="Development only: the two files as pictures">pictures</div>} />);
+    expect(screen.getByLabelText('Development only: the two files as pictures')).toBeTruthy();
+  });
+});
