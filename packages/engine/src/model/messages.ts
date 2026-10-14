@@ -58,6 +58,8 @@ export const MESSAGES = {
   get reducedSize() {
     return `This image is larger than ${LIMITS.imageMegapixels} megapixels, so it was compared at reduced size. Very small changes may not show.` as const;
   },
+  /** Stage 5 decision 89: the worker-start self-test found the browser's JPEG or WebP decoding altered. */
+  browserAltersPictures: "This browser changes picture data, so these images can't be compared reliably here. Try another browser.",
   scanned: 'This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors.',
   heavyOnPhone: 'This is a big comparison for a phone and may take a few minutes.',
   cancelled: 'Comparison cancelled. Nothing was uploaded.',
@@ -75,7 +77,7 @@ type MessageText<K extends keyof typeof MESSAGES> = Text<(typeof MESSAGES)[K]>;
 /** Why a comparison stopped before producing a result. */
 export type RefusalMessage = MessageText<
   | 'fileTooLarge' | 'tooManyPages' | 'tooManyPagesWord' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
-  | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe'
+  | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe' | 'browserAltersPictures'
   | 'notBuiltYet' // TEMPORARY, see above
 >;
 
