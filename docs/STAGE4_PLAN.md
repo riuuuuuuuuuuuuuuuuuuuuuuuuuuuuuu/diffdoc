@@ -381,6 +381,28 @@ Commits: 2d6890e (step 1), 6b24ea7 (2), and the docs commit.
    `~/diffdoc-perf` folder (with the C1 pdf.js probe) was deleted.
 4. Docs.
 
+**Part E, real-PDF tuning (done)**
+
+Commits: aabdac3 (step 1), adc0ed7 (2a), ee9a6a0 (2b), 531eb47 (2c), and
+the docs commit (step 4).
+
+1. `pdf-real-01`, a ReportLab pair made by someone else, in the answer key
+   (its files kept in `tools/answer-key/real/`, copied by the generator).
+   Before step 2 it failed: missed 4, false alarms 4 (headings glued to their
+   paragraphs, a stray "l" at the end of each bullet).
+2. Paragraph building, decision 88: (a) the normal line step per font size;
+   (b) a change of font size starts a paragraph; (c) bullets start a
+   paragraph and are dropped. The stray "l" was our line grouping, not
+   pdf.js's item order. `pdf-real-01` passes and is scored.
+3. Safety: 28 pairs scored, 0 missed, 0 false alarms; no existing answer
+   changed. The 300-page comparison, timed against the code before step 2
+   in the same session: 2.97 and 3.00 s before, 3.20 and 2.95 s after
+   (medians of five runs), within 10 percent.
+4. Through the built page (`tools/browser-checks/`), `pdf-real-01` in Side
+   by Side and Redline: 5 changes, headings on their own, no stray "l".
+   Decision 88; decisions 68, 73 and 80 updated; `pdf-real-01` in spec
+   section 10.
+
 **Stage 4 is done.**
 
 Part B was split in three: B1 steps 1 to 4, B2 steps 5 and 6, B3 steps 7 and

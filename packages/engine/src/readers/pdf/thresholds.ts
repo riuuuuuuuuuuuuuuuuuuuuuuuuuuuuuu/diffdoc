@@ -1,5 +1,5 @@
 // Every threshold the PDF reader uses to turn positioned text into lines,
-// columns, paragraphs, headers and footers (SPEC Stage 4 decisions 73 to 76).
+// columns, paragraphs, headers and footers (SPEC Stage 4 decisions 73 to 76 and 88).
 // Sizes are shares of the font size, steps are shares of the page's normal
 // line step, and bands are shares of the page height.
 
