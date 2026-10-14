@@ -1,8 +1,8 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 54,
+  "pairCount": 55,
   "kinds": {
-    "find-it": 39,
+    "find-it": 40,
     "leave-alone": 8,
     "safety": 7
   },
@@ -546,6 +546,16 @@
       "new": "pairs/pdf-real-01/new.pdf",
       "expected": "pairs/pdf-real-01/expected.json",
       "changeCount": 5
+    },
+    {
+      "id": "pdf-real-02",
+      "category": "PDF",
+      "specRow": "Real PDF: LibreOffice export of Word files",
+      "kind": "find-it",
+      "old": "pairs/pdf-real-02/old.pdf",
+      "new": "pairs/pdf-real-02/new.pdf",
+      "expected": "pairs/pdf-real-02/expected.json",
+      "changeCount": 8
     }
   ]
 }

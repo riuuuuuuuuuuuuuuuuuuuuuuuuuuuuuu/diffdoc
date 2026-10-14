@@ -1,0 +1,155 @@
+{
+  "id": "pdf-real-02",
+  "category": "PDF",
+  "specRow": "Real PDF: LibreOffice export of Word files",
+  "tests": "Paragraphs",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 76316
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 77018
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Northstar Support Guide OLD",
+      "newValue": "Northstar Support Guide NEW",
+      "wordsRemoved": [
+        "OLD"
+      ],
+      "wordsAdded": [
+        "NEW"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Document version: OLD",
+      "newValue": "Document version: NEW",
+      "wordsRemoved": [
+        "OLD"
+      ],
+      "wordsAdded": [
+        "NEW"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Record the issue and any error message.",
+      "newValue": "Record the issue, the exact error message, and the affected feature.",
+      "wordsRemoved": [
+        "and",
+        "any"
+      ],
+      "wordsAdded": [
+        ",",
+        "the",
+        "exact",
+        ",",
+        "and",
+        "the",
+        "affected",
+        "feature"
+      ]
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Page 1",
+      "newValue": "Add the request to the daily triage log."
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "The owner reproduces the issue, checks recent changes, and records evidence before proposing a fix. If the issue cannot be reproduced, the owner asks for the smallest additional detail that would help.",
+      "newValue": "The owner reproduces the issue, checks recent changes, and records evidence before proposing a fix. If the issue cannot be reproduced, the owner asks for one additional detail that would help.",
+      "wordsRemoved": [
+        "the",
+        "smallest"
+      ],
+      "wordsAdded": [
+        "one"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Relevant timestamps, logs, and environment details.",
+      "newValue": "Relevant timestamps, logs, environment details, and the app version.",
+      "wordsRemoved": [
+        "and"
+      ],
+      "wordsAdded": [
+        ",",
+        "and",
+        "the",
+        "app",
+        "version"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Required value Resolved, workaround, or unresolved Named person responsible for the next step Action and due date, if any",
+      "newValue": "Required value Resolved, workaround, or unresolved Named person responsible for the next step Action, owner, and due date, if any",
+      "wordsRemoved": [],
+      "wordsAdded": [
+        ",",
+        "owner",
+        ","
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Keep customer updates brief. If a target is at risk, tell the customer before the target is missed.",
+      "newValue": "Keep customer updates brief. If a target is at risk, notify the customer before the target is missed.",
+      "wordsRemoved": [
+        "tell"
+      ],
+      "wordsAdded": [
+        "notify"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 8,
+    "added": 1,
+    "removed": 0,
+    "modified": 7
+  },
+  "notes": [
+    "Made by LibreOffice Writer from DOCX files, not by this generator, Word or Google Docs; the files are copied from tools/answer-key/real/pdf-real-02/ unchanged.",
+    "The maker's own key lists 6 changes and misses the title edit and the \"Document version: OLD\" to \"NEW\" edit. Both are real edits, so 8 changes are expected: 7 Text changed and 1 Paragraph added.",
+    "Not changes: headings, response targets, the Resolution paragraph, the Outcome and Owner rows, the Reference paragraph, the footer line and page reflow.",
+    "The Follow-up cell is expected as a Text changed card, not a table row (decision 80)."
+  ],
+  "decisions": [
+    "Stage 4 decisions 74, 80"
+  ]
+}

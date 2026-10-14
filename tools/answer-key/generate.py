@@ -1552,6 +1552,45 @@ def gen_real():
                 "edit and is expected here (Stage 4 Part E)."],
          decisions=["Stage 4 decisions 74, 80"])
 
+    src = REAL / "pdf-real-02"
+    old, new = (src / "old.pdf").read_bytes(), (src / "new.pdf").read_bytes()
+    investigation = "The owner reproduces the issue, checks recent changes, and records evidence before proposing a fix. If the issue cannot be reproduced, the owner asks for {} that would help."
+    table = "Required value Resolved, workaround, or unresolved Named person responsible for the next step {}"
+    emit("pdf-real-02", cat, "Real PDF: LibreOffice export of Word files", "Paragraphs", "find-it",
+         ("old.pdf", old), ("new.pdf", new),
+         {"changes": [
+             change("Text changed", "Text", "Page 1", oldValue="Northstar Support Guide OLD",
+                    newValue="Northstar Support Guide NEW", wordsRemoved=["OLD"], wordsAdded=["NEW"]),
+             change("Text changed", "Text", "Page 1", oldValue="Document version: OLD",
+                    newValue="Document version: NEW", wordsRemoved=["OLD"], wordsAdded=["NEW"]),
+             change("Text changed", "Text", "Page 1", oldValue=checklist[0], newValue=checklist[1],
+                    wordsRemoved=["and", "any"],
+                    wordsAdded=[",", "the", "exact", ",", "and", "the", "affected", "feature"]),
+             change("Paragraph added", "Text", "Page 1", newValue="Add the request to the daily triage log."),
+             change("Text changed", "Text", "Page 1",
+                    oldValue=investigation.format("the smallest additional detail"),
+                    newValue=investigation.format("one additional detail"),
+                    wordsRemoved=["the", "smallest"], wordsAdded=["one"]),
+             change("Text changed", "Text", "Page 1", oldValue=evidence[0], newValue=evidence[1],
+                    wordsRemoved=["and"], wordsAdded=[",", "and", "the", "app", "version"]),
+             # Decision 80: as in pdf-real-01, the table is plain text, so the cell joins the
+             # header cell and the cells above it.
+             change("Text changed", "Text", "Page 1", oldValue=table.format("Action and due date, if any"),
+                    newValue=table.format("Action, owner, and due date, if any"),
+                    wordsRemoved=[], wordsAdded=[",", "owner", ","]),
+             change("Text changed", "Text", "Page 1", oldValue=note.format("tell"),
+                    newValue=note.format("notify"), wordsRemoved=["tell"], wordsAdded=["notify"])]},
+         notes=["Made by LibreOffice Writer from DOCX files, not by this generator, Word or Google "
+                "Docs; the files are copied from tools/answer-key/real/pdf-real-02/ unchanged.",
+                "The maker's own key lists 6 changes and misses the title edit and the "
+                "\"Document version: OLD\" to \"NEW\" edit. Both are real edits, so 8 changes are "
+                "expected: 7 Text changed and 1 Paragraph added.",
+                "Not changes: headings, response targets, the Resolution paragraph, the Outcome "
+                "and Owner rows, the Reference paragraph, the footer line and page reflow.",
+                "The Follow-up cell is expected as a Text changed card, not a table row "
+                "(decision 80)."],
+         decisions=["Stage 4 decisions 74, 80"])
+
 
 def main():
     if PAIRS_DIR.exists():
@@ -1565,7 +1604,7 @@ def main():
     gen_unsafe()
     gen_unsafe_extra()
     gen_real()
-    assert len(INDEX) == 54, len(INDEX)
+    assert len(INDEX) == 55, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

@@ -526,6 +526,7 @@ Two kinds of pair matter equally:
 | Scanned both sides, unchanged | Leave it alone | No changes, despite reading noise |
 | Scanned against digital | Mixed | The real change only |
 | Real PDF: headings, bullets and a table (`pdf-real-01`, added in Stage 4 Part E; made with ReportLab by someone else) | Paragraphs | Five Text changed: the version line, two bullet items, the table's Follow-up value and one word in the Operational note. Headings, title and bullets are paragraphs of their own, with no bullet glyph; a font size change with the same words is no change |
+| Real PDF: LibreOffice export of Word files (`pdf-real-02`, added in Stage 4; made by LibreOffice Writer from DOCX files) | Paragraphs | Eight changes, all on page 1: seven Text changed (the title, the version line, one bullet item, the Investigation sentence, one evidence item, the table's Follow-up cell as a Text changed card and not a table row, and one word in the Operational note) and one Paragraph added. The maker's own key lists six and misses the title and version-line edits. Headings, response targets, the Resolution paragraph, the Outcome and Owner rows, the Reference paragraph, the footer line and page reflow are no change |
 
 ### Images
 
