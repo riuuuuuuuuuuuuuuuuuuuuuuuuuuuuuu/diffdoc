@@ -5,7 +5,9 @@
 import { changedWords, formatLocation, summarize } from '../packages/engine/src/index.ts';
 
 /** Fields the eval knows how to check. Any other field in expected.json counts as a mismatch. */
-const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'text', 'oldStyle', 'newStyle', 'cells', 'runsThroughout'];
+const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'text', 'oldStyle', 'newStyle', 'cells', 'runsThroughout', 'box'];
+/** Fields that only name things for the reader of expected.json (img-02's `shape`). Never checked. */
+const FOR_READERS = ['shape'];
 const IDENTITY = ['label', 'location'];
 
 /** Compare one outcome with its expected.json. */
@@ -18,6 +20,9 @@ export function score(exp, outcome) {
     return { missed: notes.length ? 1 : 0, falseAlarms: 0, notes };
   }
   if (outcome.kind !== 'result') return { missed: exp.changes.length || 1, falseAlarms: 0, notes: [`refused: ${outcome.message}`] };
+  // Every notice the pair expects must be shown (section 8); a missing one is a miss.
+  const missingNotices = (exp.notices ?? []).filter((n) => !outcome.notices.includes(n));
+  for (const n of missingNotices) notes.push(`NOTICE MISSING "${n}"`);
 
   const actual = outcome.changes.map(describe);
   const unmatched = new Set(actual.keys());
@@ -42,7 +47,7 @@ export function score(exp, outcome) {
   if (exp.ordered && order.some((k, i) => i > 0 && k < order[i - 1])) notes.push('ORDER: changes not in the expected order');
   const s = summarize(outcome.changes);
   if (JSON.stringify(s) !== JSON.stringify(exp.summary)) notes.push(`SUMMARY: got ${JSON.stringify(s)}`);
-  return { missed: missed + (notes.some((n) => n.startsWith('ORDER')) ? 1 : 0), falseAlarms: unmatched.size, notes };
+  return { missed: missed + missingNotices.length + (notes.some((n) => n.startsWith('ORDER')) ? 1 : 0), falseAlarms: unmatched.size, notes };
 }
 
 /** A change card in expected.json terms. */
@@ -61,14 +66,26 @@ export function describe(card) {
   if (card.detail?.oldStyle) { out.oldStyle = card.detail.oldStyle; out.newStyle = card.detail.newStyle; }
   if (card.label === 'Table row changed') out.cells = card.detail.cells;
   if (card.detail && 'runsThroughout' in card.detail) out.runsThroughout = card.detail.runsThroughout;
+  if (card.detail?.box) {
+    const { x, y, width: w, height: h } = card.detail.box;
+    out.box = { x, y, w, h };
+  }
   return out;
 }
+
+/** Two boxes {x, y, w, h} share at least one pixel. */
+const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 export function differences(want, got) {
   const wrong = [];
   for (const [field, value] of Object.entries(want)) {
-    if (IDENTITY.includes(field)) continue;
+    if (IDENTITY.includes(field) || FOR_READERS.includes(field)) continue;
     if (!CHECKED.includes(field)) { wrong.push(`eval cannot check "${field}" yet`); continue; }
+    if (field === 'box') {
+      // An area matches when the reported box overlaps the expected box (answer-key README).
+      if (!got.box || !overlaps(value, got.box)) wrong.push(`box: got ${JSON.stringify(got.box)}, want one overlapping ${JSON.stringify(value)}`);
+      continue;
+    }
     if (JSON.stringify(got[field]) !== JSON.stringify(value)) {
       wrong.push(`${field}: got ${JSON.stringify(got[field])}, want ${JSON.stringify(value)}`);
     }

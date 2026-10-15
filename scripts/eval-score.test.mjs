@@ -65,3 +65,32 @@ test('(d) the two "Whole file" cards of docx-09 are paired correctly, in either 
   assert.equal(result.missed, 1);
   assert.equal(result.falseAlarms, 1);
 });
+
+/** A small picture pair outcome, made by hand: one Area changed in the top right. */
+function areaPair(box) {
+  const crops = { old: { width: 1, height: 1, data: new Uint8ClampedArray(4) }, new: { width: 1, height: 1, data: new Uint8ClampedArray(4) } };
+  const exp = {
+    outcome: 'compare', ordered: false, notices: [],
+    changes: [{ type: 'Modified', label: 'Area changed', contentType: 'Image', location: 'Area 1 · top right', box: { x: 560, y: 70, w: 160, h: 110 }, shape: 'rect' }],
+    summary: { total: 1, added: 0, removed: 0, modified: 1 },
+  };
+  const card = { type: 'Modified', label: 'Area changed', contentType: 'Image', significance: 'Major', location: { kind: 'area', area: 1, position: 'top right' }, detail: { box, crops } };
+  return { exp, outcome: { kind: 'result', changes: [card], fileDetails: {}, notices: [] } };
+}
+
+test('(e) an area matches when its box overlaps the expected box; one elsewhere is a miss and a false alarm', () => {
+  const near = areaPair({ x: 562, y: 72, width: 150, height: 100 });
+  assert.deepEqual(score(near.exp, near.outcome), { missed: 0, falseAlarms: 0, notes: [] });
+  const apart = areaPair({ x: 300, y: 70, width: 100, height: 100 });
+  const result = score(apart.exp, apart.outcome);
+  assert.deepEqual([result.missed, result.falseAlarms], [1, 1]);
+  assert.ok(result.notes.some((n) => n.startsWith('WRONG Area changed @ Area 1 · top right: box')));
+});
+
+test('(f) an expected notice that is not shown is a miss', () => {
+  const { exp, outcome } = areaPair({ x: 560, y: 70, width: 160, height: 110 });
+  const notice = 'Only the first frame of an animated image is compared.';
+  const result = score({ ...exp, notices: [notice] }, outcome);
+  assert.deepEqual([result.missed, result.falseAlarms], [1, 0]);
+  assert.deepEqual(score({ ...exp, notices: [notice] }, { ...outcome, notices: [notice] }), { missed: 0, falseAlarms: 0, notes: [] });
+});

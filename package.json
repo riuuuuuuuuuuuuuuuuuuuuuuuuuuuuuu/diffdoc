@@ -15,6 +15,7 @@
     "typecheck": "tsc -p packages/engine && tsc -p packages/engine/tsconfig.test.json && tsc -p apps/web",
     "test": "node --test \"packages/engine/src/**/*.test.ts\" \"scripts/*.test.mjs\" && npm run --silent test -w @diffdoc/web",
     "eval": "node scripts/eval.mjs",
+    "eval:slow": "node scripts/eval.mjs --slow",
     "check": "npm run typecheck && npm test && npm run eval",
     "prepare": "git config core.hooksPath .githooks"
   },

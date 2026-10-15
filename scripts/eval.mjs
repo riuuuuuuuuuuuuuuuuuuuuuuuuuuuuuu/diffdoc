@@ -9,6 +9,11 @@
 // Then it runs the engine on every pair it can handle and scores it. It fails
 // on any miss or false alarm, and if any pair listed in answer-key/scored.json
 // is no longer scored, so results can never quietly get worse.
+//
+// Pairs too slow for every commit are listed in answer-key/scored-slow.json
+// instead: `npm run eval` leaves them out, and `npm run eval:slow` (this file
+// with --slow) scores only them, printing how long each took. eval:slow must
+// pass before a part is signed off.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -118,10 +123,16 @@ console.log('Answer key files and labels: OK');
 
 /** Fields the eval knows how to check. Any other field in expected.json stops the eval. */
 
+const SLOW = process.argv.includes('--slow');
 const scored = JSON.parse(readFileSync(join(keyDir, 'scored.json'), 'utf8'));
-const mustScore = new Set(scored.pairs);
+const scoredSlow = JSON.parse(readFileSync(join(keyDir, 'scored-slow.json'), 'utf8'));
+const slow = new Set(scoredSlow.pairs);
+const mustScore = new Set(SLOW ? scoredSlow.pairs : scored.pairs);
 const results = [];
 let failed = false;
+for (const id of scored.pairs) {
+  if (slow.has(id)) { failed = true; console.log(`  FAIL  ${id} is in both scored.json and scored-slow.json`); }
+}
 
 /**
  * The ROADMAP stage that will make each pair not scored yet pass. Pairs are
@@ -146,7 +157,12 @@ const stageFor = (id) => Object.entries(FOR_LATER)
   .sort(([a], [b]) => b.length - a.length)[0]?.[1];
 
 for (const pair of index.pairs) {
+  if (SLOW !== slow.has(pair.id)) {
+    if (!SLOW) results.push({ id: pair.id, status: 'slow' });
+    continue;
+  }
   const exp = JSON.parse(readFileSync(join(keyDir, pair.expected), 'utf8'));
+  const started = performance.now();
   const oldFile = { name: exp.files.old.name, bytes: new Uint8Array(readFileSync(join(keyDir, pair.old))) };
   const newFile = { name: exp.files.new.name, bytes: new Uint8Array(readFileSync(join(keyDir, pair.new))) };
 
@@ -163,21 +179,23 @@ for (const pair of index.pairs) {
     results.push({ id: pair.id, status: 'later', reason: stage ?? 'no stage' });
     continue;
   }
-  results.push({ id: pair.id, kind: exp.kind, ...score(exp, outcome) });
+  results.push({ id: pair.id, kind: exp.kind, seconds: (performance.now() - started) / 1000, ...score(exp, outcome) });
 }
 
 // Report.
 console.log('\nScored pairs:');
 let totalMissed = 0;
 let totalFalse = 0;
-for (const r of results.filter((x) => x.status !== 'later')) {
+for (const r of results.filter((x) => x.status === undefined)) {
   const ok = r.missed === 0 && r.falseAlarms === 0 && r.notes.length === 0;
   totalMissed += r.missed;
   totalFalse += r.falseAlarms;
   if (!ok) failed = true;
-  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${r.id.padEnd(34)} missed ${r.missed}  false alarms ${r.falseAlarms}${r.kind === 'leave-alone' ? '  (leave-alone)' : ''}`);
+  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${r.id.padEnd(34)} missed ${r.missed}  false alarms ${r.falseAlarms}${r.kind === 'leave-alone' ? '  (leave-alone)' : ''}${SLOW ? `  ${r.seconds.toFixed(1)} s` : ''}`);
   for (const n of r.notes) console.log(`          ${n}`);
 }
+const slowLeft = results.filter((x) => x.status === 'slow');
+if (slowLeft.length) console.log(`\nSlow pairs, scored by npm run eval:slow: ${slowLeft.map((x) => x.id).join(', ')}`);
 const later = results.filter((x) => x.status === 'later');
 console.log(`\nNot scored yet: ${later.length} pairs`);
 for (const stage of [...new Set(later.map((x) => x.reason))].sort((a, b) => parseInt(a.slice(6)) - parseInt(b.slice(6)))) {
@@ -186,15 +204,16 @@ for (const stage of [...new Set(later.map((x) => x.reason))].sort((a, b) => pars
 }
 
 // The scored set may only grow (answer-key/scored.json).
-const scoredNow = new Set(results.filter((x) => x.status !== 'later').map((x) => x.id));
+const scoredNow = new Set(results.filter((x) => x.status === undefined).map((x) => x.id));
 for (const id of mustScore) {
-  if (!scoredNow.has(id)) { failed = true; console.log(`  FAIL  ${id} is listed in scored.json but was not scored`); }
+  if (!scoredNow.has(id)) { failed = true; console.log(`  FAIL  ${id} is listed in ${SLOW ? 'scored-slow.json' : 'scored.json'} but was not scored`); }
 }
 for (const id of scoredNow) {
   if (!mustScore.has(id)) { failed = true; console.log(`  FAIL  ${id} is now scored: add it to answer-key/scored.json`); }
 }
 
-console.log(`\nMissed changes: ${totalMissed}   False alarms: ${totalFalse}   (${scoredNow.size} pairs scored)`);
+if (SLOW) console.log(`\nTime: ${results.reduce((t, r) => t + (r.seconds ?? 0), 0).toFixed(1)} s`);
+console.log(`\nMissed changes: ${totalMissed}   False alarms: ${totalFalse}   (${scoredNow.size} ${SLOW ? 'slow ' : ''}pairs scored)`);
 if (failed) {
   console.log('\nEVAL FAILED');
   process.exit(1);

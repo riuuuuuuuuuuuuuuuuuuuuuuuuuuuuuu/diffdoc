@@ -1,0 +1,4 @@
+{
+  "note": "Pairs npm run eval:slow must score: too slow for npm run eval on every commit, so they are left out of it. Same rules as scored.json: the list only grows, and eval:slow must pass before a part is signed off.",
+  "pairs": []
+}
