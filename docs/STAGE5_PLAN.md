@@ -487,11 +487,16 @@ roots per pixel), and well tested in screenshot tools. (d) is better but about
 ten times slower on 12 MP. Each pixel's value is normalised so 0 is identical
 and 1 is black against white, after the transparency rule of 3.2.
 
-**Neighbourhood tolerance:** a pixel counts as changed only if it differs from
-every pixel in the 3 × 3 neighbourhood of the matching place in the other
-picture. This removes the one-pixel seams that resampling and anti-aliasing
-leave along every edge after a resize, scale or rotation, without hiding real
-edits, which are wider than one pixel.
+**Neighbourhood tolerance (as built in Part C, SPEC decision 102):** only when
+the new picture was resampled (the same-frame step; in Part D, the alignment
+transform), a pixel counts as changed only if, both ways, it differs from every
+pixel in the 3 × 3 neighbourhood of the matching place in the other picture.
+This removes the one-pixel seams that resampling leaves along every edge after
+a resize, scale or rotation, but it also hides an edit thinner than 3 pixels
+in a resampled picture (known limit). Two pictures of the same size are
+compared pixel to pixel with no tolerance, so a line one pixel wide is found.
+When either picture is a JPEG, colour is compared over 2 × 2 blocks (SPEC
+decision 106).
 
 **Default:** the difference map stores this value as a byte. The slider sets
 the cut-off. What the default means, in plain words: "a pixel counts as changed
@@ -661,6 +666,13 @@ development machine. Part B records the measured decode times.
 PNG is decoded in plain JavaScript (`fast-png`), measured at 1.4 to 1.7 s per
 12 MP file, so a 12 MP PNG pair may take up to 3.5 s to decode, over the
 1.5 s above. The 1.5 s decode budget stands for JPEG and WebP.
+
+**Known miss (Part C).** Reading a 50 MP PNG takes about 10 s in Node (decode
+5.9 s + reduction 4.5 s, as measured in B1), so a 50 MP pair takes about 23 s
+against the 12 s above (`img-22`: 31.7 s in `npm run eval:slow`, compare,
+group and crops 3.3 s of it). Not fixed in Part C; a Stage 10 speed item in
+`docs/ROADMAP.md`. `img-22` is scored by `npm run eval:slow`
+(`answer-key/scored-slow.json`), not by `npm run check`.
 
 ### 3.14 Reuse in Stage 6
 

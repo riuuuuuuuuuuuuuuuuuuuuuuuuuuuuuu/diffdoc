@@ -319,6 +319,8 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 
 **Speed.** Show the first changes quickly, keep long lists smooth, load heavy tools only when needed, and set clear limits for phones. Before a heavy job on a phone (above about 100 pages or 25 megapixels; locked decision 5), show "This is a big comparison for a phone and may take a few minutes." with Continue and Cancel (spec section 8). Comparing two 300-page Word files with about 15,000 blocks takes about 6 seconds on the development machine; make it faster and check it on a phone. Serve pdf.js character maps from our own site if needed, and check the PDF reader in the browser worker in Firefox and Safari.
 
+**Speed, pictures (Stage 5 Part C known miss).** Reading a 50 megapixel PNG takes about 10 s in Node (decode about 5.9 s, reduction about 4.5 s), so a 50 megapixel pair takes about 23 s against the 12 s of the Stage 5 plan (section 3.13); make PNG decoding and reduction faster.
+
 **Safety.** Protect against broken or harmful files: fake file types, booby-trapped Word files, SVGs with hidden code. Files DiffDoc can't open — damaged files and password-protected PDFs and Word files, which are out of scope for V1 — get a clear message naming the reason.
 
 **Done when:** no file data leaves the device, harmful test files are handled safely, and speed targets are met.
@@ -338,7 +340,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
   - Collect feedback, then open it to everyone.
   - Lead the launch message with the privacy promise and the all-in-one angle.
 - **Preview link, deploy and CI:** every change gets a preview link and is checked in CI. Needs a GitHub remote; until then the local pre-commit hook does the check.
-- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97). No new result-screen notices.
+- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture) and 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened)). No new result-screen notices.
 
 ---
 
