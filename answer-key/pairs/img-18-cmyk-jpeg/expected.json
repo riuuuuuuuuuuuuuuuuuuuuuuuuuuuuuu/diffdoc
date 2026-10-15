@@ -1,0 +1,46 @@
+{
+  "id": "img-18-cmyk-jpeg",
+  "category": "Images",
+  "specRow": "CMYK JPEG, one shape recoloured",
+  "tests": "CMYK",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 41506
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 41214
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · top right",
+      "box": {
+        "x": 560,
+        "y": 70,
+        "w": 160,
+        "h": 110
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Both files are CMYK JPEGs (quality 92) of the same scene; the blue rectangle turns orange in new.jpg. The browser converts CMYK to RGB, so the colours differ between browsers; both files are converted the same way."
+  ],
+  "decisions": [
+    "Stage 5 decision 97"
+  ]
+}

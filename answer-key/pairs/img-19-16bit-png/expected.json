@@ -1,0 +1,33 @@
+{
+  "id": "img-19-16bit-png",
+  "category": "Images",
+  "specRow": "16-bit PNG against the 8-bit PNG",
+  "tests": "Bit depth",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 6806
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 4400
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "old.png stores 16 bits a channel (each value v as v x 257); new.png is the same picture at 8 bits. Rounded to 8 bits, every pixel is equal."
+  ],
+  "decisions": [
+    "Stage 5 decision 97"
+  ]
+}

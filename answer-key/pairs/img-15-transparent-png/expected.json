@@ -1,0 +1,46 @@
+{
+  "id": "img-15-transparent-png",
+  "category": "Images",
+  "specRow": "Transparent PNG, one shape recoloured",
+  "tests": "Transparency",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4242
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 4843
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · top right",
+      "box": {
+        "x": 560,
+        "y": 70,
+        "w": 160,
+        "h": 110
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Both files have a fully transparent background. The colour stored under the transparent pixels is black in old.png and magenta in new.png, everywhere: fully transparent pixels compare equal whatever colour they hide. Only the blue rectangle, turned orange, is a change."
+  ],
+  "decisions": [
+    "Stage 5 decision 97"
+  ]
+}

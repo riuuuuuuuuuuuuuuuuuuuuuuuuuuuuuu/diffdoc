@@ -1,0 +1,44 @@
+{
+  "id": "img-16-one-pixel",
+  "category": "Images",
+  "specRow": "One-pixel picture, colour changed",
+  "tests": "Smallest picture",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 69
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 69
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · centre",
+      "box": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "A 1 x 1 picture whose only pixel changes from blue to orange."
+  ],
+  "decisions": []
+}

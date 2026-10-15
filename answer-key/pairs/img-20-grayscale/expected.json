@@ -1,0 +1,33 @@
+{
+  "id": "img-20-grayscale",
+  "category": "Images",
+  "specRow": "Grayscale PNG against the same picture in RGB",
+  "tests": "Grayscale",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 3142
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 4365
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "old.png is a one-channel grayscale PNG; new.png is the same gray values stored as RGB."
+  ],
+  "decisions": [
+    "Stage 5 decision 97"
+  ]
+}

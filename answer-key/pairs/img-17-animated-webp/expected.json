@@ -1,0 +1,36 @@
+{
+  "id": "img-17-animated-webp",
+  "category": "Images",
+  "specRow": "Animated WebP, same first frame",
+  "tests": "Animation",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.webp",
+      "bytes": 11042
+    },
+    "new": {
+      "name": "new.webp",
+      "bytes": 11342
+    }
+  },
+  "options": {},
+  "notices": [
+    "Only the first frame of an animated image is compared."
+  ],
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "Two-frame animated WebPs. The first frames are the same picture; the second frames differ (the rectangle turns orange in one, the circle teal in the other). Only the first frame is compared, so there are no changes, and the result shows the first-frame notice."
+  ],
+  "decisions": [
+    "Stage 5 decision 91"
+  ]
+}

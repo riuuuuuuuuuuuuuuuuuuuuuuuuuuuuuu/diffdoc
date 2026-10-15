@@ -1,0 +1,33 @@
+{
+  "id": "img-21-colour-profile",
+  "category": "Images",
+  "specRow": "sRGB against Display P3 with its profile",
+  "tests": "Colour profile",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4400
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 4716
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "old.png stores sRGB values and no profile. new.png stores the same colours as Display P3 values, with a Display P3 profile (three colorants and the sRGB curve). Converted to sRGB, every pixel is within one level of old.png."
+  ],
+  "decisions": [
+    "Stage 5 decision 97"
+  ]
+}

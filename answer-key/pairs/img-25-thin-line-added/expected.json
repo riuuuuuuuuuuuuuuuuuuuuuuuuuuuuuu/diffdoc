@@ -1,0 +1,46 @@
+{
+  "id": "img-25-thin-line-added",
+  "category": "Images",
+  "specRow": "Thin line added on plain background",
+  "tests": "Thin edits",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 2791
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 2810
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Area added",
+      "contentType": "Image",
+      "location": "Area 1 · centre",
+      "box": {
+        "x": 400,
+        "y": 100,
+        "w": 2,
+        "h": 400
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "A dark vertical line 2 pixels wide and 400 tall appears on a plain background. Same size, nothing resampled, so it is compared pixel to pixel and must be found."
+  ],
+  "decisions": [
+    "Stage 5 decision 102"
+  ]
+}

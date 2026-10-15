@@ -143,9 +143,8 @@ const FOR_LATER = {
   'docx-05-': 'Stage 6', // images inside Word files
   'pdf-04-': 'Stage 6', 'pdf-05-': 'Stage 6', 'pdf-06-': 'Stage 6', 'pdf-07-': 'Stage 6', // PDF pages and layout
   'pdf-09-': 'Stage 7', 'pdf-10-': 'Stage 7', 'pdf-11-': 'Stage 7', // scanned pages (OCR)
-  // Pictures, a part at a time (docs/STAGE5_PLAN.md section 4). Part B2 scores img-09, -11, -12, -14 and the two unsafe pairs.
-  'img-01-': 'Stage 5', 'img-02-': 'Stage 5', 'img-03-': 'Stage 5', 'img-04-': 'Stage 5', 'img-05-': 'Stage 5',
-  'img-06-': 'Stage 5', 'img-07-': 'Stage 5', 'img-08-': 'Stage 5', 'img-10-': 'Stage 5',
+  // Pictures, a part at a time (docs/STAGE5_PLAN.md section 4). Shift, scale and rotation wait for Part D.
+  'img-05-': 'Stage 5', 'img-06-': 'Stage 5', 'img-07-': 'Stage 5', 'img-08-': 'Stage 5',
   'svg-': 'Stage 6',
   'unsafe-04-': 'Stage 6', // SVG cleaned before anything else
 };

@@ -1639,6 +1639,267 @@ def gen_images_extra():
                 "the page (PRV-7)."])
 
 
+MSG_ANIMATED = "Only the first frame of an animated image is compared."
+MSG_REDUCED = ("This image is larger than 50 megapixels, so it was compared at reduced size. "
+               "Very small changes may not show.")
+
+
+def png_chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+
+def png16_bytes(img):
+    """A 16-bit RGB PNG (48 bits a pixel), written by hand: Pillow cannot write one.
+    Each 8-bit value v becomes v * 257, which reads back as exactly v."""
+    w, h = img.size
+    px = img.convert("RGB").tobytes()
+    rows = bytearray()
+    for y in range(h):
+        rows.append(0)
+        for v in px[y * w * 3:(y + 1) * w * 3]:
+            rows += struct.pack(">H", v * 257)
+    return (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 16, 2, 0, 0, 0))
+            + png_chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + png_chunk(b"IEND", b""))
+
+
+def mat_mul(a, b):
+    return [[sum(a[r][k] * b[k][c] for k in range(3)) for c in range(len(b[0]))] for r in range(3)]
+
+
+def mat_inv(m):
+    (a, b, c), (d, e, f), (g, h, i) = m
+    A, B, C = e * i - f * h, -(d * i - f * g), d * h - e * g
+    det = a * A + b * B + c * C
+    return [[A / det, -(b * i - c * h) / det, (b * f - c * e) / det],
+            [B / det, (a * i - c * g) / det, -(a * f - c * d) / det],
+            [C / det, -(a * h - b * g) / det, (a * e - b * d) / det]]
+
+
+def s15(v):
+    return round(v * 65536) / 65536
+
+
+def display_p3_to_xyz_d50():
+    """Display P3 (P3 primaries, D65 white) to XYZ, adapted to D50 with Bradford, as an ICC profile stores it."""
+    def xyz(x, y):
+        return [x / y, 1.0, (1 - x - y) / y]
+    prim = [xyz(0.680, 0.320), xyz(0.265, 0.690), xyz(0.150, 0.060)]
+    m = [[prim[c][r] for c in range(3)] for r in range(3)]
+    d65, d50 = xyz(0.3127, 0.3290), [0.96422, 1.0, 0.82521]
+    s = mat_mul(mat_inv(m), [[v] for v in d65])
+    m = [[m[r][c] * s[c][0] for c in range(3)] for r in range(3)]
+    brad = [[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367], [0.0389, -0.0685, 1.0296]]
+    src, dst = mat_mul(brad, [[v] for v in d65]), mat_mul(brad, [[v] for v in d50])
+    scale = [[dst[r][0] / src[r][0] if r == c else 0 for c in range(3)] for r in range(3)]
+    adapt = mat_mul(mat_inv(brad), mat_mul(scale, brad))
+    return [[s15(v) for v in row] for row in mat_mul(adapt, m)]
+
+
+# sRGB's colorants adapted to D50, the same numbers packages/engine/src/readers/raster/icc.ts uses.
+SRGB_TO_XYZ_D50 = [[0.4360747, 0.3850649, 0.1430804], [0.2225045, 0.7168786, 0.0606169],
+                   [0.0139322, 0.0971045, 0.7141733]]
+
+
+def srgb_to_linear(v):
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def linear_to_srgb(v):
+    return 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+
+
+def display_p3_icc(matrix):
+    """A small ICC v4 display profile: three XYZ colorants, the sRGB curve as a parametric
+    curve (shared by the three channels), white point, description and copyright."""
+    def mluc(text):
+        body = text.encode("utf-16-be")
+        return b"mluc" + bytes(4) + struct.pack(">II", 1, 12) + b"enUS" + struct.pack(">II", len(body), 28) + body
+
+    def xyz(v):
+        return b"XYZ " + bytes(4) + b"".join(struct.pack(">i", round(c * 65536)) for c in v)
+
+    para = b"para" + bytes(4) + struct.pack(">HH", 3, 0) + b"".join(
+        struct.pack(">i", round(v * 65536)) for v in (2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045))
+    tags = [(b"desc", mluc("Display P3 (DiffDoc answer key)")), (b"cprt", mluc("No copyright, use freely")),
+            (b"wtpt", xyz([0.9642, 1.0, 0.8249])),
+            (b"rXYZ", xyz([matrix[r][0] for r in range(3)])), (b"gXYZ", xyz([matrix[r][1] for r in range(3)])),
+            (b"bXYZ", xyz([matrix[r][2] for r in range(3)])), (b"rTRC", para)]
+    table_end = 128 + 4 + 12 * (len(tags) + 2)
+    entries, data, offsets = [], b"", {}
+    for sig, body in tags:
+        offsets[sig] = (table_end + len(data), len(body))
+        data += body + bytes(-len(body) % 4)
+    for sig, _ in tags:
+        entries.append(sig + struct.pack(">II", *offsets[sig]))
+    for sig in (b"gTRC", b"bTRC"):  # the three curves share one tag
+        entries.append(sig + struct.pack(">II", *offsets[b"rTRC"]))
+    size = table_end + len(data)
+    header = (struct.pack(">I", size) + bytes(4) + struct.pack(">I", 0x04300000) + b"mntrRGB XYZ "
+              + struct.pack(">6H", 2026, 1, 1, 0, 0, 0) + b"acsp" + bytes(4 * 4 + 8 + 4)
+              + b"".join(struct.pack(">i", round(c * 65536)) for c in (0.9642, 1.0, 0.8249)) + bytes(4 + 16 + 28))
+    assert len(header) == 128
+    return header + struct.pack(">I", len(entries)) + b"".join(entries) + data
+
+
+def gen_images_part_c():
+    """Pairs added in Stage 5 Part C (docs/STAGE5_PLAN.md section 4.2, and img-25)."""
+    cat = "Images"
+    whole = "Whole file"
+    base = scene()
+
+    box = (300, 60, 140, 90)
+    added = scene()
+    x, y, w, h = box
+    ImageDraw.Draw(added).rectangle([x, y, x + w - 1, y + h - 1], fill=(20, 140, 160))
+    emit("img-13-area-added", cat, "Shape added on plain background", "Area added", "find-it",
+         ("old.png", png_bytes(base)), ("new.png", png_bytes(added)),
+         {"changes": [area("Area added", 1, box, SIZE)]},
+         notes=["A teal rectangle appears where the background was plain."])
+
+    def transparent_scene(hidden, overrides=None):
+        img = Image.new("RGBA", SIZE, hidden + (0,))
+        d = ImageDraw.Draw(img)
+        for name, s in SCENE.items():
+            fill = (overrides or {}).get(name, s["fill"]) + (255,)
+            if name == "circle":
+                x, y, w, h = s["box"]
+                d.ellipse([x, y, x + w - 1, y + h - 1], fill=fill)
+            elif "box" in s:
+                x, y, w, h = s["box"]
+                d.rectangle([x, y, x + w - 1, y + h - 1], fill=fill)
+            else:
+                d.polygon(s["pts"], fill=fill)
+        return img
+
+    old_t, new_t = transparent_scene((0, 0, 0)), transparent_scene((255, 0, 255), {"rect": (240, 140, 30)})
+    assert old_t.getpixel((0, 0)) == (0, 0, 0, 0) and new_t.getpixel((0, 0)) == (255, 0, 255, 0)
+    emit("img-15-transparent-png", cat, "Transparent PNG, one shape recoloured", "Transparency", "find-it",
+         ("old.png", png_bytes(old_t)), ("new.png", png_bytes(new_t)),
+         {"changes": [area("Area changed", 1, shape_box("rect"), SIZE)]},
+         notes=["Both files have a fully transparent background. The colour stored under the "
+                "transparent pixels is black in old.png and magenta in new.png, everywhere: "
+                "fully transparent pixels compare equal whatever colour they hide. Only the "
+                "blue rectangle, turned orange, is a change."],
+         decisions=["Stage 5 decision 97"])
+
+    emit("img-16-one-pixel", cat, "One-pixel picture, colour changed", "Smallest picture", "find-it",
+         ("old.png", png_bytes(Image.new("RGB", (1, 1), (30, 111, 217)))),
+         ("new.png", png_bytes(Image.new("RGB", (1, 1), (240, 140, 30)))),
+         {"changes": [area("Area changed", 1, (0, 0, 1, 1), (1, 1))]},
+         notes=["A 1 x 1 picture whose only pixel changes from blue to orange."])
+
+    def animated(second):
+        frames = [base, scene(second)]
+        buf = io.BytesIO()
+        frames[0].save(buf, "WEBP", save_all=True, append_images=frames[1:], lossless=True, exact=True,
+                       duration=500, loop=0)
+        return buf.getvalue()
+
+    old_anim, new_anim = animated({"rect": (240, 140, 30)}), animated({"circle": (20, 160, 160)})
+    for data in (old_anim, new_anim):
+        anim = Image.open(io.BytesIO(data))
+        assert anim.is_animated and anim.n_frames == 2
+    assert old_anim != new_anim
+    emit("img-17-animated-webp", cat, "Animated WebP, same first frame", "Animation", "leave-alone",
+         ("old.webp", old_anim), ("new.webp", new_anim),
+         {"notices": [MSG_ANIMATED]},
+         notes=["Two-frame animated WebPs. The first frames are the same picture; the second "
+                "frames differ (the rectangle turns orange in one, the circle teal in the other). "
+                "Only the first frame is compared, so there are no changes, and the result shows "
+                "the first-frame notice."],
+         decisions=["Stage 5 decision 91"])
+
+    def cmyk_jpeg(img):
+        buf = io.BytesIO()
+        img.convert("CMYK").save(buf, "JPEG", quality=92)
+        return buf.getvalue()
+
+    old_cmyk, new_cmyk = cmyk_jpeg(base), cmyk_jpeg(scene({"rect": (240, 140, 30)}))
+    assert Image.open(io.BytesIO(old_cmyk)).mode == "CMYK"
+    emit("img-18-cmyk-jpeg", cat, "CMYK JPEG, one shape recoloured", "CMYK", "find-it",
+         ("old.jpg", old_cmyk), ("new.jpg", new_cmyk),
+         {"changes": [area("Area changed", 1, shape_box("rect"), SIZE)]},
+         notes=["Both files are CMYK JPEGs (quality 92) of the same scene; the blue rectangle "
+                "turns orange in new.jpg. The browser converts CMYK to RGB, so the colours differ "
+                "between browsers; both files are converted the same way."],
+         decisions=["Stage 5 decision 97"])
+
+    emit("img-19-16bit-png", cat, "16-bit PNG against the 8-bit PNG", "Bit depth", "leave-alone",
+         ("old.png", png16_bytes(base)), ("new.png", png_bytes(base)), {},
+         notes=["old.png stores 16 bits a channel (each value v as v x 257); new.png is the same "
+                "picture at 8 bits. Rounded to 8 bits, every pixel is equal."],
+         decisions=["Stage 5 decision 97"])
+
+    gray = base.convert("L")
+    emit("img-20-grayscale", cat, "Grayscale PNG against the same picture in RGB", "Grayscale",
+         "leave-alone", ("old.png", png_bytes(gray)), ("new.png", png_bytes(gray.convert("RGB"))), {},
+         notes=["old.png is a one-channel grayscale PNG; new.png is the same gray values stored "
+                "as RGB."],
+         decisions=["Stage 5 decision 97"])
+
+    p3 = display_p3_to_xyz_d50()
+    to_p3 = mat_mul(mat_inv(p3), SRGB_TO_XYZ_D50)
+
+    def as_p3(rgb):
+        lin = [srgb_to_linear(v / 255) for v in rgb]
+        out = [sum(to_p3[r][c] * lin[c] for c in range(3)) for r in range(3)]
+        return tuple(round(linear_to_srgb(min(1.0, max(0.0, v))) * 255) for v in out)
+
+    colours = {c: as_p3(c) for _, c in base.getcolors(4096)}
+    p3_img = Image.new("RGB", SIZE)
+    raw = base.tobytes()
+    p3_img.putdata([colours[tuple(raw[i:i + 3])] for i in range(0, len(raw), 3)])
+    assert p3_img.getpixel((600, 100)) != base.getpixel((600, 100))
+    buf = io.BytesIO()
+    p3_img.save(buf, "PNG", icc_profile=display_p3_icc(p3))
+    emit("img-21-colour-profile", cat, "sRGB against Display P3 with its profile", "Colour profile",
+         "leave-alone", ("old.png", png_bytes(base)), ("new.png", buf.getvalue()), {},
+         notes=["old.png stores sRGB values and no profile. new.png stores the same colours as "
+                "Display P3 values, with a Display P3 profile (three colorants and the sRGB curve). "
+                "Converted to sRGB, every pixel is within one level of old.png."],
+         decisions=["Stage 5 decision 97"])
+
+    big = (8200, 6200)
+    shape = (3000, 2200, 2200, 1800)
+
+    def huge(fill):
+        img = Image.new("RGB", big, BG)
+        x, y, w, h = shape
+        ImageDraw.Draw(img).rectangle([x, y, x + w - 1, y + h - 1], fill=fill)
+        buf = io.BytesIO()
+        img.save(buf, "PNG", compress_level=9)
+        return buf.getvalue()
+
+    old_big, new_big = huge((30, 111, 217)), huge((240, 140, 30))
+    emit("img-22-over-50mp", cat, "Pictures over 50 megapixels", "Large pictures", "find-it",
+         ("old.png", old_big), ("new.png", new_big),
+         {"changes": [area("Area changed", 1, shape, big)], "notices": [MSG_REDUCED]},
+         notes=["8200 x 6200 pixels (50.84 megapixels) each, over the 50 megapixel limit, so both are "
+                "compared at reduced size with the notice. Flat colour, so the files are small. The "
+                "blue rectangle turns orange. The box is in real pixels; File details show 8200 x 6200."],
+         decisions=["Stage 5 decision 99"])
+
+    buf = io.BytesIO()
+    base.save(buf, "JPEG", quality=95)
+    emit("img-23-jpg-vs-png", cat, "JPG against PNG, same picture", "Cross-format", "find-it",
+         ("old.jpg", buf.getvalue()), ("new.png", png_bytes(base)),
+         {"changes": [change("Format changed", "Metadata", whole, oldValue="JPG", newValue="PNG")]},
+         notes=["old.jpg is the scene saved as JPEG at quality 95; new.png is the same scene. "
+                "Only compression noise differs in the pixels."])
+
+    plain = Image.new("RGB", SIZE, BG)
+    line = (400, 100, 2, 400)
+    lined = plain.copy()
+    x, y, w, h = line
+    ImageDraw.Draw(lined).rectangle([x, y, x + w - 1, y + h - 1], fill=(40, 40, 40))
+    emit("img-25-thin-line-added", cat, "Thin line added on plain background", "Thin edits", "find-it",
+         ("old.png", png_bytes(plain)), ("new.png", png_bytes(lined)),
+         {"changes": [area("Area added", 1, line, SIZE)]},
+         notes=["A dark vertical line 2 pixels wide and 400 tall appears on a plain background. "
+                "Same size, nothing resampled, so it is compared pixel to pixel and must be found."],
+         decisions=["Stage 5 decision 102"])
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -1652,7 +1913,8 @@ def main():
     gen_unsafe_extra()
     gen_real()
     gen_images_extra()
-    assert len(INDEX) == 58, len(INDEX)
+    gen_images_part_c()
+    assert len(INDEX) == 69, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

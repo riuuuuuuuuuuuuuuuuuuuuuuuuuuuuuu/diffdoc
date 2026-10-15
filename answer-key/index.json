@@ -1,9 +1,9 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 58,
+  "pairCount": 69,
   "kinds": {
-    "find-it": 41,
-    "leave-alone": 8,
+    "find-it": 48,
+    "leave-alone": 12,
     "safety": 9
   },
   "pairs": [
@@ -586,6 +586,116 @@
       "new": "pairs/unsafe-09-damaged-image/new.png",
       "expected": "pairs/unsafe-09-damaged-image/expected.json",
       "changeCount": 0
+    },
+    {
+      "id": "img-13-area-added",
+      "category": "Images",
+      "specRow": "Shape added on plain background",
+      "kind": "find-it",
+      "old": "pairs/img-13-area-added/old.png",
+      "new": "pairs/img-13-area-added/new.png",
+      "expected": "pairs/img-13-area-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-15-transparent-png",
+      "category": "Images",
+      "specRow": "Transparent PNG, one shape recoloured",
+      "kind": "find-it",
+      "old": "pairs/img-15-transparent-png/old.png",
+      "new": "pairs/img-15-transparent-png/new.png",
+      "expected": "pairs/img-15-transparent-png/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-16-one-pixel",
+      "category": "Images",
+      "specRow": "One-pixel picture, colour changed",
+      "kind": "find-it",
+      "old": "pairs/img-16-one-pixel/old.png",
+      "new": "pairs/img-16-one-pixel/new.png",
+      "expected": "pairs/img-16-one-pixel/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-17-animated-webp",
+      "category": "Images",
+      "specRow": "Animated WebP, same first frame",
+      "kind": "leave-alone",
+      "old": "pairs/img-17-animated-webp/old.webp",
+      "new": "pairs/img-17-animated-webp/new.webp",
+      "expected": "pairs/img-17-animated-webp/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "img-18-cmyk-jpeg",
+      "category": "Images",
+      "specRow": "CMYK JPEG, one shape recoloured",
+      "kind": "find-it",
+      "old": "pairs/img-18-cmyk-jpeg/old.jpg",
+      "new": "pairs/img-18-cmyk-jpeg/new.jpg",
+      "expected": "pairs/img-18-cmyk-jpeg/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-19-16bit-png",
+      "category": "Images",
+      "specRow": "16-bit PNG against the 8-bit PNG",
+      "kind": "leave-alone",
+      "old": "pairs/img-19-16bit-png/old.png",
+      "new": "pairs/img-19-16bit-png/new.png",
+      "expected": "pairs/img-19-16bit-png/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "img-20-grayscale",
+      "category": "Images",
+      "specRow": "Grayscale PNG against the same picture in RGB",
+      "kind": "leave-alone",
+      "old": "pairs/img-20-grayscale/old.png",
+      "new": "pairs/img-20-grayscale/new.png",
+      "expected": "pairs/img-20-grayscale/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "img-21-colour-profile",
+      "category": "Images",
+      "specRow": "sRGB against Display P3 with its profile",
+      "kind": "leave-alone",
+      "old": "pairs/img-21-colour-profile/old.png",
+      "new": "pairs/img-21-colour-profile/new.png",
+      "expected": "pairs/img-21-colour-profile/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "img-22-over-50mp",
+      "category": "Images",
+      "specRow": "Pictures over 50 megapixels",
+      "kind": "find-it",
+      "old": "pairs/img-22-over-50mp/old.png",
+      "new": "pairs/img-22-over-50mp/new.png",
+      "expected": "pairs/img-22-over-50mp/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-23-jpg-vs-png",
+      "category": "Images",
+      "specRow": "JPG against PNG, same picture",
+      "kind": "find-it",
+      "old": "pairs/img-23-jpg-vs-png/old.jpg",
+      "new": "pairs/img-23-jpg-vs-png/new.png",
+      "expected": "pairs/img-23-jpg-vs-png/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-25-thin-line-added",
+      "category": "Images",
+      "specRow": "Thin line added on plain background",
+      "kind": "find-it",
+      "old": "pairs/img-25-thin-line-added/old.png",
+      "new": "pairs/img-25-thin-line-added/new.png",
+      "expected": "pairs/img-25-thin-line-added/expected.json",
+      "changeCount": 1
     }
   ]
 }

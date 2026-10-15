@@ -1,0 +1,40 @@
+{
+  "id": "img-23-jpg-vs-png",
+  "category": "Images",
+  "specRow": "JPG against PNG, same picture",
+  "tests": "Cross-format",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 20122
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 4400
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Format changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "oldValue": "JPG",
+      "newValue": "PNG"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "old.jpg is the scene saved as JPEG at quality 95; new.png is the same scene. Only compression noise differs in the pixels."
+  ],
+  "decisions": []
+}

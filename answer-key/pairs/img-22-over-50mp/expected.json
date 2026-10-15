@@ -1,0 +1,49 @@
+{
+  "id": "img-22-over-50mp",
+  "category": "Images",
+  "specRow": "Pictures over 50 megapixels",
+  "tests": "Large pictures",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 163297
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 163296
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · centre",
+      "box": {
+        "x": 3000,
+        "y": 2200,
+        "w": 2200,
+        "h": 1800
+      }
+    }
+  ],
+  "notices": [
+    "This image is larger than 50 megapixels, so it was compared at reduced size. Very small changes may not show."
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "8200 x 6200 pixels (50.84 megapixels) each, over the 50 megapixel limit, so both are compared at reduced size with the notice. Flat colour, so the files are small. The blue rectangle turns orange. The box is in real pixels; File details show 8200 x 6200."
+  ],
+  "decisions": [
+    "Stage 5 decision 99"
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "id": "img-13-area-added",
+  "category": "Images",
+  "specRow": "Shape added on plain background",
+  "tests": "Area added",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4400
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 4432
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Area added",
+      "contentType": "Image",
+      "location": "Area 1 · top centre",
+      "box": {
+        "x": 300,
+        "y": 60,
+        "w": 140,
+        "h": 90
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "A teal rectangle appears where the background was plain."
+  ],
+  "decisions": []
+}

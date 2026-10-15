@@ -35,6 +35,21 @@
     "img-12-camera-data-edited",
     "img-14-resolution-changed",
     "unsafe-08-pixel-bomb",
-    "unsafe-09-damaged-image"
+    "unsafe-09-damaged-image",
+    "img-01-one-area-edited",
+    "img-02-several-areas-edited",
+    "img-03-object-removed",
+    "img-04-resaved-jpg",
+    "img-10-orientation",
+    "img-13-area-added",
+    "img-15-transparent-png",
+    "img-16-one-pixel",
+    "img-17-animated-webp",
+    "img-18-cmyk-jpeg",
+    "img-19-16bit-png",
+    "img-20-grayscale",
+    "img-21-colour-profile",
+    "img-23-jpg-vs-png",
+    "img-25-thin-line-added"
   ]
 }
