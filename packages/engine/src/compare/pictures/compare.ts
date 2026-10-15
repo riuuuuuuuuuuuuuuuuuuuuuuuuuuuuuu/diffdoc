@@ -18,6 +18,8 @@ export interface PictureOptions {
    */
   readonly oldSize?: Size;
   readonly newSize?: Size;
+  /** Either picture stores its colour at half size (a JPEG, 4:2:0): colour is compared over 2 × 2 blocks (SPEC decision 106). */
+  readonly colourInBlocks?: boolean;
   /** Called between steps and every few hundred rows; throws to stop. */
   readonly checkCancel?: () => void;
 }
@@ -65,7 +67,7 @@ export function comparePictures(oldPicture: Raster, newPicture: Raster, options:
   const checkCancel = options.checkCancel ?? (() => {});
   const cutoff = options.sensitivity ?? SENSITIVITY;
   const frame = frameFor(oldPicture, newPicture);
-  const map = differenceMap(oldPicture, newPicture, frame, checkCancel);
+  const map = differenceMap(oldPicture, newPicture, frame, checkCancel, options.colourInBlocks ?? false);
   checkCancel();
   const oldAt = reader(oldPicture), newAt = framedReader(newPicture, frame);
   const mask = changedMask(oldPicture, newPicture, frame, map, cutoffByte(cutoff), checkCancel);

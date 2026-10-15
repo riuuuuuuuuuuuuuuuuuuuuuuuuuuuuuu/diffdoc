@@ -182,6 +182,44 @@ function sameSizeMap(o32: Uint32Array, n32: Uint32Array, map: Uint8Array, w: num
   }
 }
 
+/**
+ * The difference map of two pictures of the same size when either came from a
+ * JPEG, whose colour is stored at half size (4:2:0): brightness (the Y part of
+ * the measure) pixel by pixel, colour (the I and Q parts) averaged over each
+ * aligned 2 × 2 block, so the colour a JPEG smears across a block edge is not
+ * a change. Transparency as in `distance`: I and Q of a grey are 0, so only Y
+ * differs between the two backgrounds.
+ */
+function chromaBlockMap(od: Uint8ClampedArray, nd: Uint8ClampedArray, map: Uint8Array, w: number, h: number, checkCancel: () => void): void {
+  const dy = new Float64Array(8); // Y over black and over white, for up to 4 pixels
+  for (let by = 0; by < h; by += 2) {
+    if (by % 256 === 0) checkCancel();
+    for (let bx = 0; bx < w; bx += 2) {
+      let di = 0, dq = 0, n = 0;
+      for (let y = by; y < Math.min(h, by + 2); y++) {
+        for (let x = bx; x < Math.min(w, bx + 2); x++, n++) {
+          const i = (y * w + x) * 4, oa = od[i + 3]!, na = nd[i + 3]!, fo = oa / 255, fn = na / 255;
+          const dr = od[i]! * fo - nd[i]! * fn, dg = od[i + 1]! * fo - nd[i + 1]! * fn, db = od[i + 2]! * fo - nd[i + 2]! * fn;
+          di += 0.59597799 * dr - 0.2741761 * dg - 0.32180189 * db;
+          dq += 0.21147017 * dr - 0.52261711 * dg + 0.31114694 * db;
+          const yb = 0.29889531 * dr + 0.58662247 * dg + 0.11448223 * db;
+          dy[n * 2] = yb;
+          dy[n * 2 + 1] = yb - (oa - na) * (0.29889531 + 0.58662247 + 0.11448223);
+        }
+      }
+      di /= n; dq /= n;
+      const colour = WI * di * di + WQ * dq * dq;
+      let k = 0;
+      for (let y = by; y < Math.min(h, by + 2); y++) {
+        for (let x = bx; x < Math.min(w, bx + 2); x++, k++) {
+          const s = WY * Math.max(dy[k * 2]! * dy[k * 2]!, dy[k * 2 + 1]! * dy[k * 2 + 1]!) + colour;
+          if (s >= ZERO) map[y * w + x] = s >= FULL ? 255 : ROOTS[(s * QUARTERS) | 0]!;
+        }
+      }
+    }
+  }
+}
+
 /** One byte per pixel of the old frame, row by row: the pixel's own difference, round(value × 255). */
 export interface DifferenceMap {
   readonly width: number;
@@ -191,12 +229,18 @@ export interface DifferenceMap {
 
 /**
  * The difference map of two pictures in the old picture's frame. `checkCancel`
- * is called every few hundred rows (plan 3.12).
+ * is called every few hundred rows (plan 3.12). `colourInBlocks`: either
+ * picture came from a JPEG (SPEC decision 106, `chromaBlockMap`); used only
+ * when nothing is resampled, where the tolerance already covers it.
  */
-export function differenceMap(oldPicture: Raster, newPicture: Raster, frame: Frame, checkCancel: () => void = () => {}): DifferenceMap {
+export function differenceMap(
+  oldPicture: Raster, newPicture: Raster, frame: Frame, checkCancel: () => void = () => {}, colourInBlocks = false,
+): DifferenceMap {
   const { width: w, height: h } = oldPicture;
   const map = new Uint8Array(w * h);
-  if (frame.scale === 1) {
+  if (frame.scale === 1 && colourInBlocks) {
+    chromaBlockMap(oldPicture.data, newPicture.data, map, w, h, checkCancel);
+  } else if (frame.scale === 1) {
     sameSizeMap(words(oldPicture), words(newPicture), map, w, h, checkCancel);
   } else {
     const oldAt = reader(oldPicture), newAt = framedReader(newPicture, frame);

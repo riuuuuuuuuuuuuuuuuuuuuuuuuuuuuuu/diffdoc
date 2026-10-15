@@ -198,3 +198,35 @@ test('the map stores each pixel difference as round(value × 255), transparent o
     assert.equal(map.data[p], Math.round(255 * pixelDifference(px(a), px(b))), `pixel ${p}`);
   }
 });
+
+/** RGB to YIQ and back (decision 100's matrix), for building a picture whose colour sits in 2 × 2 blocks. */
+const YIQ = [[0.29889531, 0.58662247, 0.11448223], [0.59597799, -0.2741761, -0.32180189], [0.21147017, -0.52261711, 0.31114694]];
+const toYiq = (c: readonly number[]) => YIQ.map((row) => row[0]! * c[0]! + row[1]! * c[1]! + row[2]! * c[2]!);
+function fromYiq(v: readonly number[]): Rgba {
+  // Cramer's rule on the 3 × 3 matrix.
+  const det = (m: number[][]) => m[0]![0]! * (m[1]![1]! * m[2]![2]! - m[1]![2]! * m[2]![1]!) - m[0]![1]! * (m[1]![0]! * m[2]![2]! - m[1]![2]! * m[2]![0]!) + m[0]![2]! * (m[1]![0]! * m[2]![1]! - m[1]![1]! * m[2]![0]!);
+  const d = det(YIQ);
+  const col = (k: number) => det(YIQ.map((row, r) => row.map((x, c) => (c === k ? v[r]! : x))));
+  return [Math.round(col(0) / d), Math.round(col(1) / d), Math.round(col(2) / d), 255];
+}
+
+test('JPEG colour in 2 × 2 blocks: colour spread within a block is no change; brightness and colour edits are (decision 106)', () => {
+  // A red shape whose left edge (x = 11) falls inside the block of columns 10 and 11.
+  const red: Rgba = [210, 50, 50, 255];
+  const a = paint(picture(40, 40), 11, 10, 10, 10, red);
+  // As a JPEG keeps it: each pixel's own brightness, the block's average colour.
+  const b = paint(picture(40, 40), 11, 10, 10, 10, red);
+  const [bg, fg] = [toYiq(BG), toYiq(red)];
+  for (let y = 10; y < 20; y++) {
+    b.data.set(fromYiq([bg[0]!, (bg[1]! + fg[1]!) / 2, (bg[2]! + fg[2]!) / 2]), (y * 40 + 10) * 4);
+    b.data.set(fromYiq([fg[0]!, (bg[1]! + fg[1]!) / 2, (bg[2]! + fg[2]!) / 2]), (y * 40 + 11) * 4);
+  }
+  assert.equal(comparePictures(a, b).findings.length, 1, 'pixel to pixel, the spread colour is a change');
+  assert.deepEqual(comparePictures(a, b, { colourInBlocks: true }).findings, []);
+  // A dark line one pixel wide changes brightness: still found.
+  const line = paint(picture(40, 40), 30, 5, 1, 20, [0, 0, 0, 255]);
+  assert.equal(comparePictures(picture(40, 40), line, { colourInBlocks: true }).findings.length, 1);
+  // A recoloured shape is still found.
+  const green = paint(picture(40, 40), 11, 10, 10, 10, [46, 158, 91, 255]);
+  assert.deepEqual(kinds(comparePictures(a, green, { colourInBlocks: true })), ['changed']);
+});

@@ -29,6 +29,7 @@ export function compareImagePixels(
   const comparison = comparePictures(oldPicture.pixels, newPicture.pixels, {
     oldSize: oldPicture.details.dimensions ?? oldPicture.pixels,
     newSize: newPicture.details.dimensions ?? newPicture.pixels,
+    colourInBlocks: oldPicture.format === 'jpg' || newPicture.format === 'jpg',
     ...(checkCancel ? { checkCancel } : {}),
   });
   return { cards: comparison.findings.map((f) => card(f, oldPicture, newPicture)), comparison };
