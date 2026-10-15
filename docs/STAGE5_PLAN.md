@@ -1,6 +1,26 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-14): Part B2 done, waiting for review. Part C not started.**
+**State (2026-10-15): Part C done, waiting for review. Part D not started.**
+Part C added the picture comparison (`src/compare/pictures/`: same frame,
+difference map, changed pixels, areas, crops), the area cards with crops, and
+numbered boxes on the development-only side-by-side; SPEC decisions 102 to
+106. 69 pairs in the key (48 find-it, 12 leave-alone, 9 safety); 50 scored by
+`npm run eval`, 0 missed, 0 false alarms; `img-22` scored by
+`npm run eval:slow` (31.7 s, see the known miss in 3.13). Tests: 362 engine,
+7 script and 18 web. Browser checks pass: the decoder check (default run) and
+the side-by-side with boxes on `img-02` (light), `img-03` (dark) and `img-01`
+(phone width).
+
+Compare and group (`comparePictures`, no crops) on a 12 MP pair (4000 × 3000,
+an edit of 300 × 200), development machine, against 0.5 s (3.13): a noisy pair
+(gradient plus ±3 levels of noise everywhere) compared pixel to pixel, 0.42 to
+0.49 s cold (first run in a new process), 0.25 to 0.36 s warm: within. A
+smooth pair (gradient and flat shapes), 0.17 to 0.18 s cold, 0.12 to 0.15 s
+warm: within. The noisy pair with a JPEG involved (colour in 2 × 2 blocks,
+decision 106), 0.72 to 0.74 s cold, 0.58 to 0.67 s warm: **missed**, by about
+0.1 to 0.25 s.
+
+Before Part C:
 Section 6 is answered: the answers are `docs/SPEC.md` "Stage 5 decisions" 89
 to 101 (SPEC decision 96 says 300 areas, not 100). Decision 101: Format,
 Dimensions and Resolution changed are Major; Metadata changed is Minor. `jpeg-js` missed the 3.13
@@ -232,7 +252,8 @@ decoding (bug fixes only, with a test).
 
 **Scores:** `img-01`, `img-02`, `img-03`, `img-04`, `img-10`, and new `img-13`,
 `img-15`, `img-16`, `img-17`, `img-18`, `img-19`, `img-20`, `img-21`,
-`img-22`, `img-23`.
+`img-22`, `img-23`, and `img-25-thin-line-added` (asked for by Rivon in Part C,
+SPEC decision 102). `img-22` is scored by `npm run eval:slow`.
 
 **Model: Opus.** The false-alarm and missed-change trade-offs live here
 (threshold, neighbourhood tolerance, merge distance, plain-region rule) and

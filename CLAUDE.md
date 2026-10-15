@@ -31,14 +31,18 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 5 (images) is in progress: Part B2 done, waiting for review. Part C
+**Stage 5 (images) is in progress: Part C done, waiting for review. Part D
 has not started; do not start it until the user says so.** The plan is
 `docs/STAGE5_PLAN.md`; its decisions are `docs/SPEC.md` "Stage 5 decisions" 89
-to 101. Done so far: the PNG, JPEG and WebP readers (Part B1) and the file-fact
+to 106. Done so far: the PNG, JPEG and WebP readers (Part B1); the file-fact
 cards (Format, Dimensions, Resolution, Metadata changed), the image branch in
 `compare.ts`, and the Dimensions and Resolution rows in File details (Part
-B2). There is no pixel comparison yet. Images stay OFF the production site
-until the end of Part E (decision 90); the dev server shows them with
+B2); the pixel comparison in `packages/engine/src/compare/pictures/`, the
+Area added, removed and changed cards with crops, and numbered boxes on the
+development-only side-by-side (Part C). No shift, scale or rotation yet (Part
+D). `npm run eval:slow` scores `img-22`; run it before a part is signed off.
+Images stay OFF the production site until the end of Part E (decision 90);
+the dev server shows them with
 `?pictures` (development only). Stages 1 to 4 are done. Decisions the answer
 key makes where the spec is silent are listed in `answer-key/README.md`.
 Decisions made during Stages 3 to 5 are in `docs/SPEC.md` under "Stage 3
