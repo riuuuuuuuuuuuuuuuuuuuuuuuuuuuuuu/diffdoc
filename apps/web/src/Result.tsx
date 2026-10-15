@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   MESSAGES, cardWhere, fileDetailRows, formatLocation, summarize, summaryLine,
-  type ChangeCard, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
+  type ChangeCard, type Raster, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FileIcon, InfoIcon, RedlineIcon, ShieldIcon } from './icons.tsx';
@@ -43,6 +43,32 @@ function targetId(card: ChangeCard, index: number, shown: Shown): string | undef
 }
 
 type Row = ViewRow | ViewTable | ViewBand;
+
+type AreaCard = Extract<ChangeCard, { label: 'Area added' | 'Area removed' | 'Area changed' }>;
+export const isArea = (card: ChangeCard): card is AreaCard =>
+  card.label === 'Area added' || card.label === 'Area removed' || card.label === 'Area changed';
+
+/** One crop (IMG-4), drawn into a canvas: no URL, so nothing the page's security policy must allow. */
+function Crop({ raster, label }: { raster: Raster; label: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const context = canvas.current?.getContext('2d');
+    if (!context) return;
+    context.putImageData(new ImageData(new Uint8ClampedArray(raster.data), raster.width, raster.height), 0, 0);
+  }, [raster]);
+  return <canvas ref={canvas} className="crop" width={raster.width} height={raster.height} role="img" aria-label={label} />;
+}
+
+/** SPEC 3.8: each area shows a small crop from the old and the new picture in the change list. */
+function Crops({ card }: { card: AreaCard }) {
+  const area = card.location.area;
+  return (
+    <span className="change__crops">
+      <span className="crop__side"><Crop raster={card.detail.crops.old} label={`Area ${area}, old picture`} /><span className="crop__name">Old</span></span>
+      <span className="crop__side"><Crop raster={card.detail.crops.new} label={`Area ${area}, new picture`} /><span className="crop__name">New</span></span>
+    </span>
+  );
+}
 
 /** Notices that say what is not compared (decisions 64 and 83): shown as quiet information, apart from the other messages. */
 const INFO_NOTICES: ReadonlySet<string> = new Set([
@@ -295,8 +321,11 @@ function FileDetailsPanel({ shown }: { shown: Shown }) {
   );
 }
 
-/** `devView`: the plain pictures of the development-only ?pictures switch (devPictures.tsx); undefined on the site. */
-export function Result({ shown, onBack, devView }: { shown: Shown; onBack: () => void; devView?: ReactNode }) {
+/**
+ * `devView`: the pictures of the development-only ?pictures switch (devPictures.tsx), given the change
+ * being looked at so its box stands out; undefined on the site.
+ */
+export function Result({ shown, onBack, devView }: { shown: Shown; onBack: () => void; devView?: ((current: number | undefined) => ReactNode) | undefined }) {
   const { changes } = shown;
   const [tab, setTab] = useState<Tab>('side');
   const [current, setCurrent] = useState<number | undefined>(undefined);
@@ -375,7 +404,7 @@ export function Result({ shown, onBack, devView }: { shown: Shown; onBack: () =>
           {verdict && <h2>{verdict}</h2>}
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>
           {infoLines}
-          {devView}
+          {devView?.(undefined)}
           <FileDetailsPanel shown={shown} />
         </section>
       ) : (
@@ -392,6 +421,7 @@ export function Result({ shown, onBack, devView }: { shown: Shown; onBack: () =>
                     <span className="change__label">{card.label}</span>
                     <span className="change__where">{cardWhere(card)}</span>
                     {explain(card) && <span className="change__detail">{explain(card)}</span>}
+                    {isArea(card) && <Crops card={card} />}
                   </button>
                 </li>
               ))}
@@ -428,7 +458,7 @@ export function Result({ shown, onBack, devView }: { shown: Shown; onBack: () =>
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
               {shown.view ? (tab === 'side'
                 ? <SideBySide rows={shown.view.rows} current={current} shown={shown} />
-                : <Redline rows={shown.view.rows} current={current} />) : devView}
+                : <Redline rows={shown.view.rows} current={current} />) : devView?.(current)}
             </div>
           </section>
         </div>

@@ -594,3 +594,34 @@ kbd {
   .pill--icon svg { display: none; }
   .topbar__home { display: none; }
 }
+
+/* Stage 5 Part C: the crops of an area card (IMG-4), old beside new. */
+.change__crops { grid-column: 2; display: flex; gap: 8px; margin-top: 6px; }
+.crop__side { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.crop { display: block; max-width: 96px; height: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); }
+.crop__name { color: var(--subtle); font-size: 0.75rem; }
+
+/* Development-only picture view: numbered area boxes over each picture (IMG-3). */
+.pic { position: relative; }
+.pic img { display: block; width: 100%; height: auto; border: 1px solid var(--border); }
+.pic-box { position: absolute; box-sizing: border-box; border: 2px solid; border-radius: 2px; pointer-events: none; }
+.pic-box--added { border-color: var(--green); }
+.pic-box--removed { border-color: var(--red); }
+.pic-box--modified { border-color: var(--dot-yellow); }
+.pic-box--current { border-width: 4px; box-shadow: 0 0 0 2px var(--surface); }
+.pic-box__number {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  transform: translateY(-100%);
+  padding: 0 5px;
+  border-radius: 4px 4px 4px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.pic-box--added .pic-box__number { background: var(--green-bg); color: var(--green); }
+.pic-box--removed .pic-box__number { background: var(--red-bg); color: var(--red); }
+.pic-box--modified .pic-box__number { background: var(--yellow-bg); color: var(--yellow); }
+.pic-box--current .pic-box__number { outline: 2px solid currentColor; }

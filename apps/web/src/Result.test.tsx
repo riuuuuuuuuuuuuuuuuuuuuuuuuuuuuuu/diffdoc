@@ -4,9 +4,10 @@
 // details and notices of that format put on top (typed), because reading a real
 // PDF or Word file here would be heavy and the screen only shows what it is given.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { MESSAGES, compareFiles, formatSize, type FileDetails } from '@diffdoc/engine';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MESSAGES, compareFiles, formatSize, type ChangeCard, type FileDetails, type Raster } from '@diffdoc/engine';
 import { Result, type Shown } from './Result.tsx';
+import { DevPictures } from './devPictures.tsx';
 
 // comparer.ts starts the comparison worker, which has no place in a DOM test.
 vi.mock('./comparer.ts', () => ({ formatSize }));
@@ -180,7 +181,57 @@ describe('the development picture view', () => {
     const without = show(shown);
     expect(screen.queryByLabelText('Development only: the two files as pictures')).toBeNull();
     without.unmount();
-    render(<Result shown={shown} onBack={() => {}} devView={<div aria-label="Development only: the two files as pictures">pictures</div>} />);
+    render(<Result shown={shown} onBack={() => {}} devView={() => <div aria-label="Development only: the two files as pictures">pictures</div>} />);
     expect(screen.getByLabelText('Development only: the two files as pictures')).toBeTruthy();
+  });
+});
+
+/** A picture result made by hand: Dimensions changed, then two areas with crops (Stage 5 Part C). */
+function areaResult(): Shown {
+  const crop = (w: number, h: number): Raster => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(200) });
+  const crops = { old: crop(40, 30), new: crop(40, 30) };
+  const changes: ChangeCard[] = [
+    { type: 'Modified', label: 'Format changed', contentType: 'Metadata', significance: 'Major', location: { kind: 'wholeFile' }, oldValue: 'PNG', newValue: 'JPG' },
+    { type: 'Modified', label: 'Area changed', contentType: 'Image', significance: 'Major', location: { kind: 'area', area: 1, position: 'top right' }, detail: { box: { x: 560, y: 70, width: 160, height: 110 }, crops } },
+    { type: 'Removed', label: 'Area removed', contentType: 'Image', significance: 'Major', location: { kind: 'area', area: 2, position: 'bottom left' }, detail: { box: { x: 91, y: 413, width: 118, height: 112 }, crops } },
+  ];
+  const details = (name: string, format: 'png' | 'jpg'): FileDetails => ({ name, sizeBytes: 48_000, format, dimensions: { width: 800, height: 600 } });
+  return { kind: 'result', changes, fileDetails: { old: details('old.png', 'png'), new: details('new.jpg', 'jpg') }, notices: [] };
+}
+
+describe('area cards (Stage 5 Part C)', () => {
+  // jsdom has no canvas: the crops draw nothing here, but are on the page.
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+  // Nor matchMedia or scrolling, which jumping to a change uses (NAV-1).
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+
+  it('each area card shows its label, its numbered location and a crop from the old and the new picture', () => {
+    show(areaResult());
+    const list = screen.getByRole('complementary', { name: 'Changes' }).querySelector('ol')!;
+    const cards = within(list).getAllByRole('button');
+    expect(cards.map((c) => c.querySelector('.change__label')?.textContent)).toEqual(['Format changed', 'Area changed', 'Area removed']);
+    expect(within(cards[1]!).getByText('Area 1 · top right')).toBeTruthy();
+    const crops = within(cards[1]!).getAllByRole('img');
+    expect(crops.map((c) => c.getAttribute('aria-label'))).toEqual(['Area 1, old picture', 'Area 1, new picture']);
+    expect(crops.map((c) => [c.getAttribute('width'), c.getAttribute('height')])).toEqual([['40', '30'], ['40', '30']]);
+    expect(within(cards[0]!).queryAllByRole('img')).toHaveLength(0);
+    expect(screen.getByText('3 changes detected')).toBeTruthy();
+  });
+
+  it('clicking a card hands its index to the picture view, which draws that box thicker', () => {
+    const seen: (number | undefined)[] = [];
+    const shown = areaResult();
+    render(<Result shown={shown} onBack={() => {}} devView={(current) => { seen.push(current); return <DevPictures urls={['blob:a', 'blob:b']} shown={shown} current={current} />; }} />);
+    const pictures = screen.getByLabelText('Development only: the two files as pictures');
+    const [oldSide, newSide] = within(pictures).getAllByRole('figure');
+    // Area removed on the old picture, Area changed on the new one, each with its number and symbol.
+    expect(within(oldSide!).getByLabelText('Area 2, removed').textContent).toBe('2 −');
+    expect(within(newSide!).getByLabelText('Area 1, modified').textContent).toBe('1 ~');
+    expect(within(newSide!).getByLabelText('Area 1, modified').style.left).toBe('70%');
+    fireEvent.click(screen.getAllByText('Area changed')[0]!);
+    expect(seen.at(-1)).toBe(1);
+    expect(within(newSide!).getByLabelText('Area 1, modified').className).toContain('pic-box--current');
+    expect(within(oldSide!).getByLabelText('Area 2, removed').className).not.toContain('pic-box--current');
   });
 });
