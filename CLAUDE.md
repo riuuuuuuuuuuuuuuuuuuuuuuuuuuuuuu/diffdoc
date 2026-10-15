@@ -85,12 +85,14 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
   (one reader per format), `src/compare` (comparers).
 - `apps/web/`: the website. Only sees change cards from the engine.
   A small set of screen tests (vitest + jsdom) is in `apps/web/src/Result.test.tsx`; `npm test` runs it.
-- `answer-key/`: the 58 test pairs from SPEC section 10 (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-14, unsafe-08 and unsafe-09 added in Stage 5). Format in its README.
+- `answer-key/`: the 69 test pairs from SPEC section 10, 48 find-it, 12 leave-alone and 9 safety (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-13 to img-23, img-25, unsafe-08 and unsafe-09 added in Stage 5). Format in its README.
 - `tools/answer-key/generate.py`: builds every answer-key file. Edit this, not
   the generated files.
 - `scripts/eval.mjs`: `npm run eval`. Checks the answer key, runs the engine
   on every pair it can handle, and reports missed changes and false alarms per
   pair. `answer-key/scored.json` lists the pairs it must score; that list only grows.
+  `npm run eval:slow` scores only the pairs in `answer-key/scored-slow.json`
+  (too slow for every commit: img-22); it must pass before a part is signed off.
 - `tools/browser-checks/`: real-page checks of the built site in Chromium
   (Playwright, not a repo dependency). Slow, so not in `npm run check`; run
   by hand as its README says.
