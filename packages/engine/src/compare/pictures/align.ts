@@ -26,7 +26,7 @@
 import type { Raster } from '../../model/file.ts';
 import { fft2 } from './fft.ts';
 import {
-  ALIGN_ACCEPT_SHARE, ALIGN_COPY_PIXELS, ALIGN_MAX_SCALE, ALIGN_MIN_SIDE_PX, ALIGN_SAME_PX, ALIGN_TRIM_SHARE,
+  ALIGN_ACCEPT_SHARE, ALIGN_COPY_PIXELS, ALIGN_MAX_SCALE, ALIGN_MIN_SIDE_PX, ALIGN_SAME_PX, ALIGN_STILL_FIT, ALIGN_TRIM_SHARE,
 } from './settings.ts';
 
 /**
@@ -624,7 +624,7 @@ export function align(oldPicture: Raster, newPicture: Raster, options: AlignOpti
     const r1 = Math.max(r0, Math.ceil(Math.sqrt((w * h) / ALIGN_COPY_PIXELS)));
     starts.push({ frame: 'crop', r1, now: r1 === r0 / ratio ? framed : brightnessCopy(newPicture, r1) });
   }
-  let best: { s: Similarity; error: number; r1: number; now: Gray } | undefined;
+  let best: { s: Similarity; error: number; r1: number; now: Gray; levels: Level[] } | undefined;
   for (const start of starts) {
     // Every candidate scored on the coarsest level, then the two best refined on a pyramid smoothed for their scale.
     const { level: coarse, k } = coarsest(old, start.now);
@@ -634,12 +634,18 @@ export function align(oldPicture: Raster, newPicture: Raster, options: AlignOpti
       .sort((p, q) => p.error - q.error);
     checkCancel();
     for (const candidate of candidates.slice(0, 2)) {
-      const found = refine(pyramid(old, start.now, sizeOf(candidate.s)), candidate.s);
-      if (!best || found.error < best.error) best = { ...found, r1: start.r1, now: start.now };
+      const levels = pyramid(old, start.now, sizeOf(candidate.s));
+      const found = refine(levels, candidate.s);
+      if (!best || found.error < best.error) best = { ...found, r1: start.r1, now: start.now, levels };
     }
     checkCancel();
   }
   if (!best || !Number.isFinite(best.error)) return undefined;
+
+  // No move is a candidate too (plan 3.8, the better fit wins): when the canvas-ratio frame fits about
+  // as well, a move would only resample for nothing.
+  const still: Similarity = { a: r0 / (ratio * best.r1), b: 0, tx: 0, ty: 0 };
+  if (score(best.levels[0]!, still, false).error <= ALIGN_STILL_FIT * best.error) return undefined;
 
   const toNew = toFull(best.s, r0, best.r1);
   // Where the corners go, against no transform (the canvas-ratio frame), in old pixels.

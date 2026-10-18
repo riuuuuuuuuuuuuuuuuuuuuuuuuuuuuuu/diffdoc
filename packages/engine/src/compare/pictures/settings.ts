@@ -31,6 +31,9 @@ export const ALIGN_ACCEPT_SHARE = 0.5;
 /** The refinement leaves out this share of the worst-matching pixels, so a real edit does not pull it (plan 3.8). */
 export const ALIGN_TRIM_SHARE = 0.2;
 
+/** No move wins over a found move when its trimmed error is at most this many times the move's (plan 3.8: the better fit wins). */
+export const ALIGN_STILL_FIT = 1.1;
+
 /** A move within this many pixels of no move at every corner is no move (plan 3.8: within 0.5 px at the corners). */
 export const ALIGN_SAME_PX = 0.5;
 
