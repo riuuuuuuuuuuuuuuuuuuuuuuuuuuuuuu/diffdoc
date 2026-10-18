@@ -22,6 +22,24 @@ export const PLAIN_SHARE = 0.95;
 /** Above this many areas, one Area changed covers everything (SPEC decision 96). */
 export const MAX_AREAS = 300;
 
+/** Alignment works on brightness copies of at most this many pixels (plan 3.5, 3.8). */
+export const ALIGN_COPY_PIXELS = 1_000_000;
+
+/** A move is used only when it leaves at most this share of the changed pixels that no move leaves (plan 3.8). */
+export const ALIGN_ACCEPT_SHARE = 0.5;
+
+/** The refinement leaves out this share of the worst-matching pixels, so a real edit does not pull it (plan 3.8). */
+export const ALIGN_TRIM_SHARE = 0.2;
+
+/** A move within this many pixels of no move at every corner is no move (plan 3.8: within 0.5 px at the corners). */
+export const ALIGN_SAME_PX = 0.5;
+
+/** Scale range: 1 / ALIGN_MAX_SCALE to ALIGN_MAX_SCALE, so 50% to 200% (plan 3.8). */
+export const ALIGN_MAX_SCALE = 2;
+
+/** Pictures narrower or lower than this are not aligned: too little to go on. */
+export const ALIGN_MIN_SIDE_PX = 32;
+
 /** Crops: the area box plus this padding, shrunk to at most this many pixels on the longest side (plan 3.11). */
 export const CROP_PADDING_PX = 8;
 export const CROP_MAX_SIDE_PX = 96;
