@@ -31,16 +31,18 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 5 (images) is in progress: Part C done, waiting for review. Part D
+**Stage 5 (images) is in progress: Part D done, waiting for review. Part E
 has not started; do not start it until the user says so.** The plan is
 `docs/STAGE5_PLAN.md`; its decisions are `docs/SPEC.md` "Stage 5 decisions" 89
-to 106. Done so far: the PNG, JPEG and WebP readers (Part B1); the file-fact
+to 111. Done so far: the PNG, JPEG and WebP readers (Part B1); the file-fact
 cards (Format, Dimensions, Resolution, Metadata changed), the image branch in
 `compare.ts`, and the Dimensions and Resolution rows in File details (Part
 B2); the pixel comparison in `packages/engine/src/compare/pictures/`, the
 Area added, removed and changed cards with crops, and numbered boxes on the
-development-only side-by-side (Part C). No shift, scale or rotation yet (Part
-D). `npm run eval:slow` scores `img-22`; run it before a part is signed off.
+development-only side-by-side (Part C); the alignment (`pictures/align.ts`),
+the comparison through the accepted move, and the Image shifted, scaled and
+rotated cards (Part D). No sensitivity slider yet (Part E). `npm run eval:slow`
+scores `img-22`; run it before a part is signed off.
 Images stay OFF the production site until the end of Part E (decision 90);
 the dev server shows them with
 `?pictures` (development only). Stages 1 to 4 are done. Decisions the answer
@@ -89,7 +91,7 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
   (one reader per format), `src/compare` (comparers).
 - `apps/web/`: the website. Only sees change cards from the engine.
   A small set of screen tests (vitest + jsdom) is in `apps/web/src/Result.test.tsx`; `npm test` runs it.
-- `answer-key/`: the 69 test pairs from SPEC section 10, 48 find-it, 12 leave-alone and 9 safety (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-13 to img-23, img-25, unsafe-08 and unsafe-09 added in Stage 5). Format in its README.
+- `answer-key/`: the 70 test pairs from SPEC section 10, 49 find-it, 12 leave-alone and 9 safety (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-13 to img-25, unsafe-08 and unsafe-09 added in Stage 5). Format in its README.
 - `tools/answer-key/generate.py`: builds every answer-key file. Edit this, not
   the generated files.
 - `scripts/eval.mjs`: `npm run eval`. Checks the answer key, runs the engine
@@ -123,5 +125,7 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
 - `npm run build`: static build in `apps/web/dist/`.
 - `npm run check`: typecheck, engine tests and answer key. Runs on every commit.
 - `npm run typecheck`, `npm test`, `npm run eval`: the three parts on their own.
+- `npm run eval:slow`: scores the slow pairs in `answer-key/scored-slow.json`
+  (`img-22`). Not part of `npm run check`; must pass before a part is signed off.
 - Regenerate the answer key:
   `python3 -m venv tools/answer-key/.venv && tools/answer-key/.venv/bin/pip install -r tools/answer-key/requirements.txt && tools/answer-key/.venv/bin/python tools/answer-key/generate.py`

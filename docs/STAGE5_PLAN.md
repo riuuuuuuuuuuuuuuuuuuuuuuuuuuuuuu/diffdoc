@@ -1,6 +1,30 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-15): Part C done, waiting for review. Part D not started.**
+**State (2026-10-18): Part D done, waiting for review. Part E not started.**
+Part D added the alignment (`src/compare/pictures/align.ts`, `fft.ts`):
+Fourier-Mellin estimate, trimmed Gauss-Newton refinement on a pyramid, the
+canvas-ratio and crop starting frames, accept or reject; the comparison
+through the accepted move (strips only one picture covers not compared,
+the 3 × 3 tolerance applied); Image shifted, Image scaled and Image rotated
+cards; the move passed to `onPictures`; SPEC decisions 107 to 111. Fixed on
+the way: the generator's `shifted()` squared the transparency of `img-05`
+and `img-08` (answer-key README, 2026-10-16). 70 pairs in the key (49
+find-it, 12 leave-alone, 9 safety); 55 scored by `npm run eval`, 0 missed,
+0 false alarms; `img-22` scored by `npm run eval:slow` (35.6 s). Every pair
+Part C scored gives exactly the cards it gave before (labels, locations,
+boxes, values). Tests: 389 engine, 8 script and 18 web.
+
+Alignment (`align`) on the development machine, which ran about twice as
+slow on 2026-10-18 as on 2026-10-15 (the same step 1 code: 12 MP pair 0.47
+to 0.69 s then, 0.84 to 1.5 s now): a 1 MP pair (1152 × 864, shift and 3°
+turn), 1.68 to 1.74 s cold, 0.98 to 1.85 s warm; a 12 MP pair (4000 × 3000,
+noise, copies 0.75 MP), 1.88 to 2.54 s cold, 1.11 to 2.32 s warm. Budget 0.5
+s (3.13): **missed**, see 3.13. Corner accuracy of the sweep (3.8), in
+old-picture pixels: shifts 0.000; scales 50% 0.512 (**missed**, by 0.012),
+80% 0.226, 125% 0.157, 200% 0.043; turns 1° 0.023, 5° 0.080, 15° 0.187, 45°
+0.051, 90° and 180° 0.000.
+
+Before Part D:
 Part C added the picture comparison (`src/compare/pictures/`: same frame,
 difference map, changed pixels, areas, crops), the area cards with crops, and
 numbered boxes on the development-only side-by-side; SPEC decisions 102 to
@@ -113,7 +137,7 @@ Later parts reuse these. None of them is rebuilt.
 | File details panel | `apps/web` (decision 84) | Name, size, format, pages; since B2 also Dimensions and Resolution for pictures (decision 84) |
 | CSP | `apps/web/vite.config.ts`, `<meta>` tag | Seven entries, unchanged by this stage. `img-src 'self' data: blob:` already lets the page show the user's own files from blob URLs. No `script-src`, so `default-src 'self'` governs scripts and WebAssembly is **not** allowed |
 | Library choice | `packages/engine/README.md` | Stage 2 chose browser `createImageBitmap` + canvas for decoding and `exifr` for metadata. B2 did not use `exifr` (own parsers, `readers/raster/facts.ts`). Section 3.1 below re-tests the first half |
-| Answer key | `answer-key/pairs/img-01` to `img-12` and `img-14`, `index.json` | 58 pairs in the key. Scored from B2: img-09, img-11, img-12, img-14, unsafe-08, unsafe-09; img-01 to img-08 and img-10 wait for later parts |
+| Answer key | `answer-key/pairs/img-01` to `img-25`, `index.json` | 70 pairs in the key. Scored from B2: img-09, img-11, img-12, img-14, unsafe-08, unsafe-09; from C: img-01 to img-04, img-10, img-13, img-15 to img-23, img-25; from D: img-05 to img-08, img-24 |
 | Generator | `tools/answer-key/generate.py` `gen_images()` | Pillow 12.3.0. Helpers: `scene()`, `shape_box()`, `content_layer()`, `on_bg()`, `shifted()`, `scaled()`, `splice_exif()` (writes EXIF over APP0 without re-encoding), `area()` with `area_position()` (box centre in thirds), tag ids `MAKE`, `MODEL`, `ORIENTATION`, `DATETIME`. Canvas 800 × 600, background (244, 241, 234) |
 | Matching rules | `answer-key/README.md` | An area matches when the reported box overlaps the expected box; areas numbered top to bottom, then left to right; removed content points into the old file |
 
@@ -283,6 +307,20 @@ view modes, document code.
 - `onPictures` passes the alignment so Part F can line the views up.
 
 **Scores:** `img-05`, `img-06`, `img-07`, `img-08`, and new `img-24` (crop).
+
+**As built (2026-10-18).** All five scored. `align.ts` makes brightness
+copies of at most 1 MP (whole blocks of the old picture), estimates with
+Fourier-Mellin on a 128 × 128 grid (the three highest turn-and-scale peaks,
+each with its half-turn twin and the shift's cyclic twins), scores every
+candidate on the coarsest level and refines the two best with Gauss-Newton on
+a pyramid, leaving out the worst 20% of the old copy's edge points at every
+step. The side showing the content larger is smoothed more, by the scale, so
+both are equally soft. No move is a candidate too (SPEC decision 107). The
+frames and what is reported are SPEC decisions 108 and 109. A crop of the same
+height was read with the wrong row width before (frame scale 1, sizes
+different); pictures of different sizes are now always compared as
+resampled. The sweep tests are in `align.test.ts` on pictures drawn by
+`drawn.test.ts`. Known limits: SPEC decision 111.
 
 **Model: Opus.** Hardest maths in the stage, and a wrong acceptance rule causes
 both kinds of error at once.
@@ -688,6 +726,19 @@ PNG is decoded in plain JavaScript (`fast-png`), measured at 1.4 to 1.7 s per
 12 MP file, so a 12 MP PNG pair may take up to 3.5 s to decode, over the
 1.5 s above. The 1.5 s decode budget stands for JPEG and WebP.
 
+**Known miss (Part D): alignment time.** The 0.5 s alignment budget is
+missed: 1.1 to 2.5 s for a 12 MP pair and 1.0 to 1.9 s for a 1 MP pair on
+2026-10-18 (state line). Most of it is smoothing the copies for the
+refinement, making the copies, and the edge points. One speed-up was tried
+(one pyramid per scale, shared by the refined candidates) and showed no
+clear gain against the machine's noise, so it was reverted. A Stage 10 speed
+item, with the PNG one below.
+
+**Known miss (Part D): accuracy at 50%.** In the sweep, a picture scaled to
+50% is aligned within 0.512 old-picture pixels at the corners, against 0.5
+(0.256 px in the new picture's own pixels). It is still found and reported
+as 50%.
+
 **Known miss (Part C).** Reading a 50 MP PNG takes about 10 s in Node (decode
 5.9 s + reduction 4.5 s, as measured in B1), so a 50 MP pair takes about 23 s
 against the 12 s above (`img-22`: 31.7 s in `npm run eval:slow`, compare,
@@ -765,6 +816,7 @@ pairs" wording in CLAUDE.md and the answer-key README updated.
 | `img-22-over-50mp` | 8200 × 6200 PNGs (50.84 MP), flat background, one large shape recoloured; small file, as flat areas compress | One Area changed, the reduced-size notice, File details 8200 × 6200 | C |
 | `img-23-jpg-vs-png` | Same picture, JPG quality 95 against PNG | Format changed JPG to PNG only | C |
 | `img-24-cropped` | 800 × 600 against its left 600 × 600 | Per decision 4 (recommended: Dimensions changed only) | D |
+| `img-25-thin-line-added` | Plain background against the same with a dark line 2 px wide and 400 tall | One Area added (SPEC decision 102) | C |
 | `unsafe-08-pixel-bomb` | 1-bit PNG, 20000 × 20000 (well under 1 MB) | Per decision 6 (recommended: "This file couldn't be opened safely, so DiffDoc stopped.") | B2 |
 | `unsafe-09-damaged-image` | PNG with the image data cut off | "This file is damaged and couldn't be opened." | B2 |
 | `img-real-01`, `img-real-02` | Real photos, re-saved and edited (Part E) | Nothing for the re-saves; the real edit as areas | E |
@@ -789,7 +841,7 @@ The five most likely ways Stage 5 gets the answer wrong:
 | --- | --- | --- | --- |
 | 1 | Different pixels from different decoders, or tampered canvas readback, or colour handling that differs by browser | False alarms on leave-alone pairs, in some browsers only | B: one decoder in browser and Node for PNG and JPEG, colour conversion done by us, readback self-test, parity browser check. E: default set with margin over measured noise |
 | 2 | Alignment wrong: a move missed, or an edit "explained" as a move | A moved picture shows as 100% changed, or a real edit disappears | D: accept only if it halves the changed pixels; trimmed scoring; sweep tests; every Part C pair must still report no move |
-| 3 | Edge seams after resize, scale or rotation | Dozens of thin false areas along every edge (`img-06`, `img-07`, `img-11`) | C: 3 × 3 neighbourhood tolerance, minimum area size, compare in one frame; D: sub-pixel refinement |
+| 3 | Edge seams after resize, scale or rotation | Dozens of thin false areas along every edge (`img-06`, `img-07`, `img-11`) | C: 3 × 3 neighbourhood tolerance only when resampled, minimum area size, compare in one frame; D: sub-pixel refinement |
 | 4 | Wrong grouping or classification | One edit split into many areas, two edits merged, a recoloured shape called Area added, wrong numbering | C: ring-based plain rule, merge distance from picture size, `img-01` to `img-03`, `img-13`, `img-15`, ordered checks |
 | 5 | Metadata noise and one-sided fields | Every re-save reports Metadata changed (modify date, software), or PNG against WebP reports Resolution changed | B: allow-list, `DateTime` excluded, DPI one-sided is not a change, `img-09`, `img-14`, `img-23` |
 
@@ -799,7 +851,7 @@ pictures producing hundreds of areas (decision 8).
 
 ---
 
-## 6. Decisions needed from Rivon (answered: SPEC decisions 89 to 100)
+## 6. Decisions needed from Rivon (answered: SPEC decisions 89 to 106)
 
 Plan decision to SPEC number: 1 → 89, 2 → 90, 3 → 91, 4 → 92, 5 → 93,
 6 → 94, 7 → 95, 8 → 96.
