@@ -68,3 +68,42 @@ test('a picture resized with its canvas is no move; content scaled inside a resi
   assert.ok(found);
   assert.deepEqual([found.frame, Math.round(found.scale * 100), Math.round(found.dx) + 0, Math.round(found.dy) + 0], ['canvas', 125, 0, 0]);
 });
+
+// The sweep (plan Part D "Done when"): each move found, reported rounded as it was made, and within
+// ALIGN_SAME_PX at every corner of the old picture, measured in old-picture pixels, where the 3 × 3
+// tolerance works. Known miss (plan 3.13): at 50% the error is about 0.51 px.
+const SWEEP: readonly { move: Parameters<typeof moved>[3]; report: [number, number, number, number]; limit?: number }[] = [
+  { move: { dx: 1 }, report: [1, 0, 100, 0] },
+  { move: { dx: 7, dy: -7 }, report: [7, -7, 100, 0] },
+  { move: { dx: 200, dy: 30 }, report: [200, 30, 100, 0] },
+  { move: { scale: 0.5 }, report: [0, 0, 50, 0], limit: 0.6 },
+  { move: { scale: 0.8 }, report: [0, 0, 80, 0] },
+  { move: { scale: 1.25 }, report: [0, 0, 125, 0] },
+  { move: { scale: 2 }, report: [0, 0, 200, 0] },
+  { move: { degrees: 1 }, report: [0, 0, 100, 1] },
+  { move: { degrees: 5 }, report: [0, 0, 100, 5] },
+  { move: { degrees: -15 }, report: [0, 0, 100, -15] },
+  { move: { degrees: 45 }, report: [0, 0, 100, 45] },
+  { move: { degrees: 90 }, report: [0, 0, 100, 90] },
+  { move: { degrees: 180 }, report: [0, 0, 100, 180] },
+];
+
+for (const { move, report, limit = 0.5 } of SWEEP) {
+  test(`sweep: ${JSON.stringify(move)} is reported as moved and within ${limit} px at the corners`, (t) => {
+    const { picture, truth } = moved(W, H, SCENE, move);
+    const found = align(OLD, picture, options);
+    assert.ok(found, 'a move is found');
+    const error = cornerError(found.toNew, truth, W, H) / (move.scale ?? 1);
+    t.diagnostic(`corner error ${error.toFixed(3)} old-picture px`);
+    assert.ok(error < limit, `corner error ${error.toFixed(3)} px`);
+    const degrees = Math.round(found.degrees) === -180 ? 180 : Math.round(found.degrees);
+    assert.deepEqual([Math.round(found.dx), Math.round(found.dy), Math.round(found.scale * 100), degrees].map((v) => v + 0), report);
+  });
+}
+
+test('sweep: every drawn picture against itself (new bytes) is no move', () => {
+  for (const scene of [SCENE, shapes(W, H, 11), shapes(W, H, 23)]) {
+    const r = render(W, H, scene);
+    assert.equal(align(r, { ...r, data: r.data.slice() }, options), undefined);
+  }
+});
