@@ -182,6 +182,22 @@ generated file is byte-identical; `index.json` lists the new pair.
 write exactly what it wrote before: every other generated file is
 byte-identical. Checked with python-docx.
 
+**2026-10-16: squared transparency in the shifted pictures.** `shifted()` in
+`tools/answer-key/generate.py` pasted the shape layer onto a transparent canvas
+with the layer itself as the mask, so each pixel's transparency was multiplied
+by itself. The shapes' hard edges were unaffected, but the soft edges of the
+"DIFF" text came out lighter in the new file (345 pixels more than 26 levels
+apart in `img-05`), so the new picture was not a pure shift of the old one.
+`shifted()` now copies the layer exactly, with no mask. Only
+`img-05-shifted/new.png` and `img-08-shifted-with-edit/new.png` were
+regenerated; every other generated file is byte-identical. Checked with Pillow:
+in the overlap, each new file equals its old file moved by the exact shift,
+with 0 differing pixels (edges included), apart from `img-08`'s recoloured
+circle. In the two `expected.json` files only `files.new.bytes` changed (4626
+to 4684, and 4631 to 4704). The expected answers did not change: every
+`changes`, `summary`, `notes`, `decisions` and `unscored` entry is as before.
+Approved by the user.
+
 ## Decisions
 
 Choices the key makes where the spec is silent. IDs keep their numbers;

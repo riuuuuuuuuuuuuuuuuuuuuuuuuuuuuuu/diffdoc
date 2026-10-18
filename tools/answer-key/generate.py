@@ -1107,8 +1107,10 @@ def on_bg(layer):
 
 
 def shifted(layer, dx, dy):
+    # Copied exactly, colour and transparency, with no mask: pasting the layer
+    # with itself as the mask would multiply its transparency by itself.
     out = Image.new("RGBA", SIZE, (0, 0, 0, 0))
-    out.paste(layer, (dx, dy), layer)
+    out.paste(layer, (dx, dy))
     return out
 
 
