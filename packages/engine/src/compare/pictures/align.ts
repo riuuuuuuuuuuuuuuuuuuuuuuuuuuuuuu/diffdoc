@@ -249,8 +249,11 @@ function logPolar(grid: Float64Array): Float64Array {
   return out;
 }
 
-/** Phase correlation of two N × N grids: where b's content sits against a's, cyclic, to a fraction of a cell. */
-function phaseShift(a: Float64Array, b: Float64Array): { x: number; y: number; peak: number } {
+/**
+ * Phase correlation of two N × N grids: where b's content sits against a's,
+ * cyclic, to a fraction of a cell. The `count` highest peaks, at least 3 cells apart.
+ */
+function phasePeaks(a: Float64Array, b: Float64Array, count: number): { x: number; y: number }[] {
   const ar = a.slice(), ai = new Float64Array(N * N), br = b.slice(), bi = new Float64Array(N * N);
   fft2(ar, ai, N);
   fft2(br, bi, N);
@@ -260,13 +263,27 @@ function phaseShift(a: Float64Array, b: Float64Array): { x: number; y: number; p
     ar[k] = r / m; ai[k] = i / m;
   }
   fft2(ar, ai, N, true);
-  let best = 0;
-  for (let k = 1; k < N * N; k++) if (ar[k]! > ar[best]!) best = k;
-  const px = best % N, py = Math.floor(best / N);
   const at = (x: number, y: number) => ar[((y + N) % N) * N + ((x + N) % N)]!;
   const vertex = (l: number, c: number, r: number) => { const d = l - 2 * c + r; return d < 0 ? Math.max(-0.5, Math.min(0.5, (l - r) / (2 * d))) : 0; };
-  return { x: px + vertex(at(px - 1, py), at(px, py), at(px + 1, py)), y: py + vertex(at(px, py - 1), at(px, py), at(px, py + 1)), peak: ar[best]! / (N * N) };
+  const near = (k: number, j: number) => {
+    const dx = Math.abs((k % N) - (j % N)), dy = Math.abs(Math.floor(k / N) - Math.floor(j / N));
+    return Math.min(dx, N - dx) < 3 && Math.min(dy, N - dy) < 3;
+  };
+  const found: number[] = [];
+  while (found.length < count) {
+    let best = -1;
+    for (let k = 0; k < N * N; k++) if ((best < 0 || ar[k]! > ar[best]!) && !found.some((j) => near(k, j))) best = k;
+    if (best < 0) break;
+    found.push(best);
+  }
+  return found.map((k) => {
+    const px = k % N, py = Math.floor(k / N);
+    return { x: px + vertex(at(px - 1, py), at(px, py), at(px + 1, py)), y: py + vertex(at(px, py - 1), at(px, py), at(px, py + 1)) };
+  });
 }
+
+/** Rotation and scale peaks tried: the highest is not always the move (a doubled picture can peak at no scale). */
+const TURN_PEAKS = 3;
 
 /** A prepared grid moved by M about c: out(q) = grid(c + M⁻¹ (q - c)). */
 function warped(grid: Float64Array, a: number, b: number, cx: number, cy: number): Float64Array {
@@ -285,26 +302,27 @@ function warped(grid: Float64Array, a: number, b: number, cx: number, cy: number
   return out;
 }
 
-/** Candidate similarities from old copy to new copy: the turn and its half-turn twin, each with the shift's cyclic twins. */
+/** Candidate similarities from old copy to new copy: for each turn-and-scale peak, the turn and its half-turn twin, each with the shift's cyclic twins. */
 function estimate(g0: Gray, g1: Gray): Similarity[] {
   const f = Math.max(1, Math.max(g0.width, g0.height, g1.width, g1.height) / N);
   const e0 = f > 1 ? shrink(g0.width, g0.height, f, (y, out) => out.set(g0.data.subarray(y * g0.width, (y + 1) * g0.width))) : g0;
   const e1 = f > 1 ? shrink(g1.width, g1.height, f, (y, out) => out.set(g1.data.subarray(y * g1.width, (y + 1) * g1.width))) : g1;
   const p0 = prepared(e0), p1 = prepared(e1);
-  const turn = phaseShift(logPolar(p0), logPolar(p1));
-  let angle = (Math.PI * turn.y) / ANGLES;
-  if (angle > Math.PI / 2) angle -= Math.PI;
-  const scale = Math.exp(-(turn.x > RADII / 2 ? turn.x - RADII : turn.x) * LOG_STEP);
-  if (!(scale >= 1 / (ALIGN_MAX_SCALE * 1.1) && scale <= ALIGN_MAX_SCALE * 1.1)) return [];
   const cx = e0.width / 2, cy = e0.height / 2;
   const out: Similarity[] = [];
-  for (const t of [angle, angle + Math.PI]) {
-    const a = scale * Math.cos(t), b = scale * Math.sin(t);
-    const move = phaseShift(warped(p0, a, b, cx, cy), p1);
-    for (const ox of [0, -N]) {
-      for (const oy of [0, -N]) {
-        // In the FM grid: q = M (p - c) + c + d. In copy pixels, every length times f.
-        out.push(around(a, b, cx * f, cy * f, (cx + move.x + ox) * f, (cy + move.y + oy) * f));
+  for (const turn of phasePeaks(logPolar(p0), logPolar(p1), TURN_PEAKS)) {
+    let angle = (Math.PI * turn.y) / ANGLES;
+    if (angle > Math.PI / 2) angle -= Math.PI;
+    const scale = Math.exp(-(turn.x > RADII / 2 ? turn.x - RADII : turn.x) * LOG_STEP);
+    if (!(scale >= 1 / (ALIGN_MAX_SCALE * 1.1) && scale <= ALIGN_MAX_SCALE * 1.1)) continue;
+    for (const t of [angle, angle + Math.PI]) {
+      const a = scale * Math.cos(t), b = scale * Math.sin(t);
+      const [move] = phasePeaks(warped(p0, a, b, cx, cy), p1, 1);
+      for (const ox of [0, -N]) {
+        for (const oy of [0, -N]) {
+          // In the FM grid: q = M (p - c) + c + d. In copy pixels, every length times f.
+          out.push(around(a, b, cx * f, cy * f, (cx + move!.x + ox) * f, (cy + move!.y + oy) * f));
+        }
       }
     }
   }
@@ -366,37 +384,49 @@ function edgePoints(g: Gray): Float32Array {
 }
 
 /**
- * Smoothed with a 1-4-6-4-1 kernel across and down, so a sharp edge in one
- * picture and the same edge softened by resampling in the other still match.
+ * Smoothed with a Gaussian of `sigma` pixels across and down, so a sharp edge
+ * in one picture and the same edge softened by resampling in the other still
+ * match.
  */
-function smoothed(g: Gray): Gray {
+function smoothed(g: Gray, sigma: number): Gray {
   const { width: w, height: h, data } = g;
+  const radius = Math.ceil(3 * sigma);
+  const kernel = Float64Array.from({ length: 2 * radius + 1 }, (_, i) => Math.exp(-((i - radius) ** 2) / (2 * sigma * sigma)));
+  const total = kernel.reduce((t, v) => t + v, 0);
+  for (let i = 0; i < kernel.length; i++) kernel[i] = kernel[i]! / total;
   const across = new Float32Array(w * h), out = new Float32Array(w * h);
-  const clampX = (x: number) => (x < 0 ? 0 : x >= w ? w - 1 : x);
   for (let y = 0; y < h; y++) {
     const o = y * w;
     for (let x = 0; x < w; x++) {
-      const k = o + x;
-      across[k] = x >= 2 && x < w - 2
-        ? (data[k - 2]! + data[k + 2]! + 4 * (data[k - 1]! + data[k + 1]!) + 6 * data[k]!) / 16
-        : (data[o + clampX(x - 2)]! + data[o + clampX(x + 2)]! + 4 * (data[o + clampX(x - 1)]! + data[o + clampX(x + 1)]!) + 6 * data[k]!) / 16;
+      let v = 0;
+      if (x >= radius && x < w - radius) for (let k = 0; k < kernel.length; k++) v += kernel[k]! * data[o + x - radius + k]!;
+      else for (let k = 0; k < kernel.length; k++) v += kernel[k]! * data[o + Math.min(w - 1, Math.max(0, x - radius + k))]!;
+      across[o + x] = v;
     }
   }
   // Down, a row at a time, so memory is read in order.
-  const row = (y: number) => (y < 0 ? 0 : y >= h ? h - 1 : y) * w;
   for (let y = 0; y < h; y++) {
-    const m2 = row(y - 2), m1 = row(y - 1), c = y * w, p1 = row(y + 1), p2 = row(y + 2);
-    for (let x = 0; x < w; x++) {
-      out[c + x] = (across[m2 + x]! + across[p2 + x]! + 4 * (across[m1 + x]! + across[p1 + x]!) + 6 * across[c + x]!) / 16;
+    const o = y * w;
+    for (let k = 0; k < kernel.length; k++) {
+      const r = Math.min(h - 1, Math.max(0, y - radius + k)) * w, f = kernel[k]!;
+      for (let x = 0; x < w; x++) out[o + x] = out[o + x]! + f * across[r + x]!;
     }
   }
   return { width: w, height: h, data: out };
 }
 
-function pyramid(old: Gray, now: Gray): Level[] {
+/** Smoothing of the picture whose content is shown smaller; the other is smoothed by as much in content terms. */
+const SMOOTH_PX = 1;
+
+/**
+ * The refinement levels. `scale` (new pixels per old pixel, from the
+ * estimate) sets the smoothing: the side showing the content larger is
+ * smoothed more, by the scale, so both are equally soft in content terms.
+ */
+function pyramid(old: Gray, now: Gray, scale: number): Level[] {
   const levels: Level[] = [];
   // Smoothed once at full size; halving smooths each coarser level enough.
-  let [so, sn] = [smoothed(old), smoothed(now)];
+  let [so, sn] = [smoothed(old, SMOOTH_PX * Math.max(1, 1 / scale)), smoothed(now, SMOOTH_PX * Math.max(1, scale))];
   for (;;) {
     const [o, n] = [so, sn];
     const points = edgePoints(so), count = points.length / 2;
@@ -409,6 +439,13 @@ function pyramid(old: Gray, now: Gray): Level[] {
     [so, sn] = [halve(o), halve(n)];
   }
   return levels;
+}
+
+/** One level, halved from the copies until no side is over COARSEST_SIDE, and how many times smaller (k). */
+function coarsest(old: Gray, now: Gray): { level: Level; k: number } {
+  let [o, n, k] = [old, now, 1];
+  while (Math.max(o.width, o.height) > COARSEST_SIDE && Math.min(o.width, o.height, n.width, n.height) >= 32) [o, n, k] = [halve(o), halve(n), k * 2];
+  return { level: pyramid(o, n, 1).at(-1)!, k };
 }
 
 /** |residual| below which this share of them lie: a 1024-bin histogram over 0 to 256. */
@@ -502,13 +539,13 @@ function refine(levels: Level[], s: Similarity): { s: Similarity; error: number 
   for (let l = levels.length - 1; l >= 0; l--) {
     const k = 2 ** l, level = levels[l]!;
     let here = atLevel(current, k);
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 40; i++) {
       const { next } = score(level, here, true);
       if (!next) break;
       const moved = Math.max(Math.abs(next.tx - here.tx), Math.abs(next.ty - here.ty),
         Math.max(Math.abs(next.a - here.a), Math.abs(next.b - here.b)) * Math.max(level.old.width, level.old.height));
       here = next;
-      if (moved < 0.01) break;
+      if (moved < 0.001) break;
     }
     current = atLevel(here, 1 / k);
   }
@@ -520,7 +557,9 @@ function refine(levels: Level[], s: Similarity): { s: Similarity; error: number 
 
 /**
  * The share of the overlap's pixels that count as changed at the cut-off when
- * the old copy is looked at through s. With `tolerance` (the new picture is
+ * the old copy is looked at through s. A share, not a count: a move that
+ * pushes most of the picture out of the overlap would leave few changed
+ * pixels for that reason alone. With `tolerance` (the new picture is
  * resampled, SPEC decision 102), a pixel counts only when, both ways, it
  * differs from every pixel of the 3 × 3 neighbourhood in the other copy.
  */
@@ -587,15 +626,15 @@ export function align(oldPicture: Raster, newPicture: Raster, options: AlignOpti
   }
   let best: { s: Similarity; error: number; r1: number; now: Gray } | undefined;
   for (const start of starts) {
-    const levels = pyramid(old, start.now);
-    const coarse = levels.length - 1, k = 2 ** coarse;
+    // Every candidate scored on the coarsest level, then the two best refined on a pyramid smoothed for their scale.
+    const { level: coarse, k } = coarsest(old, start.now);
     const candidates = estimate(old, start.now)
-      .map((s) => ({ s, error: score(levels[coarse]!, atLevel(s, k), false).error }))
+      .map((s) => ({ s, error: score(coarse, atLevel(s, k), false).error }))
       .filter((c) => Number.isFinite(c.error))
       .sort((p, q) => p.error - q.error);
     checkCancel();
     for (const candidate of candidates.slice(0, 2)) {
-      const found = refine(levels, candidate.s);
+      const found = refine(pyramid(old, start.now, sizeOf(candidate.s)), candidate.s);
       if (!best || found.error < best.error) best = { ...found, r1: start.r1, now: start.now };
     }
     checkCancel();
