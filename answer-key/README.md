@@ -1,12 +1,12 @@
 # Answer key
 
-The 69 file pairs from SPEC.md section 10: 48 find-it, 12 leave-alone and
+The 70 file pairs from SPEC.md section 10: 49 find-it, 12 leave-alone and
 9 safety. The 49 of Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
 `pdf-real-01` and `pdf-real-02`, added in Stage 4, `img-14-resolution-changed`,
 `unsafe-08-pixel-bomb` and `unsafe-09-damaged-image`, added in Stage 5 Part B2,
-and `img-13`, `img-15` to `img-23` and `img-25-thin-line-added`, added in
-Stage 5 Part C. `npm run eval` runs them all and reports missed changes and
+`img-13`, `img-15` to `img-23` and `img-25-thin-line-added`, added in
+Stage 5 Part C, and `img-24-cropped`, added in Stage 5 Part D. `npm run eval` runs them all and reports missed changes and
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
@@ -110,6 +110,11 @@ Conventions:
   points into the new file.
 - An area matches when the reported box overlaps the expected box. Area
   numbers follow reading order, top to bottom, then left to right.
+- `dx`, `dy`, `percent` and `degrees` must match exactly: DiffDoc reports
+  them rounded to a whole pixel, percent and degree (plan 3.8). A shift's
+  `direction` is written from the signs of `dx` and `dy`: `right` or `left`,
+  then `down` or `up`, joined by "and" (`left and down`); a zero part is left
+  out (`right`). A turn's `direction` is `clockwise` or `anticlockwise`.
 - `notices` lists messages the result must show; others may be shown too.
 - `shape` (in `img-02`) only names the shape for the reader; it is not
   checked.

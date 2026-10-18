@@ -5,7 +5,7 @@
 import { changedWords, formatLocation, summarize } from '../packages/engine/src/index.ts';
 
 /** Fields the eval knows how to check. Any other field in expected.json counts as a mismatch. */
-const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'text', 'oldStyle', 'newStyle', 'cells', 'runsThroughout', 'box'];
+const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'text', 'oldStyle', 'newStyle', 'cells', 'runsThroughout', 'box', 'dx', 'dy', 'percent', 'degrees', 'direction'];
 /** Fields that only name things for the reader of expected.json (img-02's `shape`). Never checked. */
 const FOR_READERS = ['shape'];
 const IDENTITY = ['label', 'location'];
@@ -66,6 +66,13 @@ export function describe(card) {
   if (card.detail?.oldStyle) { out.oldStyle = card.detail.oldStyle; out.newStyle = card.detail.newStyle; }
   if (card.label === 'Table row changed') out.cells = card.detail.cells;
   if (card.detail && 'runsThroughout' in card.detail) out.runsThroughout = card.detail.runsThroughout;
+  // Image shifted, scaled and rotated (SPEC 3.8). A shift's direction is written from its signs: "right and down".
+  if (card.label === 'Image shifted') {
+    const { dx, dy } = card.detail;
+    Object.assign(out, { dx, dy, direction: [dx > 0 ? 'right' : dx < 0 ? 'left' : '', dy > 0 ? 'down' : dy < 0 ? 'up' : ''].filter(Boolean).join(' and ') });
+  }
+  if (card.label === 'Image scaled') out.percent = card.detail.percent;
+  if (card.label === 'Image rotated') Object.assign(out, { degrees: card.detail.degrees, direction: card.detail.direction });
   if (card.detail?.box) {
     const { x, y, width: w, height: h } = card.detail.box;
     out.box = { x, y, w, h };

@@ -1,0 +1,42 @@
+{
+  "id": "img-24-cropped",
+  "category": "Images",
+  "specRow": "Canvas cut, content not scaled",
+  "tests": "Crop",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.png",
+      "bytes": 4400
+    },
+    "new": {
+      "name": "new.png",
+      "bytes": 3910
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Dimensions changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "oldValue": "800 × 600",
+      "newValue": "600 × 600"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "new.png is the left 600 x 600 of old.png, cut, not scaled. The canvas change explains it, so Dimensions changed is the only change: no Image shifted or Image scaled."
+  ],
+  "decisions": [
+    "Stage 5 decision 92"
+  ]
+}

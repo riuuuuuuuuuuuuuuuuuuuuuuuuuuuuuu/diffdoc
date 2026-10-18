@@ -1902,6 +1902,21 @@ def gen_images_part_c():
          decisions=["Stage 5 decision 102"])
 
 
+def gen_images_part_d():
+    """Pairs added in Stage 5 Part D (docs/STAGE5_PLAN.md section 4.2)."""
+    cat = "Images"
+    whole = "Whole file"
+    base = scene()
+    emit("img-24-cropped", cat, "Canvas cut, content not scaled", "Crop", "find-it",
+         ("old.png", png_bytes(base)), ("new.png", png_bytes(base.crop((0, 0, 600, 600)))),
+         {"changes": [change("Dimensions changed", "Metadata", whole,
+                             oldValue="800 × 600", newValue="600 × 600")]},
+         notes=["new.png is the left 600 x 600 of old.png, cut, not scaled. The canvas change "
+                "explains it, so Dimensions changed is the only change: no Image shifted or "
+                "Image scaled."],
+         decisions=["Stage 5 decision 92"])
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -1916,7 +1931,8 @@ def main():
     gen_real()
     gen_images_extra()
     gen_images_part_c()
-    assert len(INDEX) == 69, len(INDEX)
+    gen_images_part_d()
+    assert len(INDEX) == 70, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

@@ -1,8 +1,8 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 69,
+  "pairCount": 70,
   "kinds": {
-    "find-it": 48,
+    "find-it": 49,
     "leave-alone": 12,
     "safety": 9
   },
@@ -695,6 +695,16 @@
       "old": "pairs/img-25-thin-line-added/old.png",
       "new": "pairs/img-25-thin-line-added/new.png",
       "expected": "pairs/img-25-thin-line-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-24-cropped",
+      "category": "Images",
+      "specRow": "Canvas cut, content not scaled",
+      "kind": "find-it",
+      "old": "pairs/img-24-cropped/old.png",
+      "new": "pairs/img-24-cropped/new.png",
+      "expected": "pairs/img-24-cropped/expected.json",
       "changeCount": 1
     }
   ]

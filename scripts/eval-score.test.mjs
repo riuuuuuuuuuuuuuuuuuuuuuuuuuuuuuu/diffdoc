@@ -94,3 +94,21 @@ test('(f) an expected notice that is not shown is a miss', () => {
   assert.deepEqual([result.missed, result.falseAlarms], [1, 0]);
   assert.deepEqual(score({ ...exp, notices: [notice] }, { ...outcome, notices: [notice] }), { missed: 0, falseAlarms: 0, notes: [] });
 });
+
+test('(e) Image shifted, scaled and rotated: dx, dy, percent, degrees and direction must all match', () => {
+  const whole = { kind: 'wholeFile' };
+  const card = (label, detail) => ({ type: 'Modified', label, contentType: 'Image', significance: 'Major', location: whole, detail });
+  const exp = {
+    outcome: 'compare', summary: { total: 3, added: 0, removed: 0, modified: 3 },
+    changes: [
+      { type: 'Modified', label: 'Image shifted', contentType: 'Image', location: 'Whole file', dx: -30, dy: 20, direction: 'left and down' },
+      { type: 'Modified', label: 'Image scaled', contentType: 'Image', location: 'Whole file', percent: 125 },
+      { type: 'Modified', label: 'Image rotated', contentType: 'Image', location: 'Whole file', degrees: 15, direction: 'clockwise' },
+    ],
+  };
+  const right = [card('Image shifted', { dx: -30, dy: 20 }), card('Image scaled', { percent: 125 }), card('Image rotated', { degrees: 15, direction: 'clockwise' })];
+  assert.deepEqual(score(exp, { kind: 'result', changes: right, notices: [] }), { missed: 0, falseAlarms: 0, notes: [] });
+  const wrong = [card('Image shifted', { dx: -30, dy: 21 }), card('Image scaled', { percent: 124 }), card('Image rotated', { degrees: 15, direction: 'anticlockwise' })];
+  const r = score(exp, { kind: 'result', changes: wrong, notices: [] });
+  assert.deepEqual([r.missed, r.falseAlarms], [3, 3]);
+});
