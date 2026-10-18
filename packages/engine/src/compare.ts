@@ -34,7 +34,8 @@ export interface CompareHooks {
   readonly onDocuments?: (oldDoc: DocumentModel, newDoc: DocumentModel) => void;
   /**
    * Called with both pictures as read (upright, sRGB, at most 50 megapixels) and their pixel comparison
-   * (areas, difference map, frame), so the views need not decode or compare them again.
+   * (areas, difference map, frame, and the accepted move in `alignment`, Part D), so the views need not
+   * decode, align or compare them again, and can line the pictures up (Part F).
    */
   readonly onPictures?: (oldPicture: ImageModel, newPicture: ImageModel, comparison: PictureComparison) => void;
 }

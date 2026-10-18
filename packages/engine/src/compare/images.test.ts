@@ -210,3 +210,16 @@ test('a moved picture gives Image shifted, scaled and rotated, rounded, before a
   // Compared at half size (decision 99): the shift is given in the real pictures' pixels.
   assert.deepEqual(cards({ dx: 23, dy: -11 }, { width: 2 * w, height: 2 * h }), [['Image shifted', { dx: 46, dy: -22 }]]);
 });
+
+test('onPictures gets the alignment of a moved picture, so the views can line the pictures up (Part D)', async () => {
+  useDecoder(sharpDecoder);
+  const { moved, render, shapes } = await import('./pictures/drawn.test.ts');
+  const list = shapes(240, 180);
+  const asPng = async (r: ImageModel['pixels']) =>
+    new Uint8Array(await sharp(Buffer.from(r.data.buffer, r.data.byteOffset, r.data.byteLength), { raw: { width: r.width, height: r.height, channels: 4 } }).png().toBuffer());
+  let seen: { alignment?: { dx: number; dy: number } } | undefined;
+  const out = result(await compareWithUnfinishedReaders(file('a.png', await asPng(render(240, 180, list))),
+    file('b.png', await asPng(moved(240, 180, list, { dx: 12, dy: 5 }).picture)), {}, { onPictures: (_o, _n, c) => { seen = c; } }));
+  assert.deepEqual(out.changes.map((c) => [c.label, c.label === 'Image shifted' ? c.detail : undefined]), [['Image shifted', { dx: 12, dy: 5 }]]);
+  assert.deepEqual([seen?.alignment?.dx, seen?.alignment?.dy].map((v) => Math.round(v ?? NaN)), [12, 5]);
+});
