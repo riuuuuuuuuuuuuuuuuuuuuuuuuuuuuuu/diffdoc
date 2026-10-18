@@ -186,3 +186,27 @@ test('the worker hands the area crops to the page as transferable buffers', asyn
   assert.ok(card?.label === 'Area changed');
   assert.deepEqual(last.transfer, [card.detail.crops.old.data.buffer, card.detail.crops.new.data.buffer]);
 });
+
+test('a moved picture gives Image shifted, scaled and rotated, rounded, before any area; the shift in real pixels (Part D)', async () => {
+  const { compareImagePixels } = await import('./image.ts');
+  const { moved, render, shapes } = await import('./pictures/drawn.test.ts');
+  const [w, h] = [480, 360], list = shapes(w, h);
+  const model = (pixels: ImageModel['pixels'], real = { width: w, height: h }): ImageModel => ({
+    kind: 'image', format: 'png', pixels, metadata: {}, details: { name: 'x.png', sizeBytes: 1, format: 'png', dimensions: real },
+  });
+  const old = model(render(w, h, list));
+  // The move cards only. These drawn shapes touch each other, and where two colours meet a few
+  // one-pixel specks can remain after resampling (decision 102's known limit); they come after the move.
+  const cards = (m: Parameters<typeof moved>[3], real?: { width: number; height: number }) => {
+    const all = compareImagePixels(real ? model(old.pixels, real) : old, model(moved(w, h, list, m).picture, real)).cards;
+    const moves = all.filter((c) => c.label.startsWith('Image '));
+    assert.deepEqual(all.slice(0, moves.length), moves);
+    return moves.map((c) => [c.label, c.detail]);
+  };
+  assert.deepEqual(cards({ dx: 23, dy: -11 }), [['Image shifted', { dx: 23, dy: -11 }]]);
+  assert.deepEqual(cards({ scale: 1.25 }), [['Image scaled', { percent: 125 }]]);
+  assert.deepEqual(cards({ degrees: -10 }), [['Image rotated', { degrees: 10, direction: 'anticlockwise' }]]);
+  assert.deepEqual(cards({ dx: 8, degrees: 4 }), [['Image shifted', { dx: 8, dy: 0 }], ['Image rotated', { degrees: 4, direction: 'clockwise' }]]);
+  // Compared at half size (decision 99): the shift is given in the real pictures' pixels.
+  assert.deepEqual(cards({ dx: 23, dy: -11 }, { width: 2 * w, height: 2 * h }), [['Image shifted', { dx: 46, dy: -22 }]]);
+});

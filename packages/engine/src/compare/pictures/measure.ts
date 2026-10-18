@@ -8,6 +8,9 @@
 //   the top left. It is sampled as it goes (bilinear), never copied (plan 3.5).
 //   Old-frame pixels the scaled new picture does not cover are not compared
 //   (SPEC decision 95): their byte is 0.
+// - Through the alignment (Part D, align.ts): when the new picture was
+//   shifted, scaled or turned, it is sampled through that move instead, and
+//   only the old-frame pixels it covers are compared (decision 95).
 // - Transparency (decision 97): both pixels are blended over white and over
 //   black, and the larger difference counts.
 // - The measure (decision 100): the brightness-weighted YIQ distance, 0 for
@@ -24,6 +27,7 @@
 //   edit less than three pixels wide is not found either.
 
 import type { Box, Raster } from '../../model/file.ts';
+import type { Similarity } from './align.ts';
 
 /** The YIQ weights and conversion of decision 100. */
 const WY = 0.5053, WI = 0.299, WQ = 0.1957;
@@ -94,12 +98,45 @@ export function pixelDifference(p: readonly number[], q: readonly number[]): num
   return Math.min(1, Math.sqrt(distance(pm(p), pm(q)) / FULL));
 }
 
-/** How the new picture sits in the old picture's frame: new pixel = frame pixel / scale. */
+/** How the new picture sits in the old picture's frame: new pixel = frame pixel / scale, or through `toNew`. */
 export interface Frame {
   /** Frame (old) pixels per new pixel. 1 when the canvas sizes are equal. */
   readonly scale: number;
-  /** The part of the old frame the new picture covers, from the top left. Only this part is compared. */
+  /** The part of the old frame the new picture covers (with `toNew`, the box around it). Only this part is compared. */
   readonly covered: Box;
+  /** The alignment's move (Part D): where an old-frame point falls in the new picture. Overrides `scale` for sampling. */
+  readonly toNew?: Similarity;
+}
+
+/** The frame through an accepted alignment: the old-frame pixels whose centres fall inside the new picture. */
+export function frameAlong(oldPicture: Raster, newPicture: Raster, toNew: Similarity): Frame {
+  const { a, b, tx, ty } = toNew, d = a * a + b * b;
+  // The new picture's corners (pixel centres) in the old frame, through the inverse move.
+  const back = (qx: number, qy: number): [number, number] => [(a * (qx - tx) + b * (qy - ty)) / d, (a * (qy - ty) - b * (qx - tx)) / d];
+  const corners = [back(0.5, 0.5), back(newPicture.width - 0.5, 0.5), back(0.5, newPicture.height - 0.5), back(newPicture.width - 0.5, newPicture.height - 0.5)];
+  const x0 = Math.max(0, Math.floor(Math.min(...corners.map((c) => c[0])) - 0.5));
+  const y0 = Math.max(0, Math.floor(Math.min(...corners.map((c) => c[1])) - 0.5));
+  const x1 = Math.min(oldPicture.width, Math.ceil(Math.max(...corners.map((c) => c[0])) + 0.5));
+  const y1 = Math.min(oldPicture.height, Math.ceil(Math.max(...corners.map((c) => c[1])) + 0.5));
+  const covered = { x: x0, y: y0, width: Math.max(0, x1 - x0), height: Math.max(0, y1 - y0) };
+  return { scale: 1 / Math.sqrt(d), covered, toNew };
+}
+
+/** True when the new picture is not compared pixel to pixel: brought to the old frame or moved (decision 102). */
+export const resampled = (frame: Frame, oldPicture: Raster, newPicture: Raster) =>
+  frame.toNew !== undefined || oldPicture.width !== newPicture.width || oldPicture.height !== newPicture.height;
+
+/** Which old-frame pixels are compared (decision 95): inside `covered`, and, through a move, landing inside the new picture. */
+export function comparedPixels(frame: Frame, newPicture: Raster): (x: number, y: number) => boolean {
+  const { x: cx, y: cy, width: cw, height: ch } = frame.covered;
+  const t = frame.toNew;
+  if (!t) return (x, y) => x >= cx && y >= cy && x < cx + cw && y < cy + ch;
+  const { width: w, height: h } = newPicture;
+  return (x, y) => {
+    if (x < cx || y < cy || x >= cx + cw || y >= cy + ch) return false;
+    const qx = t.a * (x + 0.5) - t.b * (y + 0.5) + t.tx, qy = t.b * (x + 0.5) + t.a * (y + 0.5) + t.ty;
+    return qx >= 0.5 && qy >= 0.5 && qx <= w - 0.5 && qy <= h - 0.5;
+  };
 }
 
 export function frameFor(oldPicture: Raster, newPicture: Raster): Frame {
@@ -130,14 +167,17 @@ export function reader(picture: Raster): PixelReader {
   };
 }
 
-/** The new picture as seen in the old frame: itself when the sizes are equal, else sampled bilinearly through the frame. */
+/** The new picture as seen in the old frame: itself when the sizes are equal, else sampled bilinearly through the frame or the move. */
 export function framedReader(picture: Raster, frame: Frame): PixelReader {
-  if (frame.scale === 1) return reader(picture);
+  const t = frame.toNew;
+  if (!t && frame.scale === 1) return reader(picture);
   const { width, height, data } = picture;
   const inverse = 1 / frame.scale;
   return (x, y, out) => {
-    const sx = Math.min(width - 1, Math.max(0, (x + 0.5) * inverse - 0.5));
-    const sy = Math.min(height - 1, Math.max(0, (y + 0.5) * inverse - 0.5));
+    const px = t ? t.a * (x + 0.5) - t.b * (y + 0.5) + t.tx : (x + 0.5) * inverse;
+    const py = t ? t.b * (x + 0.5) + t.a * (y + 0.5) + t.ty : (y + 0.5) * inverse;
+    const sx = Math.min(width - 1, Math.max(0, px - 0.5));
+    const sy = Math.min(height - 1, Math.max(0, py - 0.5));
     const x0 = Math.floor(sx), y0 = Math.floor(sy);
     const x1 = Math.min(width - 1, x0 + 1), y1 = Math.min(height - 1, y0 + 1);
     const fx = sx - x0, fy = sy - y0;
@@ -238,17 +278,19 @@ export function differenceMap(
 ): DifferenceMap {
   const { width: w, height: h } = oldPicture;
   const map = new Uint8Array(w * h);
-  if (frame.scale === 1 && colourInBlocks) {
+  const pixelToPixel = !resampled(frame, oldPicture, newPicture);
+  if (pixelToPixel && colourInBlocks) {
     chromaBlockMap(oldPicture.data, newPicture.data, map, w, h, checkCancel);
-  } else if (frame.scale === 1) {
+  } else if (pixelToPixel) {
     sameSizeMap(words(oldPicture), words(newPicture), map, w, h, checkCancel);
   } else {
-    const oldAt = reader(oldPicture), newAt = framedReader(newPicture, frame);
+    const oldAt = reader(oldPicture), newAt = framedReader(newPicture, frame), compared = comparedPixels(frame, newPicture);
     const op = new Float64Array(4), np = new Float64Array(4);
-    const { width: cw, height: ch } = frame.covered;
-    for (let y = 0; y < ch; y++) {
+    const { x: cx, y: cy, width: cw, height: ch } = frame.covered;
+    for (let y = cy; y < cy + ch; y++) {
       if (y % 256 === 0) checkCancel();
-      for (let x = 0, p = y * w; x < cw; x++, p++) {
+      for (let x = cx, p = y * w + cx; x < cx + cw; x++, p++) {
+        if (!compared(x, y)) continue;
         oldAt(x, y, op);
         newAt(x, y, np);
         const s = distance(op, np);
@@ -280,18 +322,18 @@ export function changedMask(
   const { width: w, data } = map;
   const bits = new Uint8Array(Math.ceil((w * map.height) / 8));
   const set = (p: number) => { bits[p >> 3] = bits[p >> 3]! | (1 << (p & 7)); };
-  if (frame.scale === 1) {
+  if (!resampled(frame, oldPicture, newPicture)) {
     // Nothing was resampled: pixel to pixel, no tolerance.
     for (let p = 0; p < data.length; p++) if (data[p]! > cut) set(p);
     return { width: w, height: map.height, bits };
   }
   const match = matchLimit(cut);
-  const { width: cw, height: ch } = frame.covered;
+  const { x: cx, y: cy, width: cw, height: ch } = frame.covered;
   const oldAt = reader(oldPicture), newAt = framedReader(newPicture, frame);
   const op = new Float64Array(4), np = new Float64Array(4), q = new Float64Array(4);
   const differsFromAll = (pixel: Float64Array, other: PixelReader, x: number, y: number) => {
-    for (let yy = Math.max(0, y - 1); yy <= Math.min(ch - 1, y + 1); yy++) {
-      for (let xx = Math.max(0, x - 1); xx <= Math.min(cw - 1, x + 1); xx++) {
+    for (let yy = Math.max(cy, y - 1); yy <= Math.min(cy + ch - 1, y + 1); yy++) {
+      for (let xx = Math.max(cx, x - 1); xx <= Math.min(cx + cw - 1, x + 1); xx++) {
         if (xx === x && yy === y) continue;
         other(xx, yy, q);
         if (distance(pixel, q) < match) return false;
@@ -299,9 +341,9 @@ export function changedMask(
     }
     return true;
   };
-  for (let y = 0; y < ch; y++) {
+  for (let y = cy; y < cy + ch; y++) {
     if (y % 256 === 0) checkCancel();
-    for (let x = 0, p = y * w; x < cw; x++, p++) {
+    for (let x = cx, p = y * w + cx; x < cx + cw; x++, p++) {
       if (data[p]! <= cut) continue;
       oldAt(x, y, op);
       newAt(x, y, np);

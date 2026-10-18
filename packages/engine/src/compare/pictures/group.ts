@@ -135,18 +135,20 @@ const TRANSPARENT = 4096;
  * commonest bucket of its unchanged pixels, averaged. Undefined when the ring
  * is empty (the area reaches every edge of the compared part).
  */
-function ringColour(at: PixelReader, mask: ChangedMask, b: Blob, width: number, height: number, reach: number): Float64Array | undefined {
+function ringColour(
+  at: PixelReader, mask: ChangedMask, b: Blob, covered: Box, reach: number, compared: (x: number, y: number) => boolean,
+): Float64Array | undefined {
   const counts = new Uint32Array(TRANSPARENT + 1);
   const sums = new Float64Array((TRANSPARENT + 1) * 4);
   const px = new Float64Array(4);
-  const x0 = Math.max(0, b.x0 - reach), x1 = Math.min(width - 1, b.x1 + reach);
-  const y0 = Math.max(0, b.y0 - reach), y1 = Math.min(height - 1, b.y1 + reach);
+  const x0 = Math.max(covered.x, b.x0 - reach), x1 = Math.min(covered.x + covered.width - 1, b.x1 + reach);
+  const y0 = Math.max(covered.y, b.y0 - reach), y1 = Math.min(covered.y + covered.height - 1, b.y1 + reach);
   let any = false;
   for (let y = y0; y <= y1; y++) {
     const inside = y >= b.y0 && y <= b.y1;
     for (let x = x0; x <= x1; x++) {
       if (inside && x >= b.x0 && x <= b.x1) { x = b.x1; continue; }
-      if (isChanged(mask, y * mask.width + x)) continue;
+      if (isChanged(mask, y * mask.width + x) || !compared(x, y)) continue;
       at(x, y, px);
       const a = px[3]!;
       const key = a === 0 ? TRANSPARENT : ((((px[0]! * 255) / a) >> 4) << 8) | ((((px[1]! * 255) / a) >> 4) << 4) | (((px[2]! * 255) / a) >> 4);
@@ -183,6 +185,8 @@ export interface GroupInput {
   readonly cut: number;
   /** The part of the frame that was compared (decision 95). */
   readonly covered: Box;
+  /** Through a move, which pixels of `covered` were compared; the ring leaves the others out. All of them when absent. */
+  readonly compared?: (x: number, y: number) => boolean;
   /** Frame pixels per new-picture pixel, across (measure.ts Frame.scale). */
   readonly scale: number;
   readonly oldAt: PixelReader;
@@ -193,7 +197,7 @@ export interface GroupInput {
 
 /** The areas, numbered in reading order (the array order is the numbering). */
 export function groupAreas(input: GroupInput): FrameArea[] {
-  const { mask, cut, covered, scale, oldAt, newAt, checkCancel = () => {} } = input;
+  const { mask, cut, covered, scale, oldAt, newAt, compared = () => true, checkCancel = () => {} } = input;
   const match = matchLimit(cut);
   const merging = mergeDistance(covered.width, covered.height);
   const least = minimumPixels(covered.width, covered.height) * Math.max(1, scale * scale);
@@ -207,9 +211,8 @@ export function groupAreas(input: GroupInput): FrameArea[] {
     return [{ kind: 'changed', ...all }];
   }
   const areas = kept.map((b): FrameArea => {
-    const [w, h] = [covered.width, covered.height];
-    const oldPlain = plain(oldAt, mask, b, ringColour(oldAt, mask, b, w, h, merging), match);
-    const newPlain = plain(newAt, mask, b, ringColour(newAt, mask, b, w, h, merging), match);
+    const oldPlain = plain(oldAt, mask, b, ringColour(oldAt, mask, b, covered, merging, compared), match);
+    const newPlain = plain(newAt, mask, b, ringColour(newAt, mask, b, covered, merging, compared), match);
     const kind: AreaKind = oldPlain && !newPlain ? 'added' : newPlain && !oldPlain ? 'removed' : 'changed';
     return { kind, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, pixels: b.pixels };
   });

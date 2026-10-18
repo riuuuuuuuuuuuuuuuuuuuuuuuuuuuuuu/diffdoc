@@ -1,12 +1,15 @@
-// The picture comparison (plan 3.14): two pictures in, numbered areas out.
-// Knows nothing about file types, so Stage 6 can feed it PDF pages and SVG
-// drawings. The image comparer (compare/image.ts) turns its findings into
-// cards.
+// The picture comparison (plan 3.14): two pictures in, the move between them
+// (align.ts) and numbered areas out. Knows nothing about file types, so Stage
+// 6 can feed it PDF pages and SVG drawings. The image comparer
+// (compare/image.ts) turns its findings into cards.
 
 import type { Box, Raster, Size } from '../../model/file.ts';
 import { AREA_POSITIONS, type AreaPosition } from '../../model/location.ts';
+import { align, type Alignment, type Similarity } from './align.ts';
 import { groupAreas, type AreaKind, type FrameArea } from './group.ts';
-import { changedMask, cutoffByte, differenceMap, frameFor, framedReader, reader, type DifferenceMap, type Frame } from './measure.ts';
+import {
+  changedMask, comparedPixels, cutoffByte, differenceMap, frameAlong, frameFor, framedReader, reader, type DifferenceMap, type Frame,
+} from './measure.ts';
 import { SENSITIVITY } from './settings.ts';
 
 export interface PictureOptions {
@@ -43,6 +46,8 @@ export interface PictureComparison {
   /** Kept for the slider and the difference view (Part E, Part F). */
   readonly differenceMap: DifferenceMap;
   readonly frame: Frame;
+  /** The accepted move, if any (Part D): the views line the pictures up with it (Part F). */
+  readonly alignment?: Alignment;
 }
 
 /** A box in one space, scaled into another of the given size: edges rounded outwards, kept inside. */
@@ -52,6 +57,16 @@ function scaleBox(x0: number, y0: number, x1: number, y1: number, sx: number, sy
   const right = Math.min(size.width, Math.max(left + 1, Math.ceil(x1 * sx)));
   const bottom = Math.min(size.height, Math.max(top + 1, Math.ceil(y1 * sy)));
   return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** A frame box through the move, as the box around its four corners in the new picture: edges rounded outwards, kept inside. */
+function movedBox(x0: number, y0: number, x1: number, y1: number, t: Similarity, size: Size): Box {
+  const xs: number[] = [], ys: number[] = [];
+  for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]] as const) {
+    xs.push(t.a * x - t.b * y + t.tx);
+    ys.push(t.b * x + t.a * y + t.ty);
+  }
+  return scaleBox(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), 1, 1, size);
 }
 
 /** The ninth of the picture holding the box centre (SPEC 3.8; the generator's area_position). */
@@ -66,23 +81,28 @@ const sizeOf = (r: Raster): Size => ({ width: r.width, height: r.height });
 export function comparePictures(oldPicture: Raster, newPicture: Raster, options: PictureOptions = {}): PictureComparison {
   const checkCancel = options.checkCancel ?? (() => {});
   const cutoff = options.sensitivity ?? SENSITIVITY;
-  const frame = frameFor(oldPicture, newPicture);
+  const alignment = align(oldPicture, newPicture, { cut: cutoffByte(cutoff), checkCancel });
+  checkCancel();
+  const frame = alignment ? frameAlong(oldPicture, newPicture, alignment.toNew) : frameFor(oldPicture, newPicture);
   const map = differenceMap(oldPicture, newPicture, frame, checkCancel, options.colourInBlocks ?? false);
   checkCancel();
   const oldAt = reader(oldPicture), newAt = framedReader(newPicture, frame);
   const mask = changedMask(oldPicture, newPicture, frame, map, cutoffByte(cutoff), checkCancel);
-  const areas = groupAreas({ mask, cut: cutoffByte(cutoff), covered: frame.covered, scale: frame.scale, oldAt, newAt, checkCancel });
+  const areas = groupAreas({
+    mask, cut: cutoffByte(cutoff), covered: frame.covered, compared: comparedPixels(frame, newPicture), scale: frame.scale, oldAt, newAt, checkCancel,
+  });
   const oldReal = options.oldSize ?? sizeOf(oldPicture), newReal = options.newSize ?? sizeOf(newPicture);
   const finding = (a: FrameArea, k: number): PictureFinding => {
     // Frame boxes are inclusive; from here on a box is x, y, width, height.
     const [x0, y0, x1, y1] = [a.x0, a.y0, a.x1 + 1, a.y1 + 1];
     const oldRegion = scaleBox(x0, y0, x1, y1, 1, 1, sizeOf(oldPicture));
-    const newRegion = scaleBox(x0, y0, x1, y1, 1 / frame.scale, 1 / frame.scale, sizeOf(newPicture));
+    const newRegion = frame.toNew ? movedBox(x0, y0, x1, y1, frame.toNew, sizeOf(newPicture))
+      : scaleBox(x0, y0, x1, y1, 1 / frame.scale, 1 / frame.scale, sizeOf(newPicture));
     const oldBox = scaleBox(x0, y0, x1, y1, oldReal.width / oldPicture.width, oldReal.height / oldPicture.height, oldReal);
     const newBox = scaleBox(newRegion.x, newRegion.y, newRegion.x + newRegion.width, newRegion.y + newRegion.height,
       newReal.width / newPicture.width, newReal.height / newPicture.height, newReal);
     const position = a.kind === 'removed' ? areaPosition(oldBox, oldReal) : areaPosition(newBox, newReal);
     return { kind: a.kind, number: k + 1, position, oldBox, newBox, oldRegion, newRegion };
   };
-  return { findings: areas.map(finding), differenceMap: map, frame };
+  return { findings: areas.map(finding), differenceMap: map, frame, ...(alignment ? { alignment } : {}) };
 }

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Raster } from '../../model/file.ts';
 import { comparePictures, areaPosition } from './compare.ts';
-import { cutoffByte, differenceMap, frameFor, pixelDifference } from './measure.ts';
+import { comparedPixels, cutoffByte, differenceMap, frameFor, pixelDifference } from './measure.ts';
 import { mergeDistance, minimumPixels } from './group.ts';
 import { MAX_AREAS, SENSITIVITY } from './settings.ts';
 
@@ -53,10 +53,14 @@ test('same size, nothing resampled: pixel to pixel, so a line one pixel wide is 
   const a = picture(60, 40);
   const one = paint(picture(60, 40), 45, 10, 1, 8, [0, 0, 0, 255]);
   assert.deepEqual(comparePictures(a, one).findings.map((f) => [f.kind, f.newBox]), [['added', { x: 45, y: 10, width: 1, height: 8 }]]);
-  // An edge moved by one pixel is a change too: a one-pixel strip on each side.
-  const shape = paint(picture(60, 40), 20, 10, 20, 20, [30, 111, 217, 255]);
-  const moved = paint(picture(60, 40), 21, 10, 20, 20, [30, 111, 217, 255]);
-  assert.ok(comparePictures(shape, moved).findings.length > 0);
+  // An edge moved by one pixel is a change too: a one-pixel strip on each side. Other shapes
+  // stay where they were, so this is not the whole picture moved (Part D).
+  const still = (r: Raster) => paint(paint(paint(r, 45, 5, 10, 30, [210, 50, 50, 255]), 2, 33, 30, 5, [46, 158, 91, 255]), 50, 36, 8, 3, [40, 40, 40, 255]);
+  const shape = still(paint(picture(60, 40), 10, 10, 20, 20, [30, 111, 217, 255]));
+  const moved = still(paint(picture(60, 40), 11, 10, 20, 20, [30, 111, 217, 255]));
+  const result = comparePictures(shape, moved);
+  assert.equal(result.alignment, undefined);
+  assert.ok(result.findings.length > 0);
 });
 
 test('resampled: the tolerance holds both ways, so seams vanish, and so do edits under three pixels wide (decision 102)', () => {
@@ -229,4 +233,20 @@ test('JPEG colour in 2 × 2 blocks: colour spread within a block is no change; b
   // A recoloured shape is still found.
   const green = paint(picture(40, 40), 11, 10, 10, 10, [46, 158, 91, 255]);
   assert.deepEqual(kinds(comparePictures(a, green, { colourInBlocks: true })), ['changed']);
+});
+
+test('after a move, the strips only one picture covers are not compared (decision 95), and the move is resampled (decision 102)', async () => {
+  const { moved, render, shapes } = await import('./drawn.test.ts');
+  const list = shapes(480, 360);
+  const old = render(480, 360, list);
+  const { picture: now } = moved(480, 360, list, { dx: 40, dy: 0 });
+  // Something in the old picture's right strip, which moves out of the new one; and in the new picture's
+  // left strip, which the old one never had.
+  paint(old, 450, 150, 20, 20, [0, 0, 0, 255]);
+  paint(now, 10, 150, 20, 20, [0, 0, 0, 255]);
+  const result = comparePictures(old, now);
+  assert.deepEqual([result.alignment?.dx, result.alignment?.dy].map((v) => Math.round(v ?? NaN) + 0), [40, 0]);
+  assert.deepEqual(result.findings, []);
+  const compared = comparedPixels(result.frame, now);
+  assert.deepEqual([compared(0, 0), compared(439, 359), compared(440, 100)], [true, true, false]);
 });
