@@ -401,6 +401,11 @@ threshold), views.
   its upright pixels, not as the original file, because browsers differ in how
   they apply the tag (this replaces the `<img>` reasoning of 3.3 and 3.10 for
   those files).
+- The Redline tab means nothing for pictures (it is a one-column text view).
+  Part F decides what it shows; recommended: not offered for pictures.
+- Until Part F, the production result screen for an image shows the Side by
+  Side and Redline tabs over an empty pane (Part E put images on the site
+  without a picture view). Part F fills it.
 
 **Scores:** none (no answer-key change). Covered by screen tests and browser
 checks.
