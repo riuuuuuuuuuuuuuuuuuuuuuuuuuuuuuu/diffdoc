@@ -223,3 +223,15 @@ test('onPictures gets the alignment of a moved picture, so the views can line th
   assert.deepEqual(out.changes.map((c) => [c.label, c.label === 'Image shifted' ? c.detail : undefined]), [['Image shifted', { dx: 12, dy: 5 }]]);
   assert.deepEqual([seen?.alignment?.dx, seen?.alignment?.dy].map((v) => Math.round(v ?? NaN)), [12, 5]);
 });
+
+test('options.sensitivity is the cut-off: a faint patch is an area at 0.05 and nothing at 0.2 (IMG-7)', async () => {
+  useDecoder(sharpDecoder);
+  const base = { create: { width: 60, height: 40, channels: 3 as const, background: { r: 120, g: 120, b: 120 } } };
+  const patch = { create: { width: 10, height: 10, channels: 3 as const, background: { r: 140, g: 140, b: 140 } } };
+  const oldBytes = new Uint8Array(await sharp(base).png().toBuffer());
+  const newBytes = new Uint8Array(await sharp(base).composite([{ input: await sharp(patch).png().toBuffer(), left: 20, top: 10 }]).png().toBuffer());
+  const labels = async (sensitivity?: number) => result(await compareWithUnfinishedReaders(
+    file('a.png', oldBytes), file('b.png', newBytes), sensitivity === undefined ? {} : { sensitivity })).changes.map((c) => c.label);
+  assert.deepEqual(await labels(0.05), ['Area added']);
+  assert.deepEqual(await labels(0.2), []);
+});

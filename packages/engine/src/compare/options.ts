@@ -2,11 +2,21 @@
 // difference it covers is not reported at all, so the summary counts match
 // what is shown (NAV-8). Formatting-only and pixel-noise switches arrive with
 // the formats that have formatting and pixels.
+//
+// `sensitivity` is the one image setting (IMG-7): the cut-off for a changed
+// pixel. It changes nothing else, not the distance formula.
 
 export interface CompareOptions {
   readonly ignoreSpacing?: boolean;
   readonly ignoreCapitals?: boolean;
   readonly ignorePunctuation?: boolean;
+  /**
+   * Images only: a pixel counts as changed when its difference (SPEC decision
+   * 100: 0 identical, 1 black against white) is more than this, 0 to 1. A
+   * higher number ignores more. Left out, the default in
+   * `compare/pictures/settings.ts` is used.
+   */
+  readonly sensitivity?: number;
 }
 
 /** Text as the switches see it. Two texts with the same key are not a change. */

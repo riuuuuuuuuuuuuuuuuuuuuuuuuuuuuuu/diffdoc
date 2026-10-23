@@ -136,7 +136,7 @@ async function run(
     // TEMPORARY, see NOT_BUILT_YET.
     return { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet };
   }
-  if (isRaster(intake.old) && isRaster(intake.new)) return runImages(oldFile, newFile, intake.old, intake.new, hooks, progress);
+  if (isRaster(intake.old) && isRaster(intake.new)) return runImages(oldFile, newFile, intake.old, intake.new, options, hooks, progress);
   const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal);
   if (oldDoc.kind === 'refused') return oldDoc;
   const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal);
@@ -207,7 +207,7 @@ function headerDetails(format: RasterFormat, file: InputFile): FileDetails {
 /** Two pictures: what the files say about themselves (format, size, resolution, metadata), then their pixels. */
 async function runImages(
   oldFile: InputFile, newFile: InputFile, oldFormat: RasterFormat, newFormat: RasterFormat,
-  hooks: CompareHooks, progress: (fraction: number) => void,
+  options: CompareOptions, hooks: CompareHooks, progress: (fraction: number) => void,
 ): Promise<ComparisonOutcome> {
   if (sameBytes(oldFile.bytes, newFile.bytes)) {
     // Nothing to decode: the same bytes are the same picture.
@@ -227,7 +227,7 @@ async function runImages(
   progress(0.55);
 
   // Whole-file cards first, then the areas in their numbered order.
-  const { cards: areas, comparison } = compareImagePixels(oldRead.picture, newRead.picture, () => hooks.signal?.throwIfAborted());
+  const { cards: areas, comparison } = compareImagePixels(oldRead.picture, newRead.picture, () => hooks.signal?.throwIfAborted(), options.sensitivity);
   progress(0.95);
   hooks.onPictures?.(oldRead.picture, newRead.picture, comparison);
   const changes = [...comparePictureFacts(oldRead.picture, newRead.picture), ...areas];

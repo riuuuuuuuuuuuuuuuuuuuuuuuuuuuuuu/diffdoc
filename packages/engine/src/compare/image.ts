@@ -49,13 +49,14 @@ function moveCards(move: Alignment, oldPicture: ImageModel): ChangeCard[] {
 
 /** Compare the pixels of two pictures. The cards come in this order: the move, then the areas. */
 export function compareImagePixels(
-  oldPicture: ImageModel, newPicture: ImageModel, checkCancel?: () => void,
+  oldPicture: ImageModel, newPicture: ImageModel, checkCancel?: () => void, sensitivity?: number,
 ): { readonly cards: ChangeCard[]; readonly comparison: PictureComparison } {
   const comparison = comparePictures(oldPicture.pixels, newPicture.pixels, {
     oldSize: oldPicture.details.dimensions ?? oldPicture.pixels,
     newSize: newPicture.details.dimensions ?? newPicture.pixels,
     colourInBlocks: oldPicture.format === 'jpg' || newPicture.format === 'jpg',
     ...(checkCancel ? { checkCancel } : {}),
+    ...(sensitivity !== undefined ? { sensitivity } : {}),
   });
   const moved = comparison.alignment ? moveCards(comparison.alignment, oldPicture) : [];
   return { cards: [...moved, ...comparison.findings.map((f) => card(f, oldPicture, newPicture))], comparison };
