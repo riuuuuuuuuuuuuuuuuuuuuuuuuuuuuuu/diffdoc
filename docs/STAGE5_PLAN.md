@@ -754,6 +754,16 @@ s, at 0.015 0.7 s and at 0.01 1.6 to 1.9 s, because on a noisy picture most of
 the 12 million pixels then count as changed and the mask and the grouping
 visit all of them. The browser time is in the Part E browser check below.
 
+**Measured (Part E): a real photo moved, 2026-10-23.** The phone photo of
+`img-real-01` (4000 x 2252), each copy saved by Pillow at quality 90 with its
+camera data, compared at the default sensitivity. Rotated 1 degree (canvas
+kept, black corners): 0 Area cards, "Image rotated 1" only. Rotated 5
+degrees: 0 Area cards, "Image rotated 5". Scaled to 80% (3200 x 1802): 0 Area
+cards, "Dimensions changed" only (the canvas ratio explains the scale, as in
+decision 108). Shifted 7 px right (black strip left): 0 Area cards, "Image
+shifted 7,0". Each took 6 to 8 s in Node. Scratch files outside the repo; no
+pair added.
+
 **Known miss (Part C).** Reading a 50 MP PNG takes about 10 s in Node (decode
 5.9 s + reduction 4.5 s, as measured in B1), so a 50 MP pair takes about 23 s
 against the 12 s above (`img-22`: 31.7 s in `npm run eval:slow`, compare,
