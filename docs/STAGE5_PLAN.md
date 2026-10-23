@@ -764,6 +764,21 @@ decision 108). Shifted 7 px right (black strip left): 0 Area cards, "Image
 shifted 7,0". Each took 6 to 8 s in Node. Scratch files outside the repo; no
 pair added.
 
+**Measured (Part E): the browser check, 2026-10-23.** Chromium (headless,
+Playwright) on the Vite dev server with `?pictures` (images are off the
+production build until go-live), a 4000 x 3000 JPEG pair (a real photo, one
+600 x 400 patch brightened by 45 levels), through the real worker. The slider
+works in light, dark and 390 px phone width: it sits above the change list
+inside the screen, the summary and list follow it, and at the lowest
+sensitivity the "No differences found." screen keeps the slider. **End to
+end, file drop to result: cold 6.0 to 6.6 s, warm (second comparison, same
+page) 5.5 to 9.1 s, against the 3 s budget. A miss** (dev server, so
+unminified code; the production figure is recorded at go-live below).
+Slider round trip through the worker: 0.5 to 0.059: 106 to 385 ms (the first
+call after a comparison is the slowest; over 0.3 s in some runs, so the 0.3 s
+budget is met only most of the time); 0.049: 321 ms; 0.039: 584 ms; 0.035:
+1.4 s; 0.010: 10.9 s. **Misses** below about 0.05, as in Node.
+
 **Known miss (Part C).** Reading a 50 MP PNG takes about 10 s in Node (decode
 5.9 s + reduction 4.5 s, as measured in B1), so a 50 MP pair takes about 23 s
 against the 12 s above (`img-22`: 31.7 s in `npm run eval:slow`, compare,
