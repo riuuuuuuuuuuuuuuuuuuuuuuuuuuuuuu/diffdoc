@@ -560,7 +560,7 @@ decision 106).
 **Default:** the difference map stores this value as a byte. The slider sets
 the cut-off. What the default means, in plain words: "a pixel counts as changed
 when its colour has moved more than about a tenth of the way from black to
-white". Starting value 0.10 (pixelmatch's default). Part E's rule: the default
+white". Started at 0.10 (pixelmatch's default); Part E settled 0.1235 (SPEC decision 112). The rule: the default
 is the lowest cut-off that gives zero changes on every leave-alone image pair
 and every real-photo re-save, multiplied by 1.5 for margin, and it must still
 find every find-it pair. One named constant.

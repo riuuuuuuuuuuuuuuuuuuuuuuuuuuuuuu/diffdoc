@@ -30,7 +30,7 @@ test('the measure: 0 identical, 1 black against white, 0.10 for a grey 25.5 leve
   assert.ok(Math.abs(pixelDifference([100, 100, 100, 255], [125.5, 125.5, 125.5, 255]) - 0.1) < 1e-6);
   // Colour shifts on the same scale, never above 1.
   assert.ok(pixelDifference([255, 0, 0, 255], [0, 0, 255, 255]) <= 1);
-  assert.equal(cutoffByte(SENSITIVITY), 26);
+  assert.equal(cutoffByte(SENSITIVITY), 31);
 });
 
 test('transparency: fully transparent equals fully transparent whatever colour it hides; an alpha change shows (decision 97)', () => {

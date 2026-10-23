@@ -3,11 +3,12 @@
 // the slider; the others are tuned on the answer key.
 
 /**
- * The provisional default cut-off (plan 3.6): a pixel counts as changed when
- * its difference (decision 100: 0 identical, 1 black against white) is more
- * than this, a tenth of the way from black to white. Part E replaces it.
+ * The default cut-off (plan 3.6, SPEC decision 112): a pixel counts as changed when its difference
+ * (decision 100: 0 identical, 1 black against white) is more than this, about an eighth of the way from
+ * black to white. The lowest cut-off that gives no change on every leave-alone image pair and on all
+ * three real photos re-saved by Pillow and by sharp is 21 / 255 (0.0824); this is that times 1.5.
  */
-export const SENSITIVITY = 0.1;
+export const SENSITIVITY = 0.1235;
 
 /** The slider's range for the cut-off (Part E): a hundredth of the way from black to white, up to a half. */
 export const SENSITIVITY_MIN = 0.01;

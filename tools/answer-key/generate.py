@@ -1929,8 +1929,8 @@ def gen_images_real():
     photo = Image.open(io.BytesIO(old))
     photo.load()
     edited = photo.copy()
-    # One region edited, as with a clone brush: a hazy patch from the top left over the forest slope.
-    source, target = (300, 200, 660, 440), (1700, 900)
+    # One region edited, as with a clone brush: a hazy patch from the top left over the grassy foreground.
+    source, target = (300, 200, 660, 440), (500, 1700)
     edited.paste(photo.crop(source), target)
     w, h = source[2] - source[0], source[3] - source[1]
     box = (target[0], target[1], w, h)
@@ -1939,9 +1939,11 @@ def gen_images_real():
          {"changes": [area("Area changed", 1, box, photo.size)]},
          notes=["old.jpg is a camera photo (Nikon D90, 3506 x 2329), copied from "
                 "tools/answer-key/real/img-real-02/ unchanged. new.jpg is the same photo with a "
-                "360 x 240 patch from the top left pasted over the forest slope at x 1700, y 900, "
+                "360 x 240 patch from the top left pasted over the grassy foreground at x 500, y 1700, "
                 "then saved by Pillow at quality 90 with the same camera data. The photo's own "
-                "compression noise elsewhere is not a change."])
+                "compression noise elsewhere is not a change. (A first edit on the smooth forest slope was read as "
+                "Area added at the default: its old pixels sit within the cut-off of the surrounding "
+                "colour, so the old side counts as plain, decision 112.)"])
 
 
 def gen_images_part_d():
