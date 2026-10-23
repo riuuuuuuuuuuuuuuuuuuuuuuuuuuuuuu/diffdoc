@@ -7,7 +7,7 @@ comparison's pictures and difference map and regroups for the slider
 slider above the change list (the mockup shows none: Rivon chose the place);
 two real CC0 photos as `img-real-01` and `img-real-02`; the default
 sensitivity 0.1235 (SPEC decision 112); images on the website (decision 116).
-SPEC decisions 112 to 116. 72 pairs in the key (50 find-it, 13 leave-alone, 9
+SPEC decisions 112 to 117. 72 pairs in the key (50 find-it, 13 leave-alone, 9
 safety); 57 scored by `npm run eval`, 0 missed, 0 false alarms; `img-22`
 scored by `npm run eval:slow` (35.6 s in Part D, 60.7 s in Part E and 33.1 s when re-run on 2026-10-24: the time varies with machine load and shows no slowdown). Tests: 400 engine and
 script, 22 web. **Miss recorded in Part E:** the 12 MP end-to-end time (4.4

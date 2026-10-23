@@ -34,7 +34,7 @@ instead of deciding.
 **Stage 5 (images) is in progress: Part E done, waiting for review. Part F
 has not started; do not start it until the user says so.** The plan is
 `docs/STAGE5_PLAN.md`; its decisions are `docs/SPEC.md` "Stage 5 decisions" 89
-to 116. Done so far: the PNG, JPEG and WebP readers (Part B1); the file-fact
+to 117. Done so far: the PNG, JPEG and WebP readers (Part B1); the file-fact
 cards (Format, Dimensions, Resolution, Metadata changed), the image branch in
 `compare.ts`, and the Dimensions and Resolution rows in File details (Part
 B2); the pixel comparison in `packages/engine/src/compare/pictures/`, the
