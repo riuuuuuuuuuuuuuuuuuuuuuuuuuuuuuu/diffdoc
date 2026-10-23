@@ -1,6 +1,20 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-18): Part D done, waiting for review. Part E not started.**
+**State (2026-10-23): Part E done, waiting for review. Part F not started.**
+Part E added `CompareOptions.sensitivity`; the worker keeps the last image
+comparison's pictures and difference map and regroups for the slider
+(`regroupPictures`, `ComparisonWorker.regroup` and `release`); the sensitivity
+slider above the change list (the mockup shows none: Rivon chose the place);
+two real CC0 photos as `img-real-01` and `img-real-02`; the default
+sensitivity 0.1235 (SPEC decision 112); images on the website (decision 116).
+SPEC decisions 112 to 116. 72 pairs in the key (50 find-it, 13 leave-alone, 9
+safety); 57 scored by `npm run eval`, 0 missed, 0 false alarms; `img-22`
+scored by `npm run eval:slow` (60.7 s on 2026-10-23). Tests: 400 engine and
+script, 22 web. **Misses recorded in Part E:** the 12 MP end-to-end time (4.4
+to 7.0 s in the production build against 3 s) and the slider regroup below a
+cut-off of about 0.05 (see 3.13).
+
+Before Part E (state of 2026-10-18): Part D done, waiting for review.
 Part D added the alignment (`src/compare/pictures/align.ts`, `fft.ts`):
 Fourier-Mellin estimate, trimmed Gauss-Newton refinement on a pyramid, the
 canvas-ratio and crop starting frames, accept or reject; the comparison

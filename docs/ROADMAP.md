@@ -342,7 +342,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
   - Collect feedback, then open it to everyone.
   - Lead the launch message with the privacy promise and the all-in-one angle.
 - **Preview link, deploy and CI:** every change gets a preview link and is checked in CI. Needs a GitHub remote; until then the local pre-commit hook does the check.
-- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture) 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened) and 111 (after a move, a few tiny extra changed areas may appear; a very sparse picture can be read as a turn)). No new result-screen notices.
+- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture), 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened) and 111 (after a move, a few tiny extra changed areas may appear; a very sparse picture can be read as a turn)). No new result-screen notices.
 
 ---
 

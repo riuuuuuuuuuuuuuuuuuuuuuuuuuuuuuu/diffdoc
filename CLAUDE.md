@@ -31,24 +31,30 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 5 (images) is in progress: Part D done, waiting for review. Part E
+**Stage 5 (images) is in progress: Part E done, waiting for review. Part F
 has not started; do not start it until the user says so.** The plan is
 `docs/STAGE5_PLAN.md`; its decisions are `docs/SPEC.md` "Stage 5 decisions" 89
-to 111. Done so far: the PNG, JPEG and WebP readers (Part B1); the file-fact
+to 116. Done so far: the PNG, JPEG and WebP readers (Part B1); the file-fact
 cards (Format, Dimensions, Resolution, Metadata changed), the image branch in
 `compare.ts`, and the Dimensions and Resolution rows in File details (Part
 B2); the pixel comparison in `packages/engine/src/compare/pictures/`, the
 Area added, removed and changed cards with crops, and numbered boxes on the
 development-only side-by-side (Part C); the alignment (`pictures/align.ts`),
 the comparison through the accepted move, and the Image shifted, scaled and
-rotated cards (Part D). No sensitivity slider yet (Part E). `npm run eval:slow`
-scores `img-22`; run it before a part is signed off.
-Images stay OFF the production site until the end of Part E (decision 90);
-the dev server shows them with
-`?pictures` (development only). Stages 1 to 4 are done. Decisions the answer
-key makes where the spec is silent are listed in `answer-key/README.md`.
-Decisions made during Stages 3 to 5 are in `docs/SPEC.md` under "Stage 3
-decisions", "Stage 4 decisions" and "Stage 5 decisions".
+rotated cards (Part D); the sensitivity slider above the change list
+(`CompareOptions.sensitivity`, regrouped in the worker from the kept difference
+map), the default 0.1235 (`SENSITIVITY` in `pictures/settings.ts`), the real
+photos `img-real-01` and `img-real-02`, and images on the production site
+(Part E). `npm run eval:slow` scores `img-22`; run it before a part is signed
+off. The Redline tab and the production views for pictures are Part F's: until
+then the production result screen has the change list and slider but no
+picture view; the dev server shows the side-by-side with `?pictures`
+(development only). Known misses recorded in Part E: the 12 MP end-to-end time
+(about 4.4 to 7 s against 3 s) and the slider regroup below a cut-off of about
+0.05. Stages 1 to 4 are done. Decisions the answer key makes where the spec is
+silent are listed in `answer-key/README.md`. Decisions made during Stages 3 to
+5 are in `docs/SPEC.md` under "Stage 3 decisions", "Stage 4 decisions" and
+"Stage 5 decisions".
 
 **TEMPORARY:** formats not built yet get the message "This format isn't
 supported in this early version yet. Only TXT, MD, DOCX, PDF, PNG, JPG and
@@ -92,7 +98,7 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
   (one reader per format), `src/compare` (comparers).
 - `apps/web/`: the website. Only sees change cards from the engine.
   A small set of screen tests (vitest + jsdom) is in `apps/web/src/Result.test.tsx`; `npm test` runs it.
-- `answer-key/`: the 70 test pairs from SPEC section 10, 49 find-it, 12 leave-alone and 9 safety (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-13 to img-25, unsafe-08 and unsafe-09 added in Stage 5). Format in its README.
+- `answer-key/`: the 72 test pairs from SPEC section 10, 50 find-it, 13 leave-alone and 9 safety (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-13 to img-25, unsafe-08, unsafe-09, img-real-01 and img-real-02 added in Stage 5). Format in its README.
 - `tools/answer-key/generate.py`: builds every answer-key file. Edit this, not
   the generated files.
 - `scripts/eval.mjs`: `npm run eval`. Checks the answer key, runs the engine
