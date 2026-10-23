@@ -10,9 +10,11 @@ sensitivity 0.1235 (SPEC decision 112); images on the website (decision 116).
 SPEC decisions 112 to 116. 72 pairs in the key (50 find-it, 13 leave-alone, 9
 safety); 57 scored by `npm run eval`, 0 missed, 0 false alarms; `img-22`
 scored by `npm run eval:slow` (60.7 s on 2026-10-23). Tests: 400 engine and
-script, 22 web. **Misses recorded in Part E:** the 12 MP end-to-end time (4.4
-to 7.0 s in the production build against 3 s) and the slider regroup below a
-cut-off of about 0.05 (see 3.13).
+script, 22 web. **Miss recorded in Part E:** the 12 MP end-to-end time (4.4
+to 7.0 s in the production build against 3 s) (see 3.13). The slider regroup miss
+below a cut-off of about 0.05 was removed in the review: the slider stops at
+0.05 (SPEC decision 115), where the 12 MP regroup took 122 to 269 ms in the
+production build.
 
 Before Part E (state of 2026-10-18): Part D done, waiting for review.
 Part D added the alignment (`src/compare/pictures/align.ts`, `fft.ts`):
@@ -803,6 +805,14 @@ Area changed; an SVG pair still gets the not-built message, now naming PNG,
 JPG and WEBP; nothing was fetched from outside the origin, no policy
 violation, no console error, no `.wasm` file in the build, and the policy is
 unchanged.
+
+**Measured (Part E review): slider limited to 0.05, 2026-10-23.** The slider's
+High end moved from 0.01 to 0.05, because the regroup took 1.4 to 10.9 s below
+about 0.05 (above). Production build, Chromium, the 12 MP pair, three fresh
+pages: at 0.5 the first regroup after the comparison took 102 to 121 ms and
+later ones 74 to 106 ms; at 0.05 the first took 186 to 269 ms and later ones
+122 to 173 ms. All within the 0.3 s budget; the first call at 0.05 came
+within 31 ms of it.
 
 **Known miss (Part C).** Reading a 50 MP PNG takes about 10 s in Node (decode
 5.9 s + reduction 4.5 s, as measured in B1), so a 50 MP pair takes about 23 s

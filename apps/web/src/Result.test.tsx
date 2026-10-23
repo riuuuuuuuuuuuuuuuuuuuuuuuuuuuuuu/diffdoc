@@ -262,7 +262,7 @@ describe('the image sensitivity slider (IMG-7, Stage 5 Part E)', () => {
     fireEvent.change(slider, { target: { value: '100' } });
     await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('3 changes detected · 0 added · 1 removed · 2 modified'));
     expect(log).toHaveLength(2);
-    expect(log[1]).toBeCloseTo(0.01, 9);
+    expect(log[1]).toBeCloseTo(0.05, 9);
   });
 
   it('starts at the default sensitivity and says what it ignores in plain words', () => {

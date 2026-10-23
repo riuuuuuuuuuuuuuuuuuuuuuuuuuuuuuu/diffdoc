@@ -10,8 +10,11 @@
  */
 export const SENSITIVITY = 0.1235;
 
-/** The slider's range for the cut-off (Part E): a hundredth of the way from black to white, up to a half. */
-export const SENSITIVITY_MIN = 0.01;
+/**
+ * The slider's range for the cut-off (Part E, SPEC decisions 113 and 115): a twentieth of the way from black
+ * to white, up to a half. Below about 0.05 a regroup of a 12 MP pair took 1.4 to 10.9 s.
+ */
+export const SENSITIVITY_MIN = 0.05;
 export const SENSITIVITY_MAX = 0.5;
 
 /** The merge distance is the larger of this many pixels and MERGE_SHARE of the shorter side (plan 3.7). */

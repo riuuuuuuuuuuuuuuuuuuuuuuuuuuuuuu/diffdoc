@@ -49,9 +49,9 @@ photos `img-real-01` and `img-real-02`, and images on the production site
 off. The Redline tab and the production views for pictures are Part F's: until
 then the production result screen has the change list and slider but no
 picture view; the dev server shows the side-by-side with `?pictures`
-(development only). Known misses recorded in Part E: the 12 MP end-to-end time
-(about 4.4 to 7 s against 3 s) and the slider regroup below a cut-off of about
-0.05. Stages 1 to 4 are done. Decisions the answer key makes where the spec is
+(development only). Known miss recorded in Part E: the 12 MP end-to-end time
+(about 4.4 to 7 s against 3 s). The slider stops at a cut-off of 0.05, because
+regrouping below that took 1.4 to 10.9 s (SPEC decision 115). Stages 1 to 4 are done. Decisions the answer key makes where the spec is
 silent are listed in `answer-key/README.md`. Decisions made during Stages 3 to
 5 are in `docs/SPEC.md` under "Stage 3 decisions", "Stage 4 decisions" and
 "Stage 5 decisions".
