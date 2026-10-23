@@ -6,7 +6,8 @@
  * The default cut-off (plan 3.6, SPEC decision 112): a pixel counts as changed when its difference
  * (decision 100: 0 identical, 1 black against white) is more than this, about an eighth of the way from
  * black to white. The lowest cut-off that gives no change on every leave-alone image pair and on all
- * three real photos re-saved by Pillow and by sharp is 21 / 255 (0.0824); this is that times 1.5.
+ * three real photos re-saved by Pillow and by sharp is 21 / 255 (0.0824); this is that times 1.5, 31.5 / 255 to four places: cut-off byte round(31.49) = 31, so a
+ * pixel is changed from difference byte 32 up, which is a difference of 31.5 / 255.
  */
 export const SENSITIVITY = 0.1235;
 
