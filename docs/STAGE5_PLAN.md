@@ -627,6 +627,12 @@ canvas) is Dimensions changed only and `img-06` (canvas unchanged) is Image
 scaled 125%. When the two sides have different aspect ratios, frame (1) uses
 the smaller of the two ratios.
 
+**As built (Part D).** The accept rule compares the share of the overlap's
+pixels that count as changed, not the count written above: a count let a big
+move shrink the overlap and "halve" an ordinary edit (SPEC decision 107). SPEC
+decision 108 sets which frame wins and what each frame reports; SPEC decision
+110 describes the refinement as built.
+
 ### 3.9 Metadata
 
 **Counts as Metadata changed** (recommended allow-list, decision 5), named by
@@ -851,7 +857,7 @@ pictures producing hundreds of areas (decision 8).
 
 ---
 
-## 6. Decisions needed from Rivon (answered: SPEC decisions 89 to 106)
+## 6. Decisions needed from Rivon (answered: SPEC decisions 89 to 111)
 
 Plan decision to SPEC number: 1 → 89, 2 → 90, 3 → 91, 4 → 92, 5 → 93,
 6 → 94, 7 → 95, 8 → 96.
