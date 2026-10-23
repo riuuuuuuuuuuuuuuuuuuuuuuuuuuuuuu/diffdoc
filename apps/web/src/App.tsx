@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Home, type ChosenFiles } from './Home.tsx';
 import { Result, type Shown } from './Result.tsx';
 import { useDevPictures } from './devPictures.tsx';
+import { comparer } from './comparer.ts';
 import { FileIcon, HomeIcon, MoonIcon, RefreshIcon, SunIcon } from './icons.tsx';
 
 type Theme = 'light' | 'dark';
@@ -44,6 +45,11 @@ export function App() {
   const [result, setResult] = useState<Shown | undefined>(undefined);
   const devView = useDevPictures(result, files); // nothing outside the dev server's ?pictures
 
+  // PRV-6: closing the result lets go of what the image slider kept in the worker.
+  useEffect(() => {
+    if (!result) comparer.release();
+  }, [result]);
+
   // A file dropped beside the upload boxes must not make the browser open it and lose the page.
   useEffect(() => {
     const block = (e: DragEvent) => e.preventDefault();
@@ -79,7 +85,8 @@ export function App() {
         <button type="button" className="pill pill--icon" onClick={newComparison}><RefreshIcon /> New Comparison</button>
       </Topbar>
       {/* Back keeps the two files chosen; Home and New Comparison start again. */}
-      <Result shown={result} onBack={() => setResult(undefined)} devView={devView} />
+      <Result shown={result} onBack={() => setResult(undefined)} devView={devView}
+        regroup={(sensitivity) => comparer.regroup(sensitivity)} />
     </>
   );
 }

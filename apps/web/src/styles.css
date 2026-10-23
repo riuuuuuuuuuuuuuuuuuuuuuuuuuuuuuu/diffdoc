@@ -348,6 +348,13 @@ button.dropzone:disabled { cursor: progress; }
   padding: 12px;
 }
 .changes h2 { font-size: 0.95rem; font-weight: 600; padding: 4px 6px 8px; }
+.sensitivity { display: grid; gap: 2px; margin: 0 6px 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.sensitivity__title { font-size: 0.85rem; font-weight: 600; }
+.sensitivity input[type='range'] { width: 100%; margin: 4px 0 0; accent-color: var(--primary); }
+.sensitivity input[type='range']:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
+.sensitivity__ends { display: flex; justify-content: space-between; color: var(--subtle); font-size: 0.75rem; }
+.sensitivity__note { color: var(--muted); font-size: 0.8rem; }
+.nothing .sensitivity { max-width: 320px; margin: 14px auto 0; text-align: left; }
 .changes__list { margin: 0; padding: 0; list-style: none; overflow-y: auto; max-height: 40vh; }
 @media (min-width: 1024px) { .changes__list { max-height: none; } }
 

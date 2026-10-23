@@ -5,7 +5,7 @@
 // wording and the document view.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  MESSAGES, cardWhere, fileDetailRows, formatLocation, summarize, summaryLine,
+  MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, summarize, summaryLine,
   type ChangeCard, type Raster, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
@@ -77,6 +77,27 @@ const INFO_NOTICES: ReadonlySet<string> = new Set([
 ]);
 
 const lineName = (line: number) => formatLocation({ kind: 'line', line });
+
+/** The slider's position, 0 (low) to 100 (high sensitivity), and the cut-off it stands for (IMG-7): a higher position ignores less. */
+const cutoffAt = (position: number) => SENSITIVITY_MAX - ((SENSITIVITY_MAX - SENSITIVITY_MIN) * position) / 100;
+const DEFAULT_POSITION = Math.round((100 * (SENSITIVITY_MAX - SENSITIVITY)) / (SENSITIVITY_MAX - SENSITIVITY_MIN));
+
+/**
+ * IMG-7: the image sensitivity slider, above the change list. Moving it asks the worker to group the
+ * changed pixels again at the new cut-off; nothing is decoded or compared again.
+ */
+function SensitivitySlider({ position, onChange }: { position: number; onChange: (position: number) => void }) {
+  const percent = Math.round(cutoffAt(position) * 100);
+  return (
+    <div className="sensitivity">
+      <label htmlFor="sensitivity" className="sensitivity__title">Sensitivity</label>
+      <input id="sensitivity" type="range" min={0} max={100} step={1} value={position}
+        aria-valuetext={`Ignoring colour differences under ${percent}%`} onChange={(e) => onChange(Number(e.target.value))} />
+      <span className="sensitivity__ends" aria-hidden="true"><span>Low</span><span>High</span></span>
+      <span className="sensitivity__note">Ignores colour differences under {percent}%</span>
+    </div>
+  );
+}
 
 function Summary({ changes }: { changes: readonly ChangeCard[] }) {
   // RES-1 wording comes from the engine; the parts are only coloured, never reworded.
@@ -325,8 +346,29 @@ function FileDetailsPanel({ shown }: { shown: Shown }) {
  * `devView`: the pictures of the development-only ?pictures switch (devPictures.tsx), given the change
  * being looked at so its box stands out; undefined on the site.
  */
-export function Result({ shown, onBack, devView }: { shown: Shown; onBack: () => void; devView?: ((current: number | undefined) => ReactNode) | undefined }) {
+export function Result({ shown: given, onBack, devView, regroup }: {
+  shown: Shown; onBack: () => void; devView?: ((current: number | undefined) => ReactNode) | undefined;
+  /** Images: the same result at another cut-off, from what the worker kept (IMG-7). Undefined when stale or nothing is kept. */
+  regroup?: ((sensitivity: number) => Promise<Shown | undefined>) | undefined;
+}) {
+  // What the slider last gave, for this result only.
+  const [regrouped, setRegrouped] = useState<{ base: Shown; value: Shown } | undefined>(undefined);
+  const shown = regrouped?.base === given ? regrouped.value : given;
   const { changes } = shown;
+  const [position, setPosition] = useState(DEFAULT_POSITION);
+  const asked = useRef(0);
+  const hasSlider = regroup !== undefined && (RASTER_FORMATS as readonly string[]).includes(given.fileDetails.old.format)
+    && !given.notices.includes(MESSAGES.identical);
+  const moveSlider = (next: number) => {
+    setPosition(next);
+    const ask = ++asked.current;
+    void regroup?.(cutoffAt(next)).then((value) => {
+      if (!value || ask !== asked.current) return;
+      setRegrouped({ base: given, value });
+      setCurrent(undefined);
+    });
+  };
+  const slider = hasSlider && <SensitivitySlider position={position} onChange={moveSlider} />;
   const [tab, setTab] = useState<Tab>('side');
   const [current, setCurrent] = useState<number | undefined>(undefined);
   const list = useRef<HTMLOListElement>(null);
@@ -404,6 +446,7 @@ export function Result({ shown, onBack, devView }: { shown: Shown; onBack: () =>
           {verdict && <h2>{verdict}</h2>}
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>
           {infoLines}
+          {slider}
           {devView?.(undefined)}
           <FileDetailsPanel shown={shown} />
         </section>
@@ -411,6 +454,7 @@ export function Result({ shown, onBack, devView }: { shown: Shown; onBack: () =>
         <div className="results__body">
           <aside className="changes" aria-labelledby="changes-title">
             <h2 id="changes-title">Changes</h2>
+            {slider}
             <ol ref={list} className="changes__list">
               {changes.map((card, k) => (
                 <li key={k}>

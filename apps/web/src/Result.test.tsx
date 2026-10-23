@@ -4,8 +4,8 @@
 // details and notices of that format put on top (typed), because reading a real
 // PDF or Word file here would be heavy and the screen only shows what it is given.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MESSAGES, compareFiles, formatSize, type ChangeCard, type FileDetails, type Raster } from '@diffdoc/engine';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MESSAGES, SENSITIVITY, compareFiles, formatSize, type ChangeCard, type FileDetails, type Raster } from '@diffdoc/engine';
 import { Result, type Shown } from './Result.tsx';
 import { DevPictures } from './devPictures.tsx';
 
@@ -233,5 +233,61 @@ describe('area cards (Stage 5 Part C)', () => {
     expect(seen.at(-1)).toBe(1);
     expect(within(newSide!).getByLabelText('Area 1, modified').className).toContain('pic-box--current');
     expect(within(oldSide!).getByLabelText('Area 2, removed').className).not.toContain('pic-box--current');
+  });
+});
+
+describe('the image sensitivity slider (IMG-7, Stage 5 Part E)', () => {
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+
+  /** Stands in for the worker: the full result at a low cut-off, only the Format card at a high one. */
+  const fakeRegroup = (log: number[]) => async (cutoff: number): Promise<Shown> => {
+    log.push(cutoff);
+    const full = areaResult();
+    return cutoff > 0.3 ? { ...full, changes: [full.changes[0]!] } : full;
+  };
+
+  it('sits above the change list, and moving it changes the summary counts and the list', async () => {
+    const log: number[] = [];
+    const { container } = render(<Result shown={areaResult()} onBack={() => {}} regroup={fakeRegroup(log)} />);
+    const changes = screen.getByRole('complementary', { name: 'Changes' });
+    const slider = within(changes).getByRole('slider', { name: 'Sensitivity' }) as HTMLInputElement;
+    expect(changes.querySelector('.sensitivity')!.nextElementSibling!.tagName).toBe('OL');
+    expect(container.querySelector('.summary')!.textContent).toBe('3 changes detected · 0 added · 1 removed · 2 modified');
+    fireEvent.change(slider, { target: { value: '0' } });
+    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('1 change detected · 0 added · 0 removed · 1 modified'));
+    expect(log).toEqual([0.5]);
+    expect(within(changes).getAllByRole('button')).toHaveLength(1);
+    fireEvent.change(slider, { target: { value: '100' } });
+    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('3 changes detected · 0 added · 1 removed · 2 modified'));
+    expect(log).toHaveLength(2);
+    expect(log[1]).toBeCloseTo(0.01, 9);
+  });
+
+  it('starts at the default sensitivity and says what it ignores in plain words', () => {
+    render(<Result shown={areaResult()} onBack={() => {}} regroup={fakeRegroup([])} />);
+    const slider = screen.getByRole('slider', { name: 'Sensitivity' }) as HTMLInputElement;
+    const note = `Ignores colour differences under ${Math.round(SENSITIVITY * 100)}%`;
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(slider.getAttribute('aria-valuetext')).toBe(note.replace('Ignores', 'Ignoring'));
+  });
+
+  it('stays on screen when no area is left, so the user can turn it back up', async () => {
+    const none = { ...areaResult(), changes: [], notices: [MESSAGES.noDifferences] };
+    render(<Result shown={none} onBack={() => {}} regroup={fakeRegroup([])} />);
+    expect(screen.getByRole('slider', { name: 'Sensitivity' })).toBeTruthy();
+  });
+
+  it('is not shown for documents, for identical pictures, or when no regroup is given', async () => {
+    const regroup = fakeRegroup([]);
+    const { unmount } = render(<Result shown={await txt()} onBack={() => {}} regroup={regroup} />);
+    expect(screen.queryByRole('slider')).toBeNull();
+    unmount();
+    const same = render(<Result shown={{ ...areaResult(), changes: [], notices: [MESSAGES.identical] }} onBack={() => {}} regroup={regroup} />);
+    expect(screen.queryByRole('slider')).toBeNull();
+    same.unmount();
+    render(<Result shown={areaResult()} onBack={() => {}} />);
+    expect(screen.queryByRole('slider')).toBeNull();
   });
 });

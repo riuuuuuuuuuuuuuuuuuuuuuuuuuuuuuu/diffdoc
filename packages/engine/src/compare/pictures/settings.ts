@@ -9,6 +9,10 @@
  */
 export const SENSITIVITY = 0.1;
 
+/** The slider's range for the cut-off (Part E): a hundredth of the way from black to white, up to a half. */
+export const SENSITIVITY_MIN = 0.01;
+export const SENSITIVITY_MAX = 0.5;
+
 /** The merge distance is the larger of this many pixels and MERGE_SHARE of the shorter side (plan 3.7). */
 export const MERGE_MIN_PX = 4;
 export const MERGE_SHARE = 0.01;
