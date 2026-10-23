@@ -9,7 +9,7 @@ two real CC0 photos as `img-real-01` and `img-real-02`; the default
 sensitivity 0.1235 (SPEC decision 112); images on the website (decision 116).
 SPEC decisions 112 to 116. 72 pairs in the key (50 find-it, 13 leave-alone, 9
 safety); 57 scored by `npm run eval`, 0 missed, 0 false alarms; `img-22`
-scored by `npm run eval:slow` (60.7 s on 2026-10-23). Tests: 400 engine and
+scored by `npm run eval:slow` (35.6 s in Part D, 60.7 s in Part E and 33.1 s when re-run on 2026-10-24: the time varies with machine load and shows no slowdown). Tests: 400 engine and
 script, 22 web. **Miss recorded in Part E:** the 12 MP end-to-end time (4.4
 to 7.0 s in the production build against 3 s) (see 3.13). The slider regroup miss
 below a cut-off of about 0.05 was removed in the review: the slider stops at
