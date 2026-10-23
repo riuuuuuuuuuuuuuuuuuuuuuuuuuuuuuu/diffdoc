@@ -5,7 +5,7 @@ import { compareFiles } from '../compare.ts';
 import { buildDocumentView } from '../view/document.ts';
 import { buildWordView } from '../view/word.ts';
 import type { DocumentModel } from '../model/document.ts';
-import type { ComparisonOutcome } from '../model/result.ts';
+import type { ComparisonOutcome, ComparisonResult } from '../model/result.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 
 /** Progress is sent at most this often, so messages never flood the page. */
@@ -19,6 +19,17 @@ function cropBuffers(outcome: ComparisonOutcome): ArrayBuffer[] {
 }
 
 /**
+ * The last image comparison, kept for the slider (plan 3.12) and nothing else: it holds both decoded
+ * pictures and the difference map. Dropped when a new comparison starts, and by `releaseKept`; the page
+ * ends the worker when the result closes or the comparison is cancelled (PRV-6, client.ts).
+ */
+let kept: ((sensitivity: number) => ComparisonResult) | undefined;
+
+export function releaseKept(): void {
+  kept = undefined;
+}
+
+/**
  * `compare` is compareFiles on the site. The development-only picture worker
  * (dev-pictures.worker.ts) hands in the version that reads unfinished formats.
  */
@@ -26,6 +37,17 @@ export async function handleRequest(
   request: ToWorker, post: (message: FromWorker, transfer?: Transferable[]) => void, compare: typeof compareFiles = compareFiles,
 ): Promise<void> {
   const { id } = request;
+  if (request.type === 'regroup') {
+    try {
+      if (!kept) throw new Error('nothing kept to regroup');
+      const outcome = kept(request.sensitivity);
+      post({ type: 'done', id, outcome }, cropBuffers(outcome));
+    } catch (error) {
+      post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  releaseKept();
   let lastSent = -Infinity;
   let docs: [DocumentModel, DocumentModel] | undefined;
   try {
@@ -41,6 +63,7 @@ export async function handleRequest(
           post({ type: 'progress', id, fraction });
         },
         onDocuments: (oldDoc, newDoc) => { docs = [oldDoc, newDoc]; },
+        onRegroup: (regroup) => { kept = regroup; },
       },
     );
     if (outcome.kind === 'result' && docs) {

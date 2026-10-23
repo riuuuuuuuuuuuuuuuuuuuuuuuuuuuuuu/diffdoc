@@ -7,8 +7,9 @@ import { compareFiles, compareWithUnfinishedReaders } from '../compare.ts';
 import { useDecoder, type PictureDecoder } from '../readers/raster/browser.ts';
 import { sharpDecoder } from '../readers/raster/sharp-decoder.node.ts';
 import { MESSAGES } from '../model/messages.ts';
-import { handleRequest } from '../worker/handler.ts';
-import type { FromWorker } from '../worker/protocol.ts';
+import { handleRequest, releaseKept } from '../worker/handler.ts';
+import { ComparisonWorker, type WorkerLike } from '../worker/client.ts';
+import type { FromWorker, ToWorker } from '../worker/protocol.ts';
 import { LIMITS } from '../model/limits.ts';
 import type { ImageModel } from '../model/picture.ts';
 import type { ComparisonOutcome } from '../model/result.ts';
@@ -234,4 +235,73 @@ test('options.sensitivity is the cut-off: a faint patch is an area at 0.05 and n
     file('a.png', oldBytes), file('b.png', newBytes), sensitivity === undefined ? {} : { sensitivity })).changes.map((c) => c.label);
   assert.deepEqual(await labels(0.05), ['Area added']);
   assert.deepEqual(await labels(0.2), []);
+});
+
+/** Two flat JPEGs, the second with a 40-level patch (0.157 on the cut-off scale). */
+async function patchedJpegs(): Promise<[Uint8Array, Uint8Array]> {
+  const base = { create: { width: 64, height: 48, channels: 3 as const, background: { r: 120, g: 120, b: 120 } } };
+  const patch = await sharp({ create: { width: 16, height: 16, channels: 3 as const, background: { r: 160, g: 160, b: 160 } } }).png().toBuffer();
+  return [
+    new Uint8Array(await sharp(base).jpeg({ quality: 95 }).toBuffer()),
+    new Uint8Array(await sharp(base).composite([{ input: patch, left: 24, top: 16 }]).jpeg({ quality: 95 }).toBuffer()),
+  ];
+}
+
+test('the worker regroups the kept comparison at a new sensitivity without decoding again, and drops it on release or a new comparison (plan 3.12, PRV-6)', async () => {
+  let decodes = 0;
+  useDecoder(async (bytes, type) => { decodes++; return sharpDecoder(bytes, type); });
+  const [a, b] = await patchedJpegs();
+  const request = (name: string, bytes: Uint8Array) => ({ name, bytes: bytes.slice().buffer });
+  const sent: FromWorker[] = [];
+  const post = (m: FromWorker) => { sent.push(m); };
+  await handleRequest({ type: 'compare', id: 1, options: {}, old: request('a.jpg', a), new: request('b.jpg', b) }, post, compareWithUnfinishedReaders);
+  const labels = (m: FromWorker | undefined) => (m?.type === 'done' && m.outcome.kind === 'result' ? m.outcome.changes.map((c) => c.label) : undefined);
+  assert.deepEqual(labels(sent.at(-1)), ['Area added']);
+  const decoded = decodes;
+  assert.ok(decoded >= 2);
+
+  await handleRequest({ type: 'regroup', id: 2, sensitivity: 0.3 }, post);
+  assert.deepEqual(labels(sent.at(-1)), []);
+  assert.ok(sent.at(-1)?.type === 'done' && sent.at(-1)!.id === 2);
+  await handleRequest({ type: 'regroup', id: 3, sensitivity: 0.05 }, post);
+  assert.deepEqual(labels(sent.at(-1)), ['Area added']);
+  assert.equal(decodes, decoded, 'regrouping decodes nothing');
+
+  releaseKept();
+  await handleRequest({ type: 'regroup', id: 4, sensitivity: 0.05 }, post);
+  assert.equal(sent.at(-1)?.type, 'failed');
+
+  // A new comparison drops what was kept, and keeps its own.
+  await handleRequest({ type: 'compare', id: 5, options: {}, old: request('a.jpg', a), new: request('b.jpg', b) }, post, compareWithUnfinishedReaders);
+  await handleRequest({ type: 'compare', id: 6, options: {}, old: request('a.txt', new TextEncoder().encode('x')), new: request('b.txt', new TextEncoder().encode('y')) }, post);
+  await handleRequest({ type: 'regroup', id: 7, sensitivity: 0.05 }, post);
+  assert.equal(sent.at(-1)?.type, 'failed');
+});
+
+test('ComparisonWorker.regroup asks the worker; release ends a worker that holds pictures; a newer regroup replaces an older (PRV-6)', async () => {
+  useDecoder(sharpDecoder);
+  const [a, b] = await patchedJpegs();
+  const log: string[] = [];
+  const worker: WorkerLike = {
+    onmessage: null, onerror: null,
+    postMessage(message: ToWorker) {
+      log.push(message.type);
+      setTimeout(() => { void handleRequest(message, (reply) => worker.onmessage?.({ data: reply } as MessageEvent<FromWorker>), compareWithUnfinishedReaders); });
+    },
+    terminate() { log.push('terminate'); },
+  };
+  const client = new ComparisonWorker(() => worker);
+  assert.equal(await client.regroup(0.3), undefined, 'nothing kept before a comparison');
+  const out = await client.compare(file('a.jpg', a), file('b.jpg', b));
+  assert.ok(out.kind === 'result' && out.changes.length === 1);
+  const first = client.regroup(0.3), second = client.regroup(0.05);
+  assert.equal(await first, undefined, 'the older request is replaced');
+  const again = await second;
+  assert.ok(again?.kind === 'result' && again.changes.length === 1);
+  const quiet = await client.regroup(0.3);
+  assert.ok(quiet?.kind === 'result' && quiet.changes.length === 0);
+  assert.ok(quiet.notices.includes(MESSAGES.noDifferences));
+  client.release();
+  assert.equal(log.at(-1), 'terminate');
+  assert.equal(await client.regroup(0.05), undefined, 'released');
 });

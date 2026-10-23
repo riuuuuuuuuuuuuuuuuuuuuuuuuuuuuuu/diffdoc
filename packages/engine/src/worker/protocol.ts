@@ -10,13 +10,16 @@ export interface WorkerFile {
   readonly bytes: ArrayBuffer;
 }
 
-export type ToWorker = {
-  readonly type: 'compare';
-  readonly id: number;
-  readonly old: WorkerFile;
-  readonly new: WorkerFile;
-  readonly options: CompareOptions;
-};
+export type ToWorker =
+  | {
+    readonly type: 'compare';
+    readonly id: number;
+    readonly old: WorkerFile;
+    readonly new: WorkerFile;
+    readonly options: CompareOptions;
+  }
+  /** The last image comparison again at another sensitivity, from the difference map the worker kept (plan 3.12). Answered with `done`, or `failed` when nothing is kept. */
+  | { readonly type: 'regroup'; readonly id: number; readonly sensitivity: number };
 
 export type FromWorker =
   | { readonly type: 'progress'; readonly id: number; readonly fraction: number }

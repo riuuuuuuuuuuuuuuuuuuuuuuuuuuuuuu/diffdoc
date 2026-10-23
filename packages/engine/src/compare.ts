@@ -18,13 +18,14 @@ import { compareText } from './compare/text.ts';
 import { compareProperties } from './compare/properties.ts';
 import { compareHeadersFooters } from './compare/headers.ts';
 import { comparePictureFacts } from './compare/picture.ts';
-import { compareImagePixels } from './compare/image.ts';
+import { compareImagePixels, regroupImagePixels } from './compare/image.ts';
 import type { PictureComparison } from './compare/pictures/compare.ts';
 import type { CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
-import type { ComparisonOutcome, Refusal } from './model/result.ts';
+import type { ComparisonOutcome, ComparisonResult, Refusal } from './model/result.ts';
 import { RASTER_FORMATS, type FileDetails, type FileFormat, type RasterFormat } from './model/file.ts';
 import type { ImageModel } from './model/picture.ts';
+import type { ChangeCard } from './model/change.ts';
 
 export interface CompareHooks {
   /** 0 to 1. */
@@ -38,6 +39,12 @@ export interface CompareHooks {
    * decode, align or compare them again, and can line the pictures up (Part F).
    */
   readonly onPictures?: (oldPicture: ImageModel, newPicture: ImageModel, comparison: PictureComparison) => void;
+  /**
+   * Called once an image comparison is done, with a function that gives the same result at another sensitivity
+   * (Part E, plan 3.12) from the kept difference map: nothing is decoded or aligned again. The function holds
+   * both decoded pictures until it is dropped (PRV-6).
+   */
+  readonly onRegroup?: (regroup: (sensitivity: number) => ComparisonResult) => void;
 }
 
 /**
@@ -230,11 +237,21 @@ async function runImages(
   const { cards: areas, comparison } = compareImagePixels(oldRead.picture, newRead.picture, () => hooks.signal?.throwIfAborted(), options.sensitivity);
   progress(0.95);
   hooks.onPictures?.(oldRead.picture, newRead.picture, comparison);
-  const changes = [...comparePictureFacts(oldRead.picture, newRead.picture), ...areas];
-  const notices: NoticeMessage[] = [];
-  // Only a pixel comparison that found nothing, and no file fact, may say so.
-  if (comparison.findings.length === 0 && changes.length === 0) notices.push(MESSAGES.noDifferences);
-  if (oldRead.animated || newRead.animated) notices.push(MESSAGES.animatedFirstFrame);
-  if (oldRead.picture.reducedFrom || newRead.picture.reducedFrom) notices.push(MESSAGES.reducedSize);
-  return { kind: 'result', changes, fileDetails: { old: oldRead.picture.details, new: newRead.picture.details }, notices };
+  const facts = comparePictureFacts(oldRead.picture, newRead.picture);
+  const resultFor = (areaCards: ChangeCard[], findings: number): ComparisonResult => {
+    const changes = [...facts, ...areaCards];
+    const notices: NoticeMessage[] = [];
+    // Only a pixel comparison that found nothing, and no file fact, may say so.
+    if (findings === 0 && changes.length === 0) notices.push(MESSAGES.noDifferences);
+    if (oldRead.animated || newRead.animated) notices.push(MESSAGES.animatedFirstFrame);
+    if (oldRead.picture.reducedFrom || newRead.picture.reducedFrom) notices.push(MESSAGES.reducedSize);
+    return { kind: 'result', changes, fileDetails: { old: oldRead.picture.details, new: newRead.picture.details }, notices };
+  };
+  if (hooks.onRegroup) {
+    hooks.onRegroup((sensitivity) => {
+      const next = regroupImagePixels(oldRead.picture, newRead.picture, comparison, Math.min(1, Math.max(0, sensitivity)));
+      return resultFor(next.cards, next.comparison.findings.length);
+    });
+  }
+  return resultFor(areas, comparison.findings.length);
 }

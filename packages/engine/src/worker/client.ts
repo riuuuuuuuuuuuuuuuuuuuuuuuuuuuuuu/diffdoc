@@ -7,6 +7,7 @@
 
 import type { CompareOptions } from '../compare/options.ts';
 import type { InputFile } from '../intake/intake.ts';
+import { RASTER_FORMATS } from '../model/file.ts';
 import type { ComparisonResult, Refusal } from '../model/result.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
@@ -34,9 +35,18 @@ interface Running {
   readonly onProgress: (fraction: number) => void;
 }
 
+interface Regrouping {
+  readonly id: number;
+  readonly finish: (outcome: ComparisonResult | undefined) => void;
+}
+
 export class ComparisonWorker {
   private worker: WorkerLike | undefined;
   private running: Running | undefined;
+  /** The slider's request in flight, if any. A newer one replaces it. */
+  private regrouping: Regrouping | undefined;
+  /** The worker holds an image comparison's pictures and difference map for the slider (PRV-6). */
+  private holdsPictures = false;
   private nextId = 1;
   private readonly createWorker: () => WorkerLike;
 
@@ -49,6 +59,8 @@ export class ComparisonWorker {
     oldFile: InputFile, newFile: InputFile, options: CompareOptions = {}, onProgress: (fraction: number) => void = () => {},
   ): Promise<RunOutcome> {
     this.cancel();
+    this.dropRegrouping();
+    this.holdsPictures = false;
     const id = this.nextId++;
     const worker = this.ensureWorker();
     // Copy into fresh buffers so transferring them never detaches the caller's bytes.
@@ -72,9 +84,40 @@ export class ComparisonWorker {
     });
   }
 
+  /**
+   * The last image result again at another sensitivity (IMG-7), regrouped in the worker from the difference
+   * map it kept: nothing is decoded or aligned again (plan 3.12). Resolves undefined when a newer call or a
+   * release replaced this one, or when nothing is kept.
+   */
+  regroup(sensitivity: number): Promise<ComparisonResult | undefined> {
+    this.dropRegrouping();
+    if (!this.worker || !this.holdsPictures) return Promise.resolve(undefined);
+    const id = this.nextId++;
+    const worker = this.worker;
+    return new Promise((resolve) => {
+      this.regrouping = { id, finish: (outcome) => { this.regrouping = undefined; resolve(outcome); } };
+      worker.postMessage({ type: 'regroup', id, sensitivity }, []);
+    });
+  }
+
+  /**
+   * The result was closed: let go of what the slider kept (PRV-6). The worker is ended, which is the only
+   * release a browser guarantees; the next comparison makes a fresh one. Documents keep nothing, so their
+   * worker stays.
+   */
+  release(): void {
+    this.dropRegrouping();
+    if (!this.holdsPictures || this.running) return;
+    this.holdsPictures = false;
+    this.worker?.terminate();
+    this.worker = undefined;
+  }
+
   /** Stop the running comparison, if any. Its promise resolves with { kind: 'cancelled' }. */
   cancel(): void {
+    this.dropRegrouping();
     if (!this.running) return;
+    this.holdsPictures = false;
     this.worker?.terminate();
     this.worker = undefined;
     this.running.finish({ kind: 'cancelled' });
@@ -83,8 +126,13 @@ export class ComparisonWorker {
   /** Stop and release the worker for good. */
   dispose(): void {
     this.cancel();
+    this.holdsPictures = false;
     this.worker?.terminate();
     this.worker = undefined;
+  }
+
+  private dropRegrouping(): void {
+    this.regrouping?.finish(undefined);
   }
 
   private ensureWorker(): WorkerLike {
@@ -92,16 +140,24 @@ export class ComparisonWorker {
     const worker = this.createWorker();
     worker.onmessage = (event) => {
       const message = event.data;
+      const regrouping = this.regrouping;
+      if (regrouping && message.id === regrouping.id) {
+        regrouping.finish(message.type === 'done' && message.outcome.kind === 'result' ? message.outcome : undefined);
+        return;
+      }
       const running = this.running;
       if (!running || message.id !== running.id) return;
       if (message.type === 'progress') running.onProgress(message.fraction);
       else if (message.type === 'done') {
         const { outcome, view } = message;
+        this.holdsPictures = outcome.kind === 'result' && !view && (RASTER_FORMATS as readonly string[]).includes(outcome.fileDetails.old.format);
         running.finish(view && outcome.kind === 'result' ? { ...outcome, view } : outcome);
       }
       else running.finish({ kind: 'failed', error: message.error });
     };
     worker.onerror = (event) => {
+      this.dropRegrouping();
+      this.holdsPictures = false;
       this.worker?.terminate();
       this.worker = undefined;
       this.running?.finish({ kind: 'failed', error: event.message });

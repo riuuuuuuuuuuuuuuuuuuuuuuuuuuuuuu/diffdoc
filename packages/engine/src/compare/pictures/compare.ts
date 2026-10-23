@@ -13,7 +13,7 @@ import {
 import { SENSITIVITY } from './settings.ts';
 
 export interface PictureOptions {
-  /** The cut-off, 0 to 1 (SPEC decision 100). The provisional default is SENSITIVITY. */
+  /** The cut-off, 0 to 1 (SPEC decision 100). The default is SENSITIVITY. */
   readonly sensitivity?: number;
   /**
    * The pictures' real sizes, when they were compared at reduced size
@@ -78,14 +78,15 @@ export function areaPosition(box: Box, size: Size): AreaPosition {
 
 const sizeOf = (r: Raster): Size => ({ width: r.width, height: r.height });
 
-export function comparePictures(oldPicture: Raster, newPicture: Raster, options: PictureOptions = {}): PictureComparison {
+/**
+ * The changed-pixel mask at the cut-off, grouped into numbered areas, from a difference map. Everything
+ * after the map, so the slider can run it again without decoding or aligning (plan 3.12).
+ */
+function findAreas(
+  oldPicture: Raster, newPicture: Raster, frame: Frame, map: DifferenceMap, options: PictureOptions,
+): PictureFinding[] {
   const checkCancel = options.checkCancel ?? (() => {});
   const cutoff = options.sensitivity ?? SENSITIVITY;
-  const alignment = align(oldPicture, newPicture, { cut: cutoffByte(cutoff), checkCancel });
-  checkCancel();
-  const frame = alignment ? frameAlong(oldPicture, newPicture, alignment.toNew) : frameFor(oldPicture, newPicture);
-  const map = differenceMap(oldPicture, newPicture, frame, checkCancel, options.colourInBlocks ?? false);
-  checkCancel();
   const oldAt = reader(oldPicture), newAt = framedReader(newPicture, frame);
   const mask = changedMask(oldPicture, newPicture, frame, map, cutoffByte(cutoff), checkCancel);
   const areas = groupAreas({
@@ -104,5 +105,28 @@ export function comparePictures(oldPicture: Raster, newPicture: Raster, options:
     const position = a.kind === 'removed' ? areaPosition(oldBox, oldReal) : areaPosition(newBox, newReal);
     return { kind: a.kind, number: k + 1, position, oldBox, newBox, oldRegion, newRegion };
   };
-  return { findings: areas.map(finding), differenceMap: map, frame, ...(alignment ? { alignment } : {}) };
+  return areas.map(finding);
+}
+
+export function comparePictures(oldPicture: Raster, newPicture: Raster, options: PictureOptions = {}): PictureComparison {
+  const checkCancel = options.checkCancel ?? (() => {});
+  const cutoff = options.sensitivity ?? SENSITIVITY;
+  const alignment = align(oldPicture, newPicture, { cut: cutoffByte(cutoff), checkCancel });
+  checkCancel();
+  const frame = alignment ? frameAlong(oldPicture, newPicture, alignment.toNew) : frameFor(oldPicture, newPicture);
+  const map = differenceMap(oldPicture, newPicture, frame, checkCancel, options.colourInBlocks ?? false);
+  checkCancel();
+  return { findings: findAreas(oldPicture, newPicture, frame, map, options), differenceMap: map, frame, ...(alignment ? { alignment } : {}) };
+}
+
+/**
+ * The same comparison at another cut-off (Part E, plan 3.12): the kept difference map, frame and move are
+ * used as they are, so nothing is decoded, aligned or measured again. Only the changed-pixel mask and the
+ * grouping run. The move was found at the first cut-off and stays.
+ */
+export function regroupPictures(
+  oldPicture: Raster, newPicture: Raster, comparison: PictureComparison, options: PictureOptions,
+): PictureComparison {
+  const { frame, differenceMap: map } = comparison;
+  return { ...comparison, findings: findAreas(oldPicture, newPicture, frame, map, options) };
 }
