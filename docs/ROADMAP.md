@@ -323,6 +323,8 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 
 **Speed, pictures (Stage 5 Part D known miss).** Alignment takes about 1 to 2.5 s for a 12 MP pair against the 0.5 s of the Stage 5 plan (section 3.13); make it faster.
 
+**Speed, pictures (Stage 5 Part E known misses).** (a) A 12 MP pair takes 4.4 to 7.0 s from file drop to result in the production build, against the 3 s of the Stage 5 plan (section 3.13). (b) `img-22` (two 50 MP pictures) took 35.6 s in Part D and 60.7 s in Part E in `npm run eval:slow`, against the 12 s of the plan. (c) The sensitivity slider stops at 0.05 because regrouping a 12 MP pair below that took 1.4 to 10.9 s; once regrouping is faster, the slider could go below 0.05.
+
 **Safety.** Protect against broken or harmful files: fake file types, booby-trapped Word files, SVGs with hidden code. Files DiffDoc can't open — damaged files and password-protected PDFs and Word files, which are out of scope for V1 — get a clear message naming the reason.
 
 **Done when:** no file data leaves the device, harmful test files are handled safely, and speed targets are met.
