@@ -29,17 +29,6 @@ false alarms (SPEC section 11).
   `img-real-02`, pastes one 360 x 240 patch over the picture. Each takes about
   9 to 10 s in `npm run eval`, just under the 10 s that would move it to
   `scored-slow.json`.
-
-## Real photos (Stage 5 Part E)
-
-Both are public domain by CC0 (the file page carries the `Cc-zero` template);
-the original full-size file was downloaded on 2026-10-23 and its SHA-1 matches
-the one Commons lists. Neither has GPS data or a recognisable face.
-
-| Pair | File page | Author | Licence |
-| --- | --- | --- | --- |
-| `img-real-01` | https://commons.wikimedia.org/wiki/File:Mountain_landscape_near_Los_Silos,_Tenerife,_Canary_Islands,_Spain_01.jpg | Novoklimov (own work; Samsung Galaxy A56 5G, 4000 x 2252) | CC0 1.0 |
-| `img-real-02` | https://commons.wikimedia.org/wiki/File:Alone_in_the_unspoilt_wilderness_(Unsplash).jpg | David Marcu (via Unsplash; Nikon D90, 3506 x 2329) | CC0 1.0 |
 - One file is not stored: `unsafe-05-over-every-limit/new.pdf` (53 MB).
   `scripts/build-oversized-pdf.mjs` builds it on demand, `npm run eval` runs
   that first, and git ignores it. Its `files.new` entry has `"bytes": null`
@@ -52,6 +41,33 @@ Pair kinds:
   false alarms. `changes` is always `[]`.
 - `safety`: broken, disguised or harmful files. Checks the outcome and
   message, and that the page never crashes.
+
+## Real photos (Stage 5 Part E)
+
+All three are public domain by CC0 (the file page carries the `Cc-zero`
+template). The original full-size file was downloaded on 2026-10-23 and its
+SHA-1 matches the one Commons lists. None has GPS data or a recognisable face.
+
+| Photo | File page | Author | Licence | SHA-1 | In the repo |
+| --- | --- | --- | --- | --- | --- |
+| `img-real-01` | https://commons.wikimedia.org/wiki/File:Mountain_landscape_near_Los_Silos,_Tenerife,_Canary_Islands,_Spain_01.jpg | Novoklimov (own work; Samsung Galaxy A56 5G, 4000 x 2252) | CC0 1.0 | `eb0336441892e238fbe443a515ff5c6671357363` | `tools/answer-key/real/img-real-01/photo.jpg` |
+| `img-real-02` | https://commons.wikimedia.org/wiki/File:Alone_in_the_unspoilt_wilderness_(Unsplash).jpg | David Marcu (via Unsplash; Nikon D90, 3506 x 2329) | CC0 1.0 | `d9eeca725f9abb3848cd8dbc25e3fade43213b81` | `tools/answer-key/real/img-real-02/photo.jpg` |
+| Photo C, "Marmolada, Italy" | https://commons.wikimedia.org/wiki/File:Marmolada,_Italy.jpg | Marco Bonomo (via Unsplash, https://unsplash.com/photos/Sa7787z58VQ/; 3904 x 2604, no camera data left in the file) | CC0 1.0 | `d557c8ec714758c85a11a65500841762da3af891` | not stored in the repo |
+
+How the default sensitivity (0.1235, SPEC decision 112) was measured: the
+three photos were each re-saved at quality 90 by Pillow and by sharp (camera
+data kept) and compared with the original, together with the six leave-alone
+image pairs (`img-04`, `img-10`, `img-17`, `img-19`, `img-20`, `img-21`). The
+lowest cut-off byte from which no area or move card appears was 21 for
+`img-04` and 20 for the Nikon photo (the two that set the number), 14 for photo
+C and 9 for the phone photo. 1.5 x 21 = 31.5, so 31.5 / 255 = 0.1235. Photo C
+is only for measuring.
+
+The `img-real-02` edit: a 360 x 240 patch from the top left of the picture
+pasted at x 500, y 1700, over the textured grass in the foreground. A first
+edit on the smooth forest slope was read as Area added at the default (its old
+pixels count as plain, SPEC decision 117), so the edit was moved to a place
+where the old side has texture. The same note is in the pair's `expected.json`.
 
 ## expected.json
 
