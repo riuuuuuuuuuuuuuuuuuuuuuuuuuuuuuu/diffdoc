@@ -745,6 +745,15 @@ item, with the PNG one below.
 (0.256 px in the new picture's own pixels). It is still found and reported
 as 50%.
 
+**Measured (Part E): slider regroup, 12 MP, in Node, 2026-10-23.** A 4000 ×
+3000 JPEG pair (synthetic noisy gradient, one 400 × 300 patch changed; the
+photos of step 5 come after), the kept difference map regrouped at each
+cut-off: 0.5 to 0.03 took 130 to 260 ms (the first call after the comparison
+is the slowest), within the 0.3 s budget. **Miss:** at 0.02 it took 0.7 to 0.9
+s, at 0.015 0.7 s and at 0.01 1.6 to 1.9 s, because on a noisy picture most of
+the 12 million pixels then count as changed and the mask and the grouping
+visit all of them. The browser time is in the Part E browser check below.
+
 **Known miss (Part C).** Reading a 50 MP PNG takes about 10 s in Node (decode
 5.9 s + reduction 4.5 s, as measured in B1), so a 50 MP pair takes about 23 s
 against the 12 s above (`img-22`: 31.7 s in `npm run eval:slow`, compare,
