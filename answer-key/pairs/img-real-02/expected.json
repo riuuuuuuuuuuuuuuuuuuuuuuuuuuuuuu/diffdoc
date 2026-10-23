@@ -1,0 +1,44 @@
+{
+  "id": "img-real-02",
+  "category": "Images",
+  "specRow": "Real photo, one region edited",
+  "tests": "Areas (a real camera photo)",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 3655400
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 1097776
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · centre",
+      "box": {
+        "x": 1700,
+        "y": 900,
+        "w": 360,
+        "h": 240
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "old.jpg is a camera photo (Nikon D90, 3506 x 2329), copied from tools/answer-key/real/img-real-02/ unchanged. new.jpg is the same photo with a 360 x 240 patch from the top left pasted over the forest slope at x 1700, y 900, then saved by Pillow at quality 90 with the same camera data. The photo's own compression noise elsewhere is not a change."
+  ],
+  "decisions": []
+}

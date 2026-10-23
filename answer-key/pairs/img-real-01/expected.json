@@ -1,0 +1,31 @@
+{
+  "id": "img-real-01",
+  "category": "Images",
+  "specRow": "Re-saved JPG, same picture",
+  "tests": "Leave it alone (a real phone photo)",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 2723767
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 1900945
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "old.jpg is a phone photo (Samsung Galaxy A56 5G, 4000 x 2252), copied from tools/answer-key/real/img-real-01/ unchanged. new.jpg is the same photo decoded and saved again by Pillow at quality 90, with the same camera data. Only compression noise differs. Scored at the default sensitivity (decision 112)."
+  ],
+  "decisions": []
+}

@@ -1,12 +1,13 @@
 # Answer key
 
-The 70 file pairs from SPEC.md section 10: 49 find-it, 12 leave-alone and
+The 72 file pairs from SPEC.md section 10: 50 find-it, 13 leave-alone and
 9 safety. The 49 of Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
 `pdf-real-01` and `pdf-real-02`, added in Stage 4, `img-14-resolution-changed`,
 `unsafe-08-pixel-bomb` and `unsafe-09-damaged-image`, added in Stage 5 Part B2,
 `img-13`, `img-15` to `img-23` and `img-25-thin-line-added`, added in
-Stage 5 Part C, and `img-24-cropped`, added in Stage 5 Part D. `npm run eval` runs them all and reports missed changes and
+Stage 5 Part C, `img-24-cropped`, added in Stage 5 Part D, and `img-real-01` and `img-real-02`, added in
+Stage 5 Part E. `npm run eval` runs them all and reports missed changes and
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
@@ -22,7 +23,23 @@ false alarms (SPEC section 11).
   generator, not the files, then run it again. Output is deterministic.
   `pdf-real-01` (ReportLab) and `pdf-real-02` (LibreOffice Writer) were made by
   other programs; the generator copies their PDFs unchanged from
-  `tools/answer-key/real/<id>/`.
+  `tools/answer-key/real/<id>/`. `img-real-01` and `img-real-02` start from
+  two real CC0 photos from Wikimedia Commons (below), copied unchanged; the
+  generator only re-saves them (Pillow, quality 90, camera data kept) and, for
+  `img-real-02`, pastes one 360 x 240 patch over the picture. Each takes about
+  9 to 10 s in `npm run eval`, just under the 10 s that would move it to
+  `scored-slow.json`.
+
+## Real photos (Stage 5 Part E)
+
+Both are public domain by CC0 (the file page carries the `Cc-zero` template);
+the original full-size file was downloaded on 2026-10-23 and its SHA-1 matches
+the one Commons lists. Neither has GPS data or a recognisable face.
+
+| Pair | File page | Author | Licence |
+| --- | --- | --- | --- |
+| `img-real-01` | https://commons.wikimedia.org/wiki/File:Mountain_landscape_near_Los_Silos,_Tenerife,_Canary_Islands,_Spain_01.jpg | Novoklimov (own work; Samsung Galaxy A56 5G, 4000 x 2252) | CC0 1.0 |
+| `img-real-02` | https://commons.wikimedia.org/wiki/File:Alone_in_the_unspoilt_wilderness_(Unsplash).jpg | David Marcu (via Unsplash; Nikon D90, 3506 x 2329) | CC0 1.0 |
 - One file is not stored: `unsafe-05-over-every-limit/new.pdf` (53 MB).
   `scripts/build-oversized-pdf.mjs` builds it on demand, `npm run eval` runs
   that first, and git ignores it. Its `files.new` entry has `"bytes": null`

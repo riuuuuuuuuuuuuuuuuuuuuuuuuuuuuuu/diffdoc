@@ -1,9 +1,9 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 70,
+  "pairCount": 72,
   "kinds": {
-    "find-it": 49,
-    "leave-alone": 12,
+    "find-it": 50,
+    "leave-alone": 13,
     "safety": 9
   },
   "pairs": [
@@ -705,6 +705,26 @@
       "old": "pairs/img-24-cropped/old.png",
       "new": "pairs/img-24-cropped/new.png",
       "expected": "pairs/img-24-cropped/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-real-01",
+      "category": "Images",
+      "specRow": "Re-saved JPG, same picture",
+      "kind": "leave-alone",
+      "old": "pairs/img-real-01/old.jpg",
+      "new": "pairs/img-real-01/new.jpg",
+      "expected": "pairs/img-real-01/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "img-real-02",
+      "category": "Images",
+      "specRow": "Real photo, one region edited",
+      "kind": "find-it",
+      "old": "pairs/img-real-02/old.jpg",
+      "new": "pairs/img-real-02/new.jpg",
+      "expected": "pairs/img-real-02/expected.json",
       "changeCount": 1
     }
   ]

@@ -1902,6 +1902,48 @@ def gen_images_part_c():
          decisions=["Stage 5 decision 102"])
 
 
+def gen_images_real():
+    """Real camera photos from Wikimedia Commons, licence CC0 (Stage 5 Part E). The photos are copied
+    from tools/answer-key/real/ unchanged; only the re-saves and the one edit are made here."""
+    cat = "Images"
+
+    def resave(img, quality=90):
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=quality, exif=img.info.get("exif", b""),
+                 icc_profile=img.info.get("icc_profile"))
+        return buf.getvalue()
+
+    src = REAL / "img-real-01" / "photo.jpg"
+    old = src.read_bytes()
+    photo = Image.open(io.BytesIO(old))
+    photo.load()
+    emit("img-real-01", cat, "Re-saved JPG, same picture", "Leave it alone (a real phone photo)",
+         "leave-alone", ("old.jpg", old), ("new.jpg", resave(photo)), {},
+         notes=["old.jpg is a phone photo (Samsung Galaxy A56 5G, 4000 x 2252), copied from "
+                "tools/answer-key/real/img-real-01/ unchanged. new.jpg is the same photo decoded and "
+                "saved again by Pillow at quality 90, with the same camera data. Only compression "
+                "noise differs. Scored at the default sensitivity (decision 112)."])
+
+    src = REAL / "img-real-02" / "photo.jpg"
+    old = src.read_bytes()
+    photo = Image.open(io.BytesIO(old))
+    photo.load()
+    edited = photo.copy()
+    # One region edited, as with a clone brush: a hazy patch from the top left over the forest slope.
+    source, target = (300, 200, 660, 440), (1700, 900)
+    edited.paste(photo.crop(source), target)
+    w, h = source[2] - source[0], source[3] - source[1]
+    box = (target[0], target[1], w, h)
+    emit("img-real-02", cat, "Real photo, one region edited", "Areas (a real camera photo)", "find-it",
+         ("old.jpg", old), ("new.jpg", resave(edited)),
+         {"changes": [area("Area changed", 1, box, photo.size)]},
+         notes=["old.jpg is a camera photo (Nikon D90, 3506 x 2329), copied from "
+                "tools/answer-key/real/img-real-02/ unchanged. new.jpg is the same photo with a "
+                "360 x 240 patch from the top left pasted over the forest slope at x 1700, y 900, "
+                "then saved by Pillow at quality 90 with the same camera data. The photo's own "
+                "compression noise elsewhere is not a change."])
+
+
 def gen_images_part_d():
     """Pairs added in Stage 5 Part D (docs/STAGE5_PLAN.md section 4.2)."""
     cat = "Images"
@@ -1932,7 +1974,8 @@ def main():
     gen_images_extra()
     gen_images_part_c()
     gen_images_part_d()
-    assert len(INDEX) == 70, len(INDEX)
+    gen_images_real()
+    assert len(INDEX) == 72, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
