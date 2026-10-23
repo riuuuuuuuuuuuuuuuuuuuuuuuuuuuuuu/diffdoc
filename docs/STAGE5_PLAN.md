@@ -779,6 +779,17 @@ call after a comparison is the slowest; over 0.3 s in some runs, so the 0.3 s
 budget is met only most of the time); 0.049: 321 ms; 0.039: 584 ms; 0.035:
 1.4 s; 0.010: 10.9 s. **Misses** below about 0.05, as in Node.
 
+**Measured (Part E): go live, the production build, 2026-10-23.** The same
+12 MP pair on `vite preview` of the production build (Chromium): file drop to
+result, cold 4.4 to 4.9 s, warm 4.9 to 7.0 s (phone width the slower runs),
+against the 3 s budget: **a miss**, about 1.5 times the budget. Slider round
+trip through the worker 100 to 266 ms from 0.5 down to 0.039 (within 0.3 s).
+A PNG against a WEBP compares ("Format changed"); `img-real-02` finds its one
+Area changed; an SVG pair still gets the not-built message, now naming PNG,
+JPG and WEBP; nothing was fetched from outside the origin, no policy
+violation, no console error, no `.wasm` file in the build, and the policy is
+unchanged.
+
 **Known miss (Part C).** Reading a 50 MP PNG takes about 10 s in Node (decode
 5.9 s + reduction 4.5 s, as measured in B1), so a 50 MP pair takes about 23 s
 against the 12 s above (`img-22`: 31.7 s in `npm run eval:slow`, compare,

@@ -29,9 +29,12 @@ const result = (outcome: ComparisonOutcome) => {
   return outcome.kind === 'result' ? outcome : (undefined as never);
 };
 
-test('the production path still refuses PNG, JPG and WEBP as not built yet', async () => {
-  const outcome = await compareFiles(file('a.png', await png()), file('b.png', await png(200)));
-  assert.deepEqual(outcome, { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
+test('the production path compares PNG (and so JPG and WEBP), and SVG still gets the not-built message (decision 116)', async () => {
+  const outcome = result(await compareFiles(file('a.png', await png()), file('b.png', await png(200))));
+  assert.deepEqual(outcome.changes.map((c) => c.label), ['Area changed']);
+  assert.equal(MESSAGES.notBuiltYet, "This format isn't supported in this early version yet. Only TXT, MD, DOCX, PDF, PNG, JPG and WEBP files can be compared right now.");
+  const svg = file('a.svg', new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+  assert.deepEqual(await compareFiles(svg, svg), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
 });
 
 test('a changed resolution, size and format give their cards, and the pictures go to onPictures', async () => {
@@ -160,14 +163,15 @@ test('a browser that alters picture data stops a JPEG comparison with its messag
   }
 });
 
-test('the worker handler compares with the function it is given (the development picture worker)', async () => {
+test('the worker handler compares with the function it is given (the development picture worker still reads pictures through compareWithUnfinishedReaders)', async () => {
   useDecoder(sharpDecoder);
   const [a, b] = [await png(10, 72), await png(10, 300)];
   const request = (name: string, bytes: Uint8Array) => ({ name, bytes: bytes.slice().buffer });
   const messages: FromWorker[] = [];
   const message = { type: 'compare' as const, id: 1, options: {}, old: request('a.png', a), new: request('b.png', b) };
   await handleRequest(message, (m) => messages.push(m));
-  assert.deepEqual(messages.at(-1), { type: 'done', id: 1, outcome: { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet } });
+  const site = messages.at(-1);
+  assert.ok(site?.type === 'done' && site.outcome.kind === 'result' && site.outcome.changes[0]?.label === 'Resolution changed');
   messages.length = 0;
   await handleRequest({ ...message, old: request('a.png', a), new: request('b.png', b) }, (m) => messages.push(m), compareWithUnfinishedReaders);
   const done = messages.at(-1);

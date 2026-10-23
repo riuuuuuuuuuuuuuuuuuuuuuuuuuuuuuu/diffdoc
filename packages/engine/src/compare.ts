@@ -59,7 +59,7 @@ export interface CompareHooks {
  * compareWithUnfinishedReaders.
  */
 const NOT_BUILT_YET: Partial<Record<FileFormat, string>> = {
-  png: 'Stage 5', jpg: 'Stage 5', webp: 'Stage 5', svg: 'Stage 6',
+  svg: 'Stage 6',
 };
 
 /** The readers built so far, by format. */
@@ -74,7 +74,7 @@ export function readDocument(format: FileFormat, bytes: Uint8Array, name: string
   return DOCUMENT_READERS[format]?.(bytes, name);
 }
 
-/** The image readers, by format (Stage 5). PNG, JPG and WEBP are still in NOT_BUILT_YET, so only the answer key reaches them. */
+/** The image readers, by format (Stage 5). On the site since Stage 5 Part E (SPEC decision 116). */
 const IMAGE_READERS: Record<RasterFormat, (bytes: Uint8Array) => Promise<OpenedPicture>> = {
   png: async (bytes) => readPng(bytes),
   jpg: readJpg,

@@ -62,8 +62,8 @@ test('engine errors come back as failed, not as a user message', async () => {
 // TEMPORARY: delete with NOT_BUILT_YET in compare.ts.
 test('formats not built yet get the temporary message', async () => {
   const client = new ComparisonWorker(() => fakeWorker([]));
-  const png = { name: 'a.png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) };
-  assert.deepEqual(await client.compare(png, png), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
+  const svg = { name: 'a.svg', bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>') };
+  assert.deepEqual(await client.compare(svg, svg), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
 });
 
 test('the caller keeps its bytes after transfer', async () => {

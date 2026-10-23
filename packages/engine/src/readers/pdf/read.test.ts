@@ -172,11 +172,11 @@ test('wiring: refusals and real results, on the answer-key path and on the site 
   assert.deepEqual(site.kind === 'result' && site.changes, []);
 });
 
-test('PDF is on the site: the temporary message names it, images still get it, and PDF pairs only with PDF (decision 81)', async () => {
+test('PDF is on the site: the temporary message names it, SVG still gets it, and PDF pairs only with PDF (decision 81)', async () => {
   const { compareFiles } = await import('../../compare.ts');
-  assert.equal(MESSAGES.notBuiltYet, "This format isn't supported in this early version yet. Only TXT, MD, DOCX and PDF files can be compared right now.");
-  const png = { name: 'a.png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]) };
-  assert.deepEqual(await compareFiles(png, png), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
+  assert.equal(MESSAGES.notBuiltYet, "This format isn't supported in this early version yet. Only TXT, MD, DOCX, PDF, PNG, JPG and WEBP files can be compared right now.");
+  const svg = { name: 'a.svg', bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>') };
+  assert.deepEqual(await compareFiles(svg, svg), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
   const good = { name: 'a.pdf', bytes: TWO_PAGES };
   const { buildDocx } = await import('../docx/fixture.ts');
   const others = [

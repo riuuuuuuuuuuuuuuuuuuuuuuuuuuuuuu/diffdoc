@@ -70,7 +70,7 @@ export const MESSAGES = {
    * pair the front desk accepts but no stage reads yet. Delete it with the last
    * entry of NOT_BUILT_YET in compare.ts (Stage 6).
    */
-  notBuiltYet: "This format isn't supported in this early version yet. Only TXT, MD, DOCX and PDF files can be compared right now.",
+  notBuiltYet: "This format isn't supported in this early version yet. Only TXT, MD, DOCX, PDF, PNG, JPG and WEBP files can be compared right now.",
 } as const;
 
 type Text<T> = T extends (...args: never[]) => infer R ? R : T;

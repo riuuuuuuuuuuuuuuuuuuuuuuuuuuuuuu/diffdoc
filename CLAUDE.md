@@ -51,11 +51,12 @@ Decisions made during Stages 3 to 5 are in `docs/SPEC.md` under "Stage 3
 decisions", "Stage 4 decisions" and "Stage 5 decisions".
 
 **TEMPORARY:** formats not built yet get the message "This format isn't
-supported in this early version yet. Only TXT, MD, DOCX and PDF files can be
-compared right now." (`MESSAGES.notBuiltYet`, `NOT_BUILT_YET` in
-`packages/engine/src/compare.ts`). Each stage deletes its formats' entries
-and names the new format in the message: MD, DOCX and PDF (done in Stage 4); PNG, JPG and WEBP at the end of Stage 5 Part E; SVG in Stage 6,
-which also deletes the message, the table and its test.
+supported in this early version yet. Only TXT, MD, DOCX, PDF, PNG, JPG and
+WEBP files can be compared right now." (`MESSAGES.notBuiltYet`,
+`NOT_BUILT_YET` in `packages/engine/src/compare.ts`). Each stage deletes its
+formats' entries and names the new format in the message: MD, DOCX and PDF
+(done in Stage 4); PNG, JPG and WEBP (done at the end of Stage 5 Part E); SVG
+in Stage 6, which also deletes the message, the table and its test.
 
 ## Locked V1 decisions (ROADMAP.md, Stage 1)
 
