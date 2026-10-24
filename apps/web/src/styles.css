@@ -643,4 +643,6 @@ kbd {
 .pic-box--added .pic-box__number { background: var(--green-bg); color: var(--green); }
 .pic-box--removed .pic-box__number { background: var(--red-bg); color: var(--red); }
 .pic-box--modified .pic-box__number { background: var(--yellow-bg); color: var(--yellow); }
+.pic-box--ghost { border-style: dashed; }
+.pic-box--ghost .pic-box__number { border: 1px dashed currentColor; }
 .pic-box--current .pic-box__number { outline: 2px solid currentColor; }

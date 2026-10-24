@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import type { Box, FileDetails, PictureMove, Size } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
 import { FileIcon, MinusIcon, PlusIcon, ResetIcon } from './icons.tsx';
-import { fitView, sceneBounds, sideMatrix, sideScale, zoomAbout, type Pane, type Side, type View } from './pictureGeometry.ts';
+import { fitView, sceneBounds, sideMatrix, sideScale, counterpart, movedBounds, revealBox, zoomAbout, type Pane, type Side, type View } from './pictureGeometry.ts';
 
 /** One picture to show: its real size and where to load it from (a blob URL of the user's own file). */
 export interface PictureSource { readonly name: string; readonly size: Size; readonly url: string }
@@ -44,8 +44,10 @@ function useWindowHeight(): number {
   return height;
 }
 
-function Stage({ source, side, view, move, boxes, current }: {
+function Stage({ source, side, view, move, boxes, current, ghost }: {
   source: PictureSource; side: Side; view: View; move: PictureMove; boxes: readonly PictureBox[]; current: number | undefined;
+  /** The selected change's box from the other side, where its place is on this one: dashed, with the same number. */
+  ghost: PictureBox | undefined;
 }) {
   const title = side === 'old' ? 'Old' : 'New';
   // Borders and labels keep their screen size however far the picture is zoomed.
@@ -56,8 +58,8 @@ function Stage({ source, side, view, move, boxes, current }: {
   return (
     <div className="pv__stage" style={style}>
       <img src={source.url} alt={`${title} version: ${source.name}`} width={source.size.width} height={source.size.height} draggable={false} />
-      {boxes.map((b) => (
-        <div key={b.id} className={`pic-box pic-box--${b.type.toLowerCase()}${current === b.id ? ' pic-box--current' : ''}`}
+      {[...boxes, ...(ghost ? [ghost] : [])].map((b) => (
+        <div key={b === ghost ? `ghost-${b.id}` : b.id} className={`pic-box pic-box--${b.type.toLowerCase()}${current === b.id ? ' pic-box--current' : ''}${b === ghost ? ' pic-box--ghost' : ''}`}
           style={{ left: b.box.x, top: b.box.y, width: b.box.width, height: b.box.height }} aria-label={`Area ${b.number}, ${b.type.toLowerCase()}`}>
           <span className="pic-box__number" aria-hidden="true">{b.number} {SYMBOL[b.type]}</span>
         </div>
@@ -76,7 +78,10 @@ function useSharedView(fit: View, pane: Pane) {
   const latest = useRef({ fit, pane });
   latest.current = { fit, pane };
   // `change` starts from the fit while the user has not moved anything.
-  const change = (next: (view: View, fit: View) => View) => setCustom((was) => next(was ?? latest.current.fit, latest.current.fit));
+  const change = (next: (view: View, fit: View) => View) => setCustom((was) => {
+    const base = was ?? latest.current.fit, moved = next(base, latest.current.fit);
+    return moved === base ? was : moved;
+  });
   const zoomBy = (factor: number, px?: number, py?: number) =>
     change((v, f) => zoomAbout(v, factor, f, px ?? latest.current.pane.width / 2, py ?? latest.current.pane.height / 2));
   const panBy = (dx: number, dy: number) => change((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
@@ -86,8 +91,8 @@ function useSharedView(fit: View, pane: Pane) {
 type Shared = ReturnType<typeof useSharedView>;
 
 /** A pane: the stage of one side, with the mouse, touch and keyboard controls of the shared view. */
-function ZoomPane({ side, source, move, boxes, current, shared, paneRef }: {
-  side: Side; source: PictureSource; move: PictureMove; boxes: readonly PictureBox[]; current: number | undefined; shared: Shared;
+function ZoomPane({ side, source, move, boxes, current, ghost, shared, paneRef }: {
+  side: Side; source: PictureSource; move: PictureMove; boxes: readonly PictureBox[]; current: number | undefined; ghost: PictureBox | undefined; shared: Shared;
   paneRef: { current: HTMLDivElement | null };
 }) {
   const { view, change, zoomBy, panBy, setCustom } = shared;
@@ -149,7 +154,7 @@ function ZoomPane({ side, source, move, boxes, current, shared, paneRef }: {
     <div className="pv__pane" ref={paneRef} tabIndex={0} role="group" onKeyDown={onKeyDown}
       aria-label={`${side === 'old' ? 'Old' : 'New'} picture. Drag to move, scroll or pinch to zoom, plus and minus to zoom, arrow keys to move, 0 to fit.`}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}>
-      <Stage source={source} side={side} view={view} move={move} boxes={boxes} current={current} />
+      <Stage source={source} side={side} view={view} move={move} boxes={boxes} current={current} ghost={ghost} />
     </div>
   );
 }
@@ -166,7 +171,21 @@ export function PictureSideBySide({ old, current: newer, move, boxes, details, s
   const height = Math.round(Math.min(Math.max(pane.width * (scene.height / scene.width), 180), Math.max(240, windowHeight * 0.7)));
   const fit = fitView(scene, { width: pane.width, height });
   const shared = useSharedView(fit, { width: pane.width, height });
-  const { view, custom, setCustom, zoomBy } = shared;
+  const { view, custom, setCustom, zoomBy, change } = shared;
+
+  // The selected change: its box on both sides, and in sight (NAV-1).
+  const chosen = selected === undefined ? undefined : boxes.find((b) => b.id === selected);
+  const ghost: PictureBox | undefined = chosen && { ...chosen, side: chosen.side === 'old' ? 'new' : 'old', box: counterpart(chosen.box, chosen.side, move) };
+  const latest = useRef({ chosen, move, pane: { width: pane.width, height } });
+  latest.current = { chosen, move, pane: { width: pane.width, height } };
+  useEffect(() => {
+    const { chosen: now, move: m, pane: size } = latest.current;
+    if (!now) return;
+    const inNew = now.side === 'new' ? now.box : movedBounds(m, now.box);
+    change((v, f) => revealBox(v, inNew, size, f));
+    // On a phone the pictures may be below the change list.
+    newPane.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pv">
       <div className="pv__bar" role="toolbar" aria-label="Zoom both pictures">
@@ -188,7 +207,7 @@ export function PictureSideBySide({ old, current: newer, move, boxes, details, s
       </div>
       <div className="sbs__row pv__panes" style={{ height }}>
         {([['old', old, oldPane], ['new', newer, newPane]] as const).map(([side, source, ref]) => (
-          <ZoomPane key={side} side={side} source={source} move={move} boxes={boxes.filter((b) => b.side === side)} current={selected} shared={shared} paneRef={ref} />
+          <ZoomPane key={side} side={side} source={source} move={move} boxes={boxes.filter((b) => b.side === side)} current={selected} ghost={ghost?.side === side ? ghost : undefined} shared={shared} paneRef={ref} />
         ))}
       </div>
     </div>

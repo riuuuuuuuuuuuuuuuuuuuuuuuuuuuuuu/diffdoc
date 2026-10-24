@@ -226,6 +226,60 @@ describe('area cards (Stage 5 Part C)', () => {
   });
 });
 
+describe('selecting a change in the picture view (NAV-1 to NAV-3, Stage 5 Part F1)', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+  const stage = (c: HTMLElement, side: 0 | 1) => c.querySelectorAll<HTMLElement>('.pv__stage')[side]!;
+
+  it('clicking a card highlights its box on the picture it belongs to and marks its place, with the same number, on the other', () => {
+    const { container } = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
+    expect(container.querySelectorAll('.pic-box--current')).toHaveLength(0);
+    fireEvent.click(screen.getAllByText('Area changed')[0]!);
+    // Area changed (1) is on the new picture; its place on the old one is dashed.
+    const onNew = within(stage(container, 1)).getByLabelText('Area 1, modified');
+    const onOld = within(stage(container, 0)).getByLabelText('Area 1, modified');
+    expect(onNew.className).toContain('pic-box--current');
+    expect(onNew.className).not.toContain('pic-box--ghost');
+    expect(onOld.className).toContain('pic-box--ghost');
+    expect(onOld.textContent).toBe('1 ~');
+    expect(within(stage(container, 0)).getByLabelText('Area 2, removed').className).not.toContain('pic-box--current');
+    // The card shows as selected.
+    const card = screen.getAllByText('Area changed')[0]!.closest('button')!;
+    expect(card.getAttribute('aria-current')).toBe('true');
+    expect(card.className).toContain('change--current');
+  });
+
+  it('Next and Previous move the selection from one box to the next, on both sides', () => {
+    const { container } = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
+    const next = screen.getByRole('button', { name: /Next/ }), previous = screen.getByRole('button', { name: /Previous/ });
+    fireEvent.click(next); // Format changed: a whole-file card, no box
+    expect(container.querySelectorAll('.pic-box--current')).toHaveLength(0);
+    fireEvent.click(next); // Area 1
+    expect(stage(container, 1).querySelector('.pic-box--current')!.getAttribute('aria-label')).toBe('Area 1, modified');
+    fireEvent.click(next); // Area 2, removed, on the old picture
+    expect(stage(container, 0).querySelector('.pic-box--current:not(.pic-box--ghost)')!.getAttribute('aria-label')).toBe('Area 2, removed');
+    expect(stage(container, 1).querySelector('.pic-box--ghost')!.getAttribute('aria-label')).toBe('Area 2, removed');
+    fireEvent.click(previous);
+    expect(stage(container, 1).querySelector('.pic-box--current')!.getAttribute('aria-label')).toBe('Area 1, modified');
+  });
+
+  it('brings a box that is out of sight into view, and leaves the view alone when it is already in sight', () => {
+    const { container } = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
+    const inSight = stage(container, 1).style.transform;
+    fireEvent.click(screen.getAllByText('Area changed')[0]!);
+    expect(stage(container, 1).style.transform).toBe(inSight);
+    expect((screen.getByRole('button', { name: 'Reset to fit' }) as HTMLButtonElement).disabled).toBe(true);
+    // Zoom in far, away from Area 2 (bottom left); selecting it moves both pictures to it.
+    for (let k = 0; k < 6; k++) fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    const zoomed = stage(container, 1).style.transform;
+    fireEvent.click(screen.getAllByText('Area removed')[0]!);
+    expect(stage(container, 1).style.transform).not.toBe(zoomed);
+    expect(stage(container, 0).style.transform).toBe(stage(container, 1).style.transform);
+  });
+});
+
 describe('zoom and pan of the picture view (VIEW-12, Stage 5 Part F1)', () => {
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
   Element.prototype.scrollIntoView ??= () => {};
