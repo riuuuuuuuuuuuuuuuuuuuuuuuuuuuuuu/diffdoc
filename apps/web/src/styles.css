@@ -613,7 +613,10 @@ kbd {
 
 /* Stage 5 Part F1: the picture views. A stage holds one picture at its own size, placed in the pane by one CSS matrix;
    --inv is the inverse of the screen scale, so borders and number labels keep their size however far it is zoomed. */
-.pv__panes { border-top: 0; }
+.pv__bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.pv__bar .pill { gap: 6px; height: 34px; padding: 0 12px; }
+.pv__zoom { min-width: 3.5em; text-align: center; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.pv__bar .pill:last-child { margin-left: auto; }
 .pv__pane { position: relative; overflow: hidden; min-width: 0; background: var(--bg); touch-action: none; cursor: grab; }
 .pv__pane:first-child { border-right: 1px solid var(--border); }
 .pv__pane:focus-visible { outline: none; box-shadow: inset var(--focus); }

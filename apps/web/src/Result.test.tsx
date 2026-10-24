@@ -226,6 +226,53 @@ describe('area cards (Stage 5 Part C)', () => {
   });
 });
 
+describe('zoom and pan of the picture view (VIEW-12, Stage 5 Part F1)', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+  const stages = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>('.pv__stage'));
+  /** The scale of a stage matrix (no move in these tests: same size, no alignment). */
+  const scaleOf = (transform: string) => Number(/matrix\(([^,]+),/.exec(transform)![1]);
+  const shownPercent = (c: HTMLElement) => c.querySelector('.pv__zoom')!.textContent;
+
+  it('the zoom buttons move both sides together, and Reset to fit puts both back', () => {
+    const { container } = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
+    const fit = stages(container).map((s) => s.style.transform);
+    expect(fit[0]).toBe(fit[1]);
+    const reset = screen.getByRole('button', { name: 'Reset to fit' }) as HTMLButtonElement;
+    expect(reset.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    const [a, b] = stages(container);
+    expect(a!.style.transform).toBe(b!.style.transform);
+    expect(scaleOf(a!.style.transform)).toBeCloseTo(scaleOf(fit[0]!) * 1.25, 9);
+    expect(reset.disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(stages(container)[0]!.style.transform).not.toBe(fit[0]);
+    fireEvent.click(reset);
+    expect(stages(container).map((s) => s.style.transform)).toEqual(fit);
+  });
+
+  it('the wheel on either pane zooms both; the keys on a pane zoom, move and reset both', () => {
+    const { container } = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
+    const [oldPane, newPane] = Array.from(container.querySelectorAll<HTMLElement>('.pv__pane'));
+    const start = shownPercent(container);
+    fireEvent.wheel(oldPane!, { deltaY: -200 });
+    const zoomed = shownPercent(container);
+    expect(Number.parseInt(zoomed!)).toBeGreaterThan(Number.parseInt(start!));
+    expect(stages(container)[0]!.style.transform).toBe(stages(container)[1]!.style.transform);
+    const before = stages(container)[1]!.style.transform;
+    fireEvent.keyDown(newPane!, { key: 'ArrowLeft' });
+    expect(stages(container)[1]!.style.transform).not.toBe(before);
+    expect(stages(container)[0]!.style.transform).toBe(stages(container)[1]!.style.transform);
+    fireEvent.keyDown(newPane!, { key: '+' });
+    expect(Number.parseInt(shownPercent(container)!)).toBeGreaterThan(Number.parseInt(zoomed!));
+    fireEvent.keyDown(oldPane!, { key: '0' });
+    expect(shownPercent(container)).toBe(start);
+  });
+});
+
 describe('the image sensitivity slider (IMG-7, Stage 5 Part E)', () => {
   HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;

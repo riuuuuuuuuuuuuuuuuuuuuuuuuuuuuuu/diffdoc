@@ -98,3 +98,7 @@ export const CheckIcon = () => (
 export const CloseIcon = () => (
   <Icon size={16}><path d="M18 6L6 18M6 6l12 12" /></Icon>
 );
+
+export const PlusIcon = () => <Icon size={16}><path d="M12 5v14M5 12h14" /></Icon>;
+export const MinusIcon = () => <Icon size={16}><path d="M5 12h14" /></Icon>;
+export const ResetIcon = () => <Icon size={16}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></Icon>;

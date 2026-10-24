@@ -3,11 +3,11 @@
 // it PDF pages and SVG drawings. Each picture is drawn at its own size inside a stage that one CSS matrix
 // places in the pane (pictureGeometry.ts), so the browser keeps the pixels on the GPU and the boxes move with
 // the picture.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Box, FileDetails, PictureMove, Size } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
-import { FileIcon } from './icons.tsx';
-import { fitView, sceneBounds, sideMatrix, sideScale, type Pane, type Side, type View } from './pictureGeometry.ts';
+import { FileIcon, MinusIcon, PlusIcon, ResetIcon } from './icons.tsx';
+import { fitView, sceneBounds, sideMatrix, sideScale, zoomAbout, type Pane, type Side, type View } from './pictureGeometry.ts';
 
 /** One picture to show: its real size and where to load it from (a blob URL of the user's own file). */
 export interface PictureSource { readonly name: string; readonly size: Size; readonly url: string }
@@ -66,19 +66,115 @@ function Stage({ source, side, view, move, boxes, current }: {
   );
 }
 
+const ZOOM_STEP = 1.25;
+const PAN_STEP = 48;
+
+/** One view state for both panes: wheel, drag, pinch and keys on either pane change it, and both follow (VIEW-12). */
+function useSharedView(fit: View, pane: Pane) {
+  const [custom, setCustom] = useState<View | undefined>(undefined);
+  const view = custom ?? fit;
+  const latest = useRef({ fit, pane });
+  latest.current = { fit, pane };
+  // `change` starts from the fit while the user has not moved anything.
+  const change = (next: (view: View, fit: View) => View) => setCustom((was) => next(was ?? latest.current.fit, latest.current.fit));
+  const zoomBy = (factor: number, px?: number, py?: number) =>
+    change((v, f) => zoomAbout(v, factor, f, px ?? latest.current.pane.width / 2, py ?? latest.current.pane.height / 2));
+  const panBy = (dx: number, dy: number) => change((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+  return { view, custom, setCustom, change, zoomBy, panBy };
+}
+
+type Shared = ReturnType<typeof useSharedView>;
+
+/** A pane: the stage of one side, with the mouse, touch and keyboard controls of the shared view. */
+function ZoomPane({ side, source, move, boxes, current, shared, paneRef }: {
+  side: Side; source: PictureSource; move: PictureMove; boxes: readonly PictureBox[]; current: number | undefined; shared: Shared;
+  paneRef: { current: HTMLDivElement | null };
+}) {
+  const { view, change, zoomBy, panBy, setCustom } = shared;
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const at = (e: PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+  // The wheel must be able to stop the page scrolling, which React's own wheel handler cannot do.
+  const zoomRef = useRef(zoomBy);
+  zoomRef.current = zoomBy;
+  useEffect(() => {
+    const el = paneRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      zoomRef.current(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [paneRef]);
+
+  const onPointerDown = (e: PointerEvent) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    pointers.current.set(e.pointerId, at(e));
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    const before = pointers.current.get(e.pointerId);
+    if (!before) return;
+    const now = at(e);
+    if (pointers.current.size === 1) {
+      change((v) => ({ ...v, x: v.x + now.x - before.x, y: v.y + now.y - before.y }));
+    } else if (pointers.current.size === 2) {
+      // Pinch: zoom about the middle of the two fingers, and follow it as it moves.
+      const other = [...pointers.current].find(([id]) => id !== e.pointerId)![1];
+      const [d0, d1] = [Math.hypot(before.x - other.x, before.y - other.y), Math.hypot(now.x - other.x, now.y - other.y)];
+      const [m0, m1] = [{ x: (before.x + other.x) / 2, y: (before.y + other.y) / 2 }, { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 }];
+      change((v, f) => {
+        const z = d0 > 0 ? zoomAbout(v, d1 / d0, f, m0.x, m0.y) : v;
+        return { ...z, x: z.x + m1.x - m0.x, y: z.y + m1.y - m0.y };
+      });
+    }
+    pointers.current.set(e.pointerId, now);
+  };
+  const onPointerEnd = (e: PointerEvent) => { pointers.current.delete(e.pointerId); };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const handled = e.key === '+' || e.key === '=' ? (zoomBy(ZOOM_STEP), true)
+      : e.key === '-' || e.key === '_' ? (zoomBy(1 / ZOOM_STEP), true)
+      : e.key === '0' ? (setCustom(undefined), true)
+      : e.key === 'ArrowLeft' ? (panBy(PAN_STEP, 0), true)
+      : e.key === 'ArrowRight' ? (panBy(-PAN_STEP, 0), true)
+      : e.key === 'ArrowUp' ? (panBy(0, PAN_STEP), true)
+      : e.key === 'ArrowDown' ? (panBy(0, -PAN_STEP), true) : false;
+    if (handled) e.preventDefault();
+  };
+
+  return (
+    <div className="pv__pane" ref={paneRef} tabIndex={0} role="group" onKeyDown={onKeyDown}
+      aria-label={`${side === 'old' ? 'Old' : 'New'} picture. Drag to move, scroll or pinch to zoom, plus and minus to zoom, arrow keys to move, 0 to fit.`}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}>
+      <Stage source={source} side={side} view={view} move={move} boxes={boxes} current={current} />
+    </div>
+  );
+}
+
 export function PictureSideBySide({ old, current: newer, move, boxes, details, selected }: {
   old: PictureSource; current: PictureSource; move: PictureMove; boxes: readonly PictureBox[];
   details: { readonly old: FileDetails; readonly new: FileDetails }; selected: number | undefined;
 }) {
-  const firstPane = useRef<HTMLDivElement>(null);
-  const pane = usePaneSize(firstPane);
+  const oldPane = useRef<HTMLDivElement>(null), newPane = useRef<HTMLDivElement>(null);
+  const pane = usePaneSize(oldPane);
   const windowHeight = useWindowHeight();
   const scene = sceneBounds(old.size, newer.size, move);
   // The panes are as tall as the scene needs at their width, within a part of the window.
   const height = Math.round(Math.min(Math.max(pane.width * (scene.height / scene.width), 180), Math.max(240, windowHeight * 0.7)));
-  const view = fitView(scene, { width: pane.width, height });
+  const fit = fitView(scene, { width: pane.width, height });
+  const shared = useSharedView(fit, { width: pane.width, height });
+  const { view, custom, setCustom, zoomBy } = shared;
   return (
     <div className="pv">
+      <div className="pv__bar" role="toolbar" aria-label="Zoom both pictures">
+        <button type="button" className="pill" onClick={() => zoomBy(1 / ZOOM_STEP)} aria-label="Zoom out"><MinusIcon /></button>
+        <span className="pv__zoom" aria-live="polite">{Math.round(view.scale * 100)}%</span>
+        <button type="button" className="pill" onClick={() => zoomBy(ZOOM_STEP)} aria-label="Zoom in"><PlusIcon /></button>
+        <button type="button" className="pill" onClick={() => setCustom(undefined)} disabled={custom === undefined}><ResetIcon /> Reset to fit</button>
+      </div>
       <div className="sbs__row sbs__heads">
         {([['old', old, details.old], ['new', newer, details.new]] as const).map(([side, source, d]) => (
           <div key={side} className="pane-head">
@@ -91,10 +187,8 @@ export function PictureSideBySide({ old, current: newer, move, boxes, details, s
         ))}
       </div>
       <div className="sbs__row pv__panes" style={{ height }}>
-        {([['old', old], ['new', newer]] as const).map(([side, source]) => (
-          <div key={side} className="pv__pane" ref={side === 'old' ? firstPane : undefined}>
-            <Stage source={source} side={side} view={view} move={move} boxes={boxes.filter((b) => b.side === side)} current={selected} />
-          </div>
+        {([['old', old, oldPane], ['new', newer, newPane]] as const).map(([side, source, ref]) => (
+          <ZoomPane key={side} side={side} source={source} move={move} boxes={boxes.filter((b) => b.side === side)} current={selected} shared={shared} paneRef={ref} />
         ))}
       </div>
     </div>
