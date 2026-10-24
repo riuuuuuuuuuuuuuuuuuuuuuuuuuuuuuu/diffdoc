@@ -280,6 +280,26 @@ describe('selecting a change in the picture view (NAV-1 to NAV-3, Stage 5 Part F
   });
 });
 
+describe('Redline is not offered for pictures (VIEW-14, Stage 5 Part F1)', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+  it('an image result has the Side by Side tab only; a text result keeps both', async () => {
+    const pictures = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side']);
+    expect(screen.queryByRole('tab', { name: 'Redline' })).toBeNull();
+    pictures.unmount();
+    render(<Result shown={await txt()} onBack={() => {}} />);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side', 'Redline']);
+  });
+
+  it('also without the pictures made yet', () => {
+    render(<Result shown={areaResult()} onBack={() => {}} />);
+    expect(screen.queryByRole('tab', { name: 'Redline' })).toBeNull();
+  });
+});
+
 describe('zoom and pan of the picture view (VIEW-12, Stage 5 Part F1)', () => {
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
   Element.prototype.scrollIntoView ??= () => {};
