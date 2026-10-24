@@ -52,6 +52,32 @@ export const ALIGN_MAX_SCALE = 2;
 /** Pictures narrower or lower than this are not aligned: too little to go on. */
 export const ALIGN_MIN_SIDE_PX = 32;
 
+/**
+ * Sharpness matching (SPEC decision 124), for pictures of different sizes with no accepted move: the fitted
+ * blur's sigma, in frame (old picture) pixels, is searched from SHARPEN_SIGMA_MIN up, each step
+ * SHARPEN_SIGMA_STEP times the last, to the cap: SHARPEN_SIGMA_CAP_FACTOR times the larger of 1 and the
+ * frame pixels per new pixel (a new picture 4 times smaller can be 4 times softer in frame pixels).
+ */
+export const SHARPEN_SIGMA_MIN = 0.3;
+export const SHARPEN_SIGMA_STEP = 1.2;
+export const SHARPEN_SIGMA_CAP_FACTOR = 2;
+
+/** The blur is used only when it cuts the fit's median ratio of changed pixels by at least this share. */
+export const SHARPEN_GAIN = 0.1;
+
+/** The fit looks at about this many frame pixels, in tiles spread over the frame, at full resolution. */
+export const SHARPEN_FIT_PIXELS = 250_000;
+
+/** A tile votes in the fit only when its sharper side has at least this much brightness detail (RMS levels of brightness minus its Gaussian(1) blur): flat sky cannot show a softness difference. */
+export const SHARPEN_TILE_DETAIL = 2;
+
+/**
+ * Above this many frame pixels, pictures of different sizes are compared as before (no area average, no
+ * sharpness matching): the copies kept for the slider would take the peak over the 700 MB of plan 3.5.
+ * Measured: 679 MB at 36 MP, 742 MB at 40 MP (Node, the old side blurred, the worst case).
+ */
+export const SHARPEN_MAX_FRAME_PIXELS = 36_000_000;
+
 /** Crops: the area box plus this padding, shrunk to at most this many pixels on the longest side (plan 3.11). */
 export const CROP_PADDING_PX = 8;
 export const CROP_MAX_SIDE_PX = 96;
