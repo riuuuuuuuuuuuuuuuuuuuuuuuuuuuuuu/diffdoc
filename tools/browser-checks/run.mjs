@@ -86,11 +86,11 @@ for (const job of jobs) {
     await page.screenshot({ path: join(out, `${name}-redline.png`), fullPage: true });
   }
   // The picture view (Part F1): both pictures loaded from blob URLs and fitted to their panes.
-  const pictures = page.locator('.pv__pane img');
+  const pictures = page.locator('.pv__pane img, .pv__pane canvas');
   const n = await pictures.count();
   if (n) {
     const shown = await pictures.evaluateAll((imgs) => imgs.map((i) => { const r = i.getBoundingClientRect(), p = i.closest('.pv__pane').getBoundingClientRect();
-      return { src: i.src.slice(0, 5), natural: `${i.naturalWidth} × ${i.naturalHeight}`, shown: `${Math.round(r.width)} wide`, inside: r.left >= p.left - 1 && r.right <= p.right + 1 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1 }; }));
+      return { src: i.tagName === 'CANVAS' ? 'canvas' : i.src.slice(0, 5), natural: `${i.naturalWidth ?? i.width} × ${i.naturalHeight ?? i.height}`, shown: `${Math.round(r.width)} wide`, inside: r.left >= p.left - 1 && r.right <= p.right + 1 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1 }; }));
     const fitted = shown.every((x) => x.inside && x.natural !== '0 × 0');
     const page_h = await page.evaluate(() => document.scrollingElement.scrollHeight);
     console.log(`  pictures: ${shown.map((x) => `${x.src} ${x.natural} shown ${x.shown}`).join(' ; ')}; fitted: ${fitted ? 'yes' : 'NO'}; page height ${page_h}`);

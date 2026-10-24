@@ -1,5 +1,6 @@
 // Messages between the page and the comparison worker (IN-9, PERF-1).
 
+import type { Raster } from '../model/file.ts';
 import type { CompareOptions } from '../compare/options.ts';
 import type { ComparisonOutcome } from '../model/result.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
@@ -14,6 +15,12 @@ export interface PictureMove { readonly a: number; readonly b: number; readonly 
 export interface PictureInfo {
   /** Where a point of the old picture falls in the new one, in the real pictures' pixels, when the pictures were moved to line up. Absent: the canvas-ratio frame. */
   readonly toNew?: PictureMove;
+  /**
+   * A file stored with an orientation tag, as its upright pixels (a copy, transferred): browsers differ in how they
+   * apply the tag, so the views draw these pixels, not the original file. The picture may be smaller than the real
+   * size when it was reduced (decision 99); the views stretch it to the real size.
+   */
+  readonly upright?: { readonly old?: Raster; readonly new?: Raster };
 }
 
 export interface WorkerFile {

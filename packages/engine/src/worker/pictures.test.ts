@@ -50,3 +50,20 @@ test('the worker sends the move of a shifted picture with the result', async () 
   assert.ok(move);
   assert.deepEqual([move.tx, move.ty].map(Math.round), [12, 5]);
 });
+
+test('a file with an orientation tag comes with its upright pixels as a transferred copy; an untagged one does not', async () => {
+  useDecoder(sharpDecoder);
+  const jpg = async (orientation?: number) => new Uint8Array(await sharp({ create: { width: 40, height: 20, channels: 3, background: { r: 10, g: 90, b: 30 } } })
+    .jpeg().withMetadata(orientation ? { density: 72, orientation } : { density: 72 }).toBuffer());
+  const sent: { message: FromWorker; transfer: Transferable[] }[] = [];
+  const request = (name: string, bytes: Uint8Array) => ({ name, bytes: bytes.slice().buffer });
+  // The new file is stored sideways (tag 6): its upright picture is 20 wide and 40 tall.
+  await handleRequest({ type: 'compare', id: 1, options: {}, old: request('a.jpg', await jpg()), new: request('b.jpg', await jpg(6)) },
+    (message, transfer = []) => sent.push({ message, transfer }));
+  const done = sent.at(-1)!;
+  assert.ok(done.message.type === 'done');
+  const upright = done.message.pictures?.upright;
+  assert.equal(upright?.old, undefined);
+  assert.deepEqual([upright?.new?.width, upright?.new?.height], [20, 40]);
+  assert.ok(done.transfer.includes(upright!.new!.data.buffer));
+});

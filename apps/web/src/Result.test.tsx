@@ -280,6 +280,26 @@ describe('selecting a change in the picture view (NAV-1 to NAV-3, Stage 5 Part F
   });
 });
 
+describe('a file with an orientation tag (Stage 5 Part F1)', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+  it('is drawn from the upright pixels DiffDoc made, not loaded as the original file', () => {
+    const raster: Raster = { width: 400, height: 300, data: new Uint8ClampedArray(400 * 300 * 4) };
+    const both = { ...sources(), old: { name: 'old.png', size: { width: 800, height: 600 }, raster } };
+    const { container } = render(<Result shown={areaResult()} onBack={() => {}} pictures={both} />);
+    const [oldStage, newStage] = Array.from(container.querySelectorAll<HTMLElement>('.pv__stage'));
+    expect(oldStage!.querySelector('img')).toBeNull();
+    const canvas = oldStage!.querySelector('canvas')!;
+    expect([canvas.width, canvas.height]).toEqual([400, 300]);
+    // Drawn at the real size, whatever size the pixels have.
+    expect([canvas.style.width, canvas.style.height]).toEqual(['800px', '600px']);
+    expect(canvas.getAttribute('aria-label')).toBe('Old version: old.png');
+    expect(newStage!.querySelector('img')!.getAttribute('src')).toBe('blob:new');
+  });
+});
+
 describe('Redline is not offered for pictures (VIEW-14, Stage 5 Part F1)', () => {
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
   Element.prototype.scrollIntoView ??= () => {};

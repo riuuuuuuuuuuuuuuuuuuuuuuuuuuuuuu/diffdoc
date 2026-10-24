@@ -4,7 +4,7 @@
 import { compareFiles } from '../compare.ts';
 import { buildDocumentView } from '../view/document.ts';
 import { buildWordView } from '../view/word.ts';
-import { pictureInfo } from './pictures.ts';
+import { pictureInfo, uprightPictures } from './pictures.ts';
 import type { DocumentModel } from '../model/document.ts';
 import type { ComparisonOutcome, ComparisonResult } from '../model/result.ts';
 import type { FromWorker, PictureInfo, ToWorker } from './protocol.ts';
@@ -17,6 +17,11 @@ function cropBuffers(outcome: ComparisonOutcome): ArrayBuffer[] {
   if (outcome.kind !== 'result') return [];
   return outcome.changes.flatMap((c) => (c.label === 'Area added' || c.label === 'Area removed' || c.label === 'Area changed'
     ? [c.detail.crops.old.data.buffer as ArrayBuffer, c.detail.crops.new.data.buffer as ArrayBuffer] : []));
+}
+
+/** The upright copies of oriented files, moved to the page like the crops. */
+function uprightBuffers(pictures: PictureInfo | undefined): ArrayBuffer[] {
+  return [pictures?.upright?.old, pictures?.upright?.new].flatMap((r) => (r ? [r.data.buffer as ArrayBuffer] : []));
 }
 
 /**
@@ -65,7 +70,10 @@ export async function handleRequest(
           post({ type: 'progress', id, fraction });
         },
         onDocuments: (oldDoc, newDoc) => { docs = [oldDoc, newDoc]; },
-        onPictures: (oldPicture, newPicture, comparison) => { pictures = pictureInfo(oldPicture, newPicture, comparison); },
+        onPictures: (oldPicture, newPicture, comparison) => {
+          const upright = uprightPictures(oldPicture, newPicture, new Uint8Array(request.old.bytes), new Uint8Array(request.new.bytes));
+          pictures = { ...pictureInfo(oldPicture, newPicture, comparison), ...(upright ? { upright } : {}) };
+        },
         onRegroup: (regroup) => { kept = regroup; },
       },
     );
@@ -77,7 +85,7 @@ export async function handleRequest(
         : buildDocumentView(oldDoc, newDoc, outcome.changes, request.options);
       post({ type: 'done', id, outcome, view });
     } else {
-      post({ type: 'done', id, outcome, ...(pictures ? { pictures } : {}) }, cropBuffers(outcome));
+      post({ type: 'done', id, outcome, ...(pictures ? { pictures } : {}) }, [...cropBuffers(outcome), ...uprightBuffers(pictures)]);
     }
   } catch (error) {
     post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });

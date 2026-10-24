@@ -1,6 +1,7 @@
 // The two screens from docs/mockup.jpg: home and results.
 import { useEffect, useState, type ReactNode } from 'react';
-import { RASTER_FORMATS, type RasterFormat } from '@diffdoc/engine';
+import { RASTER_FORMATS, type FileDetails, type Raster, type RasterFormat, type Size } from '@diffdoc/engine';
+import type { PictureSource } from './PictureView.tsx';
 import { Home, type ChosenFiles } from './Home.tsx';
 import { Result, type PictureSources, type Shown } from './Result.tsx';
 import { comparer } from './comparer.ts';
@@ -51,9 +52,16 @@ function usePictureSources(result: Shown | undefined, files: ChosenFiles): Pictu
     const oldFile = files.old, newFile = files.new;
     const { old: o, new: n } = result?.fileDetails ?? {};
     if (!o || !n || !oldFile || !newFile || !isPicture(o.format) || !isPicture(n.format) || !o.dimensions || !n.dimensions) { setSources(undefined); return; }
-    const make = (bytes: Uint8Array, format: RasterFormat) => URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: MIME[format] }));
-    const urls = [make(oldFile.input.bytes, o.format), make(newFile.input.bytes, n.format)] as const;
-    setSources({ old: { name: o.name, size: o.dimensions, url: urls[0] }, new: { name: n.name, size: n.dimensions, url: urls[1] } });
+    // A file with an orientation tag is drawn from the upright pixels the worker made, not from the file (no URL then).
+    const upright = result?.pictures?.upright;
+    const urls: string[] = [];
+    const source = (bytes: Uint8Array, d: FileDetails, size: Size, raster: Raster | undefined): PictureSource => {
+      if (raster) return { name: d.name, size, raster };
+      const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: MIME[d.format as RasterFormat] }));
+      urls.push(url);
+      return { name: d.name, size, url };
+    };
+    setSources({ old: source(oldFile.input.bytes, o, o.dimensions, upright?.old), new: source(newFile.input.bytes, n, n.dimensions, upright?.new) });
     return () => { urls.forEach((url) => URL.revokeObjectURL(url)); setSources(undefined); };
   }, [result, files]);
   return sources;

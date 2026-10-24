@@ -4,13 +4,27 @@
 // places in the pane (pictureGeometry.ts), so the browser keeps the pixels on the GPU and the boxes move with
 // the picture.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import type { Box, FileDetails, PictureMove, Size } from '@diffdoc/engine';
+import type { Box, FileDetails, PictureMove, Raster, Size } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
 import { FileIcon, MinusIcon, PlusIcon, ResetIcon } from './icons.tsx';
 import { fitView, sceneBounds, sideMatrix, sideScale, counterpart, movedBounds, revealBox, zoomAbout, type Pane, type Side, type View } from './pictureGeometry.ts';
 
-/** One picture to show: its real size and where to load it from (a blob URL of the user's own file). */
-export interface PictureSource { readonly name: string; readonly size: Size; readonly url: string }
+/**
+ * One picture to show, at its real size: a blob URL of the user's own file, or, for a file stored with an
+ * orientation tag, the upright pixels DiffDoc made from it (browsers differ in how they apply the tag).
+ */
+export type PictureSource = { readonly name: string; readonly size: Size } & ({ readonly url: string; readonly raster?: undefined } | { readonly raster: Raster; readonly url?: undefined });
+
+/** The upright pixels in a canvas, stretched to the real size when they were reduced. The pixels are let go when it goes (PRV-6). */
+function RasterCanvas({ raster, size, label }: { raster: Raster; size: Size; label: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = canvas.current;
+    el?.getContext('2d')?.putImageData(new ImageData(raster.data as Uint8ClampedArray<ArrayBuffer>, raster.width, raster.height), 0, 0);
+    return () => { if (el) { el.width = 0; el.height = 0; } };
+  }, [raster]);
+  return <canvas ref={canvas} width={raster.width} height={raster.height} style={{ width: size.width, height: size.height }} role="img" aria-label={label} />;
+}
 
 /** A numbered box on one side. `id` is the index of its change card. */
 export interface PictureBox { readonly id: number; readonly number: number; readonly type: 'Added' | 'Removed' | 'Modified'; readonly side: Side; readonly box: Box }
@@ -57,7 +71,9 @@ function Stage({ source, side, view, move, boxes, current, ghost }: {
   } as CSSProperties;
   return (
     <div className="pv__stage" style={style}>
-      <img src={source.url} alt={`${title} version: ${source.name}`} width={source.size.width} height={source.size.height} draggable={false} />
+      {source.raster
+        ? <RasterCanvas raster={source.raster} size={source.size} label={`${title} version: ${source.name}`} />
+        : <img src={source.url} alt={`${title} version: ${source.name}`} width={source.size.width} height={source.size.height} draggable={false} />}
       {[...boxes, ...(ghost ? [ghost] : [])].map((b) => (
         <div key={b === ghost ? `ghost-${b.id}` : b.id} className={`pic-box pic-box--${b.type.toLowerCase()}${current === b.id ? ' pic-box--current' : ''}${b === ghost ? ' pic-box--ghost' : ''}`}
           style={{ left: b.box.x, top: b.box.y, width: b.box.width, height: b.box.height }} aria-label={`Area ${b.number}, ${b.type.toLowerCase()}`}>
