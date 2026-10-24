@@ -5,8 +5,6 @@
 // Usage: node tools/browser-checks/run.mjs [options] <out dir> <dir::pair> ...
 //   --dist <dir>    the built site (default apps/web/dist)
 //   --label <name>  added to every screenshot name (default "shot")
-//   --dev <url>     a running dev server (npm run dev) instead of the built site, opened with ?pictures
-//                   so PNG, JPG and WEBP are read (Stage 5, development only); the two pictures are checked
 //   --phone         a 390 px wide phone screen instead of 1400 px
 //   --dark          dark colour scheme
 //   prefix a job with "cancel:" to click Cancel while the files are read.
@@ -22,12 +20,11 @@ const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) re
 const flag = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
 const dist = resolve(option('--dist', 'apps/web/dist'));
 const label = option('--label', 'shot');
-const devUrl = option('--dev', undefined);
 const phone = flag('--phone');
 const dark = flag('--dark');
 const [out, ...jobs] = args;
 if (!out || jobs.length === 0) { console.error('Usage: node tools/browser-checks/run.mjs [--dist d] [--label l] [--phone] [--dark] <out dir> <dir::pair> ...'); process.exit(2); }
-if (!devUrl && !existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
+if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
 const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
 mkdirSync(out, { recursive: true });
 
@@ -37,7 +34,7 @@ const server = createServer((req, res) => {
   if (!existsSync(p)) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'content-type': types[extname(p)] ?? 'application/octet-stream' }); res.end(readFileSync(p));
 }).listen(0);
-const origin = devUrl ?? `http://127.0.0.1:${server.address().port}`;
+const origin = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch();
 let failed = false;
 for (const job of jobs) {
@@ -50,7 +47,7 @@ for (const job of jobs) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => { (window.__v ||= []).push(`${e.violatedDirective} ${e.blockedURI}`); }));
-  await page.goto(origin + (devUrl ? '/?pictures' : '/'));
+  await page.goto(origin + '/');
   const files = readdirSync(join(dir, pair));
   const pick = (side) => join(dir, pair, files.find((f) => f.startsWith(side + '.') || f.includes(`_${side}.`)));
   const inputs = page.locator('input[type=file]');
@@ -88,14 +85,16 @@ for (const job of jobs) {
     await page.getByRole('tab', { name: 'Redline' }).click(); await page.waitForTimeout(300);
     await page.screenshot({ path: join(out, `${name}-redline.png`), fullPage: true });
   }
-  if (devUrl) {
-    // The development picture view: both pictures loaded from blob URLs and fitted to the pane.
-    const pictures = page.locator('[aria-label^="Development only"] img');
-    const n = await pictures.count();
-    const shown = await pictures.evaluateAll((imgs) => imgs.map((i) => ({ src: i.src.slice(0, 5), natural: `${i.naturalWidth} × ${i.naturalHeight}`, shown: `${Math.round(i.getBoundingClientRect().width)} wide`, right: Math.round(i.getBoundingClientRect().right) })));
-    const fitted = shown.every((x) => x.right <= page.viewportSize().width && x.natural !== '0 × 0');
-    console.log(`  pictures: ${n ? shown.map((x) => `${x.src} ${x.natural} shown ${x.shown}`).join(' ; ') : 'none'}; fitted: ${n === 0 || fitted ? 'yes' : 'NO'}`);
-    if (n && !fitted) failed = true;
+  // The picture view (Part F1): both pictures loaded from blob URLs and fitted to their panes.
+  const pictures = page.locator('.pv__pane img');
+  const n = await pictures.count();
+  if (n) {
+    const shown = await pictures.evaluateAll((imgs) => imgs.map((i) => { const r = i.getBoundingClientRect(), p = i.closest('.pv__pane').getBoundingClientRect();
+      return { src: i.src.slice(0, 5), natural: `${i.naturalWidth} × ${i.naturalHeight}`, shown: `${Math.round(r.width)} wide`, inside: r.left >= p.left - 1 && r.right <= p.right + 1 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1 }; }));
+    const fitted = shown.every((x) => x.inside && x.natural !== '0 × 0');
+    const page_h = await page.evaluate(() => document.scrollingElement.scrollHeight);
+    console.log(`  pictures: ${shown.map((x) => `${x.src} ${x.natural} shown ${x.shown}`).join(' ; ')}; fitted: ${fitted ? 'yes' : 'NO'}; page height ${page_h}`);
+    if (!fitted) failed = true;
   }
   const assets = [...new Set(requests.filter((u) => u.includes('/assets/')).map((u) => u.split('/assets/')[1]))];
   const outside = requests.filter((u) => !u.startsWith(origin) && !u.startsWith('blob:') && !u.startsWith('data:')).length;
@@ -104,7 +103,7 @@ for (const job of jobs) {
   if (outside || violations.length || errors.length) failed = true;
   await context.close();
 }
-if (!devUrl) {
+{
   const p2 = await browser.newPage(); await p2.goto(origin + '/');
   console.log('CSP:', await p2.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'));
 }

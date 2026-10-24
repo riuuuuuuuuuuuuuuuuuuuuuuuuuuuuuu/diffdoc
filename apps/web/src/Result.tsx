@@ -9,9 +9,14 @@ import {
   type ChangeCard, type Raster, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
+import { PictureSideBySide, type PictureBox, type PictureSource } from './PictureView.tsx';
+import { canvasRatioMove } from './pictureGeometry.ts';
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FileIcon, InfoIcon, RedlineIcon, ShieldIcon } from './icons.tsx';
 
 export type Shown = Extract<RunOutcome, { kind: 'result' }>;
+
+/** The two files as pictures, from blob URLs of the user's own files (Part F1). Made by the page's owner, which also releases them (PRV-6). */
+export interface PictureSources { readonly old: PictureSource; readonly new: PictureSource }
 
 type Tab = 'side' | 'redline';
 const TABS: { id: Tab; name: string; icon: ReactNode }[] = [
@@ -342,12 +347,18 @@ function FileDetailsPanel({ shown }: { shown: Shown }) {
   );
 }
 
+/** The numbered boxes of the area cards (IMG-3): Area removed on the old picture, Area added and Area changed on the new one. */
+function pictureBoxes(changes: readonly ChangeCard[]): PictureBox[] {
+  return changes.flatMap((card, id) => (isArea(card)
+    ? [{ id, number: card.location.area, type: card.type, side: card.label === 'Area removed' ? 'old' : 'new', box: card.detail.box } as const] : []));
+}
+
 /**
- * `devView`: the pictures of the development-only ?pictures switch (devPictures.tsx), given the change
- * being looked at so its box stands out; undefined on the site.
+ * `pictures`: the two files as pictures, for an image result (undefined for documents, and until the page
+ * has made them).
  */
-export function Result({ shown: given, onBack, devView, regroup }: {
-  shown: Shown; onBack: () => void; devView?: ((current: number | undefined) => ReactNode) | undefined;
+export function Result({ shown: given, onBack, pictures, regroup }: {
+  shown: Shown; onBack: () => void; pictures?: PictureSources | undefined;
   /** Images: the same result at another cut-off, from what the worker kept (IMG-7). Undefined when stale or nothing is kept. */
   regroup?: ((sensitivity: number) => Promise<Shown | undefined>) | undefined;
 }) {
@@ -371,6 +382,7 @@ export function Result({ shown: given, onBack, devView, regroup }: {
   // Pictures only: documents keep the list as it was (Part F1, step 1).
   const isPicture = (RASTER_FORMATS as readonly string[]).includes(given.fileDetails.old.format);
   const slider = hasSlider && <SensitivitySlider position={position} onChange={moveSlider} />;
+  const tabs = isPicture ? TABS.filter((t) => t.id === 'side') : TABS; // a picture has no Redline (VIEW-14)
   const [tab, setTab] = useState<Tab>('side');
   const [current, setCurrent] = useState<number | undefined>(undefined);
   const list = useRef<HTMLOListElement>(null);
@@ -410,10 +422,16 @@ export function Result({ shown: given, onBack, devView, regroup }: {
   const onTabKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
+    if (tabs.length < 2) return;
     const nextTab: Tab = e.key === 'Home' ? 'side' : e.key === 'End' ? 'redline' : tab === 'side' ? 'redline' : 'side';
     setTab(nextTab);
     tabRefs.current[nextTab]?.focus();
   };
+
+  const pictureView = isPicture && pictures && (
+    <PictureSideBySide old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails}
+      move={given.pictures?.toNew ?? canvasRatioMove(pictures.old.size, pictures.new.size)} />
+  );
 
   // Decision 64: what a Word result does not compare. Quiet information, never a change and never counted.
   const info = shown.notices.filter((m) => INFO_NOTICES.has(m));
@@ -449,7 +467,7 @@ export function Result({ shown: given, onBack, devView, regroup }: {
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>
           {infoLines}
           {slider}
-          {devView?.(undefined)}
+          {pictureView}
           <FileDetailsPanel shown={shown} />
         </section>
       ) : (
@@ -477,7 +495,7 @@ export function Result({ shown: given, onBack, devView, regroup }: {
 
           <section className="viewer" aria-label="Document">
             <div className="tabs" role="tablist" aria-label="Views">
-              {TABS.map((t) => (
+              {tabs.map((t) => (
                 <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} type="button" role="tab"
                   id={`tab-${t.id}`} aria-controls="view-panel" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1}
                   className={`tab${tab === t.id ? ' tab--active' : ''}`} onClick={() => setTab(t.id)} onKeyDown={onTabKey}>
@@ -504,7 +522,7 @@ export function Result({ shown: given, onBack, devView, regroup }: {
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
               {shown.view ? (tab === 'side'
                 ? <SideBySide rows={shown.view.rows} current={current} shown={shown} />
-                : <Redline rows={shown.view.rows} current={current} />) : devView?.(current)}
+                : <Redline rows={shown.view.rows} current={current} />) : pictureView}
             </div>
           </section>
         </div>

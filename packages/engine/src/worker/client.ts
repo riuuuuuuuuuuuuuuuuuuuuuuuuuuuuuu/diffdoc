@@ -10,7 +10,7 @@ import type { InputFile } from '../intake/intake.ts';
 import { RASTER_FORMATS } from '../model/file.ts';
 import type { ComparisonResult, Refusal } from '../model/result.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
-import type { FromWorker, ToWorker } from './protocol.ts';
+import type { FromWorker, PictureInfo, ToWorker } from './protocol.ts';
 
 /** The parts of a browser Worker this client uses. */
 export interface WorkerLike {
@@ -22,8 +22,8 @@ export interface WorkerLike {
 
 export type RunOutcome =
   | Refusal
-  /** `view` is what the document views draw: TXT and Markdown, or Word. */
-  | (ComparisonResult & { readonly view?: DocumentView | WordView })
+  /** `view` is what the document views draw: TXT and Markdown, or Word. `pictures`: what the picture views draw with (images). */
+  | (ComparisonResult & { readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo })
   /** The user cancelled. Show MESSAGES.cancelled. */
   | { readonly kind: 'cancelled' }
   /** The engine broke. Not a section 8 situation. */
@@ -149,9 +149,9 @@ export class ComparisonWorker {
       if (!running || message.id !== running.id) return;
       if (message.type === 'progress') running.onProgress(message.fraction);
       else if (message.type === 'done') {
-        const { outcome, view } = message;
+        const { outcome, view, pictures } = message;
         this.holdsPictures = outcome.kind === 'result' && !view && (RASTER_FORMATS as readonly string[]).includes(outcome.fileDetails.old.format);
-        running.finish(view && outcome.kind === 'result' ? { ...outcome, view } : outcome);
+        running.finish(outcome.kind === 'result' && (view || pictures) ? { ...outcome, ...(view ? { view } : {}), ...(pictures ? { pictures } : {}) } : outcome);
       }
       else running.finish({ kind: 'failed', error: message.error });
     };

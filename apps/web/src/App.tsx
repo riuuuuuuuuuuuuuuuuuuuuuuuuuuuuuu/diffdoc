@@ -1,8 +1,8 @@
 // The two screens from docs/mockup.jpg: home and results.
 import { useEffect, useState, type ReactNode } from 'react';
+import { RASTER_FORMATS, type RasterFormat } from '@diffdoc/engine';
 import { Home, type ChosenFiles } from './Home.tsx';
-import { Result, type Shown } from './Result.tsx';
-import { useDevPictures } from './devPictures.tsx';
+import { Result, type PictureSources, type Shown } from './Result.tsx';
 import { comparer } from './comparer.ts';
 import { FileIcon, HomeIcon, MoonIcon, RefreshIcon, SunIcon } from './icons.tsx';
 
@@ -38,12 +38,33 @@ function Topbar({ children, onHome, wide = false }: { children: ReactNode; onHom
   );
 }
 
+const MIME: Record<RasterFormat, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
+const isPicture = (format: string): format is RasterFormat => (RASTER_FORMATS as readonly string[]).includes(format);
+
+/**
+ * The two picture files as blob URLs for the picture views (Part F1). The URLs live only while this result is
+ * open: closing it, starting another comparison or cancelling revokes them (PRV-6).
+ */
+function usePictureSources(result: Shown | undefined, files: ChosenFiles): PictureSources | undefined {
+  const [sources, setSources] = useState<PictureSources | undefined>(undefined);
+  useEffect(() => {
+    const oldFile = files.old, newFile = files.new;
+    const { old: o, new: n } = result?.fileDetails ?? {};
+    if (!o || !n || !oldFile || !newFile || !isPicture(o.format) || !isPicture(n.format) || !o.dimensions || !n.dimensions) { setSources(undefined); return; }
+    const make = (bytes: Uint8Array, format: RasterFormat) => URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: MIME[format] }));
+    const urls = [make(oldFile.input.bytes, o.format), make(newFile.input.bytes, n.format)] as const;
+    setSources({ old: { name: o.name, size: o.dimensions, url: urls[0] }, new: { name: n.name, size: n.dimensions, url: urls[1] } });
+    return () => { urls.forEach((url) => URL.revokeObjectURL(url)); setSources(undefined); };
+  }, [result, files]);
+  return sources;
+}
+
 const NO_FILES: ChosenFiles = { old: undefined, new: undefined };
 
 export function App() {
   const [files, setFiles] = useState<ChosenFiles>(NO_FILES);
   const [result, setResult] = useState<Shown | undefined>(undefined);
-  const devView = useDevPictures(result, files); // nothing outside the dev server's ?pictures
+  const pictures = usePictureSources(result, files);
 
   // PRV-6: closing the result lets go of what the image slider kept in the worker.
   useEffect(() => {
@@ -85,7 +106,7 @@ export function App() {
         <button type="button" className="pill pill--icon" onClick={newComparison}><RefreshIcon /> New Comparison</button>
       </Topbar>
       {/* Back keeps the two files chosen; Home and New Comparison start again. */}
-      <Result shown={result} onBack={() => setResult(undefined)} devView={devView}
+      <Result shown={result} onBack={() => setResult(undefined)} pictures={pictures}
         regroup={(sensitivity) => comparer.regroup(sensitivity)} />
     </>
   );

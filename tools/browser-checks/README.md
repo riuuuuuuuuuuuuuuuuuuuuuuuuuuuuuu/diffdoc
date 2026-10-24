@@ -40,12 +40,8 @@ Each job is `<folder>::<pair>`; the pair folder holds `old.<ext>` and
 names). Put `cancel:` in front of a job to click Cancel while the files
 are read (use `tools/browser-checks/pairs::pdf-large-cancel`).
 
-Pictures (PNG, JPG, WEBP) are refused by the built site until Stage 5 puts
-them on it (SPEC decision 90). To see them before then, start the dev server
-(`npm run dev -- --port 5199 --strictPort`) and pass `--dev http://localhost:5199`:
-the page opens with `?pictures`, a development-only worker reads the pictures,
-and the two files are drawn side by side from blob URLs under the result. The
-production build has no path to any of this.
+Pictures (PNG, JPG, WEBP) are compared by the built site. For an image pair the run also checks that both
+pictures are in the Side by Side view, fitted inside their panes, and prints the page height.
 
 Options: `--phone` (a 390 px wide screen), `--dark` (dark colour scheme),
 `--label <name>` (added to every screenshot name), `--dist <dir>` (the built

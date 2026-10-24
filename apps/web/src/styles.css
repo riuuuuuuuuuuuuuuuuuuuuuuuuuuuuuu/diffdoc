@@ -611,19 +611,25 @@ kbd {
 .crop { display: block; max-width: 96px; height: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); }
 .crop__name { color: var(--subtle); font-size: 0.75rem; }
 
-/* Development-only picture view: numbered area boxes over each picture (IMG-3). */
-.pic { position: relative; }
-.pic img { display: block; width: 100%; height: auto; border: 1px solid var(--border); }
-.pic-box { position: absolute; box-sizing: border-box; border: 2px solid; border-radius: 2px; pointer-events: none; }
+/* Stage 5 Part F1: the picture views. A stage holds one picture at its own size, placed in the pane by one CSS matrix;
+   --inv is the inverse of the screen scale, so borders and number labels keep their size however far it is zoomed. */
+.pv__panes { border-top: 0; }
+.pv__pane { position: relative; overflow: hidden; min-width: 0; background: var(--bg); touch-action: none; cursor: grab; }
+.pv__pane:first-child { border-right: 1px solid var(--border); }
+.pv__pane:focus-visible { outline: none; box-shadow: inset var(--focus); }
+.pv__stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.pv__stage img { display: block; max-width: none; user-select: none; -webkit-user-drag: none; }
+.pic-box { position: absolute; box-sizing: border-box; border: calc(2px * var(--inv, 1)) solid; pointer-events: none; }
 .pic-box--added { border-color: var(--green); }
 .pic-box--removed { border-color: var(--red); }
 .pic-box--modified { border-color: var(--dot-yellow); }
-.pic-box--current { border-width: 4px; box-shadow: 0 0 0 2px var(--surface); }
+.pic-box--current { border-width: calc(4px * var(--inv, 1)); }
 .pic-box__number {
   position: absolute;
-  top: -2px;
-  left: -2px;
-  transform: translateY(-100%);
+  bottom: 100%;
+  left: 0;
+  transform-origin: 0 100%;
+  transform: scale(var(--inv, 1));
   padding: 0 5px;
   border-radius: 4px 4px 4px 0;
   font-size: 0.72rem;

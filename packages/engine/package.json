@@ -6,8 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./worker": "./src/worker/compare.worker.ts",
-    "./worker/dev-pictures": "./src/worker/dev-pictures.worker.ts"
+    "./worker": "./src/worker/compare.worker.ts"
   },
   "dependencies": {
     "diff": "^9.0.0",

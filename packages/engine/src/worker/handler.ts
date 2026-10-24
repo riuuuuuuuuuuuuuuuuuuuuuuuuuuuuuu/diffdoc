@@ -4,9 +4,10 @@
 import { compareFiles } from '../compare.ts';
 import { buildDocumentView } from '../view/document.ts';
 import { buildWordView } from '../view/word.ts';
+import { pictureInfo } from './pictures.ts';
 import type { DocumentModel } from '../model/document.ts';
 import type { ComparisonOutcome, ComparisonResult } from '../model/result.ts';
-import type { FromWorker, ToWorker } from './protocol.ts';
+import type { FromWorker, PictureInfo, ToWorker } from './protocol.ts';
 
 /** Progress is sent at most this often, so messages never flood the page. */
 const PROGRESS_INTERVAL_MS = 100;
@@ -30,8 +31,8 @@ export function releaseKept(): void {
 }
 
 /**
- * `compare` is compareFiles on the site. The development-only picture worker
- * (dev-pictures.worker.ts) hands in the version that reads unfinished formats.
+ * `compare` is compareFiles on the site. The tests hand in compareWithUnfinishedReaders, which also
+ * reads formats still off the site.
  */
 export async function handleRequest(
   request: ToWorker, post: (message: FromWorker, transfer?: Transferable[]) => void, compare: typeof compareFiles = compareFiles,
@@ -50,6 +51,7 @@ export async function handleRequest(
   releaseKept();
   let lastSent = -Infinity;
   let docs: [DocumentModel, DocumentModel] | undefined;
+  let pictures: PictureInfo | undefined;
   try {
     const outcome = await compare(
       { name: request.old.name, bytes: new Uint8Array(request.old.bytes) },
@@ -63,6 +65,7 @@ export async function handleRequest(
           post({ type: 'progress', id, fraction });
         },
         onDocuments: (oldDoc, newDoc) => { docs = [oldDoc, newDoc]; },
+        onPictures: (oldPicture, newPicture, comparison) => { pictures = pictureInfo(oldPicture, newPicture, comparison); },
         onRegroup: (regroup) => { kept = regroup; },
       },
     );
@@ -74,7 +77,7 @@ export async function handleRequest(
         : buildDocumentView(oldDoc, newDoc, outcome.changes, request.options);
       post({ type: 'done', id, outcome, view });
     } else {
-      post({ type: 'done', id, outcome }, cropBuffers(outcome));
+      post({ type: 'done', id, outcome, ...(pictures ? { pictures } : {}) }, cropBuffers(outcome));
     }
   } catch (error) {
     post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });

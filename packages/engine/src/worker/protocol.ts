@@ -4,6 +4,18 @@ import type { CompareOptions } from '../compare/options.ts';
 import type { ComparisonOutcome } from '../model/result.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
 
+/**
+ * A move of the plane: the point (x, y) goes to (a x - b y + tx, b x + a y + ty). Shift, scale and rotation
+ * together, in continuous coordinates where pixel i spans i to i + 1 (the same form as the alignment's).
+ */
+export interface PictureMove { readonly a: number; readonly b: number; readonly tx: number; readonly ty: number }
+
+/** What the picture views need beside the files (Part F1). Empty for a result with nothing to add. */
+export interface PictureInfo {
+  /** Where a point of the old picture falls in the new one, in the real pictures' pixels, when the pictures were moved to line up. Absent: the canvas-ratio frame. */
+  readonly toNew?: PictureMove;
+}
+
 export interface WorkerFile {
   readonly name: string;
   /** Transferred, not copied. */
@@ -23,7 +35,7 @@ export type ToWorker =
 
 export type FromWorker =
   | { readonly type: 'progress'; readonly id: number; readonly fraction: number }
-  /** `view` is what the document views draw: TXT and Markdown (DocumentView) or Word (WordView). */
-  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView }
+  /** `view` is what the document views draw: TXT and Markdown (DocumentView) or Word (WordView). `pictures` is what the picture views draw with: images only. */
+  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo }
   /** Something broke inside the engine. Not a section 8 message; the page decides what to show. */
   | { readonly type: 'failed'; readonly id: number; readonly error: string };

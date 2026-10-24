@@ -6,8 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MESSAGES, SENSITIVITY, compareFiles, formatSize, type ChangeCard, type FileDetails, type Raster } from '@diffdoc/engine';
-import { Result, type Shown } from './Result.tsx';
-import { DevPictures } from './devPictures.tsx';
+import { Result, type PictureSources, type Shown } from './Result.tsx';
 
 // comparer.ts starts the comparison worker, which has no place in a DOM test.
 vi.mock('./comparer.ts', () => ({ formatSize }));
@@ -175,17 +174,6 @@ describe('File details for pictures (Stage 5)', () => {
   });
 });
 
-describe('the development picture view', () => {
-  it('is shown only when it is given', async () => {
-    const shown = await asPictures({ name: 'old.png', width: 8, height: 6 }, { name: 'new.png', width: 8, height: 6 });
-    const without = show(shown);
-    expect(screen.queryByLabelText('Development only: the two files as pictures')).toBeNull();
-    without.unmount();
-    render(<Result shown={shown} onBack={() => {}} devView={() => <div aria-label="Development only: the two files as pictures">pictures</div>} />);
-    expect(screen.getByLabelText('Development only: the two files as pictures')).toBeTruthy();
-  });
-});
-
 /** A picture result made by hand: Dimensions changed, then two areas with crops (Stage 5 Part C). */
 function areaResult(): Shown {
   const crop = (w: number, h: number): Raster => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(200) });
@@ -198,6 +186,11 @@ function areaResult(): Shown {
   const details = (name: string, format: 'png' | 'jpg'): FileDetails => ({ name, sizeBytes: 48_000, format, dimensions: { width: 800, height: 600 } });
   return { kind: 'result', changes, fileDetails: { old: details('old.png', 'png'), new: details('new.jpg', 'jpg') }, notices: [] };
 }
+
+const sources = (): PictureSources => ({
+  old: { name: 'old.png', size: { width: 800, height: 600 }, url: 'blob:old' },
+  new: { name: 'new.jpg', size: { width: 800, height: 600 }, url: 'blob:new' },
+});
 
 describe('area cards (Stage 5 Part C)', () => {
   // jsdom has no canvas: the crops draw nothing here, but are on the page.
@@ -219,20 +212,17 @@ describe('area cards (Stage 5 Part C)', () => {
     expect(screen.getByText('3 changes detected')).toBeTruthy();
   });
 
-  it('clicking a card hands its index to the picture view, which draws that box thicker', () => {
-    const seen: (number | undefined)[] = [];
-    const shown = areaResult();
-    render(<Result shown={shown} onBack={() => {}} devView={(current) => { seen.push(current); return <DevPictures urls={['blob:a', 'blob:b']} shown={shown} current={current} />; }} />);
-    const pictures = screen.getByLabelText('Development only: the two files as pictures');
-    const [oldSide, newSide] = within(pictures).getAllByRole('figure');
-    // Area removed on the old picture, Area changed on the new one, each with its number and symbol.
-    expect(within(oldSide!).getByLabelText('Area 2, removed').textContent).toBe('2 −');
-    expect(within(newSide!).getByLabelText('Area 1, modified').textContent).toBe('1 ~');
-    expect(within(newSide!).getByLabelText('Area 1, modified').style.left).toBe('70%');
-    fireEvent.click(screen.getAllByText('Area changed')[0]!);
-    expect(seen.at(-1)).toBe(1);
-    expect(within(newSide!).getByLabelText('Area 1, modified').className).toContain('pic-box--current');
-    expect(within(oldSide!).getByLabelText('Area 2, removed').className).not.toContain('pic-box--current');
+  it('Side by Side shows the old and the new picture from their blob URLs, with numbered boxes on the side each area belongs to', () => {
+    const { container } = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
+    const [oldImg, newImg] = Array.from(container.querySelectorAll<HTMLImageElement>('.pv__stage img'));
+    expect([oldImg!.getAttribute('src'), newImg!.getAttribute('src')]).toEqual(['blob:old', 'blob:new']);
+    expect([oldImg!.alt, newImg!.alt]).toEqual(['Old version: old.png', 'New version: new.jpg']);
+    const [oldStage, newStage] = Array.from(container.querySelectorAll<HTMLElement>('.pv__stage'));
+    // Area removed on the old picture, Area changed on the new one, each with its number and symbol (colour is never the only signal).
+    expect(within(oldStage!).getByLabelText('Area 2, removed').textContent).toBe('2 −');
+    expect(within(newStage!).getByLabelText('Area 1, modified').textContent).toBe('1 ~');
+    expect(within(newStage!).getByLabelText('Area 1, modified').style.left).toBe('560px');
+    expect(within(newStage!).queryByLabelText('Area 2, removed')).toBeNull();
   });
 });
 

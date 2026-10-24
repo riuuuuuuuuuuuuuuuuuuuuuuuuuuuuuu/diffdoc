@@ -163,7 +163,7 @@ test('a browser that alters picture data stops a JPEG comparison with its messag
   }
 });
 
-test('the worker handler compares with the function it is given (the development picture worker still reads pictures through compareWithUnfinishedReaders)', async () => {
+test('the worker handler compares with the function it is given (the tests read formats still off the site through compareWithUnfinishedReaders)', async () => {
   useDecoder(sharpDecoder);
   const [a, b] = [await png(10, 72), await png(10, 300)];
   const request = (name: string, bytes: Uint8Array) => ({ name, bytes: bytes.slice().buffer });
