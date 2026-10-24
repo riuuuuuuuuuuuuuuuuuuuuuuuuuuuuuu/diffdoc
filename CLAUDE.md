@@ -31,25 +31,24 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 5 (images) is in progress: Part E done, waiting for review. Part F
+**Stage 5 (images) is in progress: Part F1 done, waiting for review. Part F2
 has not started; do not start it until the user says so.** The plan is
 `docs/STAGE5_PLAN.md`; its decisions are `docs/SPEC.md` "Stage 5 decisions" 89
-to 117. Done so far: the PNG, JPEG and WebP readers (Part B1); the file-fact
-cards (Format, Dimensions, Resolution, Metadata changed), the image branch in
-`compare.ts`, and the Dimensions and Resolution rows in File details (Part
-B2); the pixel comparison in `packages/engine/src/compare/pictures/`, the
-Area added, removed and changed cards with crops, and numbered boxes on the
-development-only side-by-side (Part C); the alignment (`pictures/align.ts`),
-the comparison through the accepted move, and the Image shifted, scaled and
-rotated cards (Part D); the sensitivity slider above the change list
-(`CompareOptions.sensitivity`, regrouped in the worker from the kept difference
-map), the default 0.1235 (`SENSITIVITY` in `pictures/settings.ts`), the real
-photos `img-real-01` and `img-real-02`, and images on the production site
-(Part E). `npm run eval:slow` scores `img-22`; run it before a part is signed
-off. The Redline tab and the production views for pictures are Part F's: until
-then the production result screen has the change list and slider but no
-picture view; the dev server shows the side-by-side with `?pictures`
-(development only). Known miss recorded in Part E: the 12 MP end-to-end time
+to 123. Part F is split: F1 (done) is the picture view's first half, F2 is
+overlay, slider, fade, flicker and difference. Done so far: the PNG, JPEG and
+WebP readers (Part B1); the file-fact cards and the image branch in `compare.ts`
+(Part B2); the pixel comparison, Area cards with crops (Part C); the alignment
+and the Image shifted, scaled and rotated cards (Part D); the sensitivity
+slider, the default 0.1235, the real photos `img-real-01` and `img-real-02`, and
+images on the production site (Part E); Part F1: Side by Side for pictures
+(`apps/web/src/PictureView.tsx`, `pictureGeometry.ts`: two sources, a move, a
+box list), one shared zoom and pan, selecting a change, no Redline tab for
+pictures, upright canvases for oriented files, blob URLs released when the
+result closes (`pictureSources.ts`), and the tall empty page fixed for picture
+results. The development `?pictures` switch is gone. `npm run eval:slow` scores
+`img-22`; run it before a part is signed off. The production result screen for
+an image now has the change list, the slider and Side by Side; the other picture
+views are F2's. Known miss recorded in Part E: the 12 MP end-to-end time
 (about 4.4 to 7 s against 3 s). The slider stops at a cut-off of 0.05, because
 regrouping below that took 1.4 to 10.9 s (SPEC decision 115). Stages 1 to 4 are done. Decisions the answer key makes where the spec is
 silent are listed in `answer-key/README.md`. Decisions made during Stages 3 to

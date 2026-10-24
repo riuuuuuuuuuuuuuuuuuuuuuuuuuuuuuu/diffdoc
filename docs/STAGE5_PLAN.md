@@ -1,13 +1,23 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-23): Part E done, waiting for review. Part F not started.**
+**State (2026-10-24): Part F1 done, waiting for review. Part F2 not started.**
+Part F is split in two. **F1** (done): the picture view, first half: Side by Side
+with fit to pane, one shared zoom and pan (wheel, drag, pinch, keys, buttons),
+numbered boxes, selecting a change (card, Previous, Next), no Redline for
+pictures, upright pixels for oriented files, memory (PRV-6), the page-height fix
+for picture results, the development `?pictures` switch and worker entry
+removed. SPEC decisions 118 to 123. **F2** (not started): Overlay, slider, fade,
+flicker and difference, built on the F1 view (two sources, a move, a box list).
+Tests after F1: 405 engine and script, 42 web.
+
+State before F1 (2026-10-23): Part E done, waiting for review.
 Part E added `CompareOptions.sensitivity`; the worker keeps the last image
 comparison's pictures and difference map and regroups for the slider
 (`regroupPictures`, `ComparisonWorker.regroup` and `release`); the sensitivity
 slider above the change list (the mockup shows none: Rivon chose the place);
 two real CC0 photos as `img-real-01` and `img-real-02`; the default
 sensitivity 0.1235 (SPEC decision 112); images on the website (decision 116).
-SPEC decisions 112 to 117. 72 pairs in the key (50 find-it, 13 leave-alone, 9
+SPEC decisions 112 to 117 (Part F1: 118 to 123). 72 pairs in the key (50 find-it, 13 leave-alone, 9
 safety); 57 scored by `npm run eval`, 0 missed, 0 false alarms; `img-22`
 scored by `npm run eval:slow` (35.6 s in Part D, 60.7 s in Part E and 33.1 s when re-run on 2026-10-24: the time varies with machine load and shows no slowdown). Tests: 400 engine and
 script, 22 web. **Miss recorded in Part E:** the 12 MP end-to-end time (4.4
@@ -386,6 +396,11 @@ no longer appears for images and SVG still gets it.
 threshold), views.
 
 ### Part F: picture views
+
+Split in two (2026-10-24). **F1 (done)**: Side by Side, zoom and pan, selecting
+a change, no Redline, oriented files, memory, the tall-page fix (SPEC 118 to
+123). **F2 (not started)**: overlay, slider, fade, flicker, difference, and
+their browser checks; they reuse the F1 view and its shared zoom state.
 
 **Scope**
 - VIEW-5 to VIEW-10 and VIEW-12 for images: side by side (now with zoom),
@@ -931,7 +946,7 @@ pictures producing hundreds of areas (decision 8).
 
 ---
 
-## 6. Decisions needed from Rivon (answered: SPEC decisions 89 to 111)
+## 6. Decisions needed from Rivon (answered: SPEC decisions 89 to 111; Part F1 decisions are 118 to 123)
 
 Plan decision to SPEC number: 1 → 89, 2 → 90, 3 → 91, 4 → 92, 5 → 93,
 6 → 94, 7 → 95, 8 → 96.
