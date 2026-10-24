@@ -8,9 +8,9 @@ import { AREA_POSITIONS, type AreaPosition } from '../../model/location.ts';
 import { align, type Alignment, type Similarity } from './align.ts';
 import { groupAreas, type AreaKind, type FrameArea } from './group.ts';
 import {
-  changedMask, comparedPixels, cutoffByte, differenceMap, frameAlong, frameFor, framedReader, reader, type DifferenceMap, type Frame,
+  changedMask, comparedPixels, cutoffByte, differenceMap, frameAlong, frameFor, framedCopy, framedReader, reader, type DifferenceMap, type Frame,
 } from './measure.ts';
-import { SENSITIVITY } from './settings.ts';
+import { SENSITIVITY, SHARPEN_MAX_FRAME_PIXELS } from './settings.ts';
 
 export interface PictureOptions {
   /** The cut-off, 0 to 1 (SPEC decision 100). The default is SENSITIVITY. */
@@ -87,10 +87,12 @@ function findAreas(
 ): PictureFinding[] {
   const checkCancel = options.checkCancel ?? (() => {});
   const cutoff = options.sensitivity ?? SENSITIVITY;
-  const oldAt = reader(oldPicture), newAt = framedReader(newPicture, frame);
-  const mask = changedMask(oldPicture, newPicture, frame, map, cutoffByte(cutoff), checkCancel);
+  // The pixels compared: the matched copies when the frame has them (decision 124), else the pictures.
+  const po = frame.matched?.old ?? oldPicture, pn = frame.matched?.new ?? newPicture;
+  const oldAt = reader(po), newAt = framedReader(pn, frame);
+  const mask = changedMask(po, pn, frame, map, cutoffByte(cutoff), checkCancel);
   const areas = groupAreas({
-    mask, cut: cutoffByte(cutoff), covered: frame.covered, compared: comparedPixels(frame, newPicture), scale: frame.scale, oldAt, newAt, checkCancel,
+    mask, cut: cutoffByte(cutoff), covered: frame.covered, compared: comparedPixels(frame, pn), scale: frame.scale, oldAt, newAt, checkCancel,
   });
   const oldReal = options.oldSize ?? sizeOf(oldPicture), newReal = options.newSize ?? sizeOf(newPicture);
   const finding = (a: FrameArea, k: number): PictureFinding => {
@@ -113,8 +115,13 @@ export function comparePictures(oldPicture: Raster, newPicture: Raster, options:
   const cutoff = options.sensitivity ?? SENSITIVITY;
   const alignment = align(oldPicture, newPicture, { cut: cutoffByte(cutoff), checkCancel });
   checkCancel();
-  const frame = alignment ? frameAlong(oldPicture, newPicture, alignment.toNew) : frameFor(oldPicture, newPicture);
-  const map = differenceMap(oldPicture, newPicture, frame, checkCancel, options.colourInBlocks ?? false);
+  let frame = alignment ? frameAlong(oldPicture, newPicture, alignment.toNew) : frameFor(oldPicture, newPicture);
+  // Decision 124: a larger new picture, no move, comes down by an area average, into a copy kept with the frame.
+  if (!alignment && frame.scale < 1 && oldPicture.width * oldPicture.height <= SHARPEN_MAX_FRAME_PIXELS) {
+    const copy = framedCopy(newPicture, frame, oldPicture.width, oldPicture.height, checkCancel);
+    frame = { ...frame, matched: { old: oldPicture, new: copy, sigma: 0, side: 'none' } };
+  }
+  const map = differenceMap(frame.matched?.old ?? oldPicture, frame.matched?.new ?? newPicture, frame, checkCancel, options.colourInBlocks ?? false);
   checkCancel();
   return { findings: findAreas(oldPicture, newPicture, frame, map, options), differenceMap: map, frame, ...(alignment ? { alignment } : {}) };
 }

@@ -5,9 +5,16 @@
 // - Same frame (plan section 2, change 1): when the canvas sizes differ, the
 //   new picture is brought to the old picture's frame by the canvas ratio, the
 //   same scale across and down (the smaller of the two ratios, plan 3.8), from
-//   the top left. It is sampled as it goes (bilinear), never copied (plan 3.5).
-//   Old-frame pixels the scaled new picture does not cover are not compared
-//   (SPEC decision 95): their byte is 0.
+//   the top left. Old-frame pixels the scaled new picture does not cover are
+//   not compared (SPEC decision 95): their byte is 0. A larger new picture is
+//   brought down by an area average over each frame pixel's footprint, into a
+//   copy the old picture's size (`framedCopy`, SPEC decision 124), so every
+//   new pixel counts; a smaller one is sampled as it goes (bilinear). Above
+//   SHARPEN_MAX_FRAME_PIXELS no copy is made and the larger one is sampled
+//   bilinearly as well.
+// - Matched pictures (`Frame.matched`, decision 124): when the frame carries
+//   copies already in the old frame, they are compared pixel to pixel, with
+//   the neighbourhood tolerance below, as a resampled picture is.
 // - Through the alignment (Part D, align.ts): when the new picture was
 //   shifted, scaled or turned, it is sampled through that move instead, and
 //   only the old-frame pixels it covers are compared (decision 95).
@@ -106,6 +113,20 @@ export interface Frame {
   readonly covered: Box;
   /** The alignment's move (Part D): where an old-frame point falls in the new picture. Overrides `scale` for sampling. */
   readonly toNew?: Similarity;
+  /**
+   * Both pictures already in the old frame, the old picture's size (decision 124): the new one brought
+   * there by `framedCopy`, and either side blurred by the fitted sigma. Read pixel to pixel, with the
+   * tolerance; kept with the comparison so the slider gives the same areas.
+   */
+  readonly matched?: MatchedPictures;
+}
+
+export interface MatchedPictures {
+  readonly old: Raster;
+  readonly new: Raster;
+  /** The fitted blur in frame pixels, and the side it was applied to ('none': no blur). */
+  readonly sigma: number;
+  readonly side: 'old' | 'new' | 'none';
 }
 
 /** The frame through an accepted alignment: the old-frame pixels whose centres fall inside the new picture. */
@@ -124,7 +145,7 @@ export function frameAlong(oldPicture: Raster, newPicture: Raster, toNew: Simila
 
 /** True when the new picture is not compared pixel to pixel: brought to the old frame or moved (decision 102). */
 export const resampled = (frame: Frame, oldPicture: Raster, newPicture: Raster) =>
-  frame.toNew !== undefined || oldPicture.width !== newPicture.width || oldPicture.height !== newPicture.height;
+  frame.matched !== undefined || frame.toNew !== undefined || oldPicture.width !== newPicture.width || oldPicture.height !== newPicture.height;
 
 /** Which old-frame pixels are compared (decision 95): inside `covered`, and, through a move, landing inside the new picture. */
 export function comparedPixels(frame: Frame, newPicture: Raster): (x: number, y: number) => boolean {
@@ -167,10 +188,13 @@ export function reader(picture: Raster): PixelReader {
   };
 }
 
-/** The new picture as seen in the old frame: itself when the sizes are equal, else sampled bilinearly through the frame or the move. */
+/**
+ * The new picture as seen in the old frame: itself when the sizes are equal or it is a matched copy already
+ * in the old frame, else sampled bilinearly through the frame or the move.
+ */
 export function framedReader(picture: Raster, frame: Frame): PixelReader {
   const t = frame.toNew;
-  if (!t && frame.scale === 1) return reader(picture);
+  if (frame.matched || (!t && frame.scale === 1)) return reader(picture);
   const { width, height, data } = picture;
   const inverse = 1 / frame.scale;
   return (x, y, out) => {
@@ -192,6 +216,88 @@ export function framedReader(picture: Raster, frame: Frame): PixelReader {
     add(x0, y1, (1 - fx) * fy);
     add(x1, y1, fx * fy);
   };
+}
+
+/**
+ * A larger new picture brought down into the top left `covered` part of an old-frame-sized copy, each frame
+ * pixel the area average of its footprint (`1 / scale` new pixels a side), premultiplied, then straight
+ * again: the same box filter as decision 99's reduction. Each new row is reduced across once and shared
+ * between the (at most two) frame rows it falls in.
+ */
+function areaAverage(src: Raster, f: number, cw: number, ch: number, out: Uint8ClampedArray, W: number, checkCancel: () => void): void {
+  const { width: sw, height: sh, data } = src;
+  const k = Math.round(f);
+  if (Math.abs(f - k) < 1e-9 && cw * k <= sw && ch * k <= sh) {
+    // Whole k × k blocks (2x, 3x, 4x pictures), the common case, written out for speed.
+    const sums = new Float64Array(cw * 4);
+    for (let Y = 0; Y < ch; Y++) {
+      if (Y % 256 === 0) checkCancel();
+      sums.fill(0);
+      for (let y = Y * k; y < Y * k + k; y++) {
+        for (let X = 0, i = y * sw * 4; X < cw; X++) {
+          let r = 0, g = 0, b = 0, a = 0;
+          for (let j = 0; j < k; j++, i += 4) { const A = data[i + 3]!; r += data[i]! * A; g += data[i + 1]! * A; b += data[i + 2]! * A; a += A; }
+          const o = X * 4;
+          sums[o] = sums[o]! + r; sums[o + 1] = sums[o + 1]! + g; sums[o + 2] = sums[o + 2]! + b; sums[o + 3] = sums[o + 3]! + a;
+        }
+      }
+      for (let X = 0, o = Y * W * 4; X < cw; X++, o += 4) {
+        const a = sums[X * 4 + 3]!;
+        out[o + 3] = a / (k * k);
+        if (a > 0) { out[o] = sums[X * 4]! / a; out[o + 1] = sums[X * 4 + 1]! / a; out[o + 2] = sums[X * 4 + 2]! / a; }
+      }
+    }
+    return;
+  }
+  // Each new column's first frame column and its share there; the rest goes to the next one.
+  const first = new Int32Array(sw), share = new Float32Array(sw), colWeight = new Float64Array(cw);
+  for (let x = 0; x < sw; x++) {
+    const d = Math.floor(x / f), s = Math.min(1, (d + 1) * f - x);
+    first[x] = d < cw ? d : -1; share[x] = s;
+    if (d < cw) { colWeight[d] = colWeight[d]! + s; if (s < 1 && d + 1 < cw) colWeight[d + 1] = colWeight[d + 1]! + 1 - s; }
+  }
+  const across = new Float64Array(cw * 4);
+  let cur = new Float64Array(cw * 4), next = new Float64Array(cw * 4), curW = 0, nextW = 0, Y = 0;
+  const flush = () => {
+    for (let X = 0, o = Y * W * 4; X < cw; X++, o += 4) {
+      const a = cur[X * 4 + 3]!;
+      out[o + 3] = a / (curW * colWeight[X]!);
+      if (a > 0) { out[o] = cur[X * 4]! / a; out[o + 1] = cur[X * 4 + 1]! / a; out[o + 2] = cur[X * 4 + 2]! / a; }
+    }
+  };
+  for (let y = 0; y < sh; y++) {
+    const d = Math.floor(y / f);
+    if (d >= ch) break;
+    while (d > Y) { flush(); [cur, next] = [next, cur]; next.fill(0); curW = nextW; nextW = 0; Y++; if (Y % 256 === 0) checkCancel(); }
+    across.fill(0);
+    for (let x = 0, i = y * sw * 4; x < sw; x++, i += 4) {
+      const dx = first[x]!;
+      if (dx < 0) continue;
+      const a = data[i + 3]!, t = share[x]!, r = data[i]! * a, g = data[i + 1]! * a, b = data[i + 2]! * a, o = dx * 4;
+      across[o] = across[o]! + r * t; across[o + 1] = across[o + 1]! + g * t; across[o + 2] = across[o + 2]! + b * t; across[o + 3] = across[o + 3]! + a * t;
+      if (t < 1 && dx + 1 < cw) {
+        const u = 1 - t, q = o + 4;
+        across[q] = across[q]! + r * u; across[q + 1] = across[q + 1]! + g * u; across[q + 2] = across[q + 2]! + b * u; across[q + 3] = across[q + 3]! + a * u;
+      }
+    }
+    const t = Math.min(1, (d + 1) * f - y);
+    for (let q = 0; q < cw * 4; q++) cur[q] = cur[q]! + across[q]! * t;
+    curW += t;
+    if (t < 1 && d + 1 < ch) { const u = 1 - t; for (let q = 0; q < cw * 4; q++) next[q] = next[q]! + across[q]! * u; nextW += u; }
+  }
+  if (Y < ch && curW > 0) flush();
+  // A last frame row the picture only partly reaches; rows it does not reach stay transparent.
+  if (Y + 1 < ch && nextW > 0) { [cur, next] = [next, cur]; curW = nextW; Y++; flush(); }
+}
+
+/**
+ * The new picture in the old frame, as a copy the old picture's size (decision 124): an area average when
+ * it is larger. Outside `covered` the copy is transparent; those pixels are never compared (decision 95).
+ */
+export function framedCopy(newPicture: Raster, frame: Frame, width: number, height: number, checkCancel: () => void = () => {}): Raster {
+  const out = new Uint8ClampedArray(width * height * 4);
+  areaAverage(newPicture, 1 / frame.scale, frame.covered.width, frame.covered.height, out, width, checkCancel);
+  return { width, height, data: out };
 }
 
 /** A picture's pixels as 32-bit words, without copying when the bytes allow it. */
