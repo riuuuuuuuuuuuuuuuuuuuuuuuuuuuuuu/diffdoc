@@ -357,6 +357,9 @@ button.dropzone:disabled { cursor: progress; }
 .nothing .sensitivity { max-width: 320px; margin: 14px auto 0; text-align: left; }
 .changes__list { margin: 0; padding: 0; list-style: none; overflow-y: auto; max-height: 40vh; }
 @media (min-width: 1024px) { .changes__list { max-height: none; } }
+/* Each row holds an absolutely placed .visually-hidden label. The sticky .changes box, not the list, was its containing block, so
+   the labels of rows scrolled out of the list still counted toward the page's height: 200 area cards made a 25,000 px page. */
+.changes__list--pictures { position: relative; }
 
 .change {
   display: grid;

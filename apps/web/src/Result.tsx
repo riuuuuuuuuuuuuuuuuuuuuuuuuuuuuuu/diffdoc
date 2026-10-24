@@ -368,6 +368,8 @@ export function Result({ shown: given, onBack, devView, regroup }: {
       setCurrent(undefined);
     });
   };
+  // Pictures only: documents keep the list as it was (Part F1, step 1).
+  const isPicture = (RASTER_FORMATS as readonly string[]).includes(given.fileDetails.old.format);
   const slider = hasSlider && <SensitivitySlider position={position} onChange={moveSlider} />;
   const [tab, setTab] = useState<Tab>('side');
   const [current, setCurrent] = useState<number | undefined>(undefined);
@@ -455,7 +457,7 @@ export function Result({ shown: given, onBack, devView, regroup }: {
           <aside className="changes" aria-labelledby="changes-title">
             <h2 id="changes-title">Changes</h2>
             {slider}
-            <ol ref={list} className="changes__list">
+            <ol ref={list} className={`changes__list${isPicture ? ' changes__list--pictures' : ''}`}>
               {changes.map((card, k) => (
                 <li key={k}>
                   <button type="button" className={`change${current === k ? ' change--current' : ''}`}
