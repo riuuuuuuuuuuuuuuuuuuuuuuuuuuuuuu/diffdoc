@@ -292,11 +292,35 @@ function areaAverage(src: Raster, f: number, cw: number, ch: number, out: Uint8C
 
 /**
  * The new picture in the old frame, as a copy the old picture's size (decision 124): an area average when
- * it is larger. Outside `covered` the copy is transparent; those pixels are never compared (decision 95).
+ * it is larger, the same bilinear sample as `framedReader` when it is smaller. Outside `covered` the copy is
+ * transparent; those pixels are never compared (decision 95). Not for a frame through a move.
  */
 export function framedCopy(newPicture: Raster, frame: Frame, width: number, height: number, checkCancel: () => void = () => {}): Raster {
   const out = new Uint8ClampedArray(width * height * 4);
-  areaAverage(newPicture, 1 / frame.scale, frame.covered.width, frame.covered.height, out, width, checkCancel);
+  const { width: cw, height: ch } = frame.covered;
+  if (frame.scale < 1) {
+    areaAverage(newPicture, 1 / frame.scale, cw, ch, out, width, checkCancel);
+    return { width, height, data: out };
+  }
+  // Bilinear, as framedReader samples it, with the indices worked out once per column.
+  const { width: sw, height: sh, data } = newPicture, inverse = 1 / frame.scale;
+  const ix0 = new Int32Array(cw), ix1 = new Int32Array(cw), fx = new Float64Array(cw);
+  for (let x = 0; x < cw; x++) {
+    const sx = Math.min(sw - 1, Math.max(0, (x + 0.5) * inverse - 0.5));
+    ix0[x] = Math.floor(sx); ix1[x] = Math.min(sw - 1, ix0[x]! + 1); fx[x] = sx - ix0[x]!;
+  }
+  for (let y = 0; y < ch; y++) {
+    if (y % 256 === 0) checkCancel();
+    const sy = Math.min(sh - 1, Math.max(0, (y + 0.5) * inverse - 0.5)), y0 = Math.floor(sy), y1 = Math.min(sh - 1, y0 + 1), fy = sy - y0;
+    const r0 = y0 * sw * 4, r1 = y1 * sw * 4;
+    for (let x = 0, o = y * width * 4; x < cw; x++, o += 4) {
+      const a0 = r0 + ix0[x]! * 4, a1 = r0 + ix1[x]! * 4, b0 = r1 + ix0[x]! * 4, b1 = r1 + ix1[x]! * 4, f = fx[x]!;
+      const q00 = data[a0 + 3]! * (1 - f) * (1 - fy), q01 = data[a1 + 3]! * f * (1 - fy), q10 = data[b0 + 3]! * (1 - f) * fy, q11 = data[b1 + 3]! * f * fy;
+      const alpha = q00 + q01 + q10 + q11;
+      out[o + 3] = alpha;
+      if (alpha > 0) for (let c = 0; c < 3; c++) out[o + c] = (data[a0 + c]! * q00 + data[a1 + c]! * q01 + data[b0 + c]! * q10 + data[b1 + c]! * q11) / alpha;
+    }
+  }
   return { width, height, data: out };
 }
 

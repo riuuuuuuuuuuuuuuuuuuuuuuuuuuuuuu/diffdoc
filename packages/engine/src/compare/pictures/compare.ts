@@ -8,8 +8,9 @@ import { AREA_POSITIONS, type AreaPosition } from '../../model/location.ts';
 import { align, type Alignment, type Similarity } from './align.ts';
 import { groupAreas, type AreaKind, type FrameArea } from './group.ts';
 import {
-  changedMask, comparedPixels, cutoffByte, differenceMap, frameAlong, frameFor, framedCopy, framedReader, reader, type DifferenceMap, type Frame,
+  changedMask, comparedPixels, cutoffByte, differenceMap, frameAlong, frameFor, framedReader, reader, type DifferenceMap, type Frame,
 } from './measure.ts';
+import { matchPictures } from './match.ts';
 import { SENSITIVITY, SHARPEN_MAX_FRAME_PIXELS } from './settings.ts';
 
 export interface PictureOptions {
@@ -116,10 +117,13 @@ export function comparePictures(oldPicture: Raster, newPicture: Raster, options:
   const alignment = align(oldPicture, newPicture, { cut: cutoffByte(cutoff), checkCancel });
   checkCancel();
   let frame = alignment ? frameAlong(oldPicture, newPicture, alignment.toNew) : frameFor(oldPicture, newPicture);
-  // Decision 124: a larger new picture, no move, comes down by an area average, into a copy kept with the frame.
-  if (!alignment && frame.scale < 1 && oldPicture.width * oldPicture.height <= SHARPEN_MAX_FRAME_PIXELS) {
-    const copy = framedCopy(newPicture, frame, oldPicture.width, oldPicture.height, checkCancel);
-    frame = { ...frame, matched: { old: oldPicture, new: copy, sigma: 0, side: 'none' } };
+  // Decision 124: different canvas sizes and no move: the new picture comes into the old frame as a copy
+  // (an area average when it is larger) and the sharper side is blurred to the fitted softness. Kept with
+  // the frame, so the slider gives the same areas. Same-size pairs and moved pictures never get here.
+  const sameSize = oldPicture.width === newPicture.width && oldPicture.height === newPicture.height;
+  if (!alignment && !sameSize && oldPicture.width * oldPicture.height <= SHARPEN_MAX_FRAME_PIXELS) {
+    const matched = matchPictures(oldPicture, newPicture, frame, checkCancel);
+    if (matched) frame = { ...frame, matched };
   }
   const map = differenceMap(frame.matched?.old ?? oldPicture, frame.matched?.new ?? newPicture, frame, checkCancel, options.colourInBlocks ?? false);
   checkCancel();
