@@ -386,6 +386,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
   const [tab, setTab] = useState<Tab>('side');
   const [current, setCurrent] = useState<number | undefined>(undefined);
   const list = useRef<HTMLOListElement>(null);
+  const viewer = useRef<HTMLElement>(null);
   const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ side: null, redline: null });
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -407,7 +408,14 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
     const id = card && targetId(card, current, shown);
     const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (id) document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
-    list.current?.children[current]?.scrollIntoView({ block: 'nearest' });
+    if (isPicture && window.matchMedia('(max-width: 1023px)').matches) {
+      // One column: the pictures are above the list, and the list is not a box of its own. Keep the Previous and Next
+      // bar and the pictures in view (a screen that already shows them stays where it is).
+      const box = viewer.current?.getBoundingClientRect(), panes = viewer.current?.querySelector('.pv__panes')?.getBoundingClientRect();
+      if (box && panes && (box.top < 0 || panes.bottom > window.innerHeight)) viewer.current?.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
+    } else {
+      list.current?.children[current]?.scrollIntoView({ block: 'nearest' });
+    }
   }, [current, tab, changes]);
 
   // NAV-3: N for next, P for previous, unless the user is typing or using another shortcut.
@@ -475,7 +483,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
           <FileDetailsPanel shown={shown} />
         </section>
       ) : (
-        <div className="results__body">
+        <div className={`results__body${isPicture ? ' results__body--pictures' : ''}`}>
           <aside className="changes" aria-labelledby="changes-title">
             <h2 id="changes-title">Changes</h2>
             {slider}
@@ -497,7 +505,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
             <FileDetailsPanel shown={shown} />
           </aside>
 
-          <section className="viewer" aria-label="Document">
+          <section className="viewer" aria-label="Document" ref={viewer}>
             <div className="tabs" role="tablist" aria-label="Views">
               {tabs.map((t) => (
                 <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} type="button" role="tab"

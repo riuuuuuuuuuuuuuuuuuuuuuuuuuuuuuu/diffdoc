@@ -360,6 +360,11 @@ button.dropzone:disabled { cursor: progress; }
 /* Each row holds an absolutely placed .visually-hidden label. The sticky .changes box, not the list, was its containing block, so
    the labels of rows scrolled out of the list still counted toward the page's height: 200 area cards made a 25,000 px page. */
 .changes__list--pictures { position: relative; }
+/* One column (under 1024 px), picture results: the pictures and the Previous and Next bar come first, so they are on screen when
+   the result opens. */
+@media (max-width: 1023px) {
+  .results__body--pictures .viewer { order: -1; }
+}
 
 .change {
   display: grid;

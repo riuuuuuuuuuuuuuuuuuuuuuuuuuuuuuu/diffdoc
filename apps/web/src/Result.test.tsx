@@ -562,3 +562,34 @@ describe('zoom and reset never scroll the page (Stage 5 Part F1 fix)', () => {
   });
 });
 
+describe('the picture result on a phone (Stage 5 Part F1 fix)', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+  it('marks a picture result, so one column puts the pictures first and the list in the page; a document result is unmarked', async () => {
+    const { container, unmount } = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
+    expect(container.querySelector('.results__body')!.classList.contains('results__body--pictures')).toBe(true);
+    unmount();
+    const doc = render(<Result shown={await txt()} onBack={() => {}} />);
+    expect(doc.container.querySelector('.results__body')!.classList.contains('results__body--pictures')).toBe(false);
+  });
+
+  it('a card tapped in one column brings the pictures and the Previous and Next bar into view when they are above the screen', () => {
+    const asked = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    const narrow = vi.spyOn(window, 'matchMedia').mockImplementation(((query: string) => ({ matches: query.includes('max-width: 1023px'), media: query })) as unknown as typeof window.matchMedia);
+    const { container } = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
+    const viewer = container.querySelector('.viewer')!;
+    // jsdom has no layout: say where the viewer is. Above the top of the screen: it is brought back.
+    viewer.getBoundingClientRect = () => ({ top: -300, bottom: 400 } as DOMRect);
+    asked.mockClear();
+    fireEvent.click(screen.getAllByText('Area changed')[0]!);
+    expect(asked.mock.contexts.filter((el) => el === viewer)).toHaveLength(1);
+    // Wholly on the screen: it stays.
+    viewer.getBoundingClientRect = () => ({ top: 20, bottom: 500 } as DOMRect);
+    container.querySelector('.pv__panes')!.getBoundingClientRect = () => ({ top: 200, bottom: 400 } as DOMRect);
+    asked.mockClear();
+    fireEvent.click(screen.getAllByText('Area removed')[0]!);
+    expect(asked.mock.contexts.filter((el) => el === viewer)).toHaveLength(0);
+    narrow.mockRestore(); asked.mockRestore();
+  });
+});
