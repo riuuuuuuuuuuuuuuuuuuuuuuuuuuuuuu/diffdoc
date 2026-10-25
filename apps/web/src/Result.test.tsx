@@ -422,3 +422,61 @@ describe('the image sensitivity slider (IMG-7, Stage 5 Part E)', () => {
     expect(screen.queryByRole('slider')).toBeNull();
   });
 });
+/** A picture result of many small areas on a 1600 x 1200 picture, as the 200-area review pair is. */
+function manyAreas(count: number): Shown {
+  const base = areaResult();
+  const crops = (base.changes[1] as Extract<ChangeCard, { label: 'Area changed' }>).detail.crops;
+  const changes: ChangeCard[] = Array.from({ length: count }, (_, k) => ({
+    type: 'Modified', label: 'Area changed', contentType: 'Image', significance: 'Major',
+    location: { kind: 'area', area: k + 1, position: 'top left' },
+    detail: { box: { x: 20 + (k % 20) * 78, y: k < 20 ? 0 : 20 + Math.floor(k / 20) * 110, width: 40, height: 40 }, crops },
+  }));
+  return { ...base, changes, fileDetails: { old: { ...base.fileDetails.old, dimensions: { width: 1600, height: 1200 } }, new: { ...base.fileDetails.new, dimensions: { width: 1600, height: 1200 } } } };
+}
+const bigSources = (): PictureSources => ({
+  old: { name: 'old.png', size: { width: 1600, height: 1200 }, url: 'blob:old' },
+  new: { name: 'new.jpg', size: { width: 1600, height: 1200 }, url: 'blob:new' },
+});
+
+describe('selecting a change at the fit and zoomed in (Stage 5 Part F1 fix)', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+  const transforms = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>('.pv__stage')).map((s) => s.style.transform);
+  const reset = () => screen.getByRole('button', { name: 'Reset to fit' }) as HTMLButtonElement;
+
+  it('at the fit, selecting any change moves nothing and leaves Reset to fit off', () => {
+    const { container } = render(<Result shown={manyAreas(60)} onBack={() => {}} pictures={bigSources()} />);
+    const fit = transforms(container);
+    for (const k of [0, 1, 19, 20, 59]) {
+      fireEvent.click(screen.getAllByText('Area changed')[k]!);
+      expect(transforms(container)).toEqual(fit);
+      expect(reset().disabled).toBe(true);
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    expect(transforms(container)).toEqual(fit);
+    expect(reset().disabled).toBe(true);
+  }, 60_000);
+
+  it('zoomed in, a box in sight leaves the view alone; one outside is moved in at the same zoom, and both sides move together', () => {
+    const { container } = render(<Result shown={manyAreas(60)} onBack={() => {}} pictures={bigSources()} />);
+    for (let k = 0; k < 6; k++) fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    const zoomed = transforms(container);
+    const scaleOf = (t: string) => Number(/matrix\(([^,]+),/.exec(t)![1]);
+    // Zoom in about the middle of the pane: the first box (top left) is out of sight, a middle one is in sight.
+    fireEvent.click(screen.getAllByText('Area changed')[0]!);
+    const moved = transforms(container);
+    expect(moved[0]).not.toBe(zoomed[0]);
+    expect(moved[0]).toBe(moved[1]);
+    expect(scaleOf(moved[0]!)).toBeCloseTo(scaleOf(zoomed[0]!), 9);
+    // Selecting it again, now in sight: nothing moves.
+    fireEvent.click(screen.getAllByText('Area changed')[1]!);
+    fireEvent.click(screen.getAllByText('Area changed')[0]!);
+    const again = transforms(container);
+    fireEvent.click(screen.getAllByText('Area changed')[0]!);
+    expect(transforms(container)).toEqual(again);
+    expect(reset().disabled).toBe(false);
+  }, 60_000);
+});
+

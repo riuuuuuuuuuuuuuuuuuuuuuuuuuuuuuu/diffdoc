@@ -66,12 +66,30 @@ describe('zoom and reveal', () => {
     expect(zoomAbout({ scale: 1, x: 0, y: 0 }, 0.0001, fit, 0, 0).scale).toBe(0.25);
   });
 
-  it('leaves a box already in sight alone, and centres one that is not', () => {
+  it('at the fit nothing moves, whatever the box (the whole picture is in the pane already)', () => {
+    const atFit = { scale: 0.29, x: 12, y: 40 }, pane = { width: 400, height: 300 };
+    // a box right at the corner of the pane, and one the margin check used to push about
+    for (const box of [{ x: 0, y: 0, width: 20, height: 20 }, { x: 1000, y: 800, width: 20, height: 20 }]) {
+      expect(revealBox(atFit, box, pane, { scale: 0.29, x: 12, y: 40 })).toBe(atFit);
+    }
+  });
+
+  it('zoomed in, leaves a box inside the pane alone, whatever its margin', () => {
     const view = { scale: 1, x: 0, y: 0 }, pane = { width: 400, height: 300 };
     expect(revealBox(view, { x: 100, y: 100, width: 50, height: 50 }, pane, fit)).toBe(view);
+    expect(revealBox(view, { x: 0, y: 0, width: 50, height: 50 }, pane, fit)).toBe(view);
+    expect(revealBox(view, { x: 350, y: 250, width: 50, height: 50 }, pane, fit)).toBe(view);
+  });
+
+  it('zoomed in, moves a box that is outside the pane in by the least that gives it a margin, at the same zoom', () => {
+    const view = { scale: 1, x: 0, y: 0 }, pane = { width: 400, height: 300 };
+    // wholly below and to the right: only as far as the margin of 16 needs
     const moved = revealBox(view, { x: 900, y: 700, width: 50, height: 50 }, pane, fit);
     expect(moved.scale).toBe(1);
-    near(moved.x + 925, 200); near(moved.y + 725, 150);
+    near(moved.x, 400 - 16 - 950); near(moved.y, 300 - 16 - 750);
+    // partly outside on the left only: moves along x only
+    const left = revealBox({ scale: 1, x: -30, y: 0 }, { x: 10, y: 100, width: 50, height: 50 }, pane, fit);
+    near(left.x, 6); expect(left.y).toBe(0);
   });
 
   it('zooms out to a box bigger than the pane', () => {

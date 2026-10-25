@@ -71,17 +71,24 @@ export function zoomAbout(view: View, factor: number, fit: View, px: number, py:
 }
 
 /**
- * The view that brings a box (in new-picture pixels) into sight: unchanged when the box is already inside the
- * pane with a margin; else the same zoom with the box centred, or, when the box is larger than the pane at
- * this zoom, the zoom at which it fills about four fifths of the pane.
+ * The view that brings a box (in new-picture pixels) into sight. At the fit nothing moves: the whole picture is
+ * already in the pane. Zoomed in, a box (the box itself, not its label) that is inside the pane leaves the view
+ * alone; one partly or wholly outside is moved in by the least that gives it a margin; one larger than the pane
+ * gets the zoom at which it fills about four fifths of the pane, centred (SPEC decision 125).
  */
-export function revealBox(view: View, box: Box, pane: Pane, fit: View, margin = 24): View {
+export function revealBox(view: View, box: Box, pane: Pane, fit: View, margin = 16): View {
+  if (Math.abs(view.scale - fit.scale) <= fit.scale * 1e-6) return view;
   const left = view.x + box.x * view.scale, top = view.y + box.y * view.scale;
-  const inside = left >= margin && top >= margin && left + box.width * view.scale <= pane.width - margin && top + box.height * view.scale <= pane.height - margin;
-  if (inside) return view;
-  let scale = view.scale;
-  if (box.width * scale > pane.width * 0.8 || box.height * scale > pane.height * 0.8) {
-    scale = Math.max(fit.scale, Math.min(0.8 * pane.width / box.width, 0.8 * pane.height / box.height));
+  const width = box.width * view.scale, height = box.height * view.scale;
+  if (left >= 0 && top >= 0 && left + width <= pane.width && top + height <= pane.height) return view;
+  if (width > pane.width * 0.8 || height > pane.height * 0.8) {
+    const scale = Math.max(fit.scale, Math.min(0.8 * pane.width / box.width, 0.8 * pane.height / box.height));
+    return { scale, x: pane.width / 2 - (box.x + box.width / 2) * scale, y: pane.height / 2 - (box.y + box.height / 2) * scale };
   }
-  return { scale, x: pane.width / 2 - (box.x + box.width / 2) * scale, y: pane.height / 2 - (box.y + box.height / 2) * scale };
+  const push = (start: number, length: number, room: number) => {
+    const m = Math.min(margin, (room - length) / 2);
+    return start < m ? m - start : start + length > room - m ? room - m - start - length : 0;
+  };
+  return { ...view, x: view.x + push(left, width, pane.width), y: view.y + push(top, height, pane.height) };
 }
+
