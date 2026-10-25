@@ -1,0 +1,54 @@
+{
+  "id": "img-27-resized-with-edit",
+  "category": "Images",
+  "specRow": "Different size, one region edited",
+  "tests": "A real edit through the area average",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 3655400
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 320217
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Dimensions changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "oldValue": "3506 × 2329",
+      "newValue": "1753 × 1165"
+    },
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · bottom left",
+      "box": {
+        "x": 250,
+        "y": 850,
+        "w": 180,
+        "h": 120
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
+  "notes": [
+    "old.jpg is the img-real-02 camera photo (3506 x 2329), copied unchanged. new.jpg is img-real-02's edited photo (the 360 x 240 patch pasted at x 500, y 1700) reduced to half (1753 x 1165) with an area average and saved by Pillow at quality 90 with the same camera data. The edit must still be found; its box is in the new picture's pixels."
+  ],
+  "decisions": [
+    "Stage 5 decision 124"
+  ]
+}

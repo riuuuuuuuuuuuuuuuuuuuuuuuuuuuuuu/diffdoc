@@ -1,8 +1,8 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 72,
+  "pairCount": 75,
   "kinds": {
-    "find-it": 50,
+    "find-it": 53,
     "leave-alone": 13,
     "safety": 9
   },
@@ -725,6 +725,36 @@
       "old": "pairs/img-real-02/old.jpg",
       "new": "pairs/img-real-02/new.jpg",
       "expected": "pairs/img-real-02/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-26-upscaled-soft",
+      "category": "Images",
+      "specRow": "Different size, soft against sharp",
+      "kind": "find-it",
+      "old": "pairs/img-26-upscaled-soft/old.jpg",
+      "new": "pairs/img-26-upscaled-soft/new.jpg",
+      "expected": "pairs/img-26-upscaled-soft/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-27-resized-with-edit",
+      "category": "Images",
+      "specRow": "Different size, one region edited",
+      "kind": "find-it",
+      "old": "pairs/img-27-resized-with-edit/old.jpg",
+      "new": "pairs/img-27-resized-with-edit/new.jpg",
+      "expected": "pairs/img-27-resized-with-edit/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "img-28-downscaled-soft",
+      "category": "Images",
+      "specRow": "Different size, sharp against soft",
+      "kind": "find-it",
+      "old": "pairs/img-28-downscaled-soft/old.jpg",
+      "new": "pairs/img-28-downscaled-soft/new.jpg",
+      "expected": "pairs/img-28-downscaled-soft/expected.json",
       "changeCount": 1
     }
   ]

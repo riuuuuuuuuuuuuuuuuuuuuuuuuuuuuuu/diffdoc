@@ -1,0 +1,42 @@
+{
+  "id": "img-26-upscaled-soft",
+  "category": "Images",
+  "specRow": "Different size, soft against sharp",
+  "tests": "Area average and sharpness matching",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 67406
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 2723767
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Dimensions changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "oldValue": "1000 × 563",
+      "newValue": "4000 × 2252"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "new.jpg is the img-real-01 phone photo (4000 x 2252), copied unchanged. old.jpg is it reduced to a quarter (1000 x 563) with an area average, blurred by 1.2 of its own pixels and saved by Pillow at quality 50 with the same camera data, so the new picture is 4 times larger and much sharper, as an upscaler's output is. Only the canvas size differs. Without the area average and the sharpness matching the comparison gave 10 Area cards here."
+  ],
+  "decisions": [
+    "Stage 5 decision 124"
+  ]
+}

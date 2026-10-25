@@ -1,0 +1,42 @@
+{
+  "id": "img-28-downscaled-soft",
+  "category": "Images",
+  "specRow": "Different size, sharp against soft",
+  "tests": "Sharpness matching, other direction",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 524248
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 49484
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Dimensions changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "oldValue": "2000 × 1126",
+      "newValue": "500 × 282"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Both from the img-real-01 phone photo. old.jpg is it reduced to 2000 x 1126 with an area average, saved at quality 90. new.jpg is it reduced to 500 x 282, blurred by 0.8 of its own pixels and saved at quality 60, both by Pillow with the same camera data. The new picture is 4 times smaller and softer, so it is sampled up into the old frame and the old side is blurred to match. Only the canvas size differs. Without the sharpness matching the comparison gave 2 Area cards here."
+  ],
+  "decisions": [
+    "Stage 5 decision 124"
+  ]
+}

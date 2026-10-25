@@ -1945,6 +1945,64 @@ def gen_images_real():
                 "Area added at the default: its old pixels sit within the cut-off of the surrounding "
                 "colour, so the old side counts as plain, decision 112.)"])
 
+    # Stage 5 decision 124: pictures of different sizes and different sharpness.
+    whole = "Whole file"
+
+    def dims(img):
+        return f"{img.size[0]} × {img.size[1]}"
+
+    src = REAL / "img-real-01" / "photo.jpg"
+    new = src.read_bytes()
+    photo = Image.open(io.BytesIO(new))
+    photo.load()
+    soft = photo.resize((1000, 563), Image.BOX).filter(ImageFilter.GaussianBlur(1.2))
+    soft.info = photo.info
+    emit("img-26-upscaled-soft", cat, "Different size, soft against sharp", "Area average and sharpness matching",
+         "find-it", ("old.jpg", resave(soft, 50)), ("new.jpg", new),
+         {"changes": [change("Dimensions changed", "Metadata", whole, oldValue=dims(soft), newValue=dims(photo))]},
+         notes=["new.jpg is the img-real-01 phone photo (4000 x 2252), copied unchanged. old.jpg is it reduced "
+                "to a quarter (1000 x 563) with an area average, blurred by 1.2 of its own pixels and saved by "
+                "Pillow at quality 50 with the same camera data, so the new picture is 4 times larger and much "
+                "sharper, as an upscaler's output is. Only the canvas size differs. Without the area average "
+                "and the sharpness matching the comparison gave 10 Area cards here."],
+         decisions=["Stage 5 decision 124"])
+
+    src = REAL / "img-real-02" / "photo.jpg"
+    old = src.read_bytes()
+    photo = Image.open(io.BytesIO(old))
+    photo.load()
+    edited = photo.copy()
+    edited.paste(photo.crop((300, 200, 660, 440)), (500, 1700))
+    half = edited.resize((1753, 1165), Image.BOX)
+    half.info = photo.info
+    emit("img-27-resized-with-edit", cat, "Different size, one region edited", "A real edit through the area average",
+         "find-it", ("old.jpg", old), ("new.jpg", resave(half)),
+         {"changes": [change("Dimensions changed", "Metadata", whole, oldValue=dims(photo), newValue=dims(half)),
+                      area("Area changed", 1, (250, 850, 180, 120), half.size)]},
+         notes=["old.jpg is the img-real-02 camera photo (3506 x 2329), copied unchanged. new.jpg is "
+                "img-real-02's edited photo (the 360 x 240 patch pasted at x 500, y 1700) reduced to half "
+                "(1753 x 1165) with an area average and saved by Pillow at quality 90 with the same camera "
+                "data. The edit must still be found; its box is in the new picture's pixels."],
+         decisions=["Stage 5 decision 124"])
+
+    src = REAL / "img-real-01" / "photo.jpg"
+    photo = Image.open(io.BytesIO(src.read_bytes()))
+    photo.load()
+    sharp_old = photo.resize((2000, 1126), Image.BOX)
+    sharp_old.info = photo.info
+    small = photo.resize((500, 282), Image.BOX).filter(ImageFilter.GaussianBlur(0.8))
+    small.info = photo.info
+    emit("img-28-downscaled-soft", cat, "Different size, sharp against soft", "Sharpness matching, other direction",
+         "find-it", ("old.jpg", resave(sharp_old)), ("new.jpg", resave(small, 60)),
+         {"changes": [change("Dimensions changed", "Metadata", whole, oldValue=dims(sharp_old), newValue=dims(small))]},
+         notes=["Both from the img-real-01 phone photo. old.jpg is it reduced to 2000 x 1126 with an area average, "
+                "saved at quality 90. new.jpg is it reduced to 500 x 282, blurred by 0.8 of its own pixels and "
+                "saved at quality 60, both by Pillow with the same camera data. The new picture is 4 times "
+                "smaller and softer, so it is sampled up into the old frame and the old side is blurred to "
+                "match. Only the canvas size differs. Without the sharpness matching the comparison gave "
+                "2 Area cards here."],
+         decisions=["Stage 5 decision 124"])
+
 
 def gen_images_part_d():
     """Pairs added in Stage 5 Part D (docs/STAGE5_PLAN.md section 4.2)."""
@@ -1977,7 +2035,7 @@ def main():
     gen_images_part_c()
     gen_images_part_d()
     gen_images_real()
-    assert len(INDEX) == 72, len(INDEX)
+    assert len(INDEX) == 75, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
