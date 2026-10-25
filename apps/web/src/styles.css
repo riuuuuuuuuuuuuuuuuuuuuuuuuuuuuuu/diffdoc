@@ -652,4 +652,4 @@ kbd {
 .pic-label--modified { background: var(--yellow-bg); color: var(--yellow); }
 .pic-box--ghost { border-style: dashed; }
 .pic-label--ghost { border: 1px dashed currentColor; }
-.pic-label--current { outline: 2px solid currentColor; }
+.pic-label--current { box-shadow: inset 0 0 0 2px currentColor; }
