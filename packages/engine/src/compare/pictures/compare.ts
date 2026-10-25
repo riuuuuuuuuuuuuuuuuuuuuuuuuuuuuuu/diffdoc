@@ -112,20 +112,30 @@ function findAreas(
   return areas.map(finding);
 }
 
+/**
+ * The frame the pixels are compared in: through the accepted move, or by the canvas ratio. Decision 124:
+ * with different canvas sizes and no move, the new picture comes into the old frame as a copy (an area
+ * average when it is larger) and the sharper side is blurred to the fitted softness; kept with the frame,
+ * so the slider gives the same areas. Same-size pairs, moved pictures and frames over `maxFramePixels`
+ * never get matched pictures.
+ */
+export function comparisonFrame(
+  oldPicture: Raster, newPicture: Raster, alignment: Alignment | undefined, checkCancel: () => void = () => {}, maxFramePixels = SHARPEN_MAX_FRAME_PIXELS,
+): Frame {
+  if (alignment) return frameAlong(oldPicture, newPicture, alignment.toNew);
+  const frame = frameFor(oldPicture, newPicture);
+  const sameSize = oldPicture.width === newPicture.width && oldPicture.height === newPicture.height;
+  if (sameSize || oldPicture.width * oldPicture.height > maxFramePixels) return frame;
+  const matched = matchPictures(oldPicture, newPicture, frame, checkCancel);
+  return matched ? { ...frame, matched } : frame;
+}
+
 export function comparePictures(oldPicture: Raster, newPicture: Raster, options: PictureOptions = {}): PictureComparison {
   const checkCancel = options.checkCancel ?? (() => {});
   const cutoff = options.sensitivity ?? SENSITIVITY;
   const alignment = align(oldPicture, newPicture, { cut: cutoffByte(cutoff), checkCancel });
   checkCancel();
-  let frame = alignment ? frameAlong(oldPicture, newPicture, alignment.toNew) : frameFor(oldPicture, newPicture);
-  // Decision 124: different canvas sizes and no move: the new picture comes into the old frame as a copy
-  // (an area average when it is larger) and the sharper side is blurred to the fitted softness. Kept with
-  // the frame, so the slider gives the same areas. Same-size pairs and moved pictures never get here.
-  const sameSize = oldPicture.width === newPicture.width && oldPicture.height === newPicture.height;
-  if (!alignment && !sameSize && oldPicture.width * oldPicture.height <= SHARPEN_MAX_FRAME_PIXELS) {
-    const matched = matchPictures(oldPicture, newPicture, frame, checkCancel);
-    if (matched) frame = { ...frame, matched };
-  }
+  const frame = comparisonFrame(oldPicture, newPicture, alignment, checkCancel);
   const map = differenceMap(frame.matched?.old ?? oldPicture, frame.matched?.new ?? newPicture, frame, checkCancel, options.colourInBlocks ?? false);
   checkCancel();
   return { findings: findAreas(oldPicture, newPicture, frame, map, options), differenceMap: map, frame, ...(alignment ? { alignment } : {}) };
