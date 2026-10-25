@@ -491,12 +491,17 @@ describe('the number labels of the picture view (Stage 5 Part F1 fix)', () => {
   // jsdom gives a pane 400 x 300 (the label layer gets one pixel less in width).
   const expectClear = (rects: ReturnType<typeof labelRects>) => {
     for (const r of rects) { expect(r.x).toBeGreaterThanOrEqual(0); expect(r.y).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(399); expect(r.y + r.height).toBeLessThanOrEqual(300); }
+    for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+      const a = rects[i]!, b = rects[j]!;
+      expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
+    }
   };
 
-  it('with many areas at the fit, no label is cut off by the pane', () => {
+  it('with many areas at the fit, no label is cut off by the pane and none touches another; some are left out', () => {
     const { container } = render(<Result shown={manyAreas(60)} onBack={() => {}} pictures={bigSources()} />);
     const rects = labelRects(container, 1);
     expect(rects.length).toBeGreaterThan(0);
+    expect(rects.length).toBeLessThan(60);
     expectClear(rects);
     expect(container.querySelectorAll('.pv__pane')[1]!.querySelectorAll('.pic-box')).toHaveLength(60); // every box is still drawn
   }, 60_000);

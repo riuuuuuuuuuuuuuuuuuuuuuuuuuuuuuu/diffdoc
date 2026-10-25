@@ -127,6 +127,17 @@ describe('number labels', () => {
     expect(inside(placeLabels([request('a', 500, 100, 60, 40, true)], pane).get('a')!)).toBe(true);
   });
 
+  it('is dropped when it would touch another label; the selected one is kept, and stays clear of the rest', () => {
+    // 40 boxes in a tight grid: the labels cannot all fit
+    const many = Array.from({ length: 40 }, (_, k) => request(`b${k}`, 10 + (k % 8) * 12, 30 + Math.floor(k / 8) * 12, 8, 8, k === 17, `${k + 1} +`));
+    const placed = placeLabels(many, pane);
+    expect(placed.has('b17')).toBe(true);
+    expect(placed.size).toBeLessThan(40);
+    const all = [...placed.values()];
+    for (const a of all) expect(inside(a)).toBe(true);
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) expect(touching(rect(all[i]!), rect(all[j]!))).toBe(false);
+  });
+
   it('depends only on its input: the same view gives the same labels, in any order of the requests that keeps the box order', () => {
     const many = Array.from({ length: 60 }, (_, k) => request(`b${k}`, (k * 37) % 360, (k * 53) % 260, 10 + (k % 5) * 6, 10 + (k % 3) * 8, false, `${k + 1} ~`));
     expect([...placeLabels(many, pane)]).toEqual([...placeLabels(many, pane)]);

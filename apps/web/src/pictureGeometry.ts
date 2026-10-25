@@ -104,18 +104,24 @@ export function paneRect(view: View, side: Side, move: PictureMove, box: Box): R
 export const LABEL_HEIGHT = 17;
 /** The width of a number label, in screen pixels: the label is given this width, so the arithmetic and the screen agree. */
 export const labelWidth = (text: string) => 10 + 7 * text.length;
+const LABEL_GAP = 2;
 
 export interface LabelRequest { readonly id: string; readonly rect: Rect; readonly text: string; readonly selected: boolean }
 export interface LabelPlace { readonly x: number; readonly y: number; readonly width: number }
 
+const apart = (a: Rect, b: Rect) =>
+  a.x + a.width + LABEL_GAP <= b.x || b.x + b.width + LABEL_GAP <= a.x || a.y + a.height + LABEL_GAP <= b.y || b.y + b.height + LABEL_GAP <= a.y;
+
 /**
- * Where each number label goes, or none. A label is drawn only when it lies wholly inside the pane, so none is cut off; the choices are, in order, above the box, inside
+ * Where each number label goes, or none. A label is drawn only when it lies wholly inside the pane and touches no
+ * other label, so none is cut off and none runs into another; the choices are, in order, above the box, inside
  * its top left corner (a box big enough to hold it) and below it. The selected box always gets its label (moved
  * into the pane when it must be). The rest are tried largest box first, then in the order given, so the result
  * depends on the view and nothing else (SPEC decision 125).
  */
 export function placeLabels(requests: readonly LabelRequest[], pane: Pane): Map<string, LabelPlace> {
   const placed = new Map<string, LabelPlace>();
+  const taken: Rect[] = [];
   const order = requests.map((r, k) => ({ r, k })).sort((a, b) =>
     Number(b.r.selected) - Number(a.r.selected) || b.r.rect.width * b.r.rect.height - a.r.rect.width * a.r.rect.height || a.k - b.k);
   const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
@@ -130,11 +136,13 @@ export function placeLabels(requests: readonly LabelRequest[], pane: Pane): Map<
       { x, y: rect.y + rect.height },
     ];
     const fits = (c: { x: number; y: number }) => c.y >= 0 && c.y + height <= pane.height && c.x >= 0 && c.x + width <= pane.width
+      && taken.every((t) => apart({ x: c.x, y: c.y, width, height }, t))
       && (r.selected || (c.x < rect.x + rect.width && c.x + width > rect.x));
     let at = candidates.find(fits);
     if (!at && r.selected) at = { x, y: clamp(candidates[0]!.y, 0, pane.height - height) };
     if (!at) continue;
     placed.set(r.id, { x: at.x, y: at.y, width });
+    taken.push({ x: at.x, y: at.y, width, height });
   }
   return placed;
 }
