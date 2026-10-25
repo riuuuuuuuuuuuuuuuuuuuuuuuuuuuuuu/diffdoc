@@ -46,6 +46,7 @@ export interface PictureComparison {
   readonly findings: readonly PictureFinding[];
   /** Kept for the slider and the difference view (Part E, Part F). */
   readonly differenceMap: DifferenceMap;
+  /** With the matched pictures, when there are any (decision 124). */
   readonly frame: Frame;
   /** The accepted move, if any (Part D): the views line the pictures up with it (Part F). */
   readonly alignment?: Alignment;
@@ -133,7 +134,11 @@ export function comparePictures(oldPicture: Raster, newPicture: Raster, options:
 /**
  * The same comparison at another cut-off (Part E, plan 3.12): the kept difference map, frame and move are
  * used as they are, so nothing is decoded, aligned or measured again. Only the changed-pixel mask and the
- * grouping run. The move was found at the first cut-off and stays.
+ * grouping run. The move was found at the first cut-off and stays. The frame carries the matched pictures
+ * (decision 124), and the fit does not depend on the cut-off (it counts at the slider's lowest one), so
+ * every slider position gives the areas a fresh comparison at that cut-off gives. Those copies are what the
+ * worker holds beyond the decoded pictures and the map: one old-frame-sized picture, two when the old side
+ * was blurred (PRV-6, decision 114).
  */
 export function regroupPictures(
   oldPicture: Raster, newPicture: Raster, comparison: PictureComparison, options: PictureOptions,
