@@ -361,9 +361,10 @@ button.dropzone:disabled { cursor: progress; }
    the labels of rows scrolled out of the list still counted toward the page's height: 200 area cards made a 25,000 px page. */
 .changes__list--pictures { position: relative; }
 /* One column (under 1024 px), picture results: the pictures and the Previous and Next bar come first, so they are on screen when
-   the result opens. */
+   the result opens; the list under them is part of the page, not a box with its own scroll, so no card is ever cut in half. */
 @media (max-width: 1023px) {
   .results__body--pictures .viewer { order: -1; }
+  .changes__list--pictures { max-height: none; overflow-y: visible; }
 }
 
 .change {

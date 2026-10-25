@@ -569,9 +569,11 @@ describe('the picture result on a phone (Stage 5 Part F1 fix)', () => {
   it('marks a picture result, so one column puts the pictures first and the list in the page; a document result is unmarked', async () => {
     const { container, unmount } = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
     expect(container.querySelector('.results__body')!.classList.contains('results__body--pictures')).toBe(true);
+    expect(container.querySelector('.changes__list')!.classList.contains('changes__list--pictures')).toBe(true);
     unmount();
     const doc = render(<Result shown={await txt()} onBack={() => {}} />);
     expect(doc.container.querySelector('.results__body')!.classList.contains('results__body--pictures')).toBe(false);
+    expect(doc.container.querySelector('.changes__list')!.classList.contains('changes__list--pictures')).toBe(false);
   });
 
   it('a card tapped in one column brings the pictures and the Previous and Next bar into view when they are above the screen', () => {
