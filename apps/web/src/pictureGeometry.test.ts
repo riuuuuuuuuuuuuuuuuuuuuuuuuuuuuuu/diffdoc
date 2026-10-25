@@ -1,6 +1,6 @@
 // The arithmetic of the picture views (pictureGeometry.ts).
 import { describe, expect, it } from 'vitest';
-import { applyMove, canvasRatioMove, counterpart, fitView, invertMove, revealBox, sceneBounds, sideMatrix, sideScale, zoomAbout } from './pictureGeometry.ts';
+import { LABEL_HEIGHT, applyMove, canvasRatioMove, counterpart, fitView, invertMove, labelWidth, paneRect, placeLabels, revealBox, sceneBounds, sideMatrix, sideScale, zoomAbout, type LabelRequest } from './pictureGeometry.ts';
 
 const near = (a: number, b: number) => expect(a).toBeCloseTo(b, 9);
 
@@ -95,5 +95,45 @@ describe('zoom and reveal', () => {
   it('zooms out to a box bigger than the pane', () => {
     const next = revealBox({ scale: 1, x: 0, y: 0 }, { x: 0, y: 0, width: 1000, height: 100 }, { width: 400, height: 300 }, { scale: 0.1, x: 0, y: 0 });
     near(next.scale, 0.32);
+  });
+});
+
+describe('number labels', () => {
+  const pane = { width: 400, height: 300 };
+  const request = (id: string, x: number, y: number, width = 60, height = 40, selected = false, text = '1 +'): LabelRequest => ({ id, rect: { x, y, width, height }, text, selected });
+  const rect = (r: { x: number; y: number; width: number }) => ({ x: r.x, y: r.y, width: r.width, height: LABEL_HEIGHT });
+  const inside = (r: { x: number; y: number; width: number }) => r.x >= 0 && r.y >= 0 && r.x + r.width <= pane.width && r.y + LABEL_HEIGHT <= pane.height;
+  const touching = (a: ReturnType<typeof rect>, b: ReturnType<typeof rect>) =>
+    a.x < b.x + b.width + 2 && b.x < a.x + a.width + 2 && a.y < b.y + b.height + 2 && b.y < a.y + a.height + 2;
+
+  it('goes above its box, left edges together', () => {
+    expect(placeLabels([request('a', 100, 100)], pane).get('a')).toEqual({ x: 100, y: 100 - LABEL_HEIGHT, width: labelWidth('1 +') });
+  });
+
+  it('is never cut off at the top: with no room above it goes inside the box, or below a box too small to hold it', () => {
+    expect(placeLabels([request('a', 100, 4)], pane).get('a')).toMatchObject({ x: 100, y: 4 });
+    expect(placeLabels([request('a', 100, 4, 20, 10)], pane).get('a')).toMatchObject({ x: 100, y: 14 });
+  });
+
+  it('is never cut off at the sides or the bottom either', () => {
+    const right = placeLabels([request('a', 380, 100, 60, 40)], pane).get('a')!;
+    expect(inside(right)).toBe(true);
+    const bottom = placeLabels([request('a', 100, 280, 30, 30)], pane).get('a')!;
+    expect(inside(bottom)).toBe(true);
+  });
+
+  it('a box wholly outside the pane has no label, unless it is the selected one, which is put inside the pane', () => {
+    expect(placeLabels([request('a', 500, 100)], pane).has('a')).toBe(false);
+    expect(inside(placeLabels([request('a', 500, 100, 60, 40, true)], pane).get('a')!)).toBe(true);
+  });
+
+  it('depends only on its input: the same view gives the same labels, in any order of the requests that keeps the box order', () => {
+    const many = Array.from({ length: 60 }, (_, k) => request(`b${k}`, (k * 37) % 360, (k * 53) % 260, 10 + (k % 5) * 6, 10 + (k % 3) * 8, false, `${k + 1} ~`));
+    expect([...placeLabels(many, pane)]).toEqual([...placeLabels(many, pane)]);
+  });
+
+  it('paneRect puts a box through the view, and an old-side box through the move', () => {
+    expect(paneRect({ scale: 2, x: 10, y: 20 }, 'new', { a: 1, b: 0, tx: 0, ty: 0 }, { x: 5, y: 5, width: 10, height: 10 })).toEqual({ x: 20, y: 30, width: 20, height: 20 });
+    expect(paneRect({ scale: 2, x: 0, y: 0 }, 'old', { a: 2, b: 0, tx: 10, ty: 0 }, { x: 5, y: 5, width: 10, height: 10 })).toEqual({ x: 40, y: 20, width: 40, height: 40 });
   });
 });

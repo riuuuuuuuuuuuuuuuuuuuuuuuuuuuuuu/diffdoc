@@ -92,3 +92,49 @@ export function revealBox(view: View, box: Box, pane: Pane, fit: View, margin = 
   return { ...view, x: view.x + push(left, width, pane.width), y: view.y + push(top, height, pane.height) };
 }
 
+/** A rectangle in pane pixels. */
+export type Rect = Box;
+
+/** The pane rectangle of a box that is given in a side's own picture pixels. */
+export function paneRect(view: View, side: Side, move: PictureMove, box: Box): Rect {
+  const b = side === 'new' ? box : movedBounds(move, box);
+  return { x: view.x + b.x * view.scale, y: view.y + b.y * view.scale, width: b.width * view.scale, height: b.height * view.scale };
+}
+
+export const LABEL_HEIGHT = 17;
+/** The width of a number label, in screen pixels: the label is given this width, so the arithmetic and the screen agree. */
+export const labelWidth = (text: string) => 10 + 7 * text.length;
+
+export interface LabelRequest { readonly id: string; readonly rect: Rect; readonly text: string; readonly selected: boolean }
+export interface LabelPlace { readonly x: number; readonly y: number; readonly width: number }
+
+/**
+ * Where each number label goes, or none. A label is drawn only when it lies wholly inside the pane, so none is cut off; the choices are, in order, above the box, inside
+ * its top left corner (a box big enough to hold it) and below it. The selected box always gets its label (moved
+ * into the pane when it must be). The rest are tried largest box first, then in the order given, so the result
+ * depends on the view and nothing else (SPEC decision 125).
+ */
+export function placeLabels(requests: readonly LabelRequest[], pane: Pane): Map<string, LabelPlace> {
+  const placed = new Map<string, LabelPlace>();
+  const order = requests.map((r, k) => ({ r, k })).sort((a, b) =>
+    Number(b.r.selected) - Number(a.r.selected) || b.r.rect.width * b.r.rect.height - a.r.rect.width * a.r.rect.height || a.k - b.k);
+  const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
+  for (const { r } of order) {
+    const { rect } = r, width = labelWidth(r.text), height = LABEL_HEIGHT;
+    const seen = rect.x < pane.width && rect.x + rect.width > 0 && rect.y < pane.height && rect.y + rect.height > 0;
+    if (!seen && !r.selected) continue;
+    const x = clamp(rect.x, 0, pane.width - width);
+    const candidates = [
+      { x, y: rect.y - height },
+      ...(rect.width >= width && rect.height >= height ? [{ x, y: rect.y }] : []),
+      { x, y: rect.y + rect.height },
+    ];
+    const fits = (c: { x: number; y: number }) => c.y >= 0 && c.y + height <= pane.height && c.x >= 0 && c.x + width <= pane.width
+      && (r.selected || (c.x < rect.x + rect.width && c.x + width > rect.x));
+    let at = candidates.find(fits);
+    if (!at && r.selected) at = { x, y: clamp(candidates[0]!.y, 0, pane.height - height) };
+    if (!at) continue;
+    placed.set(r.id, { x: at.x, y: at.y, width });
+  }
+  return placed;
+}

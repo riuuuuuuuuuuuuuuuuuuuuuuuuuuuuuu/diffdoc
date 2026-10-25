@@ -219,8 +219,9 @@ describe('area cards (Stage 5 Part C)', () => {
     expect([oldImg!.alt, newImg!.alt]).toEqual(['Old version: old.png', 'New version: new.jpg']);
     const [oldStage, newStage] = Array.from(container.querySelectorAll<HTMLElement>('.pv__stage'));
     // Area removed on the old picture, Area changed on the new one, each with its number and symbol (colour is never the only signal).
-    expect(within(oldStage!).getByLabelText('Area 2, removed').textContent).toBe('2 −');
-    expect(within(newStage!).getByLabelText('Area 1, modified').textContent).toBe('1 ~');
+    const labels = (side: 0 | 1) => Array.from(container.querySelectorAll('.pv__pane')[side]!.querySelectorAll('.pic-label')).map((l) => l.textContent);
+    expect(labels(0)).toEqual(['2 −']);
+    expect(labels(1)).toEqual(['1 ~']);
     expect(within(newStage!).getByLabelText('Area 1, modified').style.left).toBe('560px');
     expect(within(newStage!).queryByLabelText('Area 2, removed')).toBeNull();
   });
@@ -243,7 +244,7 @@ describe('selecting a change in the picture view (NAV-1 to NAV-3, Stage 5 Part F
     expect(onNew.className).toContain('pic-box--current');
     expect(onNew.className).not.toContain('pic-box--ghost');
     expect(onOld.className).toContain('pic-box--ghost');
-    expect(onOld.textContent).toBe('1 ~');
+    expect(Array.from(container.querySelectorAll('.pv__pane')[0]!.querySelectorAll('.pic-label--ghost')).map((l) => l.textContent)).toEqual(['1 ~']);
     expect(within(stage(container, 0)).getByLabelText('Area 2, removed').className).not.toContain('pic-box--current');
     // The card shows as selected.
     const card = screen.getAllByText('Area changed')[0]!.closest('button')!;
@@ -477,6 +478,49 @@ describe('selecting a change at the fit and zoomed in (Stage 5 Part F1 fix)', ()
     fireEvent.click(screen.getAllByText('Area changed')[0]!);
     expect(transforms(container)).toEqual(again);
     expect(reset().disabled).toBe(false);
+  }, 60_000);
+});
+
+describe('the number labels of the picture view (Stage 5 Part F1 fix)', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+  const labelRects = (c: HTMLElement, side: 0 | 1) => Array.from(c.querySelectorAll('.pv__pane')[side]!.querySelectorAll<HTMLElement>('.pic-label'))
+    .map((l) => ({ x: parseFloat(l.style.left), y: parseFloat(l.style.top), width: parseFloat(l.style.width), height: parseFloat(l.style.height), text: l.textContent }));
+  // jsdom gives a pane 400 x 300 (the label layer gets one pixel less in width).
+  const expectClear = (rects: ReturnType<typeof labelRects>) => {
+    for (const r of rects) { expect(r.x).toBeGreaterThanOrEqual(0); expect(r.y).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(399); expect(r.y + r.height).toBeLessThanOrEqual(300); }
+  };
+
+  it('with many areas at the fit, no label is cut off by the pane', () => {
+    const { container } = render(<Result shown={manyAreas(60)} onBack={() => {}} pictures={bigSources()} />);
+    const rects = labelRects(container, 1);
+    expect(rects.length).toBeGreaterThan(0);
+    expectClear(rects);
+    expect(container.querySelectorAll('.pv__pane')[1]!.querySelectorAll('.pic-box')).toHaveLength(60); // every box is still drawn
+  }, 60_000);
+
+  it('the selected change always has its number, on both sides, and the labels stay clear at every zoom', () => {
+    const { container } = render(<Result shown={manyAreas(60)} onBack={() => {}} pictures={bigSources()} />);
+    fireEvent.click(screen.getAllByText('Area changed')[0]!);
+    for (const side of [0, 1] as const) expect(labelRects(container, side).map((r) => r.text)).toContain('1 ~');
+    for (let k = 0; k < 8; k++) {
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+      for (const side of [0, 1] as const) expectClear(labelRects(container, side));
+    }
+    for (let k = 0; k < 12; k++) {
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+      for (const side of [0, 1] as const) expectClear(labelRects(container, side));
+    }
+  }, 60_000);
+
+  it('the labels are the same for the same view: zooming in and back out does not change them', () => {
+    const { container } = render(<Result shown={manyAreas(60)} onBack={() => {}} pictures={bigSources()} />);
+    const before = labelRects(container, 1);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(labelRects(container, 1)).toEqual(before);
   }, 60_000);
 });
 

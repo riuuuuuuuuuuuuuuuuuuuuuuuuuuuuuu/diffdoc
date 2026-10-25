@@ -628,22 +628,23 @@ kbd {
 .pic-box--removed { border-color: var(--red); }
 .pic-box--modified { border-color: var(--dot-yellow); }
 .pic-box--current { border-width: calc(4px * var(--inv, 1)); }
-.pic-box__number {
+/* The number labels sit over the pane in screen pixels, placed by placeLabels (pictureGeometry.ts): width and height are set
+   there, so what is measured and what is drawn agree. */
+.pv__labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.pic-label {
   position: absolute;
-  bottom: 100%;
-  left: 0;
-  transform-origin: 0 100%;
-  transform: scale(var(--inv, 1));
-  padding: 0 5px;
-  border-radius: 4px 4px 4px 0;
+  box-sizing: border-box;
+  border-radius: 4px;
   font-size: 0.72rem;
   font-weight: 700;
-  line-height: 1.5;
+  line-height: 17px;
+  text-align: center;
   white-space: nowrap;
+  overflow: hidden;
 }
-.pic-box--added .pic-box__number { background: var(--green-bg); color: var(--green); }
-.pic-box--removed .pic-box__number { background: var(--red-bg); color: var(--red); }
-.pic-box--modified .pic-box__number { background: var(--yellow-bg); color: var(--yellow); }
+.pic-label--added { background: var(--green-bg); color: var(--green); }
+.pic-label--removed { background: var(--red-bg); color: var(--red); }
+.pic-label--modified { background: var(--yellow-bg); color: var(--yellow); }
 .pic-box--ghost { border-style: dashed; }
-.pic-box--ghost .pic-box__number { border: 1px dashed currentColor; }
-.pic-box--current .pic-box__number { outline: 2px solid currentColor; }
+.pic-label--ghost { border: 1px dashed currentColor; }
+.pic-label--current { outline: 2px solid currentColor; }
