@@ -389,8 +389,12 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
   const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ side: null, redline: null });
   const heading = useRef<HTMLHeadingElement>(null);
 
-  // The screen changed under a keyboard or screen reader user: start them at the top.
-  useEffect(() => heading.current?.focus(), []);
+  // The screen changed under a keyboard or screen reader user: start them at the top. The page too: the
+  // scroll position of the screen before (a long upload screen on a phone) must not carry over.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    heading.current?.focus();
+  }, []);
 
   const go = (index: number) => setCurrent(Math.max(0, Math.min(changes.length - 1, index)));
   const previous = () => go(current === undefined ? 0 : current - 1);

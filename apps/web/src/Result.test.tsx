@@ -13,6 +13,10 @@ vi.mock('./comparer.ts', () => ({ formatSize }));
 
 afterEach(cleanup);
 
+// jsdom does not scroll: a result opening asks the page to start at the top, and the tests watch that call.
+const scrollTo = vi.fn();
+window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
+
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 async function real(oldName: string, oldText: string, newName: string, newText: string): Promise<Shown> {
@@ -423,6 +427,7 @@ describe('the image sensitivity slider (IMG-7, Stage 5 Part E)', () => {
     expect(screen.queryByRole('slider')).toBeNull();
   });
 });
+
 /** A picture result of many small areas on a 1600 x 1200 picture, as the 200-area review pair is. */
 function manyAreas(count: number): Shown {
   const base = areaResult();
@@ -527,5 +532,33 @@ describe('the number labels of the picture view (Stage 5 Part F1 fix)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
     expect(labelRects(container, 1)).toEqual(before);
   }, 60_000);
+});
+
+describe('zoom and reset never scroll the page (Stage 5 Part F1 fix)', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+  it('the buttons, the wheel and the keys leave the page where it is, on a result and on the no-differences page', () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    for (const shown of [areaResult(), { ...areaResult(), changes: [], notices: [MESSAGES.noDifferences] }]) {
+      scrollTo.mockClear();
+      const { container, unmount } = render(<Result shown={shown} onBack={() => {}} pictures={sources()} />);
+      expect(scrollTo).toHaveBeenCalledTimes(1); // opening: start at the top, once
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+      scrolled.mockClear(); scrollTo.mockClear();
+      const pane = container.querySelector('.pv__pane')!;
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+      fireEvent.wheel(pane, { deltaY: -100 });
+      fireEvent.keyDown(pane, { key: '+' });
+      fireEvent.keyDown(pane, { key: 'ArrowLeft' });
+      fireEvent.click(screen.getByRole('button', { name: 'Reset to fit' }));
+      expect(scrolled).not.toHaveBeenCalled();
+      expect(scrollTo).not.toHaveBeenCalled();
+      unmount();
+    }
+    scrolled.mockRestore();
+  });
 });
 
