@@ -34,7 +34,7 @@ instead of deciding.
 **Stage 5 (images) is in progress: Part F1 done, waiting for review. Part F2
 has not started; do not start it until the user says so.** The plan is
 `docs/STAGE5_PLAN.md`; its decisions are `docs/SPEC.md` "Stage 5 decisions" 89
-to 123. Part F is split: F1 (done) is the picture view's first half, F2 is
+to 124. Part F is split: F1 (done) is the picture view's first half, F2 is
 overlay, slider, fade, flicker and difference. Done so far: the PNG, JPEG and
 WebP readers (Part B1); the file-fact cards and the image branch in `compare.ts`
 (Part B2); the pixel comparison, Area cards with crops (Part C); the alignment
@@ -50,7 +50,11 @@ results. The development `?pictures` switch is gone. `npm run eval:slow` scores
 an image now has the change list, the slider and Side by Side; the other picture
 views are F2's. Known miss recorded in Part E: the 12 MP end-to-end time
 (about 4.4 to 7 s against 3 s). The slider stops at a cut-off of 0.05, because
-regrouping below that took 1.4 to 10.9 s (SPEC decision 115). Stages 1 to 4 are done. Decisions the answer key makes where the spec is
+regrouping below that took 1.4 to 10.9 s (SPEC decision 115). After F1, an engine fix
+(SPEC decision 124): pictures of different sizes with no move are compared
+through an area average and sharpness matching (`compare/pictures/match.ts`),
+so a sharp upscale of a soft picture is not hundreds of tiny areas; same-size
+pairs are untouched, and its speed and memory misses are in ROADMAP Stage 10. Stages 1 to 4 are done. Decisions the answer key makes where the spec is
 silent are listed in `answer-key/README.md`. Decisions made during Stages 3 to
 5 are in `docs/SPEC.md` under "Stage 3 decisions", "Stage 4 decisions" and
 "Stage 5 decisions".
@@ -97,7 +101,7 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
   (one reader per format), `src/compare` (comparers).
 - `apps/web/`: the website. Only sees change cards from the engine.
   A small set of screen tests (vitest + jsdom) is in `apps/web/src/Result.test.tsx`; `npm test` runs it.
-- `answer-key/`: the 72 test pairs from SPEC section 10, 50 find-it, 13 leave-alone and 9 safety (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-13 to img-25, unsafe-08, unsafe-09, img-real-01 and img-real-02 added in Stage 5). Format in its README.
+- `answer-key/`: the 75 test pairs from SPEC section 10, 53 find-it, 13 leave-alone and 9 safety (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-13 to img-25, unsafe-08, unsafe-09, img-real-01, img-real-02 and img-26 to img-28 added in Stage 5). Format in its README.
 - `tools/answer-key/generate.py`: builds every answer-key file. Edit this, not
   the generated files.
 - `scripts/eval.mjs`: `npm run eval`. Checks the answer key, runs the engine

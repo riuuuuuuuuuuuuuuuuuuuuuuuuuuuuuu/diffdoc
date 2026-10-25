@@ -9,6 +9,16 @@ for picture results, the development `?pictures` switch and worker entry
 removed. SPEC decisions 118 to 123. **F2** (not started): Overlay, slider, fade,
 flicker and difference, built on the F1 view (two sources, a move, a box list).
 Tests after F1: 405 engine and script, 42 web.
+Engine fix after F1 (2026-10-25, SPEC decision 124): pictures of different sizes
+with no accepted move are matched before the difference map: a larger new
+picture comes into the old frame by an area average (`measure.ts framedCopy`),
+and the softness difference is fitted on full-resolution tiles and the sharper
+side's brightness blurred once (`match.ts`). Same-size pairs and moved pictures
+are untouched; frames over 36 MP keep the old path. The answer key gained
+`img-26` to `img-28`: 75 pairs (53 find-it, 13 leave-alone, 9 safety), 60
+scored by `npm run eval`, 0 missed, 0 false alarms. Tests: 415 engine and
+script, 42 web. Known misses (speed and memory on different-size pairs; moved
+pictures not covered) in ROADMAP Stage 10.
 
 State before F1 (2026-10-23): Part E done, waiting for review.
 Part E added `CompareOptions.sensitivity`; the worker keeps the last image
