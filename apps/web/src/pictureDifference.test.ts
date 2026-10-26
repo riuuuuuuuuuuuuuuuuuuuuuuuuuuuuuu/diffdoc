@@ -1,6 +1,6 @@
 // The pure parts of the Difference view (Stage 5 Part F2, VIEW-10).
-import { describe, expect, it } from 'vitest';
-import { DIFFERENCE_MAX_PIXELS, differenceImage, differenceMap, differenceSize, maskUncovered } from './pictureDifference.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DIFFERENCE_MAX_PIXELS, computeDifference, differenceImage, differenceMap, differenceSize, maskUncovered } from './pictureDifference.ts';
 
 const grey = (w: number, h: number, v: number, a = 255) => {
   const data = new Uint8ClampedArray(w * h * 4);
@@ -80,5 +80,58 @@ describe('maskUncovered and differenceSize', () => {
     const big = differenceSize({ width: 4000, height: 3000 });
     expect(big.width * big.height).toBeLessThanOrEqual(DIFFERENCE_MAX_PIXELS);
     expect(big.width / big.height).toBeCloseTo(4 / 3, 2);
+  });
+});
+
+describe('computeDifference lets go of everything it made (PRV-6)', () => {
+  const identity = { a: 1, b: 0, tx: 0, ty: 0 };
+  const canvases: HTMLCanvasElement[] = [], images: Array<{ src: string | null }> = [], bitmaps: Array<{ closed: boolean; width: number; height: number }> = [];
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); canvases.length = images.length = bitmaps.length = 0; });
+
+  function stand(decodeFails = false) {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      canvases.push(this);
+      return { setTransform() {}, fillRect() {}, drawImage() {}, putImageData() {}, getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(255) }) } as unknown as CanvasRenderingContext2D;
+    } as never);
+    vi.stubGlobal('ImageData', class { constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) {} });
+    vi.stubGlobal('Image', class {
+      src: string | null = ''; constructor() { images.push(this); }
+      removeAttribute() { this.src = null; }
+      decode() { return decodeFails ? Promise.reject(new Error('no')) : Promise.resolve(); }
+    });
+    vi.stubGlobal('createImageBitmap', async (_image: unknown, options?: { resizeWidth: number; resizeHeight: number }) => {
+      const bitmap = { closed: false, width: options?.resizeWidth ?? 0, height: options?.resizeHeight ?? 0, close() { this.closed = true; } };
+      bitmaps.push(bitmap);
+      return bitmap;
+    });
+  }
+  const file = (name: string): PictureSourceForTest => ({ name, size: { width: 4000, height: 3000 }, url: `blob:${name}` });
+  type PictureSourceForTest = Parameters<typeof computeDifference>[0];
+
+  it('turns every canvas to 0 x 0, closes every bitmap and clears every decoded picture, and a 12 MP picture is decoded at the map size', async () => {
+    stand();
+    const result = await computeDifference(file('old'), file('new'), identity);
+    expect(result.width * result.height).toBeLessThanOrEqual(DIFFERENCE_MAX_PIXELS);
+    expect(canvases.length).toBeGreaterThanOrEqual(3);
+    expect(canvases.every((c) => c.width === 0 && c.height === 0)).toBe(true);
+    expect(bitmaps).toHaveLength(2);
+    expect(bitmaps.every((b) => b.closed)).toBe(true);
+    expect(bitmaps.every((b) => b.width === result.width && b.height === result.height)).toBe(true); // never the full 4000 x 3000
+    expect(images.every((i) => i.src === null)).toBe(true);
+  });
+
+  it('lets go of the canvas of an upright (oriented) picture too', async () => {
+    stand();
+    const upright = { name: 'o', size: { width: 8, height: 6 }, raster: { width: 8, height: 6, data: new Uint8ClampedArray(8 * 6 * 4) } };
+    await computeDifference(upright, upright, identity);
+    expect(canvases.length).toBeGreaterThan(0);
+    expect(canvases.every((c) => c.width === 0 && c.height === 0)).toBe(true);
+  });
+
+  it('lets go of what it made when a picture cannot be decoded', async () => {
+    stand(true);
+    await expect(computeDifference(file('old'), file('new'), identity)).rejects.toThrow();
+    expect(canvases.every((c) => c.width === 0 && c.height === 0)).toBe(true);
+    expect(images.every((i) => i.src === null)).toBe(true);
   });
 });

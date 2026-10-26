@@ -72,47 +72,60 @@ export function differenceImage(map: Uint8Array, cutoff: number): Uint8ClampedAr
   return out;
 }
 
-/** A picture to draw into a canvas: the file as the browser decodes it, or the upright pixels. */
-async function drawable(source: PictureSource): Promise<CanvasImageSource> {
+/**
+ * A picture to draw into a canvas: the file as the browser decodes it, or the upright pixels. `scale` is how much of its
+ * size it is drawn at; a picture drawn well under its size is turned into a bitmap of that size at once and the full-size
+ * decode is let go, so the pass never holds a full-size copy of a 12 MP picture. Whatever is made is added to `scratch`.
+ */
+async function drawable(source: PictureSource, scale: number, scratch: Array<() => void>): Promise<CanvasImageSource> {
   if (source.raster) {
     const canvas = document.createElement('canvas');
+    scratch.push(() => { canvas.width = 0; canvas.height = 0; });
     canvas.width = source.raster.width;
     canvas.height = source.raster.height;
     canvas.getContext('2d')!.putImageData(new ImageData(source.raster.data as Uint8ClampedArray<ArrayBuffer>, canvas.width, canvas.height), 0, 0);
     return canvas;
   }
   const image = new Image();
+  scratch.push(() => image.removeAttribute('src'));
   image.src = source.url!;
   await image.decode();
-  return image;
+  if (scale >= 0.999) return image;
+  const bitmap = await createImageBitmap(image, {
+    resizeWidth: Math.max(1, Math.round(source.size.width * scale)), resizeHeight: Math.max(1, Math.round(source.size.height * scale)), resizeQuality: 'high',
+  });
+  scratch.push(() => bitmap.close());
+  image.removeAttribute('src');
+  return bitmap;
 }
 
 /**
  * The difference map of an old and a new picture, in the new picture's frame: the new picture as it is, the old one
- * through `move`. Drawn into two canvases of the map's size and read back once; both are let go before it returns.
+ * through `move`. Drawn into canvases of the map's size and read back once each; every canvas, decoded picture and bitmap
+ * made on the way is let go before it returns, whether it worked or not.
  */
 export async function computeDifference(old: PictureSource, current: PictureSource, move: PictureMove): Promise<{ map: Uint8Array } & Size> {
   const { width, height } = differenceSize(current.size);
   const kx = width / current.size.width, ky = height / current.size.height;
-  const canvases: HTMLCanvasElement[] = [];
+  const scratch: Array<() => void> = [];
   const read = async (source: PictureSource, m: PictureMove, solid = false) => {
     const canvas = document.createElement('canvas');
+    scratch.push(() => { canvas.width = 0; canvas.height = 0; });
     canvas.width = width;
     canvas.height = height;
-    canvases.push(canvas);
     const context = canvas.getContext('2d', { willReadFrequently: true })!;
     context.imageSmoothingQuality = 'high';
     // The same matrix the other views give the picture (pictureGeometry.sideMatrix), at the map's scale.
     context.setTransform(kx * m.a, ky * m.b, -kx * m.b, ky * m.a, kx * m.tx, ky * m.ty);
     if (solid) context.fillRect(0, 0, source.size.width, source.size.height);
-    else context.drawImage(await drawable(source), 0, 0, source.size.width, source.size.height);
+    else context.drawImage(await drawable(source, Math.min(1, kx * Math.hypot(m.a, m.b)), scratch), 0, 0, source.size.width, source.size.height);
     return context.getImageData(0, 0, width, height).data;
   };
   try {
     const [a, b] = [await read(old, move), await read(current, { a: 1, b: 0, tx: 0, ty: 0 })];
     return { map: maskUncovered(differenceMap(a, b), await read(old, move, true)), width, height };
   } finally {
-    for (const canvas of canvases) { canvas.width = 0; canvas.height = 0; }
+    for (const release of scratch) release();
   }
 }
 
