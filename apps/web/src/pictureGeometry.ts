@@ -115,8 +115,9 @@ const apart = (a: Rect, b: Rect) =>
 /**
  * Where each number label goes, or none. A label is drawn only when it lies wholly inside the pane and touches no
  * other label, so none is cut off and none runs into another; the choices are, in order, above the box, inside
- * its top left corner (a box big enough to hold it) and below it. The selected box always gets its label (moved
- * into the pane when it must be). The rest are tried largest box first, then in the order given, so the result
+ * its top left corner (a box big enough to hold it) and below it. The selected box has its label first, and moved
+ * into the pane when it must be, but only while its box is at least partly inside the pane: a box out of sight has
+ * no label, not even the selected one. The rest are tried largest box first, then in the order given, so the result
  * depends on the view and nothing else (SPEC decision 125).
  */
 export function placeLabels(requests: readonly LabelRequest[], pane: Pane): Map<string, LabelPlace> {
@@ -128,7 +129,7 @@ export function placeLabels(requests: readonly LabelRequest[], pane: Pane): Map<
   for (const { r } of order) {
     const { rect } = r, width = labelWidth(r.text), height = LABEL_HEIGHT;
     const seen = rect.x < pane.width && rect.x + rect.width > 0 && rect.y < pane.height && rect.y + rect.height > 0;
-    if (!seen && !r.selected) continue;
+    if (!seen) continue;
     const x = clamp(rect.x, 0, pane.width - width);
     const candidates = [
       { x, y: rect.y - height },

@@ -122,9 +122,17 @@ describe('number labels', () => {
     expect(inside(bottom)).toBe(true);
   });
 
-  it('a box wholly outside the pane has no label, unless it is the selected one, which is put inside the pane', () => {
+  it('a box wholly outside the pane has no label, the selected one included', () => {
     expect(placeLabels([request('a', 500, 100)], pane).has('a')).toBe(false);
-    expect(inside(placeLabels([request('a', 500, 100, 60, 40, true)], pane).get('a')!)).toBe(true);
+    expect(placeLabels([request('a', 500, 100, 60, 40, true)], pane).has('a')).toBe(false);
+    expect(placeLabels([request('a', -80, 100, 60, 40, true)], pane).has('a')).toBe(false);
+  });
+
+  it('a selected box partly inside the pane keeps its label, put inside the pane', () => {
+    const at = placeLabels([request('a', 380, 100, 60, 40, true)], pane).get('a')!;
+    expect(inside(at)).toBe(true);
+    const edge = placeLabels([request('a', -50, 100, 60, 40, true)], pane).get('a')!;
+    expect(inside(edge)).toBe(true);
   });
 
   it('is dropped when it would touch another label; the selected one is kept, and stays clear of the rest', () => {

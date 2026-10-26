@@ -511,7 +511,7 @@ describe('the number labels of the picture view (Stage 5 Part F1 fix)', () => {
     expect(container.querySelectorAll('.pv__pane')[1]!.querySelectorAll('.pic-box')).toHaveLength(60); // every box is still drawn
   }, 60_000);
 
-  it('the selected change always has its number, on both sides, and the labels stay clear at every zoom', () => {
+  it('at the fit the selected change has its number on both sides, and the labels stay clear at every zoom', () => {
     const { container } = render(<Result shown={manyAreas(60)} onBack={() => {}} pictures={bigSources()} />);
     fireEvent.click(screen.getAllByText('Area changed')[0]!);
     for (const side of [0, 1] as const) expect(labelRects(container, side).map((r) => r.text)).toContain('1 ~');
