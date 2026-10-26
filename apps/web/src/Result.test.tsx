@@ -312,7 +312,7 @@ describe('Redline is not offered for pictures (VIEW-14, Stage 5 Part F1)', () =>
 
   it('an image result has the picture tabs and no Redline; a text result keeps Side by Side and Redline', async () => {
     const pictures = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
-    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())[0]).toEqual('Side by Side');
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side', 'Overlay', 'Slider', 'Fade', 'Flicker', 'Difference']);
     expect(screen.queryByRole('tab', { name: 'Redline' })).toBeNull();
     pictures.unmount();
     render(<Result shown={await txt()} onBack={() => {}} />);
