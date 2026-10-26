@@ -221,6 +221,16 @@ describe('Fade (VIEW-8)', () => {
     expect(container.querySelector('.pv__controls-value')!.textContent).toBe('50% new');
   });
 
+  it('keeps a 44 px touch height, and its focus ring is drawn on a ring that hugs the range (styles)', () => {
+    render(viewer('fade'));
+    const ring = range().nextElementSibling!;
+    expect(ring.className).toBe('pv__range__ring');
+    const css = readFileSync('src/styles.css', 'utf8');
+    expect(css).toMatch(/\.pv__range input\[type='range'\]\s*\{[^}]*min-height:\s*44px/);
+    expect(css).toMatch(/\.pv__range__ring\s*\{[^}]*inset:\s*12px 0/); // 44 - 2 x 12 = a 20 px ring
+    expect(css).toMatch(/input\[type='range'\]:focus-visible \+ \.pv__range__ring\s*\{[^}]*box-shadow:\s*var\(--focus\)/);
+  });
+
   it('0% shows only the old picture and 100% only the new one', () => {
     const { container } = render(viewer('fade'));
     fireEvent.change(range(), { target: { value: '0' } });

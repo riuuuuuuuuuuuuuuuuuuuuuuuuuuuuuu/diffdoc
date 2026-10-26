@@ -377,8 +377,11 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
         <div className="pv__controls">
           <label htmlFor="pv-fade" className="pv__controls-title">Fade from old to new</label>
           <span className="pv__controls-end" aria-hidden="true">Old</span>
-          <input id="pv-fade" type="range" min={0} max={100} step={1} value={fade} onChange={(e) => setFade(Number(e.target.value))}
-            aria-valuetext={fade === 0 ? 'Old picture only' : fade === 100 ? 'New picture only' : `${fade}% new picture, ${100 - fade}% old picture`} />
+          <span className="pv__range">
+            <input id="pv-fade" type="range" min={0} max={100} step={1} value={fade} onChange={(e) => setFade(Number(e.target.value))}
+              aria-valuetext={fade === 0 ? 'Old picture only' : fade === 100 ? 'New picture only' : `${fade}% new picture, ${100 - fade}% old picture`} />
+            <span className="pv__range__ring" aria-hidden="true" />
+          </span>
           <span className="pv__controls-end" aria-hidden="true">New</span>
           <span className="pv__controls-value">{fade}% new</span>
         </div>
