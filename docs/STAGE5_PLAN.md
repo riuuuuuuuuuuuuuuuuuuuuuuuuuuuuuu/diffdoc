@@ -571,8 +571,8 @@ sure nothing makes it worse.
 - Alignment works on small grayscale copies (at most 1 MP).
 - Crops are small copies (3.11), so the big buffers are not pinned by cards.
 - The views never touch decoded buffers: they show the original files from blob
-  URLs (files with an orientation tag: see Part F) and a display-size
-  difference picture.
+  URLs (files with an orientation tag: see Part F). The engine makes no
+  difference picture; Difference is built in the web app (SPEC 126(h)).
 - **PRV-6:** the worker keeps the decoded pictures and the difference map only
   for the slider (Part E). They are dropped when a new comparison starts, when
   the result is closed, and on cancel; image comparisons run in a worker that
@@ -750,8 +750,8 @@ the picture; the area count question is decision 8.
 All decoding, alignment, comparison, grouping and crops run in the existing
 comparison worker (PERF-1). Image decoders load only when an image pair
 arrives (dynamic import, PERF-4). The page transfers both files' bytes; the
-worker transfers back the result (cards with crop buffers), the alignment and
-the difference picture. Progress, using Stage 3's hook: front desk 0 to 0.05,
+worker transfers back the result (cards with crop buffers) and the alignment; it makes no
+difference picture, Difference is built in the web app (SPEC 126(h)). Progress, using Stage 3's hook: front desk 0 to 0.05,
 read old 0.05 to 0.3, read new 0.3 to 0.55, align 0.55 to 0.75, compare and
 group 0.75 to 0.95, crops 0.95 to 1. Cancel is checked between steps and every
 few hundred rows inside long loops, through the same `signal`, and ends with
