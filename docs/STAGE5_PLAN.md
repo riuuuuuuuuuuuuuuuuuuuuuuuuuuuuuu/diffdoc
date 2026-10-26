@@ -1,13 +1,13 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-26): Part F2 done (SPEC decision 126), waiting for review: Overlay, Slider, Fade, Flicker and Difference, one shared view, six tabs. Part F1 done and reviewed (decision 125). Stage 6 not started.**
+**State (2026-10-26): Part F2 done and its review fix-up done (SPEC decision 126), waiting for review: Overlay, Slider, Fade, Flicker and Difference, one shared view, six tabs. Part F1 done and reviewed (decision 125). Stage 6 not started.**
 Part F is split in two. **F1** (done): the picture view, first half: Side by Side
 with fit to pane, one shared zoom and pan (wheel, drag, pinch, keys, buttons),
 numbered boxes, selecting a change (card, Previous, Next), no Redline for
 pictures, upright pixels for oriented files, memory (PRV-6), the page-height fix
 for picture results, the development `?pictures` switch and worker entry
 removed. SPEC decisions 118 to 123. **F2** (done, decision 126): Overlay, slider, fade,
-flicker and difference, built on the F1 view (two sources, a move, a box list). Difference is built in the web app, not from an engine picture (126h). Tests after F2: 415 engine and script, 91 web.
+flicker and difference, built on the F1 view (two sources, a move, a box list). Difference is built in the web app, not from an engine picture (126h). Tests after F2 and its fix-up: 415 engine and script, 96 web (counted from the runner).
 Tests after F1: 405 engine and script, 42 web. After the review fixes (decision 125: selection at the fit, label placement,
 page scroll, phone layout, the tall page of documents): 59 web.
 Engine fix after F1 (2026-10-25, SPEC decision 124): pictures of different sizes
@@ -410,7 +410,7 @@ threshold), views.
 
 Split in two (2026-10-24). **F1 (done)**: Side by Side, zoom and pan, selecting
 a change, no Redline, oriented files, memory, the tall-page fix (SPEC 118 to
-123). **F2 (not started)**: overlay, slider, fade, flicker, difference, and
+123). **F2 (done, SPEC 126)**: overlay, slider, fade, flicker, difference, and
 their browser checks; they reuse the F1 view and its shared zoom state.
 
 **Scope**
@@ -419,7 +419,7 @@ their browser checks; they reuse the F1 view and its shared zoom state.
   both sides (3.10).
 - Overlay, slider, fade, flicker and difference show the new picture through
   the alignment from Part D, so content lines up.
-- Difference view from the engine's difference picture (3.10).
+- Difference view, built in the web app from the two aligned pictures (3.10, SPEC 126(h)).
 - VIEW-14: offered only for images now; built on two picture sources, a
   transform and a box list, so Stage 6 plugs in PDF pages and SVG.
 - Keyboard, mouse wheel, pinch on phones, dark mode, phone width, per the mockup.
@@ -720,11 +720,11 @@ changed only.
 
 **Recommendation: (b).** The browser decodes, colour-manages and turns the
 original files upright on the GPU (files with an orientation tag: see Part F); zoom and pan are a CSS `transform`, smooth
-on phones, and no pixels are read back. Overlay is opacity; slider is a
+on phones, and no pixels are read back (Difference reads the two pictures back once, to make its map). Overlay is opacity; slider is a
 `clip-path` that follows the handle; fade is opacity on a range input; flicker
 swaps visibility on a timer (paused under reduced motion); difference shows the
-engine's difference picture (a display-size image, at most about 4 MP, built
-in the worker from the difference map) drawn into one canvas, never read back.
+difference picture, which the web app builds from the two aligned pictures (SPEC 126(h):
+no engine picture; a map of at most about 4 MP, drawn into one canvas).
 Boxes are one SVG layer inside the same transformed container, so they move
 with the picture.
 
