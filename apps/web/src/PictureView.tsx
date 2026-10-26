@@ -89,7 +89,7 @@ function Stage({ size, side, view, move, boxes = [], current, ghost, children }:
 }
 
 /** A layer of a single-picture view: as large as the pane, so a clip or an opacity is the pane's, not the picture's. */
-function Layer({ id, style, children }: { id: string; style?: CSSProperties; children: ReactNode }) {
+function Layer({ id, style, children }: { id: string; style?: CSSProperties | undefined; children: ReactNode }) {
   return <div className="pv__layer" data-layer={id} style={style}>{children}</div>;
 }
 
@@ -208,6 +208,18 @@ function ZoomPane({ name, shared, paneRef, single, children }: {
   );
 }
 
+/** Overlay (VIEW-6): the new picture over the old one at a fixed blend. */
+export const OVERLAY_BLEND = 0.5;
+
+type LayerStyles = { readonly old: CSSProperties | undefined; readonly new: CSSProperties | undefined };
+
+function layerStyles(mode: PictureMode): LayerStyles {
+  switch (mode) {
+    case 'overlay': return { old: undefined, new: { opacity: OVERLAY_BLEND } };
+    default: return { old: undefined, new: undefined };
+  }
+}
+
 /** The six views of a picture result (VIEW-5 to VIEW-10); documents keep Side by Side and Redline. */
 export type PictureMode = 'side' | 'overlay' | 'slider' | 'fade' | 'flicker' | 'difference';
 
@@ -240,6 +252,8 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
     change((v, f) => revealBox(v, inNew, size, f));
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // What each layer of a single-picture view shows. Only opacity, visibility and clipping change: the pictures stay where they are.
+  const layers = layerStyles(mode);
   // A single-picture view has one stage for both pictures, so every box is drawn on it in the new picture's pixels.
   const onNew = boxes.map((b): PictureBox => (b.side === 'new' ? b : { ...b, side: 'new', box: movedBounds(move, b.box) }));
   return (
@@ -264,8 +278,8 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
       {single ? (
         <div className="pv__panes pv__panes--single" style={{ height }}>
           <ZoomPane name="Old and new picture" shared={shared} paneRef={oldPane} single>
-            <Layer id="old"><Stage size={old.size} side="old" view={view} move={move} current={selected}><Picture source={old} side="old" /></Stage></Layer>
-            <Layer id="new"><Stage size={newer.size} side="new" view={view} move={move} current={selected}><Picture source={newer} side="new" /></Stage></Layer>
+            <Layer id="old" style={layers.old}><Stage size={old.size} side="old" view={view} move={move} current={selected}><Picture source={old} side="old" /></Stage></Layer>
+            <Layer id="new" style={layers.new}><Stage size={newer.size} side="new" view={view} move={move} current={selected}><Picture source={newer} side="new" /></Stage></Layer>
             <Layer id="boxes"><Stage size={newer.size} side="new" view={view} move={move} boxes={onNew} current={selected} /></Layer>
             <Labels side="new" view={view} move={move} boxes={onNew} current={selected} ghost={undefined} size={{ width: pane.width, height }} />
           </ZoomPane>

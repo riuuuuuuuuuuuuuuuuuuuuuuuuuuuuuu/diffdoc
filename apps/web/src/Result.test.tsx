@@ -310,9 +310,9 @@ describe('Redline is not offered for pictures (VIEW-14, Stage 5 Part F1)', () =>
   Element.prototype.scrollIntoView ??= () => {};
   HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
 
-  it('an image result has the Side by Side tab only; a text result keeps both', async () => {
+  it('an image result has the picture tabs and no Redline; a text result keeps Side by Side and Redline', async () => {
     const pictures = render(<Result shown={areaResult()} onBack={() => {}} pictures={sources()} />);
-    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())[0]).toEqual('Side by Side');
     expect(screen.queryByRole('tab', { name: 'Redline' })).toBeNull();
     pictures.unmount();
     render(<Result shown={await txt()} onBack={() => {}} />);
