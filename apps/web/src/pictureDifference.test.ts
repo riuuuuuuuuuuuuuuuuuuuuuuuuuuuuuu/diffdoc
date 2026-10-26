@@ -85,8 +85,8 @@ describe('maskUncovered and differenceSize', () => {
 
 describe('computeDifference lets go of everything it made (PRV-6)', () => {
   const identity = { a: 1, b: 0, tx: 0, ty: 0 };
-  const canvases: HTMLCanvasElement[] = [], images: Array<{ src: string | null }> = [], bitmaps: Array<{ closed: boolean; width: number; height: number }> = [];
-  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); canvases.length = images.length = bitmaps.length = 0; });
+  const canvases: HTMLCanvasElement[] = [], images: Array<{ src: string | null }> = [];
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); canvases.length = images.length = 0; });
 
   function stand(decodeFails = false) {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
@@ -99,24 +99,17 @@ describe('computeDifference lets go of everything it made (PRV-6)', () => {
       removeAttribute() { this.src = null; }
       decode() { return decodeFails ? Promise.reject(new Error('no')) : Promise.resolve(); }
     });
-    vi.stubGlobal('createImageBitmap', async (_image: unknown, options?: { resizeWidth: number; resizeHeight: number }) => {
-      const bitmap = { closed: false, width: options?.resizeWidth ?? 0, height: options?.resizeHeight ?? 0, close() { this.closed = true; } };
-      bitmaps.push(bitmap);
-      return bitmap;
-    });
   }
   const file = (name: string): PictureSourceForTest => ({ name, size: { width: 4000, height: 3000 }, url: `blob:${name}` });
   type PictureSourceForTest = Parameters<typeof computeDifference>[0];
 
-  it('turns every canvas to 0 x 0, closes every bitmap and clears every decoded picture, and a 12 MP picture is decoded at the map size', async () => {
+  it('turns every canvas to 0 x 0 and clears every decoded picture', async () => {
     stand();
     const result = await computeDifference(file('old'), file('new'), identity);
     expect(result.width * result.height).toBeLessThanOrEqual(DIFFERENCE_MAX_PIXELS);
     expect(canvases.length).toBeGreaterThanOrEqual(3);
     expect(canvases.every((c) => c.width === 0 && c.height === 0)).toBe(true);
-    expect(bitmaps).toHaveLength(2);
-    expect(bitmaps.every((b) => b.closed)).toBe(true);
-    expect(bitmaps.every((b) => b.width === result.width && b.height === result.height)).toBe(true); // never the full 4000 x 3000
+    expect(images).toHaveLength(2);
     expect(images.every((i) => i.src === null)).toBe(true);
   });
 

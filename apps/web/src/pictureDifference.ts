@@ -73,11 +73,10 @@ export function differenceImage(map: Uint8Array, cutoff: number): Uint8ClampedAr
 }
 
 /**
- * A picture to draw into a canvas: the file as the browser decodes it, or the upright pixels. `scale` is how much of its
- * size it is drawn at; a picture drawn well under its size is turned into a bitmap of that size at once and the full-size
- * decode is let go, so the pass never holds a full-size copy of a 12 MP picture. Whatever is made is added to `scratch`.
+ * A picture to draw into a canvas: the file as the browser decodes it, or the upright pixels. What is made on the way is
+ * added to `scratch`, to be let go when the pass is over.
  */
-async function drawable(source: PictureSource, scale: number, scratch: Array<() => void>): Promise<CanvasImageSource> {
+async function drawable(source: PictureSource, scratch: Array<() => void>): Promise<CanvasImageSource> {
   if (source.raster) {
     const canvas = document.createElement('canvas');
     scratch.push(() => { canvas.width = 0; canvas.height = 0; });
@@ -90,18 +89,12 @@ async function drawable(source: PictureSource, scale: number, scratch: Array<() 
   scratch.push(() => image.removeAttribute('src'));
   image.src = source.url!;
   await image.decode();
-  if (scale >= 0.999) return image;
-  const bitmap = await createImageBitmap(image, {
-    resizeWidth: Math.max(1, Math.round(source.size.width * scale)), resizeHeight: Math.max(1, Math.round(source.size.height * scale)), resizeQuality: 'high',
-  });
-  scratch.push(() => bitmap.close());
-  image.removeAttribute('src');
-  return bitmap;
+  return image;
 }
 
 /**
  * The difference map of an old and a new picture, in the new picture's frame: the new picture as it is, the old one
- * through `move`. Drawn into canvases of the map's size and read back once each; every canvas, decoded picture and bitmap
+ * through `move`. Drawn into canvases of the map's size and read back once each; every canvas and decoded picture
  * made on the way is let go before it returns, whether it worked or not.
  */
 export async function computeDifference(old: PictureSource, current: PictureSource, move: PictureMove): Promise<{ map: Uint8Array } & Size> {
@@ -118,7 +111,7 @@ export async function computeDifference(old: PictureSource, current: PictureSour
     // The same matrix the other views give the picture (pictureGeometry.sideMatrix), at the map's scale.
     context.setTransform(kx * m.a, ky * m.b, -kx * m.b, ky * m.a, kx * m.tx, ky * m.ty);
     if (solid) context.fillRect(0, 0, source.size.width, source.size.height);
-    else context.drawImage(await drawable(source, Math.min(1, kx * Math.hypot(m.a, m.b)), scratch), 0, 0, source.size.width, source.size.height);
+    else context.drawImage(await drawable(source, scratch), 0, 0, source.size.width, source.size.height);
     return context.getImageData(0, 0, width, height).data;
   };
   try {
