@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { Box, FileDetails, PictureMove, Raster, Size } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
-import { ChevronsIcon, FileIcon, MinusIcon, PlusIcon, ResetIcon } from './icons.tsx';
+import { ChevronsIcon, FileIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, ResetIcon } from './icons.tsx';
 import { LABEL_HEIGHT, fitView, sceneBounds, sideMatrix, sideScale, counterpart, movedBounds, paneRect, placeLabels, revealBox, zoomAbout, type Pane, type Side, type View } from './pictureGeometry.ts';
 
 /**
@@ -253,13 +253,41 @@ const DIVIDER_BIG_STEP = 10;
 /** Fade (VIEW-8): where the control starts, in percent of the new picture: 0 shows only the old picture, 100 only the new. */
 export const FADE_START = 50;
 
+/**
+ * Flicker (VIEW-9) swaps the two pictures on a timer. Safety: never more than two changes a second (one full
+ * old-new-old cycle a second at most), so it stays well under three flashes a second. The default is one change a second.
+ */
+export const FLICKER_INTERVAL_MS = 1000;
+export const FLICKER_MIN_INTERVAL_MS = 500;
+
+/**
+ * The flicker's state. It runs only while its tab is open (leaving the tab clears the timer), and starts paused when the
+ * system asks for reduced motion. A swap changes which layer is visible: nothing is decoded or drawn again.
+ */
+export function useFlicker(active: boolean) {
+  const [playing, setPlaying] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    setShowNew(false);
+    setPlaying(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }, [active]);
+  useEffect(() => {
+    if (!active || !playing) return;
+    const timer = window.setInterval(() => setShowNew((was) => !was), Math.max(FLICKER_MIN_INTERVAL_MS, FLICKER_INTERVAL_MS));
+    return () => window.clearInterval(timer);
+  }, [active, playing]);
+  return { playing, showNew, toggle: () => setPlaying((was) => !was) };
+}
+
 type LayerStyles = { readonly old: CSSProperties | undefined; readonly new: CSSProperties | undefined };
 
-function layerStyles(mode: PictureMode, divider: number, fade: number): LayerStyles {
+function layerStyles(mode: PictureMode, divider: number, fade: number, showNew: boolean): LayerStyles {
   switch (mode) {
     // Old on the left of the divider, new on the right, as in Side by Side. The clip is the pane's, so zoom and pan do not move it.
     // At 100% the old picture is hidden, so "new only" holds even where the new picture is transparent.
     case 'fade': return { old: fade >= 100 ? { visibility: 'hidden' } : undefined, new: { opacity: fade / 100 } };
+    case 'flicker': return { old: { visibility: showNew ? 'hidden' : 'visible' }, new: { visibility: showNew ? 'visible' : 'hidden' } };
     case 'slider': return { old: undefined, new: { clipPath: `inset(0 0 0 ${divider}%)` } };
     case 'overlay': return { old: undefined, new: { opacity: OVERLAY_BLEND } };
     default: return { old: undefined, new: undefined };
@@ -284,6 +312,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
   const fit = fitView(scene, { width: pane.width, height });
   const [divider, setDivider] = useState(DIVIDER_START);
   const [fade, setFade] = useState(FADE_START);
+  const flicker = useFlicker(mode === 'flicker');
   // One view for every tab: switching tabs changes what is drawn, never where it is drawn.
   const shared = useSharedView(fit, { width: pane.width, height });
   const { view, custom, setCustom, zoomBy, change } = shared;
@@ -301,7 +330,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What each layer of a single-picture view shows. Only opacity, visibility and clipping change: the pictures stay where they are.
-  const layers = layerStyles(mode, divider, fade);
+  const layers = layerStyles(mode, divider, fade, flicker.showNew);
   // A single-picture view has one stage for both pictures, so every box is drawn on it in the new picture's pixels.
   const onNew = boxes.map((b): PictureBox => (b.side === 'new' ? b : { ...b, side: 'new', box: movedBounds(move, b.box) }));
   return (
@@ -320,6 +349,14 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
             aria-valuetext={fade === 0 ? 'Old picture only' : fade === 100 ? 'New picture only' : `${fade}% new picture, ${100 - fade}% old picture`} />
           <span className="pv__controls-end" aria-hidden="true">New</span>
           <span className="pv__controls-value">{fade}% new</span>
+        </div>
+      )}
+      {mode === 'flicker' && (
+        <div className="pv__controls">
+          <button type="button" className="pill" onClick={flicker.toggle} aria-pressed={!flicker.playing}>
+            {flicker.playing ? <><PauseIcon /> Pause</> : <><PlayIcon /> Play</>}
+          </button>
+          <span className="pv__controls-value pv__controls-value--left">Showing the {flicker.showNew ? 'new' : 'old'} picture</span>
         </div>
       )}
       <div className="sbs__row sbs__heads">

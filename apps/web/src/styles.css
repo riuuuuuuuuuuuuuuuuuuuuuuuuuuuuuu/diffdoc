@@ -680,3 +680,5 @@ kbd {
 .pv__controls-value { min-width: 5em; text-align: right; font-variant-numeric: tabular-nums; }
 .pv__controls input[type='range'] { flex: 1 1 120px; min-width: 0; min-height: 44px; }
 @media (max-width: 480px) { .pv__controls { flex-wrap: wrap; } .pv__controls-title { flex-basis: 100%; } }
+.pv__controls .pill { gap: 6px; height: 36px; padding: 0 14px; min-height: 44px; }
+.pv__controls-value--left { text-align: left; }

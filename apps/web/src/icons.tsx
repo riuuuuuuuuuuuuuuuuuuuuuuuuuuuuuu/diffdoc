@@ -117,3 +117,13 @@ export const ChevronsIcon = () => (
 export const FadeIcon = () => (
   <Icon><path d="M12 3s6 6.2 6 10.5A6 6 0 0 1 6 13.5C6 9.2 12 3 12 3z" /><path d="M12 3v16.5" /></Icon>
 );
+
+export const FlickerIcon = () => (
+  <Icon><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></Icon>
+);
+export const PauseIcon = () => (
+  <Icon size={16}><path d="M8 5v14" /><path d="M16 5v14" /></Icon>
+);
+export const PlayIcon = () => (
+  <Icon size={16}><path d="M7 4l13 8-13 8z" /></Icon>
+);

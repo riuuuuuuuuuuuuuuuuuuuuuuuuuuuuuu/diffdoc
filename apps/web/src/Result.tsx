@@ -11,7 +11,7 @@ import {
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
 import { canvasRatioMove } from './pictureGeometry.ts';
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, InfoIcon, OverlayIcon, RedlineIcon, ShieldIcon, SliderIcon } from './icons.tsx';
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, RedlineIcon, ShieldIcon, SliderIcon } from './icons.tsx';
 
 export type Shown = Extract<RunOutcome, { kind: 'result' }>;
 
@@ -26,7 +26,8 @@ const DOCUMENT_TABS: TabEntry[] = [SIDE_TAB, { id: 'redline', name: 'Redline', i
 /** A picture (VIEW-5 to VIEW-10): no Redline, which is a one-column text view (VIEW-14). */
 const PICTURE_TABS: TabEntry[] = [SIDE_TAB, { id: 'overlay', name: 'Overlay', icon: <OverlayIcon /> },
   { id: 'slider', name: 'Slider', icon: <SliderIcon /> },
-  { id: 'fade', name: 'Fade', icon: <FadeIcon /> }];
+  { id: 'fade', name: 'Fade', icon: <FadeIcon /> },
+  { id: 'flicker', name: 'Flicker', icon: <FlickerIcon /> }];
 
 /** SPEC section 2: the type as a symbol as well as a colour. */
 const SYMBOL: Record<ChangeCard['type'], string> = { Added: '+', Removed: '−', Modified: '~' };
