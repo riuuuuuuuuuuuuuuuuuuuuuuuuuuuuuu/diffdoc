@@ -453,6 +453,18 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
       move={given.pictures?.toNew ?? canvasRatioMove(pictures.old.size, pictures.new.size)} />
   );
 
+  const tabRow = (
+    <div className={`tabs${isPicture ? ' tabs--pictures' : ''}`} role="tablist" aria-label="Views">
+      {tabs.map((t) => (
+        <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} type="button" role="tab"
+          id={`tab-${t.id}`} aria-controls="view-panel" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1}
+          className={`tab${tab === t.id ? ' tab--active' : ''}`} onClick={() => setTab(t.id)} onKeyDown={onTabKey}>
+          {t.icon} {t.name}
+        </button>
+      ))}
+    </div>
+  );
+
   // Decision 64: what a Word result does not compare. Quiet information, never a change and never counted.
   const info = shown.notices.filter((m) => INFO_NOTICES.has(m));
   const notices = shown.notices.filter((m) => !INFO_NOTICES.has(m)
@@ -487,7 +499,8 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>
           {infoLines}
           {slider}
-          {pictureView}
+          {/* A picture pair with nothing changed still opens every view: Difference of such a pair is all black. */}
+          {pictureView && <>{tabRow}<div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">{pictureView}</div></>}
           <FileDetailsPanel shown={shown} />
         </section>
       ) : (
@@ -514,15 +527,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
           </aside>
 
           <section className="viewer" aria-label="Document" ref={viewer}>
-            <div className={`tabs${isPicture ? ' tabs--pictures' : ''}`} role="tablist" aria-label="Views">
-              {tabs.map((t) => (
-                <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} type="button" role="tab"
-                  id={`tab-${t.id}`} aria-controls="view-panel" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1}
-                  className={`tab${tab === t.id ? ' tab--active' : ''}`} onClick={() => setTab(t.id)} onKeyDown={onTabKey}>
-                  {t.icon} {t.name}
-                </button>
-              ))}
-            </div>
+            {tabRow}
 
             <div className="stepper">
               <button type="button" className="pill" onClick={previous} disabled={current === 0} aria-keyshortcuts="P">

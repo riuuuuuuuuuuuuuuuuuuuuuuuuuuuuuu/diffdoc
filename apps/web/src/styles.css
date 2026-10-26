@@ -670,7 +670,7 @@ kbd {
 .pv__divider { position: absolute; top: 0; bottom: 0; width: 44px; margin-left: -22px; display: flex; align-items: center; justify-content: center; cursor: ew-resize; touch-action: none; pointer-events: auto; }
 .pv__divider::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
 .pv__knob { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); color: var(--primary); border: 2px solid var(--primary); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
-.pv__divider:focus-visible { outline: none; }
+.pv__divider:focus-visible { outline: none; box-shadow: none; }
 .pv__divider:focus-visible .pv__knob { box-shadow: var(--focus); }
 
 /* The one small control row of Fade and Flicker. */
@@ -683,6 +683,5 @@ kbd {
 .pv__controls .pill { gap: 6px; height: 36px; padding: 0 14px; min-height: 44px; }
 .pv__controls-value--left { text-align: left; }
 
-/* Difference (VIEW-10): the pane is black behind the picture, so a missing edge reads as no difference too. */
-.pv__pane--single:has([data-layer='difference']) { background: #000; }
+/* Difference (VIEW-10): the message while the map is made. */
 .pv__status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 12px; text-align: center; color: var(--muted); pointer-events: none; }

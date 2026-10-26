@@ -49,6 +49,16 @@ export function differenceMap(a: ArrayLike<number>, b: ArrayLike<number>): Uint8
 }
 
 /**
+ * Pixels the old picture does not fully cover (outside it, after the move) are not compared: they are set to 0, as
+ * SPEC decision 95 leaves the strips only one picture covers out of the comparison. `cover` is RGBA of a solid
+ * rectangle drawn through the old picture's move; an edge pixel only partly covered counts as not covered.
+ */
+export function maskUncovered(map: Uint8Array, cover: ArrayLike<number>): Uint8Array {
+  for (let p = 0; p < map.length; p++) if (cover[p * 4 + 3]! < 255) map[p] = 0;
+  return map;
+}
+
+/**
  * The map as a picture: no difference is black, the more different a pixel the brighter. A pixel counts only when its
  * byte is more than the cut-off's byte round(cutoff x 255) (SPEC decision 112), so differences the sensitivity slider
  * ignores draw as black.
@@ -85,7 +95,7 @@ export async function computeDifference(old: PictureSource, current: PictureSour
   const { width, height } = differenceSize(current.size);
   const kx = width / current.size.width, ky = height / current.size.height;
   const canvases: HTMLCanvasElement[] = [];
-  const read = async (source: PictureSource, m: PictureMove) => {
+  const read = async (source: PictureSource, m: PictureMove, solid = false) => {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -94,12 +104,13 @@ export async function computeDifference(old: PictureSource, current: PictureSour
     context.imageSmoothingQuality = 'high';
     // The same matrix the other views give the picture (pictureGeometry.sideMatrix), at the map's scale.
     context.setTransform(kx * m.a, ky * m.b, -kx * m.b, ky * m.a, kx * m.tx, ky * m.ty);
-    context.drawImage(await drawable(source), 0, 0, source.size.width, source.size.height);
+    if (solid) context.fillRect(0, 0, source.size.width, source.size.height);
+    else context.drawImage(await drawable(source), 0, 0, source.size.width, source.size.height);
     return context.getImageData(0, 0, width, height).data;
   };
   try {
     const [a, b] = [await read(old, move), await read(current, { a: 1, b: 0, tx: 0, ty: 0 })];
-    return { map: differenceMap(a, b), width, height };
+    return { map: maskUncovered(differenceMap(a, b), await read(old, move, true)), width, height };
   } finally {
     for (const canvas of canvases) { canvas.width = 0; canvas.height = 0; }
   }
