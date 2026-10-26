@@ -278,6 +278,8 @@ Now every format produces changes. This stage makes 100 changes feel manageable.
 - **Search** across the changes and the document text.
 - **Navigation everywhere:** click to jump, previous/next, keyboard shortcuts, synced scrolling in every view.
 
+**Known issue, slider focus (Stage 5 Part F2 review).** The image sensitivity slider loses keyboard focus when a result switches between the "no differences" block and the change list (`img-04`, 0 to 29 cards, moving the slider to High); keep the slider mounted.
+
 **Done when:** a file with 100 changes is easy to work through and no switch hides a real change by accident.
 
 ---
@@ -331,6 +333,12 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 
 **Alignment, wrong move at 35 MP (found 2026-10-25, not investigated).** A 7246 x 4830 sharpened photo against its 3623 x 2415 soft copy (the same content, canvas exactly halved) was given a move of scale 82% and shift 2003, 1609 (Image shifted, Image scaled and an Area changed reported). The same build at 36 and 40 MP gave no move. Scratch pair, not in the answer key.
 
+**Memory, Difference of a 12 MP pair (Stage 5 Part F2 review, SPEC decision 126(i)).** About 160 MB stays held after the first Difference of a 12 MP pair, even after a forced garbage collection (+211 to +212 MB when the tab first opens). Trace it with a per-process split (renderer against GPU process) before blaming JavaScript.
+
+**Difference against the engine, JPEG (Stage 5 Part F2 review, SPEC decision 126(i)).** `img-04` shows 2 faint pixels (byte 33, against the cut-off byte 31) in Difference while the engine reports no change (the engine's byte there is 30).
+
+**Difference, pictures of different sizes (Stage 5 Part F2 review).** Difference of a different-size pair shows resampling speckle (`img-26`: 177,960 non-black pixels at the default cut-off, up to byte 135). Decide whether it needs a note on screen.
+
 **Safety.** Protect against broken or harmful files: fake file types, booby-trapped Word files, SVGs with hidden code. Files DiffDoc can't open — damaged files and password-protected PDFs and Word files, which are out of scope for V1 — get a clear message naming the reason.
 
 **Done when:** no file data leaves the device, harmful test files are handled safely, and speed targets are met.
@@ -351,6 +359,10 @@ It only runs if the user agrees, every time. Files are processed and deleted str
   - Lead the launch message with the privacy promise and the all-in-one angle.
 - **Preview link, deploy and CI:** every change gets a preview link and is checked in CI. Needs a GitHub remote; until then the local pre-commit hook does the check.
 - **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture), 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened), 111 (after a move, a few tiny extra changed areas may appear; a very sparse picture can be read as a turn), 117 (an edit over a smooth area, such as clear sky, may be shown as Area added or Area removed instead of Area changed) and 124 (on pictures of different sizes, a blur or sharpening of one region is not reported, and a sharper picture that was also moved can still show many tiny areas)). No new result-screen notices.
+
+**Known issue, forced-colours mode (Stage 5 Part F2 review).** Focus rings are drawn with `box-shadow`, which Windows forced-colours (high contrast) mode removes; check every control there.
+
+**Known gap, browsers and touch (Stage 5 Part F2 review).** Firefox, Safari and real phone touch for the six picture views (slider drag, pinch) were never run.
 
 ---
 
