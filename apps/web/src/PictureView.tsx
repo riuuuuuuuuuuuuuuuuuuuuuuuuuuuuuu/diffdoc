@@ -250,11 +250,16 @@ export const DIVIDER_START = 50;
 const DIVIDER_STEP = 1;
 const DIVIDER_BIG_STEP = 10;
 
+/** Fade (VIEW-8): where the control starts, in percent of the new picture: 0 shows only the old picture, 100 only the new. */
+export const FADE_START = 50;
+
 type LayerStyles = { readonly old: CSSProperties | undefined; readonly new: CSSProperties | undefined };
 
-function layerStyles(mode: PictureMode, divider: number): LayerStyles {
+function layerStyles(mode: PictureMode, divider: number, fade: number): LayerStyles {
   switch (mode) {
     // Old on the left of the divider, new on the right, as in Side by Side. The clip is the pane's, so zoom and pan do not move it.
+    // At 100% the old picture is hidden, so "new only" holds even where the new picture is transparent.
+    case 'fade': return { old: fade >= 100 ? { visibility: 'hidden' } : undefined, new: { opacity: fade / 100 } };
     case 'slider': return { old: undefined, new: { clipPath: `inset(0 0 0 ${divider}%)` } };
     case 'overlay': return { old: undefined, new: { opacity: OVERLAY_BLEND } };
     default: return { old: undefined, new: undefined };
@@ -278,6 +283,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
   const height = Math.round(Math.min(Math.max(pane.width * (scene.height / scene.width), 180), Math.max(240, windowHeight * 0.7)));
   const fit = fitView(scene, { width: pane.width, height });
   const [divider, setDivider] = useState(DIVIDER_START);
+  const [fade, setFade] = useState(FADE_START);
   // One view for every tab: switching tabs changes what is drawn, never where it is drawn.
   const shared = useSharedView(fit, { width: pane.width, height });
   const { view, custom, setCustom, zoomBy, change } = shared;
@@ -295,7 +301,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What each layer of a single-picture view shows. Only opacity, visibility and clipping change: the pictures stay where they are.
-  const layers = layerStyles(mode, divider);
+  const layers = layerStyles(mode, divider, fade);
   // A single-picture view has one stage for both pictures, so every box is drawn on it in the new picture's pixels.
   const onNew = boxes.map((b): PictureBox => (b.side === 'new' ? b : { ...b, side: 'new', box: movedBounds(move, b.box) }));
   return (
@@ -306,6 +312,16 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
         <button type="button" className="pill" onClick={() => zoomBy(ZOOM_STEP)} aria-label="Zoom in"><PlusIcon /></button>
         <button type="button" className="pill" onClick={() => setCustom(undefined)} disabled={custom === undefined}><ResetIcon /> Reset to fit</button>
       </div>
+      {mode === 'fade' && (
+        <div className="pv__controls">
+          <label htmlFor="pv-fade" className="pv__controls-title">Fade from old to new</label>
+          <span className="pv__controls-end" aria-hidden="true">Old</span>
+          <input id="pv-fade" type="range" min={0} max={100} step={1} value={fade} onChange={(e) => setFade(Number(e.target.value))}
+            aria-valuetext={fade === 0 ? 'Old picture only' : fade === 100 ? 'New picture only' : `${fade}% new picture, ${100 - fade}% old picture`} />
+          <span className="pv__controls-end" aria-hidden="true">New</span>
+          <span className="pv__controls-value">{fade}% new</span>
+        </div>
+      )}
       <div className="sbs__row sbs__heads">
         {([['old', old, details.old], ['new', newer, details.new]] as const).map(([side, source, d]) => (
           <div key={side} className="pane-head">

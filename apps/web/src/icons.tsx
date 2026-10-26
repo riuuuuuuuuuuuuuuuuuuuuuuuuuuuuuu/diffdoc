@@ -113,3 +113,7 @@ export const SliderIcon = () => (
 export const ChevronsIcon = () => (
   <Icon size={16}><path d="M8 7l-5 5 5 5" /><path d="M16 7l5 5-5 5" /></Icon>
 );
+
+export const FadeIcon = () => (
+  <Icon><path d="M12 3s6 6.2 6 10.5A6 6 0 0 1 6 13.5C6 9.2 12 3 12 3z" /><path d="M12 3v16.5" /></Icon>
+);
