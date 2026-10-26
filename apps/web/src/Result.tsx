@@ -9,7 +9,7 @@ import {
   type ChangeCard, type Raster, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
-import { PictureSideBySide, type PictureBox, type PictureSource } from './PictureView.tsx';
+import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
 import { canvasRatioMove } from './pictureGeometry.ts';
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FileIcon, InfoIcon, RedlineIcon, ShieldIcon } from './icons.tsx';
 
@@ -18,11 +18,13 @@ export type Shown = Extract<RunOutcome, { kind: 'result' }>;
 /** The two files as pictures, from blob URLs of the user's own files (Part F1). Made by the page's owner, which also releases them (PRV-6). */
 export interface PictureSources { readonly old: PictureSource; readonly new: PictureSource }
 
-type Tab = 'side' | 'redline';
-const TABS: { id: Tab; name: string; icon: ReactNode }[] = [
-  { id: 'side', name: 'Side by Side', icon: <ColumnsIcon /> },
-  { id: 'redline', name: 'Redline', icon: <RedlineIcon /> },
-];
+type Tab = 'redline' | PictureMode;
+type TabEntry = { id: Tab; name: string; icon: ReactNode };
+const SIDE_TAB: TabEntry = { id: 'side', name: 'Side by Side', icon: <ColumnsIcon /> };
+/** A document: Side by Side and Redline. */
+const DOCUMENT_TABS: TabEntry[] = [SIDE_TAB, { id: 'redline', name: 'Redline', icon: <RedlineIcon /> }];
+/** A picture (VIEW-5 to VIEW-10): no Redline, which is a one-column text view (VIEW-14). */
+const PICTURE_TABS: TabEntry[] = [SIDE_TAB];
 
 /** SPEC section 2: the type as a symbol as well as a colour. */
 const SYMBOL: Record<ChangeCard['type'], string> = { Added: '+', Removed: '−', Modified: '~' };
@@ -382,12 +384,12 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
   // Pictures only: documents keep the list as it was (Part F1, step 1).
   const isPicture = (RASTER_FORMATS as readonly string[]).includes(given.fileDetails.old.format);
   const slider = hasSlider && <SensitivitySlider position={position} onChange={moveSlider} />;
-  const tabs = isPicture ? TABS.filter((t) => t.id === 'side') : TABS; // a picture has no Redline (VIEW-14)
+  const tabs = isPicture ? PICTURE_TABS : DOCUMENT_TABS;
   const [tab, setTab] = useState<Tab>('side');
   const [current, setCurrent] = useState<number | undefined>(undefined);
   const list = useRef<HTMLOListElement>(null);
   const viewer = useRef<HTMLElement>(null);
-  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ side: null, redline: null });
+  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const heading = useRef<HTMLHeadingElement>(null);
 
   // The screen changed under a keyboard or screen reader user: start them at the top. The page too: the
@@ -435,13 +437,15 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
     if (tabs.length < 2) return;
-    const nextTab: Tab = e.key === 'Home' ? 'side' : e.key === 'End' ? 'redline' : tab === 'side' ? 'redline' : 'side';
+    const at = tabs.findIndex((t) => t.id === tab);
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (at + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    const nextTab = tabs[to]!.id;
     setTab(nextTab);
     tabRefs.current[nextTab]?.focus();
   };
 
   const pictureView = isPicture && pictures && (
-    <PictureSideBySide old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails}
+    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' ? 'side' : tab}
       move={given.pictures?.toNew ?? canvasRatioMove(pictures.old.size, pictures.new.size)} />
   );
 
@@ -506,7 +510,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
           </aside>
 
           <section className="viewer" aria-label="Document" ref={viewer}>
-            <div className="tabs" role="tablist" aria-label="Views">
+            <div className={`tabs${isPicture ? ' tabs--pictures' : ''}`} role="tablist" aria-label="Views">
               {tabs.map((t) => (
                 <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} type="button" role="tab"
                   id={`tab-${t.id}`} aria-controls="view-panel" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1}

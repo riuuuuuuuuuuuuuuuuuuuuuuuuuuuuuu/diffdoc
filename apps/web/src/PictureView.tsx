@@ -1,9 +1,9 @@
-// The picture views (Stage 5 Part F1, VIEW-5, VIEW-14): two picture sources, a move that lines the old one up
+// The picture views (Stage 5 Parts F1 and F2, VIEW-5 to VIEW-10, VIEW-14): two picture sources, a move that lines the old one up
 // with the new one, and a list of numbered boxes. Nothing here knows about image files, so Stage 6 can hand
 // it PDF pages and SVG drawings. Each picture is drawn at its own size inside a stage that one CSS matrix
 // places in the pane (pictureGeometry.ts), so the browser keeps the pixels on the GPU and the boxes move with
 // the picture.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { Box, FileDetails, PictureMove, Raster, Size } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
 import { FileIcon, MinusIcon, PlusIcon, ResetIcon } from './icons.tsx';
@@ -33,7 +33,7 @@ export interface PictureBox { readonly id: number; readonly number: number; read
 const SYMBOL = { Added: '+', Removed: '−', Modified: '~' } as const;
 
 /** The pane size is measured, so fit to pane follows the window. jsdom has no layout: it gets a fixed size. */
-function usePaneSize(ref: { current: HTMLElement | null }): Pane {
+function usePaneSize(ref: { current: HTMLElement | null }, key: string): Pane {
   const [pane, setPane] = useState<Pane>({ width: 400, height: 300 });
   useLayoutEffect(() => {
     const el = ref.current;
@@ -43,7 +43,7 @@ function usePaneSize(ref: { current: HTMLElement | null }): Pane {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref]);
+  }, [ref, key]); // another view puts the pane in another element
   return pane;
 }
 
@@ -58,28 +58,39 @@ function useWindowHeight(): number {
   return height;
 }
 
-function Stage({ source, side, view, move, boxes, current, ghost }: {
-  source: PictureSource; side: Side; view: View; move: PictureMove; boxes: readonly PictureBox[]; current: number | undefined;
-  /** The selected change's box from the other side, where its place is on this one: dashed, with the same number. */
-  ghost: PictureBox | undefined;
-}) {
+/** One picture at its real size: a blob URL of the file, or the upright pixels in a canvas. */
+function Picture({ source, side }: { source: PictureSource; side: Side }) {
   const title = side === 'old' ? 'Old' : 'New';
+  return source.raster
+    ? <RasterCanvas raster={source.raster} size={source.size} label={`${title} version: ${source.name}`} />
+    : <img src={source.url} alt={`${title} version: ${source.name}`} width={source.size.width} height={source.size.height} draggable={false} />;
+}
+
+/** A stage: its content at its own size, placed in the pane by one matrix, with the boxes that belong on it. */
+function Stage({ size, side, view, move, boxes = [], current, ghost, children }: {
+  size: Size; side: Side; view: View; move: PictureMove; boxes?: readonly PictureBox[]; current: number | undefined;
+  /** The selected change's box from the other side, where its place is on this one: dashed, with the same number. */
+  ghost?: PictureBox | undefined; children?: ReactNode;
+}) {
   // Borders and labels keep their screen size however far the picture is zoomed.
   const style = {
-    width: source.size.width, height: source.size.height, transform: sideMatrix(view, side, move),
+    width: size.width, height: size.height, transform: sideMatrix(view, side, move),
     '--inv': 1 / sideScale(view, side, move),
   } as CSSProperties;
   return (
     <div className="pv__stage" style={style}>
-      {source.raster
-        ? <RasterCanvas raster={source.raster} size={source.size} label={`${title} version: ${source.name}`} />
-        : <img src={source.url} alt={`${title} version: ${source.name}`} width={source.size.width} height={source.size.height} draggable={false} />}
+      {children}
       {[...boxes, ...(ghost ? [ghost] : [])].map((b) => (
         <div key={b === ghost ? `ghost-${b.id}` : b.id} className={`pic-box pic-box--${b.type.toLowerCase()}${current === b.id ? ' pic-box--current' : ''}${b === ghost ? ' pic-box--ghost' : ''}`}
           style={{ left: b.box.x, top: b.box.y, width: b.box.width, height: b.box.height }} aria-label={`Area ${b.number}, ${b.type.toLowerCase()}`} />
       ))}
     </div>
   );
+}
+
+/** A layer of a single-picture view: as large as the pane, so a clip or an opacity is the pane's, not the picture's. */
+function Layer({ id, style, children }: { id: string; style?: CSSProperties; children: ReactNode }) {
+  return <div className="pv__layer" data-layer={id} style={style}>{children}</div>;
 }
 
 /**
@@ -126,12 +137,14 @@ function useSharedView(fit: View, pane: Pane) {
 
 type Shared = ReturnType<typeof useSharedView>;
 
-/** A pane: the stage of one side, with the mouse, touch and keyboard controls of the shared view. */
-function ZoomPane({ side, source, move, boxes, current, ghost, shared, paneRef, size }: {
-  side: Side; source: PictureSource; move: PictureMove; boxes: readonly PictureBox[]; current: number | undefined; ghost: PictureBox | undefined; shared: Shared; size: Pane;
-  paneRef: { current: HTMLDivElement | null };
+/**
+ * A pane: the mouse, touch and keyboard controls of the shared view around what it is given to draw. `side` names
+ * the pane for a screen reader: a single-picture view has one pane for both pictures.
+ */
+function ZoomPane({ name, shared, paneRef, single, children }: {
+  name: string; shared: Shared; paneRef: { current: HTMLDivElement | null }; single: boolean; children: ReactNode;
 }) {
-  const { view, change, zoomBy, panBy, setCustom } = shared;
+  const { change, zoomBy, panBy, setCustom } = shared;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const at = (e: PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
@@ -187,26 +200,31 @@ function ZoomPane({ side, source, move, boxes, current, ghost, shared, paneRef, 
   };
 
   return (
-    <div className="pv__pane" ref={paneRef} tabIndex={0} role="group" onKeyDown={onKeyDown}
-      aria-label={`${side === 'old' ? 'Old' : 'New'} picture. Drag to move, scroll or pinch to zoom, plus and minus to zoom, arrow keys to move, 0 to fit.`}
+    <div className={`pv__pane${single ? ' pv__pane--single' : ''}`} ref={paneRef} tabIndex={0} role="group" onKeyDown={onKeyDown}
+      aria-label={`${name}. Drag to move, scroll or pinch to zoom, plus and minus to zoom, arrow keys to move, 0 to fit.`}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}>
-      <Stage source={source} side={side} view={view} move={move} boxes={boxes} current={current} ghost={ghost} />
-      <Labels side={side} view={view} move={move} boxes={boxes} current={current} ghost={ghost} size={size} />
+      {children}
     </div>
   );
 }
 
-export function PictureSideBySide({ old, current: newer, move, boxes, details, selected }: {
+/** The six views of a picture result (VIEW-5 to VIEW-10); documents keep Side by Side and Redline. */
+export type PictureMode = 'side' | 'overlay' | 'slider' | 'fade' | 'flicker' | 'difference';
+
+export function PictureViewer({ old, current: newer, move, boxes, details, selected, mode = 'side' }: {
   old: PictureSource; current: PictureSource; move: PictureMove; boxes: readonly PictureBox[];
   details: { readonly old: FileDetails; readonly new: FileDetails }; selected: number | undefined;
+  mode?: PictureMode;
 }) {
+  const single = mode !== 'side';
   const oldPane = useRef<HTMLDivElement>(null), newPane = useRef<HTMLDivElement>(null);
-  const pane = usePaneSize(oldPane);
+  const pane = usePaneSize(oldPane, single ? 'single' : 'side');
   const windowHeight = useWindowHeight();
   const scene = sceneBounds(old.size, newer.size, move);
   // The panes are as tall as the scene needs at their width, within a part of the window.
   const height = Math.round(Math.min(Math.max(pane.width * (scene.height / scene.width), 180), Math.max(240, windowHeight * 0.7)));
   const fit = fitView(scene, { width: pane.width, height });
+  // One view for every tab: switching tabs changes what is drawn, never where it is drawn.
   const shared = useSharedView(fit, { width: pane.width, height });
   const { view, custom, setCustom, zoomBy, change } = shared;
 
@@ -221,6 +239,9 @@ export function PictureSideBySide({ old, current: newer, move, boxes, details, s
     const inNew = now.side === 'new' ? now.box : movedBounds(m, now.box);
     change((v, f) => revealBox(v, inNew, size, f));
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A single-picture view has one stage for both pictures, so every box is drawn on it in the new picture's pixels.
+  const onNew = boxes.map((b): PictureBox => (b.side === 'new' ? b : { ...b, side: 'new', box: movedBounds(move, b.box) }));
   return (
     <div className="pv">
       <div className="pv__bar" role="toolbar" aria-label="Zoom both pictures">
@@ -240,11 +261,28 @@ export function PictureSideBySide({ old, current: newer, move, boxes, details, s
           </div>
         ))}
       </div>
-      <div className="sbs__row pv__panes" style={{ height }}>
-        {([['old', old, oldPane], ['new', newer, newPane]] as const).map(([side, source, ref]) => (
-          <ZoomPane key={side} side={side} source={source} move={move} boxes={boxes.filter((b) => b.side === side)} current={selected} ghost={ghost?.side === side ? ghost : undefined} shared={shared} paneRef={ref} size={{ width: pane.width - 1, height }} />
-        ))}
-      </div>
+      {single ? (
+        <div className="pv__panes pv__panes--single" style={{ height }}>
+          <ZoomPane name="Old and new picture" shared={shared} paneRef={oldPane} single>
+            <Layer id="old"><Stage size={old.size} side="old" view={view} move={move} current={selected}><Picture source={old} side="old" /></Stage></Layer>
+            <Layer id="new"><Stage size={newer.size} side="new" view={view} move={move} current={selected}><Picture source={newer} side="new" /></Stage></Layer>
+            <Layer id="boxes"><Stage size={newer.size} side="new" view={view} move={move} boxes={onNew} current={selected} /></Layer>
+            <Labels side="new" view={view} move={move} boxes={onNew} current={selected} ghost={undefined} size={{ width: pane.width, height }} />
+          </ZoomPane>
+        </div>
+      ) : (
+        <div className="sbs__row pv__panes" style={{ height }}>
+          {([['old', old, oldPane], ['new', newer, newPane]] as const).map(([side, source, ref]) => {
+            const mine = boxes.filter((b) => b.side === side), mirror = ghost?.side === side ? ghost : undefined;
+            return (
+              <ZoomPane key={side} name={`${side === 'old' ? 'Old' : 'New'} picture`} shared={shared} paneRef={ref} single={false}>
+                <Stage size={source.size} side={side} view={view} move={move} boxes={mine} current={selected} ghost={mirror}><Picture source={source} side={side} /></Stage>
+                <Labels side={side} view={view} move={move} boxes={mine} current={selected} ghost={mirror} size={{ width: pane.width - 1, height }} />
+              </ZoomPane>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

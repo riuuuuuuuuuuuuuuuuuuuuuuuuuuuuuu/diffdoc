@@ -653,3 +653,15 @@ kbd {
 .pic-box--ghost { border-style: dashed; }
 .pic-label--ghost { border: 1px dashed currentColor; }
 .pic-label--current { box-shadow: inset 0 0 0 2px currentColor; }
+
+/* Stage 5 Part F2: the single-picture views (overlay, slider, fade, flicker, difference). One pane holds layers as large
+   as the pane, each with its own stage; an opacity, a clip or visibility on a layer never moves a picture. */
+.pv__panes--single { display: block; }
+.pv__pane--single { height: 100%; }
+.pv__layer { position: absolute; inset: 0; pointer-events: none; }
+
+/* The tab row of a picture result: six views. Three to a row on a phone (two rows), each tab at least 44 px tall. */
+.tabs--pictures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tabs--pictures .tab { min-height: 44px; padding: 6px 8px; white-space: nowrap; }
+@media (min-width: 1280px) { .tabs--pictures { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .tabs--pictures .tab { gap: 4px; font-size: 0.85rem; } }
