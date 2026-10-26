@@ -682,3 +682,7 @@ kbd {
 @media (max-width: 480px) { .pv__controls { flex-wrap: wrap; } .pv__controls-title { flex-basis: 100%; } }
 .pv__controls .pill { gap: 6px; height: 36px; padding: 0 14px; min-height: 44px; }
 .pv__controls-value--left { text-align: left; }
+
+/* Difference (VIEW-10): the pane is black behind the picture, so a missing edge reads as no difference too. */
+.pv__pane--single:has([data-layer='difference']) { background: #000; }
+.pv__status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 12px; text-align: center; color: var(--muted); pointer-events: none; }

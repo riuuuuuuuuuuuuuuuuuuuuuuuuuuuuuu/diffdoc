@@ -11,7 +11,7 @@ import {
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
 import { canvasRatioMove } from './pictureGeometry.ts';
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, RedlineIcon, ShieldIcon, SliderIcon } from './icons.tsx';
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, DifferenceIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, RedlineIcon, ShieldIcon, SliderIcon } from './icons.tsx';
 
 export type Shown = Extract<RunOutcome, { kind: 'result' }>;
 
@@ -27,7 +27,8 @@ const DOCUMENT_TABS: TabEntry[] = [SIDE_TAB, { id: 'redline', name: 'Redline', i
 const PICTURE_TABS: TabEntry[] = [SIDE_TAB, { id: 'overlay', name: 'Overlay', icon: <OverlayIcon /> },
   { id: 'slider', name: 'Slider', icon: <SliderIcon /> },
   { id: 'fade', name: 'Fade', icon: <FadeIcon /> },
-  { id: 'flicker', name: 'Flicker', icon: <FlickerIcon /> }];
+  { id: 'flicker', name: 'Flicker', icon: <FlickerIcon /> },
+  { id: 'difference', name: 'Difference', icon: <DifferenceIcon /> }];
 
 /** SPEC section 2: the type as a symbol as well as a colour. */
 const SYMBOL: Record<ChangeCard['type'], string> = { Added: '+', Removed: '−', Modified: '~' };
@@ -448,7 +449,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
   };
 
   const pictureView = isPicture && pictures && (
-    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' ? 'side' : tab}
+    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' ? 'side' : tab} cutoff={cutoffAt(position)}
       move={given.pictures?.toNew ?? canvasRatioMove(pictures.old.size, pictures.new.size)} />
   );
 
