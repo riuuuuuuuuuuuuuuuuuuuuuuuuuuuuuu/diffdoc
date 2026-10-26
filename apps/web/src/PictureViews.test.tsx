@@ -342,6 +342,18 @@ describe('Difference (VIEW-10)', () => {
     expect(pixels()[4]).toBe(100);
   });
 
+  it('keeps its size when the sensitivity changes: the canvas is never left 0 x 0', async () => {
+    const { container, rerender } = render(viewer('difference', { cutoff: 0.1235 }));
+    await settle();
+    const canvas = () => container.querySelector<HTMLCanvasElement>('[data-layer="difference"] canvas')!;
+    expect([canvas().width, canvas().height]).toEqual([2, 1]);
+    for (const cutoff of [0.5, 0.05, 0.3, 0.1235]) {
+      rerender(viewer('difference', { cutoff }));
+      await settle();
+      expect([canvas().width, canvas().height]).toEqual([2, 1]);
+    }
+  });
+
   it('keeps the map when the tab is left, so it opens at once on return', async () => {
     const { rerender } = render(viewer('difference'));
     await settle();

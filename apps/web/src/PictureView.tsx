@@ -21,7 +21,12 @@ function RasterCanvas({ raster, size, label }: { raster: Raster; size: Size; lab
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current;
-    el?.getContext('2d')?.putImageData(new ImageData(raster.data as Uint8ClampedArray<ArrayBuffer>, raster.width, raster.height), 0, 0);
+    if (!el) return;
+    // The size is set here, not left to the width attribute: the cleanup below makes the canvas 0 x 0, and React does not
+    // set an attribute again when the new raster has the same size (the sensitivity slider gives Difference such a raster).
+    el.width = raster.width;
+    el.height = raster.height;
+    el.getContext('2d')?.putImageData(new ImageData(raster.data as Uint8ClampedArray<ArrayBuffer>, raster.width, raster.height), 0, 0);
     return () => { if (el) { el.width = 0; el.height = 0; } };
   }, [raster]);
   return <canvas ref={canvas} width={raster.width} height={raster.height} style={{ width: size.width, height: size.height }} role="img" aria-label={label} />;
