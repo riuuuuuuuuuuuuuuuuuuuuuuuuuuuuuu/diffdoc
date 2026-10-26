@@ -1,13 +1,13 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-25): Part F1 done, review fixes made (SPEC decision 125), waiting for review. Part F2 not started.**
+**State (2026-10-26): Part F2 done (SPEC decision 126), waiting for review: Overlay, Slider, Fade, Flicker and Difference, one shared view, six tabs. Part F1 done and reviewed (decision 125). Stage 6 not started.**
 Part F is split in two. **F1** (done): the picture view, first half: Side by Side
 with fit to pane, one shared zoom and pan (wheel, drag, pinch, keys, buttons),
 numbered boxes, selecting a change (card, Previous, Next), no Redline for
 pictures, upright pixels for oriented files, memory (PRV-6), the page-height fix
 for picture results, the development `?pictures` switch and worker entry
-removed. SPEC decisions 118 to 123. **F2** (not started): Overlay, slider, fade,
-flicker and difference, built on the F1 view (two sources, a move, a box list).
+removed. SPEC decisions 118 to 123. **F2** (done, decision 126): Overlay, slider, fade,
+flicker and difference, built on the F1 view (two sources, a move, a box list). Difference is built in the web app, not from an engine picture (126h). Tests after F2: 415 engine and script, 91 web.
 Tests after F1: 405 engine and script, 42 web. After the review fixes (decision 125: selection at the fit, label placement,
 page scroll, phone layout, the tall page of documents): 59 web.
 Engine fix after F1 (2026-10-25, SPEC decision 124): pictures of different sizes
