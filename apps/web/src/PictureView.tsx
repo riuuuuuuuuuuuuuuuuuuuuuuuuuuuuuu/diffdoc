@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { Box, FileDetails, PictureMove, Raster, Size } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
-import { FileIcon, MinusIcon, PlusIcon, ResetIcon } from './icons.tsx';
+import { ChevronsIcon, FileIcon, MinusIcon, PlusIcon, ResetIcon } from './icons.tsx';
 import { LABEL_HEIGHT, fitView, sceneBounds, sideMatrix, sideScale, counterpart, movedBounds, paneRect, placeLabels, revealBox, zoomAbout, type Pane, type Side, type View } from './pictureGeometry.ts';
 
 /**
@@ -208,13 +208,54 @@ function ZoomPane({ name, shared, paneRef, single, children }: {
   );
 }
 
+/**
+ * The slider's divider: drag it with a mouse or a finger, or move it with the left and right arrow keys when it has
+ * the focus (Shift for a bigger step; Home and End for the ends). It is a child of the pane, so it stops the pane's
+ * own drag and keys from also moving the picture.
+ */
+function Divider({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const set = (v: number) => onChange(Math.min(100, Math.max(0, v)));
+  const dragging = useRef(false);
+  const fromPointer = (e: PointerEvent) => {
+    const r = e.currentTarget.parentElement!.getBoundingClientRect();
+    if (r.width > 0) set(((e.clientX - r.left) / r.width) * 100);
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const step = e.shiftKey ? DIVIDER_BIG_STEP : DIVIDER_STEP;
+    const next = e.key === 'ArrowLeft' ? value - step : e.key === 'ArrowRight' ? value + step : e.key === 'Home' ? 0 : e.key === 'End' ? 100 : undefined;
+    if (next === undefined) return;
+    e.preventDefault();
+    e.stopPropagation();
+    set(next);
+  };
+  return (
+    <div className="pv__divider" role="slider" tabIndex={0} style={{ left: `${value}%` }} aria-orientation="horizontal"
+      aria-label="Divider between the old picture on the left and the new picture on the right"
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)} aria-valuetext={`${Math.round(value)}% of the way across`}
+      onKeyDown={onKeyDown}
+      onPointerDown={(e) => { e.stopPropagation(); dragging.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); fromPointer(e); }}
+      onPointerMove={(e) => { if (dragging.current) { e.stopPropagation(); fromPointer(e); } }}
+      onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }}>
+      <span className="pv__knob" aria-hidden="true"><ChevronsIcon /></span>
+    </div>
+  );
+}
+
 /** Overlay (VIEW-6): the new picture over the old one at a fixed blend. */
 export const OVERLAY_BLEND = 0.5;
 
+/** Slider (VIEW-7): where the divider starts, in percent of the pane's width. It never moves by itself. */
+export const DIVIDER_START = 50;
+const DIVIDER_STEP = 1;
+const DIVIDER_BIG_STEP = 10;
+
 type LayerStyles = { readonly old: CSSProperties | undefined; readonly new: CSSProperties | undefined };
 
-function layerStyles(mode: PictureMode): LayerStyles {
+function layerStyles(mode: PictureMode, divider: number): LayerStyles {
   switch (mode) {
+    // Old on the left of the divider, new on the right, as in Side by Side. The clip is the pane's, so zoom and pan do not move it.
+    case 'slider': return { old: undefined, new: { clipPath: `inset(0 0 0 ${divider}%)` } };
     case 'overlay': return { old: undefined, new: { opacity: OVERLAY_BLEND } };
     default: return { old: undefined, new: undefined };
   }
@@ -236,6 +277,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
   // The panes are as tall as the scene needs at their width, within a part of the window.
   const height = Math.round(Math.min(Math.max(pane.width * (scene.height / scene.width), 180), Math.max(240, windowHeight * 0.7)));
   const fit = fitView(scene, { width: pane.width, height });
+  const [divider, setDivider] = useState(DIVIDER_START);
   // One view for every tab: switching tabs changes what is drawn, never where it is drawn.
   const shared = useSharedView(fit, { width: pane.width, height });
   const { view, custom, setCustom, zoomBy, change } = shared;
@@ -253,7 +295,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What each layer of a single-picture view shows. Only opacity, visibility and clipping change: the pictures stay where they are.
-  const layers = layerStyles(mode);
+  const layers = layerStyles(mode, divider);
   // A single-picture view has one stage for both pictures, so every box is drawn on it in the new picture's pixels.
   const onNew = boxes.map((b): PictureBox => (b.side === 'new' ? b : { ...b, side: 'new', box: movedBounds(move, b.box) }));
   return (
@@ -282,6 +324,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
             <Layer id="new" style={layers.new}><Stage size={newer.size} side="new" view={view} move={move} current={selected}><Picture source={newer} side="new" /></Stage></Layer>
             <Layer id="boxes"><Stage size={newer.size} side="new" view={view} move={move} boxes={onNew} current={selected} /></Layer>
             <Labels side="new" view={view} move={move} boxes={onNew} current={selected} ghost={undefined} size={{ width: pane.width, height }} />
+            {mode === 'slider' && <Divider value={divider} onChange={setDivider} />}
           </ZoomPane>
         </div>
       ) : (

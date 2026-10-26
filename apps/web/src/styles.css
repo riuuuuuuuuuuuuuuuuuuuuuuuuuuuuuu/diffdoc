@@ -665,3 +665,10 @@ kbd {
 .tabs--pictures .tab { min-height: 44px; padding: 6px 8px; white-space: nowrap; }
 @media (min-width: 1280px) { .tabs--pictures { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .tabs--pictures .tab { gap: 4px; font-size: 0.85rem; } }
+
+/* Slider (VIEW-7): a handle at least 44 px wide to touch, a thin line, and a knob. */
+.pv__divider { position: absolute; top: 0; bottom: 0; width: 44px; margin-left: -22px; display: flex; align-items: center; justify-content: center; cursor: ew-resize; touch-action: none; pointer-events: auto; }
+.pv__divider::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
+.pv__knob { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); color: var(--primary); border: 2px solid var(--primary); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+.pv__divider:focus-visible { outline: none; }
+.pv__divider:focus-visible .pv__knob { box-shadow: var(--focus); }

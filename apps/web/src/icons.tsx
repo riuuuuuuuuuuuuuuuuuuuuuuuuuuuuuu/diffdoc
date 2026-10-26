@@ -106,3 +106,10 @@ export const ResetIcon = () => <Icon size={16}><path d="M4 9V4h5M20 9V4h-5M4 15v
 export const OverlayIcon = () => (
   <Icon><rect x="3" y="3" width="13" height="13" rx="2" /><rect x="8" y="8" width="13" height="13" rx="2" /></Icon>
 );
+
+export const SliderIcon = () => (
+  <Icon><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M12 4v16" /><path d="M9 10l-2 2 2 2" /><path d="M15 10l2 2-2 2" /></Icon>
+);
+export const ChevronsIcon = () => (
+  <Icon size={16}><path d="M8 7l-5 5 5 5" /><path d="M16 7l5 5-5 5" /></Icon>
+);
