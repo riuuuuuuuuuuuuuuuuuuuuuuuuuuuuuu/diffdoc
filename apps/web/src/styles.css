@@ -624,7 +624,9 @@ kbd {
 .pv__bar .pill { gap: 6px; height: 34px; padding: 0 12px; }
 .pv__zoom { min-width: 3.5em; text-align: center; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .pv__bar .pill:last-child { margin-left: auto; }
-.pv__pane { position: relative; overflow: hidden; min-width: 0; background: var(--bg); touch-action: none; cursor: grab; }
+/* No text selection in a pane (Part G1, SPEC decision 127): a mouse drag there used to select the stage, and a later drag
+   that began inside the selection became the browser's own drag of the selected picture, which stopped the pan. */
+.pv__pane { position: relative; overflow: hidden; min-width: 0; background: var(--bg); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
 .pv__pane:first-child { border-right: 1px solid var(--border); }
 .pv__pane:focus-visible { outline: none; box-shadow: inset var(--focus); }
 .pv__stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }

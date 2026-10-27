@@ -77,6 +77,22 @@ and CMYK are reported, not judged. With timing it also decodes 12 MP and
 50 MP JPEG and WebP files and reduces a 63 MP picture in the worker (about a
 minute more). It exits with code 1 if a check fails.
 
+## Dragging the pictures
+
+`picture-drag.mjs` (Stage 5 Part G1, SPEC Stage 5 decision 127) drags the
+pictures with the mouse in Overlay and in Side by Side of the built site:
+small and large drags in four directions, twice. Each drag must move both
+pictures by the whole distance, and the pane must see no `selectstart`,
+`dragstart` or `pointercancel`, with no picture in the page selection. Before
+the fix, a drag selected the stage and a later drag became the browser's own
+drag of the selected picture, which stopped the picture after 10 px.
+
+    npm run build
+    node tools/browser-checks/picture-drag.mjs      # img-26 and img-02
+    node tools/browser-checks/picture-drag.mjs answer-key/pairs::img-05-shifted
+
+It exits with code 1 if a check fails.
+
 ## Generated files
 
 `make-pdfs.ts` writes four PDF pairs to `tools/browser-checks/pairs/`: a
