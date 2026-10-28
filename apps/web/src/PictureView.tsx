@@ -306,7 +306,14 @@ function useDifference(active: boolean, old: PictureSource, current: PictureSour
   return found === 'failed' ? found : fresh;
 }
 
-type LayerStyles = { readonly old: CSSProperties | undefined; readonly new: CSSProperties | undefined };
+/**
+ * Difference of two pictures of different pixel sizes (SPEC decision 128(a)): one picture is scaled by the browser to
+ * the other's size, so edges can show faint lines the comparison itself does not count. Shown above the picture, only then.
+ */
+export const DIFFERENT_SIZES_NOTE = 'The two files have different sizes, so some faint lines along edges may not be real changes.';
+const sameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
+
+type LayerStyles ={ readonly old: CSSProperties | undefined; readonly new: CSSProperties | undefined };
 
 function layerStyles(mode: PictureMode, divider: number, fade: number, showNew: boolean): LayerStyles {
   switch (mode) {
@@ -394,6 +401,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
           <span className="pv__controls-value pv__controls-value--left">Showing the {flicker.showNew ? 'new' : 'old'} picture</span>
         </div>
       )}
+      {mode === 'difference' && !sameSize(old.size, newer.size) && <p className="pv__note" role="note">{DIFFERENT_SIZES_NOTE}</p>}
       <div className="sbs__row sbs__heads">
         {([['old', old, details.old], ['new', newer, details.new]] as const).map(([side, source, d]) => (
           <div key={side} className="pane-head">

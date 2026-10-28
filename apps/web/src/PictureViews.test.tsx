@@ -364,6 +364,51 @@ describe('Difference (VIEW-10)', () => {
     }
   });
 
+  describe('the note for pictures of different sizes (decision 128(a))', () => {
+    const NOTE = 'The two files have different sizes, so some faint lines along edges may not be real changes.';
+    const bigger: PictureSource = { name: 'new.png', size: { width: 1600, height: 1200 }, url: 'blob:new' };
+
+    it('says so above the picture, as a note a screen reader reads, and leaves the picture, the boxes and the controls in place', async () => {
+      const plain = render(viewer('difference'));
+      await settle();
+      const height = plain.container.querySelector<HTMLElement>('.pv__panes')!.style.height;
+      plain.unmount();
+      const { container } = render(viewer('difference', { current: bigger }));
+      await settle();
+      const note = screen.getByRole('note');
+      expect(note.textContent).toBe(NOTE);
+      // Above the picture: the note comes before the panes, after the zoom bar, and is not inside the pane.
+      const panes = container.querySelector('.pv__panes')!;
+      expect(note.compareDocumentPosition(panes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(container.querySelector('.pv__bar')!.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(panes.contains(note)).toBe(false);
+      // The picture, the boxes and the controls are all still there, and the pane keeps its height.
+      expect(container.querySelector('[data-layer="difference"] canvas')).not.toBeNull();
+      expect(container.querySelectorAll('.pic-box')).toHaveLength(1);
+      for (const name of ['Zoom out', 'Zoom in']) expect(screen.getByRole('button', { name })).not.toBeNull();
+      expect(container.querySelector<HTMLElement>('.pv__panes')!.style.height).toBe(height);
+    });
+
+    it('is not shown when the two pictures have the same size', async () => {
+      render(viewer('difference'));
+      await settle();
+      expect(screen.queryByRole('note')).toBeNull();
+      expect(screen.queryByText(NOTE)).toBeNull();
+    });
+
+    it('is shown only in Difference, and for width or height alone', async () => {
+      const { rerender } = render(viewer('overlay', { current: bigger }));
+      expect(screen.queryByRole('note')).toBeNull();
+      for (const size of [{ width: 800, height: 601 }, { width: 799, height: 600 }]) {
+        rerender(viewer('difference', { current: { name: 'new.png', size, url: 'blob:new' } }));
+        await settle();
+        expect(screen.getByRole('note').textContent).toBe(NOTE);
+      }
+      rerender(viewer('side', { current: bigger }));
+      expect(screen.queryByRole('note')).toBeNull();
+    });
+  });
+
   it('keeps the map when the tab is left, so it opens at once on return', async () => {
     const { rerender } = render(viewer('difference'));
     await settle();
