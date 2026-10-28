@@ -49,6 +49,13 @@ export const ALIGN_SAME_PX = 0.5;
 /** Scale range: 1 / ALIGN_MAX_SCALE to ALIGN_MAX_SCALE, so 50% to 200% (plan 3.8). */
 export const ALIGN_MAX_SCALE = 2;
 
+/**
+ * With different canvas sizes, a band this many pixels wide along each picture's edges is not compared (SPEC
+ * decision 129): the frame line of a crop. Never more than EDGE_BAND_SHARE of the shortest side, rounded down.
+ */
+export const EDGE_BAND_PX = 4;
+export const EDGE_BAND_SHARE = 0.02;
+
 /** Pictures narrower or lower than this are not aligned: too little to go on. */
 export const ALIGN_MIN_SIDE_PX = 32;
 

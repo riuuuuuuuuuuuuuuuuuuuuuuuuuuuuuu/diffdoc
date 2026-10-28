@@ -18,6 +18,10 @@
 // - Through the alignment (Part D, align.ts): when the new picture was
 //   shifted, scaled or turned, it is sampled through that move instead, and
 //   only the old-frame pixels it covers are compared (decision 95).
+// - Edge band (decision 129): when the canvas sizes differ, with or without a
+//   move, pixels within EDGE_BAND_PX of either picture's edge are not compared
+//   either, so the frame line of a crop is not an area. `Frame.edge` carries
+//   the real sizes, so this holds on the matched copies too.
 // - Transparency (decision 97): both pixels are blended over white and over
 //   black, and the larger difference counts.
 // - The measure (decision 100): the brightness-weighted YIQ distance, 0 for
@@ -33,8 +37,9 @@
 //   leaves along edges are not changes. Known limit: in a resampled picture an
 //   edit less than three pixels wide is not found either.
 
-import type { Box, Raster } from '../../model/file.ts';
+import type { Box, Raster, Size } from '../../model/file.ts';
 import type { Similarity } from './align.ts';
+import { EDGE_BAND_PX, EDGE_BAND_SHARE } from './settings.ts';
 
 /** The YIQ weights and conversion of decision 100. */
 const WY = 0.5053, WI = 0.299, WQ = 0.1957;
@@ -119,6 +124,24 @@ export interface Frame {
    * tolerance; kept with the comparison so the slider gives the same areas.
    */
   readonly matched?: MatchedPictures;
+  /** The band along both pictures' edges that is not compared, when the canvas sizes differ (decision 129). */
+  readonly edge?: EdgeBand;
+}
+
+export interface EdgeBand {
+  /** Width in each picture's own pixels. */
+  readonly px: number;
+  /** The two pictures' own sizes, kept here because the matched copies both have the old one's. */
+  readonly old: Size;
+  readonly new: Size;
+}
+
+/** The edge band for two canvas sizes, or undefined when they are equal or the band rounds to nothing. */
+function edgeBand(oldPicture: Raster, newPicture: Raster): EdgeBand | undefined {
+  const { width: W, height: H } = oldPicture, { width: w, height: h } = newPicture;
+  if (W === w && H === h) return undefined;
+  const px = Math.floor(Math.min(EDGE_BAND_PX, EDGE_BAND_SHARE * Math.min(W, H, w, h)));
+  return px > 0 ? { px, old: { width: W, height: H }, new: { width: w, height: h } } : undefined;
 }
 
 export interface MatchedPictures {
@@ -140,23 +163,34 @@ export function frameAlong(oldPicture: Raster, newPicture: Raster, toNew: Simila
   const x1 = Math.min(oldPicture.width, Math.ceil(Math.max(...corners.map((c) => c[0])) + 0.5));
   const y1 = Math.min(oldPicture.height, Math.ceil(Math.max(...corners.map((c) => c[1])) + 0.5));
   const covered = { x: x0, y: y0, width: Math.max(0, x1 - x0), height: Math.max(0, y1 - y0) };
-  return { scale: 1 / Math.sqrt(d), covered, toNew };
+  const edge = edgeBand(oldPicture, newPicture);
+  return { scale: 1 / Math.sqrt(d), covered, toNew, ...(edge ? { edge } : {}) };
 }
 
 /** True when the new picture is not compared pixel to pixel: brought to the old frame or moved (decision 102). */
 export const resampled = (frame: Frame, oldPicture: Raster, newPicture: Raster) =>
   frame.matched !== undefined || frame.toNew !== undefined || oldPicture.width !== newPicture.width || oldPicture.height !== newPicture.height;
 
-/** Which old-frame pixels are compared (decision 95): inside `covered`, and, through a move, landing inside the new picture. */
+/**
+ * Which old-frame pixels are compared (decision 95): inside `covered`, and, through a move, landing inside the
+ * new picture. With an edge band (decision 129), also outside the band of the old picture and of the new one.
+ */
 export function comparedPixels(frame: Frame, newPicture: Raster): (x: number, y: number) => boolean {
   const { x: cx, y: cy, width: cw, height: ch } = frame.covered;
-  const t = frame.toNew;
-  if (!t) return (x, y) => x >= cx && y >= cy && x < cx + cw && y < cy + ch;
-  const { width: w, height: h } = newPicture;
+  const t = frame.toNew, edge = frame.edge, e = edge?.px ?? 0;
+  const inBand = (x: number, y: number) => edge !== undefined && (x < e || y < e || x >= edge.old.width - e || y >= edge.old.height - e);
+  if (!t) {
+    if (!edge) return (x, y) => x >= cx && y >= cy && x < cx + cw && y < cy + ch;
+    // The new picture's own pixels, by the canvas ratio.
+    const inverse = 1 / frame.scale, { width: w, height: h } = edge.new;
+    return (x, y) => x >= cx && y >= cy && x < cx + cw && y < cy + ch && !inBand(x, y)
+      && (x + 0.5) * inverse >= e && (y + 0.5) * inverse >= e && (x + 0.5) * inverse <= w - e && (y + 0.5) * inverse <= h - e;
+  }
+  const { width: w, height: h } = edge?.new ?? newPicture;
   return (x, y) => {
-    if (x < cx || y < cy || x >= cx + cw || y >= cy + ch) return false;
+    if (x < cx || y < cy || x >= cx + cw || y >= cy + ch || inBand(x, y)) return false;
     const qx = t.a * (x + 0.5) - t.b * (y + 0.5) + t.tx, qy = t.b * (x + 0.5) + t.a * (y + 0.5) + t.ty;
-    return qx >= 0.5 && qy >= 0.5 && qx <= w - 0.5 && qy <= h - 0.5;
+    return qx >= 0.5 + e && qy >= 0.5 + e && qx <= w - 0.5 - e && qy <= h - 0.5 - e;
   };
 }
 
@@ -164,6 +198,7 @@ export function frameFor(oldPicture: Raster, newPicture: Raster): Frame {
   const { width: w, height: h } = oldPicture;
   if (newPicture.width === w && newPicture.height === h) return { scale: 1, covered: { x: 0, y: 0, width: w, height: h } };
   const scale = Math.min(w / newPicture.width, h / newPicture.height);
+  const edge = edgeBand(oldPicture, newPicture);
   return {
     scale,
     covered: {
@@ -171,6 +206,7 @@ export function frameFor(oldPicture: Raster, newPicture: Raster): Frame {
       width: Math.max(1, Math.min(w, Math.round(newPicture.width * scale))),
       height: Math.max(1, Math.min(h, Math.round(newPicture.height * scale))),
     },
+    ...(edge ? { edge } : {}),
   };
 }
 

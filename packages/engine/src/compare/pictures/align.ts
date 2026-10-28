@@ -19,7 +19,9 @@
 //   worst ALIGN_TRIM_SHARE of them, so a real edit does not pull the estimate.
 // - Accept or reject: the transform is used only if, at the cut-off, it
 //   leaves at most ALIGN_ACCEPT_SHARE of the changed-pixel share of the
-//   overlap that no transform leaves. Otherwise there is no move and the
+//   overlap that no transform leaves, with the 3 × 3 tolerance or, when the
+//   tolerance hides most of a sub-pixel offset, without it on both sides
+//   (SPEC decision 129). Otherwise there is no move and the
 //   differences are areas. A transform within ALIGN_SAME_PX of no move at
 //   every corner is no move either, so nothing is resampled for nothing.
 
@@ -655,7 +657,14 @@ export function align(oldPicture: Raster, newPicture: Raster, options: AlignOpti
 
   const after = changedShare(old, best.now, best.s, options.cut, true);
   checkCancel();
-  if (after > ALIGN_ACCEPT_SHARE * before) return undefined;
+  if (after > ALIGN_ACCEPT_SHARE * before) {
+    // The tolerance can hide most of a sub-pixel offset already, so the shares are also judged without it
+    // (decision 129). For equal sizes `before` has no tolerance, so this never accepts more there.
+    const beforeRaw = changedShare(old, framed, IDENTITY, options.cut, false);
+    const afterRaw = changedShare(old, best.now, best.s, options.cut, false);
+    checkCancel();
+    if (!(afterRaw <= ALIGN_ACCEPT_SHARE * beforeRaw)) return undefined;
+  }
 
   // What the move adds to the winning frame (plan 3.8): scale left over after the frame.
   const size = sizeOf(toNew);
