@@ -387,6 +387,11 @@ button.dropzone:disabled { cursor: progress; }
 .change__where { color: var(--subtle); font-size: 0.82rem; overflow-wrap: anywhere; }
 /* Style and formatting changes: what changed, since the document view draws no mark (3.2). */
 .change__detail { grid-column: 2; color: var(--text); font-size: 0.82rem; overflow-wrap: anywhere; }
+/* Decision 128(c): several Metadata changed cards are one row that opens to its fields, indented under it. */
+.change-group__head { grid-template-columns: 26px minmax(0, 1fr) auto; }
+.change-group__head .change__where { grid-column: 2; }
+.change-group__toggle { grid-column: 3; grid-row: 1 / span 2; align-self: center; display: inline-flex; color: var(--subtle); }
+.change-group__fields { margin: 0; padding: 0 0 0 20px; list-style: none; }
 
 .symbol {
   display: inline-flex;

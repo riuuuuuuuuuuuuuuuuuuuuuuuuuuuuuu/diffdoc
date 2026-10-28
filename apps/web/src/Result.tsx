@@ -374,6 +374,66 @@ function FileDetailsPanel({ shown }: { shown: Shown }) {
   );
 }
 
+/** One card in the change list (RES-2). `index` is its place among all the changes, which Previous and Next count. */
+function ChangeButton({ card, index, current, go }: { card: ChangeCard; index: number; current: number | undefined; go: (index: number) => void }) {
+  // A Metadata changed card names its field (decision 93), so the fields of a group can be told apart.
+  const detail = card.label === 'Metadata changed' ? card.detail.property : explain(card);
+  return (
+    <button type="button" className={`change${current === index ? ' change--current' : ''}`} data-change={index}
+      aria-current={current === index ? 'true' : undefined} onClick={() => go(index)}>
+      <span className={`symbol symbol--${card.type.toLowerCase()}`} aria-hidden="true">{SYMBOL[card.type]}</span>
+      <span className="visually-hidden">{card.type}: </span>
+      <span className="change__label">{card.label}</span>
+      <span className="change__where">{cardWhere(card)}</span>
+      {detail && <span className="change__detail">{detail}</span>}
+      {isArea(card) && <Crops card={card} />}
+    </button>
+  );
+}
+
+type ListRow = { kind: 'card'; index: number } | { kind: 'group'; first: number; count: number };
+
+/**
+ * The rows of the change list. Two or more Metadata changed cards next to each other in one group (decision 93) are one
+ * row (decision 128(c), RES-4): grouping is display only, so the summary and Previous and Next still count each card (section 4).
+ */
+export function listRows(changes: readonly ChangeCard[]): ListRow[] {
+  const rows: ListRow[] = [];
+  for (let k = 0; k < changes.length; k++) {
+    let end = k + 1;
+    if (changes[k]!.label === 'Metadata changed') {
+      while (end < changes.length && changes[end]!.label === 'Metadata changed' && changes[end]!.group === changes[k]!.group) end++;
+    }
+    if (end - k >= 2) { rows.push({ kind: 'group', first: k, count: end - k }); k = end - 1; }
+    else rows.push({ kind: 'card', index: k });
+  }
+  return rows;
+}
+
+/** The grouped Metadata changed row: one button that opens and closes the list of its fields. It opens by itself when Previous or Next reaches one of them. */
+function MetadataGroup({ first, count, changes, current, go }: { first: number; count: number; changes: readonly ChangeCard[]; current: number | undefined; go: (index: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const inside = current !== undefined && current >= first && current < first + count;
+  useEffect(() => { if (inside) setOpen(true); }, [inside, current]);
+  const card = changes[first]!, id = `metadata-group-${first}`;
+  return (
+    <li className="change-group">
+      <button type="button" className={`change change-group__head${inside && !open ? ' change--current' : ''}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen((was) => !was)}>
+        <span className={`symbol symbol--${card.type.toLowerCase()}`} aria-hidden="true">{SYMBOL[card.type]}</span>
+        <span className="visually-hidden">{card.type}: </span>
+        <span className="change__label">Metadata changed · {count} fields</span>
+        <span className="change__where">{cardWhere(card)}</span>
+        <span className="change-group__toggle" aria-hidden="true">{open ? <ChevronUpIcon /> : <ChevronDownIcon />}</span>
+      </button>
+      <ol id={id} className="change-group__fields" hidden={!open}>
+        {Array.from({ length: count }, (_, j) => first + j).map((k) => (
+          <li key={k}><ChangeButton card={changes[k]!} index={k} current={current} go={go} /></li>
+        ))}
+      </ol>
+    </li>
+  );
+}
+
 /** The numbered boxes of the area cards (IMG-3): Area removed on the old picture, Area added and Area changed on the new one. */
 function pictureBoxes(changes: readonly ChangeCard[]): PictureBox[] {
   return changes.flatMap((card, id) => (isArea(card)
@@ -441,7 +501,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
       const box = viewer.current?.getBoundingClientRect(), panes = viewer.current?.querySelector('.pv__panes')?.getBoundingClientRect();
       if (box && panes && (box.top < 0 || panes.bottom > window.innerHeight)) viewer.current?.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
     } else {
-      list.current?.children[current]?.scrollIntoView({ block: 'nearest' });
+      list.current?.querySelector(`[data-change="${current}"]`)?.scrollIntoView({ block: 'nearest' });
     }
   }, [current, tab, changes]);
 
@@ -530,19 +590,11 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
             <h2 id="changes-title">Changes</h2>
             {slider}
             <ol ref={list} className={`changes__list${isPicture ? ' changes__list--pictures' : ''}`}>
-              {changes.map((card, k) => (
-                <li key={k}>
-                  <button type="button" className={`change${current === k ? ' change--current' : ''}`}
-                    aria-current={current === k ? 'true' : undefined} onClick={() => go(k)}>
-                    <span className={`symbol symbol--${card.type.toLowerCase()}`} aria-hidden="true">{SYMBOL[card.type]}</span>
-                    <span className="visually-hidden">{card.type}: </span>
-                    <span className="change__label">{card.label}</span>
-                    <span className="change__where">{cardWhere(card)}</span>
-                    {explain(card) && <span className="change__detail">{explain(card)}</span>}
-                    {isArea(card) && <Crops card={card} />}
-                  </button>
-                </li>
-              ))}
+              {listRows(changes).map((row) => (row.kind === 'card' ? (
+                <li key={row.index}><ChangeButton card={changes[row.index]!} index={row.index} current={current} go={go} /></li>
+              ) : (
+                <MetadataGroup key={`group-${row.first}`} first={row.first} count={row.count} changes={changes} current={current} go={go} />
+              )))}
             </ol>
             <FileDetailsPanel shown={shown} />
           </aside>

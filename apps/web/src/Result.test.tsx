@@ -279,6 +279,71 @@ describe('move amounts and sizes on the whole-file cards (decisions 109 and 128(
   });
 });
 
+describe('Metadata changed cards as one grouped row (decisions 93 and 128(c), RES-4)', () => {
+  type Group = NonNullable<ChangeCard['group']>;
+  const G1 = 'metadata' as unknown as Group, G2 = 'other' as unknown as Group;
+  const meta = (property: string, group: Group = G1): ChangeCard => ({ type: 'Modified', label: 'Metadata changed', contentType: 'Metadata', significance: 'Minor', location: { kind: 'wholeFile' }, oldValue: 'a', detail: { property }, group } as ChangeCard);
+  const five = (): Shown => ({ ...areaResult(), changes: [
+    { type: 'Modified', label: 'Dimensions changed', contentType: 'Metadata', significance: 'Major', location: { kind: 'wholeFile' }, oldValue: '800 × 600', newValue: '600 × 800' },
+    meta('Make'), meta('Model'), meta('DateTimeOriginal'),
+    { type: 'Modified', label: 'Image rotated', contentType: 'Image', significance: 'Major', location: { kind: 'wholeFile' }, detail: { degrees: 90, direction: 'clockwise' } },
+  ] });
+  const head = () => screen.getByRole('button', { name: /Metadata changed · 3 fields/ });
+  const fields = () => document.getElementById(head().getAttribute('aria-controls')!)!;
+  const where = () => document.querySelector('.stepper__where')!.textContent;
+
+  it('shows the three fields as one closed row with the count, and the summary still counts every card', () => {
+    show(five());
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    expect(within(head()).getByText('Whole file')).toBeTruthy();
+    expect(fields().hidden).toBe(true);
+    expect(screen.getByText('5 changes detected')).toBeTruthy();
+    expect(where()).toBe('5 changes');
+    // The rows of the list: Dimensions, the group, Image rotated.
+    const list = screen.getByRole('complementary', { name: 'Changes' }).querySelector('ol')!;
+    expect([...list.children].map((li) => li.querySelector('.change__label')?.textContent)).toEqual(['Dimensions changed', 'Metadata changed · 3 fields', 'Image rotated']);
+  });
+
+  it('opens to the fields, each a button that names its field, reachable by keyboard and screen reader', () => {
+    show(five());
+    fireEvent.click(head());
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(fields().hidden).toBe(false);
+    const buttons = within(fields()).getAllByRole('button');
+    expect(buttons.map((b) => b.querySelector('.change__detail')?.textContent)).toEqual(['Make', 'Model', 'DateTimeOriginal']);
+    for (const b of buttons) expect(b.tabIndex).toBe(0);
+    fireEvent.click(buttons[1]!);
+    expect(buttons[1]!.getAttribute('aria-current')).toBe('true');
+    expect(where()).toBe('Change 3 of 5');
+    fireEvent.click(head());
+    expect(fields().hidden).toBe(true);
+  });
+
+  it('Next and Previous go through every field, opening the row, and keep "Change N of M" right', () => {
+    show(five());
+    const next = screen.getByRole('button', { name: /Next/ }), previous = screen.getByRole('button', { name: /Previous/ });
+    fireEvent.click(next);
+    expect(where()).toMatch(/^Change 1 of 5/);
+    expect(fields().hidden).toBe(true);
+    fireEvent.click(next);
+    expect(where()).toBe('Change 2 of 5');
+    expect(fields().hidden).toBe(false); // opened by itself
+    expect(within(fields()).getAllByRole('button')[0]!.getAttribute('aria-current')).toBe('true');
+    fireEvent.click(next); fireEvent.click(next); fireEvent.click(next);
+    expect(where()).toBe('Change 5 of 5: Image rotated, 90° clockwise');
+    fireEvent.click(previous);
+    expect(where()).toBe('Change 4 of 5');
+    expect(within(fields()).getAllByRole('button')[2]!.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('a single Metadata changed card stays a card of its own, naming its field; cards of different groups are not joined', () => {
+    show({ ...areaResult(), changes: [meta('Make'), meta('Model', G2)] });
+    expect(screen.queryByRole('button', { name: /fields/ })).toBeNull();
+    const list = screen.getByRole('complementary', { name: 'Changes' }).querySelector('ol')!;
+    expect(within(list).getAllByRole('button').map((b) => b.querySelector('.change__detail')?.textContent)).toEqual(['Make', 'Model']);
+  });
+});
+
 describe('selecting a change in the picture view (NAV-1 to NAV-3, Stage 5 Part F1)', () => {
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
   Element.prototype.scrollIntoView ??= () => {};
