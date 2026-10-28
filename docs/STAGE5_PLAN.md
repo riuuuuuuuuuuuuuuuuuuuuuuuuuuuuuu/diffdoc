@@ -1,6 +1,6 @@
 # Stage 5 plan: images (PNG, JPG, WEBP)
 
-**State (2026-10-27): Part G1 done (SPEC decision 127), waiting for review: a mouse drag in a picture pane no longer starts a text selection, so it never turns into the browser's own drag of the picture (the reported Overlay glitch). Before G1: Part F2 done and its review fix-up done (SPEC decision 126): Overlay, Slider, Fade, Flicker and Difference, one shared view, six tabs. Part F1 done and reviewed (decision 125). Stage 6 not started.**
+**State (2026-10-28): Parts F2 and G1 signed off. Part G3 in progress. G1 (SPEC decision 127): a mouse drag in a picture pane no longer starts a text selection, so it never turns into the browser's own drag of the picture (the reported Overlay glitch). Before G1: Part F2 done and its review fix-up done (SPEC decision 126): Overlay, Slider, Fade, Flicker and Difference, one shared view, six tabs. Part F1 done and reviewed (decision 125). Stage 6 not started.**
 Part F is split in two. **F1** (done): the picture view, first half: Side by Side
 with fit to pane, one shared zoom and pan (wheel, drag, pinch, keys, buttons),
 numbered boxes, selecting a change (card, Previous, Next), no Redline for
@@ -860,7 +860,7 @@ The picture module knows nothing about file types:
 comparePictures(old: Raster, new: Raster, options) → {
   transform,            // shift, scale, rotation, frame; or none
   findings,             // areas: kind, box, old box, crops
-  differenceMap,        // kept for regroup and the difference view
+  differenceMap,        // kept for regroup only; the Difference view is built in the web app (SPEC 126(h))
 }
 regroup(differenceMap, sensitivity) → findings
 fingerprint(raster) → small signature, for matching pictures quickly

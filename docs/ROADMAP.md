@@ -280,6 +280,8 @@ Now every format produces changes. This stage makes 100 changes feel manageable.
 
 **Known issue, slider focus (Stage 5 Part F2 review).** The image sensitivity slider loses keyboard focus when a result switches between the "no differences" block and the change list (`img-04`, 0 to 29 cards, moving the slider to High); keep the slider mounted.
 
+**Known issue, type labels at Low (Stage 5 Part G2).** At the Low end of the sensitivity slider, three real edits keep their areas but get the wrong type label (`people-group-retouch`, `nature-waterfall-removed`, `other-map-road`).
+
 **Done when:** a file with 100 changes is easy to work through and no switch hides a real change by accident.
 
 ---
@@ -339,6 +341,14 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 
 **Difference, pictures of different sizes (Stage 5 Part F2 review).** Difference of a different-size pair shows resampling speckle (`img-26`: 177,960 non-black pixels at the default cut-off, up to byte 135). Decide whether it needs a note on screen.
 
+**Engine weaknesses found in G2 (not fixed)** (Stage 5 Part G2, real-world pictures, `review-shots/g2.md`):
+- False areas on re-rendered or upscaled text and UI: `doc-pdf-2x` 215 areas, `app-retina-2x` 32, `logo-gradient-4x` 22 at High.
+- False areas from recompression on flat graphics: `graphic-meme-deepfried` 32, `logo-alpha-webp` 9, of which 7 are 1 x 1 px.
+- A correct move plus noise leaves residual areas: `doc-form-scan-skew` 30, `other-night-shake-v2` 13, and rotated or re-shot pairs.
+- A recolour to a colour of the same brightness is missed at the default sensitivity (`logo-flat-recolour`).
+- Compare time 10 to 22 s on 7 to 10 MP photos.
+- Difference first open up to 8 s (one headless run; recheck on a real machine).
+
 **Safety.** Protect against broken or harmful files: fake file types, booby-trapped Word files, SVGs with hidden code. Files DiffDoc can't open — damaged files and password-protected PDFs and Word files, which are out of scope for V1 — get a clear message naming the reason.
 
 **Done when:** no file data leaves the device, harmful test files are handled safely, and speed targets are met.
@@ -358,7 +368,11 @@ It only runs if the user agrees, every time. Files are processed and deleted str
   - Collect feedback, then open it to everyone.
   - Lead the launch message with the privacy promise and the all-in-one angle.
 - **Preview link, deploy and CI:** every change gets a preview link and is checked in CI. Needs a GitHub remote; until then the local pre-commit hook does the check.
-- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture), 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened), 111 (after a move, a few tiny extra changed areas may appear; a very sparse picture can be read as a turn), 117 (an edit over a smooth area, such as clear sky, may be shown as Area added or Area removed instead of Area changed) and 124 (on pictures of different sizes, a blur or sharpening of one region is not reported, and a sharper picture that was also moved can still show many tiny areas)). No new result-screen notices.
+- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture), 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened), 111 (after a move, a few tiny extra changed areas may appear; a very sparse picture can be read as a turn), 117 (an edit over a smooth area, such as clear sky, may be shown as Area added or Area removed instead of Area changed), 124 (on pictures of different sizes, a blur or sharpening of one region is not reported, and a sharper picture that was also moved can still show many tiny areas), 123(c) (an animated WebP shows one still frame) and 126(i) (pictures above 4 megapixels are shown in Difference at a reduced size, so a one-pixel change may be weakened there)). No new result-screen notices.
+
+**Known issues, pictures (Stage 5 Parts F and G).** (a) At some fractional ratios between the two pictures' sizes, 1 to 2 stray tiles appear; not traced. (b) iOS long-press on a picture pane may open the system callout (`-webkit-touch-callout`); check on a real phone. (c) Phone polish: a TXT result on a phone has a scroll box inside the scrolling page (nested scroll).
+
+**Wording, pictures (Stage 5 Part G2).** (a) A crop shows only "Dimensions changed" (decision 92), so a user who cut part of the picture away sees no word about the cut. (b) A warm colour grade under the cut-off shows "No differences found.", although a user may expect "colours changed".
 
 **Known issue, forced-colours mode (Stage 5 Part F2 review).** Focus rings are drawn with `box-shadow`, which Windows forced-colours (high contrast) mode removes; check every control there.
 
