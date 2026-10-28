@@ -43,8 +43,29 @@ function explain(card: ChangeCard): string | undefined {
     const property = card.detail.property;
     return `${property[0]!.toUpperCase()}${property.slice(1)} changed: “${card.detail.text}”`;
   }
+  return amount(card);
+}
+
+/**
+ * How far a whole picture moved, or how its canvas changed (decisions 109 and 128(b)): "120 px up", "16 px right and
+ * 8 px down", "125%", "90° clockwise", "800 × 600 → 400 × 300". The engine has already rounded them (decision 109).
+ */
+export function amount(card: ChangeCard): string | undefined {
+  if (card.label === 'Image shifted') {
+    const { dx, dy } = card.detail;
+    return [dx && `${Math.abs(dx)} px ${dx > 0 ? 'right' : 'left'}`, dy && `${Math.abs(dy)} px ${dy > 0 ? 'down' : 'up'}`].filter(Boolean).join(' and ');
+  }
+  if (card.label === 'Image scaled') return `${card.detail.percent}%`;
+  if (card.label === 'Image rotated') return `${card.detail.degrees}° ${card.detail.direction}`;
+  if (card.label === 'Dimensions changed') return card.oldValue && card.newValue ? `${card.oldValue} → ${card.newValue}` : undefined;
   return undefined;
 }
+
+/** The selected card's amount after "Change 1 of 3" (decision 128(b)): a whole-file card has no box to show it on. */
+const stepAmount = (card: ChangeCard | undefined) => {
+  const a = card && amount(card);
+  return a ? `: ${card.label}, ${a}` : '';
+};
 
 /** The id of the element a card jumps to: the old file for a removal, the new file otherwise. Word views say it themselves. */
 function targetId(card: ChangeCard, index: number, shown: Shown): string | undefined {
@@ -536,7 +557,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
               <span className="stepper__where" aria-live="polite">
                 {current === undefined
                   ? `${changes.length} ${changes.length === 1 ? 'change' : 'changes'}`
-                  : `Change ${current + 1} of ${changes.length}`}
+                  : `Change ${current + 1} of ${changes.length}${stepAmount(changes[current])}`}
               </span>
               <button type="button" className="pill" onClick={next} disabled={current === changes.length - 1} aria-keyshortcuts="N">
                 Next <ChevronDownIcon />

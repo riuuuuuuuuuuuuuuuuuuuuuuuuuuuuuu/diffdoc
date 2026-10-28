@@ -231,6 +231,54 @@ describe('area cards (Stage 5 Part C)', () => {
   });
 });
 
+describe('move amounts and sizes on the whole-file cards (decisions 109 and 128(b))', () => {
+  const whole = { type: 'Modified', significance: 'Major', location: { kind: 'wholeFile' } } as const;
+  const moved = (cards: ChangeCard[]): Shown => ({ ...areaResult(), changes: cards });
+  const list = () => within(screen.getByRole('complementary', { name: 'Changes' }).querySelector('ol')!).getAllByRole('button');
+  const line = (card: HTMLElement) => [card.querySelector('.change__label')?.textContent, card.querySelector('.change__where')?.textContent, card.querySelector('.change__detail')?.textContent];
+
+  it('each card keeps its label and "Whole file" and adds the amount under them', () => {
+    show(moved([
+      { ...whole, label: 'Dimensions changed', contentType: 'Metadata', oldValue: '1536 × 2048', newValue: '2048 × 1536' },
+      { ...whole, label: 'Image shifted', contentType: 'Image', detail: { dx: 0, dy: -120 } },
+      { ...whole, label: 'Image shifted', contentType: 'Image', detail: { dx: 16, dy: 8 } },
+      { ...whole, label: 'Image shifted', contentType: 'Image', detail: { dx: -30, dy: 0 } },
+      { ...whole, label: 'Image scaled', contentType: 'Image', detail: { percent: 125 } },
+      { ...whole, label: 'Image rotated', contentType: 'Image', detail: { degrees: 90, direction: 'clockwise' } },
+    ]));
+    expect(list().map(line)).toEqual([
+      ['Dimensions changed', 'Whole file', '1536 × 2048 → 2048 × 1536'],
+      ['Image shifted', 'Whole file', '120 px up'],
+      ['Image shifted', 'Whole file', '16 px right and 8 px down'],
+      ['Image shifted', 'Whole file', '30 px left'],
+      ['Image scaled', 'Whole file', '125%'],
+      ['Image rotated', 'Whole file', '90° clockwise'],
+    ]);
+  });
+
+  it('the selected card says its amount after "Change N of M", which a screen reader hears; an area card does not', () => {
+    show(moved([
+      { ...whole, label: 'Image shifted', contentType: 'Image', detail: { dx: 0, dy: -120 } },
+      ...areaResult().changes.slice(1, 2),
+      { ...whole, label: 'Format changed', contentType: 'Metadata', oldValue: 'PNG', newValue: 'JPG' },
+    ]));
+    const where = () => document.querySelector('.stepper__where')!;
+    expect(where().getAttribute('aria-live')).toBe('polite');
+    fireEvent.click(list()[0]!);
+    expect(where().textContent).toBe('Change 1 of 3: Image shifted, 120 px up');
+    fireEvent.click(list()[1]!);
+    expect(where().textContent).toBe('Change 2 of 3');
+    fireEvent.click(list()[2]!);
+    expect(where().textContent).toBe('Change 3 of 3'); // Format changed: not asked for, unchanged
+  });
+
+  it('the counts and the number of cards do not change', () => {
+    show(moved([{ ...whole, label: 'Image rotated', contentType: 'Image', detail: { degrees: 1, direction: 'clockwise' } }]));
+    expect(list()).toHaveLength(1);
+    expect(screen.getByText('1 change detected')).toBeTruthy();
+  });
+});
+
 describe('selecting a change in the picture view (NAV-1 to NAV-3, Stage 5 Part F1)', () => {
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
   Element.prototype.scrollIntoView ??= () => {};
