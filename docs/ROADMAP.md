@@ -349,6 +349,12 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - Compare time 10 to 22 s on 7 to 10 MP photos.
 - Difference first open up to 8 s (one headless run; recheck on a real machine).
 
+**Engine weaknesses found in G3 (not fixed)** (Stage 5 Part G3, three spot-the-difference photo pairs, each with five known differences, files 1 to 5 px apart in size, `review-shots/g3.md`):
+- A small crop shift that is not a whole pixel (1.5 px right, 1 px down, `pair2`) is not accepted as a move, so the pair is compared in the canvas-ratio frame at zero offset: 14 false areas at the default, all thin strips at the left and right edges, 44 at High, and Difference shows edge outlines over the whole picture (83% of its non-black pixels outside the five differences). Likely cause: with the 3 x 3 tolerance (decision 102) the unaligned pair already leaves few changed pixels, so the move cannot halve them (decision 107). Where a 3.5 to 3.9 px shift was accepted (`pair3`, `pair4`), Difference agreed with the truth (9% and 0% outside).
+- Thin false areas along the picture's edge after a crop (frame lines and the last partly covered column): 14 on `pair2` and 8 on `pair3` at the default. A scratch filter that drops areas lying wholly in a 4 px border band removed all 14 on `pair2` and 8 of 16 on `pair3`, changed nothing on the G2 pairs, but lost one real edge edit at Low.
+- A small real edit (44 changed pixels, `pair4` difference 3) is missed at the default and found at High.
+- At High, 44 to 55 false areas per pair (texture edges after resampling); at Low, `pair3` and `pair4` find none of their five differences.
+
 **Safety.** Protect against broken or harmful files: fake file types, booby-trapped Word files, SVGs with hidden code. Files DiffDoc can't open — damaged files and password-protected PDFs and Word files, which are out of scope for V1 — get a clear message naming the reason.
 
 **Done when:** no file data leaves the device, harmful test files are handled safely, and speed targets are met.

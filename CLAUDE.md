@@ -31,7 +31,7 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 5 (images) is in progress: Part G1 (the Overlay glitch, SPEC decision 127: no text selection in a picture pane; checked by `tools/browser-checks/picture-drag.mjs`) done, waiting for review; Part F2 and its review fix-up done before it. Do not start Stage 6 until the user says so.** The plan is
+**Stage 5 (images) is in progress: Part G3 done, waiting for review: a puzzle-photo test (no code change; report `review-shots/g3.md`) and three screen fixes, SPEC decision 128: (a) a note in Difference when the two pictures have different sizes, (b) move amounts and sizes on the whole-file cards, (c) Metadata changed cards as one row that opens to its fields. Parts F2 and G1 (SPEC decision 127, no text selection in a picture pane; checked by `tools/browser-checks/picture-drag.mjs`) are signed off. Do not start Stage 6 until the user says so.** The plan is
 `docs/STAGE5_PLAN.md`; its decisions are `docs/SPEC.md` "Stage 5 decisions" 89
 to 126. Part F is split: F1 (done) is the picture view's first half, F2 (done) is the other five views. Done so far: the PNG, JPEG and
 WebP readers (Part B1); the file-fact cards and the image branch in `compare.ts`
