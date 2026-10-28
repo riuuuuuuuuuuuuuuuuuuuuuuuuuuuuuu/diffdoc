@@ -339,7 +339,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 
 **Difference against the engine, JPEG (Stage 5 Part F2 review, SPEC decision 126(i)).** `img-04` shows 2 faint pixels (byte 33, against the cut-off byte 31) in Difference while the engine reports no change (the engine's byte there is 30).
 
-**Difference, pictures of different sizes (Stage 5 Part F2 review).** Difference of a different-size pair shows resampling speckle (`img-26`: 177,960 non-black pixels at the default cut-off, up to byte 135). Decide whether it needs a note on screen.
+**Difference, pictures of different sizes (Stage 5 Part F2 review).** Difference of a different-size pair shows resampling speckle (`img-26`: 177,960 non-black pixels at the default cut-off, up to byte 135). Note added in G3, SPEC 128(a).
 
 **Engine weaknesses found in G2 (not fixed)** (Stage 5 Part G2, real-world pictures, `review-shots/g2.md`):
 - False areas on re-rendered or upscaled text and UI: `doc-pdf-2x` 215 areas, `app-retina-2x` 32, `logo-gradient-4x` 22 at High.
@@ -349,9 +349,9 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - Compare time 10 to 22 s on 7 to 10 MP photos.
 - Difference first open up to 8 s (one headless run; recheck on a real machine).
 
-**Engine weaknesses found in G3 (not fixed)** (Stage 5 Part G3, three spot-the-difference photo pairs, each with five known differences, files 1 to 5 px apart in size, `review-shots/g3.md`):
-- A small crop shift that is not a whole pixel (1.5 px right, 1 px down, `pair2`) is not accepted as a move, so the pair is compared in the canvas-ratio frame at zero offset: 14 false areas at the default, all thin strips at the left and right edges, 44 at High, and Difference shows edge outlines over the whole picture (83% of its non-black pixels outside the five differences). Likely cause: with the 3 x 3 tolerance (decision 102) the unaligned pair already leaves few changed pixels, so the move cannot halve them (decision 107). Where a 3.5 to 3.9 px shift was accepted (`pair3`, `pair4`), Difference agreed with the truth (9% and 0% outside).
-- Thin false areas along the picture's edge after a crop (frame lines and the last partly covered column): 14 on `pair2` and 8 on `pair3` at the default. A scratch filter that drops areas lying wholly in a 4 px border band removed all 14 on `pair2` and 8 of 16 on `pair3`, changed nothing on the G2 pairs, but lost one real edge edit at Low.
+**Engine weaknesses found in G3 (not fixed)** (Stage 5 Part G3, three spot-the-difference photo pairs, each with five known differences, files 1 to 3 px apart in size, `review-shots/g3.md`):
+- A small crop shift that is not a whole pixel (1.5 px right, 1 px down, `pair2`) is not accepted as a move, so the pair is compared in the canvas-ratio frame at zero offset: 14 false areas at the default, all thin strips at the left and right edges, 44 of 49 at High (the 5 that hit include two full-height strips 193 and 98 px wide, each over two differences), and Difference shows edge outlines over the whole picture (83% of its non-black pixels outside the five differences). Cause not found. A first guess was that the 3 x 3 tolerance (decision 102) already hides most of the offset, so the move cannot halve the changed pixels (decision 107); but with the new file cut to the old width (611 px, scratch) the pair gave 114 areas and still no move, which that guess does not explain. The new file's partly transparent last column is not the cause: flattened onto white, or cut off, the right-edge strips stay (12 and 11 strips against 10). Where a 3.5 to 3.9 px shift was accepted (`pair3`, `pair4`), Difference agreed with the truth (9% and 0% outside).
+- Thin false areas along the picture's edge after a crop (frame lines and the last partly covered column): 14 on `pair2` and 8 on `pair3` at the default. A scratch filter that drops areas lying wholly in a 4 px border band removed all 14 on `pair2` and 8 of 16 on `pair3`, and 10 of 10 on `pair2` at Low, lost no real difference, and changed nothing on the G2 pairs.
 - A small real edit (44 changed pixels, `pair4` difference 3) is missed at the default and found at High.
 - At High, 44 to 55 false areas per pair (texture edges after resampling); at Low, `pair3` and `pair4` find none of their five differences.
 
