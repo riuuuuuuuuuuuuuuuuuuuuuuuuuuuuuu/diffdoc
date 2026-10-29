@@ -1,20 +1,11 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
+import { CONTENT_SECURITY_POLICY } from './csp.ts';
 
-// PRV-1 and PRV-2: the built site may only load code, styles, fonts and data
-// from its own origin, and may not send file content anywhere. Added to the
-// production build only, because the dev server injects inline scripts.
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "img-src 'self' data: blob:",
-  "connect-src 'self'",
-  "worker-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'none'",
-].join('; ');
-
+// PRV-1 and PRV-2 (csp.ts). The meta tag goes into the production build only,
+// and the header is sent by `vite preview` only: the dev server (`npm run dev`)
+// gets neither, because its hot reload injects inline scripts.
 function contentSecurityPolicy(): Plugin {
   return {
     name: 'diffdoc-content-security-policy',
@@ -38,4 +29,8 @@ export default defineConfig({
   // The comparison worker is an ES module, so code it imports on demand (pdf.js,
   // only for PDFs: PERF-4) becomes separate files fetched from our own site.
   worker: { format: 'es' },
+  // The same policy as an HTTP header on every response (page, worker script,
+  // assets), as the host sends it from public/_headers. `server` (dev) is left
+  // without it on purpose: see above.
+  preview: { headers: { 'Content-Security-Policy': CONTENT_SECURITY_POLICY } },
 });

@@ -16,6 +16,13 @@ The production build carries a Content-Security-Policy meta tag
 fetched from a CDN, or file content sent anywhere, fails in the browser
 (PRV-1, PRV-2). Fonts are the system's; icons are inline SVG.
 
+The policy text lives in one place, `csp.ts`. The host must also send it as
+an HTTP header, because a meta tag does not reach the comparison worker:
+`public/_headers` (copied into `dist/`) holds it for the host, and
+`npm run preview` sends it on every response. `npm run dev` sends no policy,
+because its hot reload injects inline scripts. `scripts/csp-header.test.mjs`
+fails if the meta tag, the preview header and `_headers` differ.
+
 Stage 3 state: the home screen runs the whole journey for TXT files. The
 upload boxes take a file by click or drag and drop, a Swap button between
 them exchanges the two files, the front desk

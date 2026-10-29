@@ -93,6 +93,25 @@ drag of the selected picture, which stopped the picture after 10 px.
 
 It exits with code 1 if a check fails.
 
+## The security policy as a header
+
+`csp-header.mjs` (Stage 6 Part B2) serves the built site with `vite preview`,
+which sends the Content-Security-Policy as an HTTP header on every response,
+as the host does from `apps/web/public/_headers`. A meta tag does not reach
+the comparison worker; the header does. The check compares a text pair, a
+picture pair and a PDF pair, and checks that the page and the worker script
+carry the header equal to the meta tag, that there is no console error, no
+policy violation and no request outside our origin, and that inside the
+comparison worker WebAssembly, `eval`, `new Function` and a `fetch` to
+another origin (a local server on another port, which must get no request)
+are all blocked.
+
+    npm run build
+    node tools/browser-checks/csp-header.mjs
+
+It exits with code 1 if a check fails. The same header is also checked
+without a browser by `scripts/csp-header.test.mjs`, part of `npm run check`.
+
 ## Generated files
 
 `make-pdfs.ts` writes four PDF pairs to `tools/browser-checks/pairs/`: a
