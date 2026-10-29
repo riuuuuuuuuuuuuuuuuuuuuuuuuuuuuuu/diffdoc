@@ -341,11 +341,12 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 
 **Difference, pictures of different sizes (Stage 5 Part F2 review).** Difference of a different-size pair shows resampling speckle (`img-26`: 177,960 non-black pixels at the default cut-off, up to byte 135). Note added in G3, SPEC 128(a). G4b (SPEC 129): on the crop-shifted `pair2` the move is now accepted and Difference follows it: 9,443 non-black pixels, 24% outside the five differences (was 42,489 and 83%).
 
-**Engine weaknesses found in G2 (not fixed)** (Stage 5 Part G2, real-world pictures, `review-shots/g2.md`):
-- False areas on re-rendered or upscaled text and UI: `doc-pdf-2x` 215 areas at the default (279 at High), `app-retina-2x` 32 at the default (21 at High), `logo-gradient-4x` 22 at High (0 at the default). Rechecked in G4b: the G2 report's High column gave `doc-pdf-2x` 215, but that read was taken before the regroup finished (its High boxes are identical to its default boxes); the engine before G4b gives 279 at High in Node and in Chromium.
-- False areas from recompression on flat graphics: `graphic-meme-deepfried` 32, `logo-alpha-webp` 9, of which 7 are 1 x 1 px.
-- A correct move plus noise leaves residual areas: `doc-form-scan-skew` 30, `other-night-shake-v2` 13, and rotated or re-shot pairs.
-- A recolour to a colour of the same brightness is missed at the default sensitivity (`logo-flat-recolour`).
+**Engine weaknesses found in G2 (not fixed)** (Stage 5 Part G2, real-world pictures, `review-shots/g2.md`). Counts are areas (file-fact and move cards left out). "Node" is the G4 and G4b Node harness (`g4b/out-base.json` before G4b, `g4b/out-new.json` after); where both agree, one figure is given:
+- False areas on re-rendered or upscaled text and UI: `doc-pdf-2x` 215 at the default, 279 at High, 0 at Low (Node and Chromium). The G2 browser High figure of 215 was read before the regroup finished. `app-retina-2x` 32 at the default, 21 at High, 0 at Low (the 21 is the G2 browser table, row 18, High column; Node gives the same). `logo-gradient-4x` 0 at the default, 0 at Low, and at High 22 before G4b and 20 after (Node).
+- False areas from recompression on flat graphics: `graphic-meme-deepfried` 32 at the default, 63 at High, 0 at Low (Node). `logo-alpha-webp` 9 at the default, of which 6 are 1 x 1 px and all 9 are 1 px tall; 1 at High (one 398 x 373 area); 0 at Low (Node; the G2 browser boxes agree; G2 correction 5 said 7 of 1 x 1, which was a miscount).
+- A correct move plus noise leaves residual areas: `doc-form-scan-skew` 30 at the default, 28 at High, 0 at Low (Node; the G2 browser High figure of 30 was an early read, and the S6A browser re-check gives 28). `other-night-shake-v2` 13 at the default, 9 at High, 0 at Low (Node). Also rotated or re-shot pairs.
+- Early reads in the G2 browser run, re-checked in S6A in Chromium, now matching Node: `nature-greek-noise` High 0 to 1, `nature-lake-webp` High 0 to 1, `people-group-burst` Low 1 to 45, `people-portrait-messaging` High 0 to 5, `text-lincoln-50` High 0 to 6. All are false areas at High on leave-alone pairs, except the burst pair, which is real change.
+- A recolour to a colour of the same brightness is missed at the default sensitivity and at Low, and found at High (`logo-flat-recolour`).
 - Compare time 10 to 22 s on 7 to 10 MP photos.
 - Difference first open up to 8 s (one headless run; recheck on a real machine).
 
