@@ -31,7 +31,7 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 6 Part A is done, waiting for review (report `review-shots/s6a.md`): G4b clean-ups, the Difference view removed (SPEC decision 130: five picture views), and the Stage 6 plan `docs/STAGE6_PLAN.md`, whose decisions need approval before Part B. Do not start Part B until the user says so. Stage 5 (images) before it: Part G4b (report `review-shots/g4b.md`): an engine fix for crop-shifted pictures, SPEC decision 129: a move is also accepted when the changed share without the 3 x 3 tolerance halves, and with different canvas sizes a 4 px band along the edges is not compared. Part G3 (SPEC decision 128: the Difference note for different sizes, move amounts and sizes on the cards, Metadata changed as one row; the puzzle-photo test `review-shots/g3.md`) and Part G4 (the causes, `review-shots/g4.md`) came before it. Parts F2 and G1 (SPEC decision 127, no text selection in a picture pane; checked by `tools/browser-checks/picture-drag.mjs`) are signed off.** The plan is
+**Stage 6 Part B2 is done, waiting for review (report `review-shots/s6b2.md`): the security policy is also sent as an HTTP header (`apps/web/csp.ts`, `apps/web/public/_headers`, `vite preview`; SPEC decision 140), because a meta tag does not reach the comparison worker, and SPEC Stage 6 decisions 131 to 141 are recorded. Next is Part C (PDF pages added, removed and moved, `docs/STAGE6_PLAN.md`); do not start it until the user says so. Before it: Part B, the PDF page-drawing spike (`review-shots/s6b.md`), and Part A (`review-shots/s6a.md`): G4b clean-ups, the Difference view removed (SPEC decision 130: five picture views), and the Stage 6 plan, whose eight decisions the owner approved on 2026-10-29. Stage 5 (images) before it: Part G4b (report `review-shots/g4b.md`): an engine fix for crop-shifted pictures, SPEC decision 129: a move is also accepted when the changed share without the 3 x 3 tolerance halves, and with different canvas sizes a 4 px band along the edges is not compared. Part G3 (SPEC decision 128: the Difference note for different sizes, move amounts and sizes on the cards, Metadata changed as one row; the puzzle-photo test `review-shots/g3.md`) and Part G4 (the causes, `review-shots/g4.md`) came before it. Parts F2 and G1 (SPEC decision 127, no text selection in a picture pane; checked by `tools/browser-checks/picture-drag.mjs`) are signed off.** The plan is
 `docs/STAGE5_PLAN.md`; its decisions are `docs/SPEC.md` "Stage 5 decisions" 89
 to 126. Part F is split: F1 (done) is the picture view's first half, F2 (done) is the other five views. Done so far: the PNG, JPEG and
 WebP readers (Part B1); the file-fact cards and the image branch in `compare.ts`
@@ -54,8 +54,8 @@ through an area average and sharpness matching (`compare/pictures/match.ts`),
 so a sharp upscale of a soft picture is not hundreds of tiny areas; same-size
 pairs are untouched, and its speed and memory misses are in ROADMAP Stage 10. Stages 1 to 4 are done. Decisions the answer key makes where the spec is
 silent are listed in `answer-key/README.md`. Decisions made during Stages 3 to
-5 are in `docs/SPEC.md` under "Stage 3 decisions", "Stage 4 decisions" and
-"Stage 5 decisions".
+6 are in `docs/SPEC.md` under "Stage 3 decisions", "Stage 4 decisions",
+"Stage 5 decisions" and "Stage 6 decisions" (131 to 141 so far).
 
 **TEMPORARY:** formats not built yet get the message "This format isn't
 supported in this early version yet. Only TXT, MD, DOCX, PDF, PNG, JPG and

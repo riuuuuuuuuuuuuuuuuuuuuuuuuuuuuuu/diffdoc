@@ -1,6 +1,6 @@
 # Stage 6 plan: reuse the eyes (PDF pages, Word pictures and layout, SVG)
 
-**State (2026-10-29): plan written in Stage 6 Part A (`review-shots/s6a.md`). The owner approved the 8 decisions of section 6 on 2026-10-29, with the amendments recorded there (decision 1 subject to the Part B spike). Part B spike in progress. No Stage 6 feature code exists.**
+**State (2026-10-29): Part B and B2 done. Plan written in Stage 6 Part A (`review-shots/s6a.md`). The owner approved the 8 decisions of section 6 on 2026-10-29, with the amendments recorded there. The Part B spike (`review-shots/s6b.md`) confirmed decision 1; Part B2 (`review-shots/s6b2.md`) made the host send the security policy as an HTTP header and recorded SPEC Stage 6 decisions 131 to 141. No Stage 6 feature code exists. Next is Part C.**
 
 This plan follows `docs/ROADMAP.md` Stage 6 and the SPEC. It changes no SPEC
 decision. Where it needs one, the question is in section 6. Anything I think
@@ -14,8 +14,11 @@ Measurements in this plan were taken in Node 22 on the development machine
 on 2026-10-29, with the repo's own pdf.js (pdfjs-dist 6.4.299, legacy build)
 and `@napi-rs/canvas` (already in `node_modules` as a pdf.js dependency).
 The scratch scripts are in `/home/kawai/scratch-realworld/g6a/pdf/`
-(`render.mjs`, `pages.mjs`). Nothing was measured in a browser yet: Part B
-does that.
+(`render.mjs`, `pages.mjs`). Browser figures come from the Part B spike and
+Part B2 (`review-shots/s6b.md`, `s6b2.md`; scratch code in
+`/home/kawai/scratch-realworld/g6b/`), in Playwright's headless Chromium
+151.0.7922.34 on the same machine. "Renderer peak" is the summed RSS of the
+Chromium renderer processes, which hold the worker.
 
 ---
 
@@ -143,9 +146,18 @@ scored at 0 missed and 0 false alarms with every scored pair still at 0 / 0.
 - **WebAssembly:** none is allowed. pdf.js needs `openjpeg.wasm` for JPEG 2000
   images and `jbig2.wasm` for JBIG2 scans; it ships plain-JavaScript fallbacks
   (`openjpeg_nowasm_fallback.js`, `jbig2_nowasm_fallback.js`) and `qcms` for
-  colour profiles. Part B checks, in Chromium with our CSP, that pdf.js uses
-  the fallbacks when told not to use WebAssembly, and what a page with such
-  an image looks like if it does not. Not verified yet.
+  colour profiles. Checked in Part B, in Chromium with our policy: with
+  decision 65's settings as they are (`useWasm: false`, no `wasmUrl`), a
+  JPEG 2000 and a JBIG2 image are drawn blank (0 non-white pixels). With
+  `wasmUrl` pointing at our own copy of `pdfjs-dist/wasm/`, pdf.js uses the
+  plain-JavaScript fallbacks and both match the Flate reference (23,886 of
+  23,886 dark pixels). The fallbacks hold no `eval` or `new Function`; no
+  `.wasm` file is needed (SPEC decision 131).
+- **Factories and files (SPEC decision 131):** pdf.js in a worker needs three
+  factories of our own (an `OffscreenCanvas` canvas factory, a no-op filter
+  factory, a binary-data factory using plain `fetch`), the standard fonts
+  served with `standardFontDataUrl`, and the two fallback files served with
+  `wasmUrl`. The readback is exact (0 bytes differ on a random pattern).
 - **Size of one page:** A4 at 150 dpi (scale 2.0833) is 1240 x 1755 = 2.2 MP;
   US Letter 1275 x 1650 = 2.1 MP, 8.4 MB of RGBA.
 - **Speed and memory, Node, 300 pages** (`pdf-real-01`'s two pages repeated
@@ -166,8 +178,33 @@ scored at 0 missed and 0 false alarms with every scored pair still at 0 / 0.
   2.5 GB. Plan: draw, take what is needed (a small fingerprint for matching,
   section 3.2), and let the pixels go; draw again at 150 dpi only for pairs
   of matched pages whose fingerprints differ, and on demand for the views.
-  These numbers are text pages in Node with Skia; pages with large images,
-  and a browser worker, will be slower. Part B measures Chromium.
+  These numbers are text pages in Node with Skia.
+
+  **Chromium, in the worker** (Part B, the same 300-page file, standard
+  fonts served): 10.5 s at 72 dpi and 22.6 s at 150 dpi (2.3 times Node at
+  150 dpi), renderer peak 298 MB. Fingerprints of a pair of 300-page files
+  (72 dpi draw, text hash, image hashes, 32 x 32 thumbnail, pages released):
+  13.6 s and 11.3 s in the worker, about 25 s, renderer peak 338 MB; about
+  94 MB from the first file had not been returned when the second started.
+
+  **Worst case with the compares** (computed from those figures; the
+  compares are the Node figure of 3.3, 0.5 to 0.9 s per changed page, not
+  timed in the browser): a 300-page text pair with every page changed, no
+  cap: about 25 s of fingerprints, 2 x 22.6 s of 150 dpi redraws and 150
+  to 270 s of compares, about 220 to 340 s (4 to 6 minutes). With the cap
+  of SPEC decision 141 (at most 50 changed pages drawn): about 25 s, plus
+  100 page redraws at about 75 ms each (about 7.5 s), plus 25 to 45 s of
+  compares, about 58 to 78 s.
+
+  **Image-heavy scan** (Part B2, Step 1d): a synthetic 300-page PDF, every
+  page one 1700 x 2200 greyscale JPEG (48.2 MB), same fingerprint flow. One
+  file: 125.0 s in the worker, median 339 ms per page, slowest 2,387 ms,
+  renderer peak 336 MB. A pair: 128.3 s and 100.0 s in the worker (228.3 s),
+  renderer peak 341 MB. Over the 60 s of Part B's trigger 3, under 1 GB.
+  pdf.js gave each image as decoded pixels (11,220,000 bytes, RGB), not as a
+  browser bitmap, and every one was hashed. Where the time goes (drawing,
+  decoding, hashing) was not measured. Not fixed: the owner decides what
+  Part C does about it (section 4, Part C).
 - **Fonts:** a PDF that does not embed its fonts is drawn with pdf.js's
   standard fonts. The same on both sides, so not a false change, but the
   picture can differ from the user's PDF viewer.
@@ -276,7 +313,7 @@ bands decision 75 finds) are left out of the picture comparison (decision 4).
 | Limit | Where checked | Stage 6 effect |
 | --- | --- | --- |
 | Any file 50 MB | `intake/intake.ts` | Unchanged |
-| PDF and Word 300 pages | `readers/pdf/read.ts` line 304, `readers/docx/read.ts` lines 37, 46 | Unchanged. The 3.1 figures (7.4 s at 72 dpi, 9.7 s at 150 dpi) are per 300-page file, and a comparison has two. Worst case: about 15 s in Node at 72 dpi for both files, plus the 150 dpi redraws of the pages that differ (up to about 19 s more), plus the compares; Part B measures Chromium |
+| PDF and Word 300 pages | `readers/pdf/read.ts` line 304, `readers/docx/read.ts` lines 37, 46 | Unchanged. Chromium (3.1): fingerprints of a 300-page text pair about 25 s, 150 dpi 22.6 s per file. Worst case with compares, every page changed: about 4 to 6 minutes with no cap, about 58 to 78 s with the 50-page cap (SPEC decision 141). An image-heavy 300-page scan pair: 228 s for the fingerprints alone (Part B2) |
 | SVG 10 MB | `intake/intake.ts` line 41 | Unchanged; the cleaner and parser also stop at depth 256 and a cap on element count (decision 8) |
 | Images 50 MP | Stage 5 readers | Word pictures go through the same readers, so the limit and the 120 MP ceiling (decision 94) apply to each embedded picture |
 | Phone warning 100 pages | not built (ROADMAP Stage 10) | Unchanged |
@@ -292,6 +329,14 @@ alarms, keeps every `expected.json` unchanged, and runs `npm run eval:slow`
 before sign-off when engine code changed.
 
 ### Part B: spike, PDF pages in the browser (riskiest, first)
+
+**Done (2026-10-29, `review-shots/s6b.md`), with Part B2
+(`review-shots/s6b2.md`).** Drawing in the worker works under our policy
+with three own factories, served fonts and fallback files (SPEC decision
+131). Trigger 2 fired (Node and Chromium pixels differ) and was settled by
+the test strategy of SPEC decision 139. Part B2 found that the policy
+reached the worker only as an HTTP header, and made the host send it (SPEC
+decision 140). What Part B planned:
 
 **Goal:** prove in Chromium on the production build, with our CSP, that the
 comparison worker can draw PDF pages with pdf.js into an `OffscreenCanvas`,
@@ -323,15 +368,41 @@ Firefox if available.
 
 ### Part C: PDF pages added, removed and moved
 
-**Goal:** page fingerprints and matching (3.2); Page added, Page removed and
-Page moved cards; the paragraphs of an added or removed page not listed.
+**Goal:** page fingerprints and matching (3.2, SPEC decisions 132, 133);
+Page added, Page removed and Page moved cards; the paragraphs of an added or
+removed page not listed.
+
+**Also in scope (from Part B and B2):**
+- Page drawing in the worker by SPEC decision 131: the three factories
+  (an `OffscreenCanvas` canvas factory, a no-op filter factory, a
+  binary-data factory using plain `fetch`); pdf.js's standard fonts
+  (`pdfjs-dist/standard_fonts/`) served from our own site and passed as
+  `standardFontDataUrl`; the two no-WebAssembly fallback files
+  (`openjpeg_nowasm_fallback.js`, `jbig2_nowasm_fallback.js`) served from
+  our own site and found through `wasmUrl`. Decision 65's option list
+  changes as decision 131 says.
+- The test strategy of SPEC decision 139: Node tests assert areas, cards,
+  pairing and same-run hashes only, never exact pixels or thumbnail values,
+  never a Node drawing against a stored browser drawing; plus a short
+  Chromium check in `tools/browser-checks/` before sign-off.
+- The image-heavy scan result of Part B2 (3.1): fingerprints of a 300-page
+  pair of full-page JPEGs took 228 s in the worker (125 s for one file),
+  renderer peak 341 MB. Over 60 s, under 1 GB. Reported, not fixed; what
+  to do about it is the owner's call.
+- In the first engine commit of Stage 6: fix the stale comment at
+  `compare/pictures/compare.ts` line 47 ("Kept for the slider and the
+  difference view"), which still mentions the Difference view removed by
+  SPEC decision 130.
 
 **Files likely touched:** `readers/pdf/read.ts` (page drawing, fingerprints),
 `model/document.ts` (a page fingerprint field), a new `compare/pages.ts`,
-`compare.ts`, `compare/text.ts` (skip the paragraphs of unpaired pages).
+`compare.ts`, `compare/text.ts` (skip the paragraphs of unpaired pages),
+`apps/web` (serving the fonts and fallback files from our own site),
+`tools/browser-checks/`.
 
 **Tests:** fingerprint and matching unit tests (insert, delete, swap,
-duplicate pages, two moves); `pdf-04`, `pdf-05` scored.
+duplicate pages, two moves), by decision 139; `pdf-04`, `pdf-05` scored; a
+Chromium check of the PDF pairs.
 
 **Done when:** `pdf-04` and `pdf-05` at 0 / 0; `pdf-01` to `pdf-03`,
 `pdf-08`, `pdf-real-01`, `pdf-real-02`, `unsafe-01`, `unsafe-05` unchanged.
@@ -599,9 +670,13 @@ is approved subject to the Part B spike.
    picture ceiling, and harmless rewrites become Element changed.
    **Approved 2026-10-29: (a).**
 
-No SPEC decision has to change for these; each answer becomes a new Stage 6
-decision (131 onward), and Part E updates decisions 77 and 83 when it removes
-the PDF notice, Part G decision 64.
+The answers are recorded as SPEC Stage 6 decisions (2026-10-29): 131 (plan
+decision 1, drawing in the worker; changes decision 65's option list), 132
+(decision 2), 133 (decision 3), 134 (decision 4), 135 (decision 5), 136
+(decision 6), 137 (decision 7), 138 (decision 8), and from Part B and B2:
+139 (the test strategy), 140 (the security policy as an HTTP header) and
+141 (at most 50 changed pages drawn per pair). Part E updates decisions 77
+and 83 when it removes the PDF notice, Part G decision 64.
 
 ---
 
@@ -611,8 +686,20 @@ the PDF notice, Part G decision 64.
   are drawn with standard fonts, so the picture can differ from the user's
   viewer (the same on both sides, so no false change).
 - PDF: JPEG 2000 and JBIG2 images depend on pdf.js's plain-JavaScript
-  fallbacks (no WebAssembly); if Part B shows they fail, pages with them are
-  compared without those images.
+  fallbacks (no WebAssembly, SPEC decision 131). Part B drew both. JBIG2 was
+  tested only with an MMR generic region (symbol and text regions, the
+  common case in scans, were not tried). JPEG 2000 matched the reference in
+  dark-pixel count (23,886), which is lossy, not byte-exact.
+- PDF: Firefox and Safari were not checked (not on the development
+  machine); only Chromium was.
+- PDF: Node against Chromium parity was checked on 37 answer-key pages only
+  (`pdf-01` to `pdf-08`); no real PDF was checked for parity.
+- PDF: the shingle pairing margin (SPEC decision 133, 0.764 against 0.424)
+  is thin and was tested on synthetic text with a small vocabulary.
+- PDF: an image-heavy 300-page scan takes about 2 minutes per file for the
+  fingerprints alone in Chromium (Part B2).
+- PDF: at most 50 changed pages per pair are drawn and compared as pictures
+  (SPEC decision 141); the rest are listed "changed, not drawn".
 - PDF: text inside pictures is not read until Stage 7 (OCR).
 - PDF: a page rotation change shows as Page layout changed (decision 70).
 - PDF: two identical pages (blank pages, repeated forms) may be paired with
