@@ -1,0 +1,583 @@
+# Stage 6 plan: reuse the eyes (PDF pages, Word pictures and layout, SVG)
+
+**State (2026-10-29): plan written in Stage 6 Part A (`review-shots/s6a.md`). Not approved. No Stage 6 feature code exists. The decisions in section 6 must be answered before Part B starts.**
+
+This plan follows `docs/ROADMAP.md` Stage 6 and the SPEC. It changes no SPEC
+decision. Where it needs one, the question is in section 6. Anything I think
+is missing from the ROADMAP scope is listed as "proposed, needs approval",
+never as scope.
+
+Since SPEC decision 130 the picture views are five: Side by Side, Overlay,
+Slider, Fade and Flicker. "The image views" in this plan means those five.
+
+Measurements in this plan were taken in Node 22 on the development machine
+on 2026-10-29, with the repo's own pdf.js (pdfjs-dist 6.4.299, legacy build)
+and `@napi-rs/canvas` (already in `node_modules` as a pdf.js dependency).
+The scratch scripts are in `/home/kawai/scratch-realworld/g6a/pdf/`
+(`render.mjs`, `pages.mjs`). Nothing was measured in a browser yet: Part B
+does that.
+
+---
+
+## 1. What already exists
+
+Checked in the code on 2026-10-29. None of it is rebuilt.
+
+### 1.1 PDF
+
+| What | Where | State |
+| --- | --- | --- |
+| Reader | `packages/engine/src/readers/pdf/read.ts`, `layout.ts`, `thresholds.ts` | pdf.js 6.4.299 legacy build, run inside our own worker with its "fake worker" (decision 65). Text only: `page.getTextContent` per page; no `page.render`, no `getOperatorList`. Options include `isOffscreenCanvasSupported: false` and "no wasm" (comment at `read.ts` line 10) |
+| Pages | `read.ts` line 304 | Page count checked against `LIMITS.documentPages` (300) before reading, message `tooManyPages` |
+| Story | `layout.ts` | Lines, reading order, paragraphs, one story across pages and columns, headers and footers (decisions 73 to 76, 88). Every card has "Page N" (decision 78) |
+| Notice | `layout.ts` line 314, `compare.ts` lines 163 to 179, `model/messages.ts` line 53, `apps/web/src/Result.tsx` `INFO_NOTICES` | Every PDF result carries the flag `pdfPicturesAndLayout` and shows "Pictures and page layout in PDF files aren't compared yet, so changes to them will not appear in this list." (decisions 77, 83). TEMPORARY, removed in Stage 6. The second flag, `pdfPagesWithoutText`, stays until Stage 7 |
+| Pages today | decision 77 | A whole new page shows as its paragraphs added, not one Page added; a reordered page shows as moved paragraphs, not Page moved |
+| pdf.js extras on disk | `node_modules/pdfjs-dist/wasm/` | `openjpeg.wasm`, `jbig2.wasm`, `qcms_bg.wasm`, `quickjs-eval.wasm`, and the plain-JavaScript `openjpeg_nowasm_fallback.js` and `jbig2_nowasm_fallback.js`. None is served today |
+
+### 1.2 Word (DOCX)
+
+| What | Where | State |
+| --- | --- | --- |
+| Reader | `packages/engine/src/readers/docx/` (`read.ts`, `body.ts`, `headers.ts`, `package.ts`, `opc.ts`, `xml.ts`, ...) | Text, formatting, lists, tables, headers, footers, sections, page boundaries, properties (Stage 4) |
+| Pictures | `body.ts` lines 112 to 207, `headers.ts` line 58 | Only detected: `hasPicture` is set for a `w:drawing` picture or a VML `v:imagedata`. The picture bytes are not read and no image block is made |
+| Notice | `read.ts` line 54, `compare.ts` line 167, message `wordPicturesNotCompared` | "Pictures inside Word files aren't compared yet, so a changed picture will not appear in this list." TEMPORARY (decision 64), removed in Stage 6. The notes notice is permanent (decision 52) |
+| Model | `model/document.ts` line 77 | `DocumentImage { kind: 'image', bytes, size in points, placement }` is defined and is a `Block`, but no reader makes one |
+| Layout | `body.ts` | Sections are read (`w:sectPr`, type, header and footer references) and page boundaries are counted (decision 45). Page size and orientation (`w:pgSz`) are not read |
+
+### 1.3 SVG
+
+| What | Where | State |
+| --- | --- | --- |
+| Reader | `packages/engine/src/readers/svg/` | Empty: only `.gitkeep`. **There is no SVG reader** |
+| Front desk | `intake/detect.ts` line 46, `intake/intake.ts` line 41 | Detects SVG from the bytes; the size limit is `LIMITS.svgBytes` (10 MB) |
+| Not built yet | `compare.ts` line 61 | `NOT_BUILT_YET = { svg: 'Stage 6' }`; message `MESSAGES.notBuiltYet` |
+| Model | `model/picture.ts` lines 18 to 31; `model/change.ts` line 51; `model/result.ts` line 13 | `SvgModel { kind: 'svg', root: SvgElement }`, `SvgElement` with children; an SVG change detail of kind attribute, style or geometry; `ComparisonResult.pictureView.areas` (SVG only, never counted, SPEC 3.9) |
+| Library choice | `packages/engine/README.md` | "`dompurify` (SVG profile) then `DOMParser`; drawn via canvas". Not installed. See decision 7: neither `DOMParser` nor DOMPurify works inside a Web Worker |
+
+### 1.4 The picture engine (Stage 5)
+
+| What | Where |
+| --- | --- |
+| Comparison, file-type free | `compare/pictures/compare.ts`: `comparePictures(old: Raster, new: Raster, options)` gives `findings`, `differenceMap`, `frame`, `alignment`; `regroupPictures` for the slider; `comparisonFrame` |
+| Alignment | `compare/pictures/align.ts` (decisions 107, 108, 129), `fft.ts` (plain JavaScript) |
+| Measure, tolerance, edge band | `compare/pictures/measure.ts` (decisions 95, 97, 100, 102, 129) |
+| Different sizes | `compare/pictures/match.ts` (decision 124) |
+| Grouping, crops | `compare/pictures/group.ts` (decision 96), `crop.ts` |
+| Thresholds | `compare/pictures/settings.ts` (`SENSITIVITY` 0.1235, decision 112) |
+| Cards | `compare/image.ts` (Area and move cards), `compare/picture.ts` (file facts) |
+| Worker | `worker/compare.worker.ts`, `worker/pictures.ts` (the move for the views), `worker/handler.ts` (regroup) |
+| Views | `apps/web/src/PictureView.tsx`, `pictureGeometry.ts`, `pictureSources.ts`: two `PictureSource`s (blob URL or upright `Raster`), a move, a box list. The header comment says Stage 6 can hand it PDF pages and SVG drawings |
+
+### 1.5 Answer key for this stage
+
+Eleven pairs exist and are listed "Not scored yet, Stage 6" by `npm run eval`:
+
+| Pair | Expected (from its `expected.json`) |
+| --- | --- |
+| `pdf-04-page-added` | Page added, Page 3, "Appendix: weather log" (old 3 pages, new 4) |
+| `pdf-05-pages-reordered` | Page moved, Page 4 to Page 2, "Bearings" (one card) |
+| `pdf-06-image-swapped` | Image changed, Page 2 |
+| `pdf-07-layout-shifted` | Page layout changed, Page 1 (a paragraph drawn 36 pt further right) |
+| `docx-05-image-swapped` | Image changed, Under "Monthly chart" |
+| `svg-01-colour-changed` | Element changed `g#logo › rect#badge`, fill; picture area Area 1 · top left |
+| `svg-02-shape-added` | Element added `g#logo › ellipse`; picture area Area added · middle right |
+| `svg-03-source-reordered` | Element moved `circle#dot` (child 2 to child 4); `pictureAreas: []` (looks identical) |
+| `svg-04-text-edited` | Text changed `text#caption` "Version 1" to "Version 2"; picture area bottom right |
+| `svg-05-shape-moved` | Element moved `circle#dot` (cx=300 cy=80 to cy=160); picture side unscored (OQ-14) |
+| `unsafe-04-svg-with-script` | No change; `mustStrip`: the script element and the `onload` attribute; `mustRender: true` |
+
+---
+
+## 2. Scope
+
+In the ROADMAP order. Exactly the ROADMAP scope.
+
+**(i) PDF pages as pictures.** Each page is also drawn as a picture, which
+catches what the text misses:
+- a page added or removed (Page added, Page removed, SPEC 3.5);
+- pages in a different order, as Page moved, not as everything changing;
+- an image swapped (Image changed, "Page 7");
+- content shifted on the page (Page layout changed).
+
+The notice "Pictures and page layout in PDF files aren't compared yet" is
+removed. The five image views work page by page (VIEW-13).
+
+**(ii) Word images and structural layout.** Pictures inside Word files are
+compared, and the picture notice is removed (decision 64). Structural layout
+(breaks, page orientation, tables) is compared. Exact Word page layout stays
+out: it needs the server helper (ROADMAP Stage 10).
+
+**(iii) SVG both ways.** Cleaning first (SVG-1), then the inside-the-file
+comparison (SVG-2, SPEC 3.9), then the visual comparison through the picture
+engine (SVG-3), shown as a view that is never counted, with a source view
+(SVG-4, VIEW-11). SVG leaves `NOT_BUILT_YET`; the temporary message, the
+table and its test are deleted (CLAUDE.md).
+
+**Done when** (ROADMAP): all 8 formats work, and the eleven Stage 6 pairs are
+scored at 0 missed and 0 false alarms with every scored pair still at 0 / 0.
+
+**Proposed, needs approval (not scope):**
+- P1. PDF Image added, Image removed, Image moved and Image resized. SPEC 3.4
+  and DOC-6 list them for documents; the ROADMAP's PDF list names only "an
+  image swapped". The same image-rectangle work (Part D) finds them at little
+  extra cost. Recommended: approve (see decision 5).
+- P2. Word Image moved and Image resized (same reason, Part G).
+- P3. A page picker that also lists which pages changed (VIEW-13 says only
+  "one page at a time").
+- P4. PDF page rotation (decision 70 says a rotated page is not corrected
+  for). Drawing respects `/Rotate`, so a rotation-only change would show as
+  Page layout changed. Recommended: leave as a known limit.
+
+---
+
+## 3. Browser limits and risks
+
+### 3.1 Drawing a PDF page to pixels
+
+- **Library:** pdf.js 6.4.299 (already pinned, decision 65), `page.render`
+  into a canvas, then `getImageData`. No new dependency.
+- **Where:** in the comparison worker with an `OffscreenCanvas` (decision 1).
+  Today the reader passes `isOffscreenCanvasSupported: false`; drawing needs a
+  canvas factory for `OffscreenCanvas`. The readback guard of Stage 5 plan 3.1
+  (a browser that alters canvas data) applies here too.
+- **WebAssembly:** none is allowed. pdf.js needs `openjpeg.wasm` for JPEG 2000
+  images and `jbig2.wasm` for JBIG2 scans; it ships plain-JavaScript fallbacks
+  (`openjpeg_nowasm_fallback.js`, `jbig2_nowasm_fallback.js`) and `qcms` for
+  colour profiles. Part B checks, in Chromium with our CSP, that pdf.js uses
+  the fallbacks when told not to use WebAssembly, and what a page with such
+  an image looks like if it does not. Not verified yet.
+- **Size of one page:** A4 at 150 dpi (scale 2.0833) is 1240 x 1755 = 2.2 MP;
+  US Letter 1275 x 1650 = 2.1 MP, 8.4 MB of RGBA.
+- **Speed and memory, Node, 300 pages** (`pdf-real-01`'s two pages repeated
+  to 300, US Letter, text only; `render.mjs`):
+
+  | scale | page size | total | median per page | slowest page | peak RSS |
+  | --- | --- | --- | --- | --- | --- |
+  | 1 (72 dpi) | 612 x 792 | 7.4 s | 24 ms | 126 ms | 182 MB |
+  | 2.0833 (150 dpi) | 1275 x 1650 | 9.7 s | 31 ms | 152 ms | 227 MB |
+  | 1, all 300 pages kept | 612 x 792 | 8.9 s | 26 ms | 141 ms | 785 MB |
+
+  So pages must not all be kept: at 150 dpi, 300 kept pages would be about
+  2.5 GB. Plan: draw, take what is needed (a small fingerprint for matching,
+  section 3.2), and let the pixels go; draw again at 150 dpi only for pairs
+  of matched pages whose fingerprints differ, and on demand for the views.
+  These numbers are text pages in Node with Skia; pages with large images,
+  and a browser worker, will be slower. Part B measures Chromium.
+- **Fonts:** a PDF that does not embed its fonts is drawn with pdf.js's
+  standard fonts. The same on both sides, so not a false change, but the
+  picture can differ from the user's PDF viewer.
+
+### 3.2 Matching pages, and moved pages
+
+The rule (decision 3):
+1. Each page gets a text fingerprint (its normalised words, from the text the
+   reader already has) and a picture fingerprint (a small grey thumbnail,
+   for example 32 x 32 of the 72 dpi drawing).
+2. Pages are paired in order by the longest common run of equal
+   fingerprints, as the text comparer pairs paragraphs (decision 1 of
+   ROADMAP Stage 1: a move is Modified, "Moved").
+3. A page that pairs out of order is Page moved, with old and new page
+   linked. A page with no partner is Page added or Page removed, one card,
+   its own paragraphs not listed (SPEC 3.5).
+4. Paired pages are compared by text (as today) and by picture (3.3).
+
+Measured on the answer key (`pages.mjs`, 150 dpi, `comparePictures` at the
+default): `pdf-04` old page 3 against new page 4 (the same page pushed down
+by the insert): 0 areas; `pdf-05` old page 4 against new page 2 (the moved
+page): 0 areas; `pdf-05` old page 2 against new page 2 (different pages): 6
+areas. So the picture alone separates same from different on these pairs,
+and the text fingerprint makes the pairing exact.
+
+Risk: two identical pages (blank pages, repeated forms). The later copy is
+reported, as decision 12 does for paragraphs.
+
+### 3.3 A page picture through the picture engine without false areas
+
+What protects us:
+- Same renderer, same settings, same size on both sides: the two drawings
+  of an unchanged page are identical pixels. Measured: `pdf-01` page 1 drawn
+  twice, 0 areas; `pdf-04` page 1 old against new, 0 areas.
+- Same-size pairs are compared pixel to pixel with no tolerance (decision
+  102), and decisions 92, 95, 111, 124 and 129 handle size and moves. Two
+  pages of different paper size are a different-size pair (decision 124,
+  edge band of 129), and the page size change itself is Page layout changed,
+  not areas.
+- A page's areas are never shown as Area cards. They are turned into:
+  - Image changed (or the proposed Image added, removed, moved or resized)
+    when they fall on an image rectangle from `getOperatorList` (decision 5);
+  - Page layout changed when the page's text is the same words in the same
+    order but the pixels differ (decision 4);
+  - nothing extra when the text comparer already reported a text change on
+    that page (the text card is the change; the picture is evidence).
+
+Measured: `pdf-06` page 2 (image swapped) gives 6 areas, the largest
+60 x 281 px, all inside the picture; `pdf-07` page 1 (one paragraph 36 pt
+right) gives 3 areas and no whole-page move (the move is local). So areas
+must be gathered into one card per image and one per page, never counted
+one by one. Time per changed page: 0.5 to 0.9 s at 2.2 MP; unchanged pages
+0.1 to 0.2 s. At 300 changed pages that would be minutes, so only pages
+whose fingerprints differ are compared at 150 dpi (decision 2).
+
+Risk: anti-aliasing differs when the same text is drawn at a sub-pixel
+offset (decision 124's finding on re-rendered text, `doc-pdf-2x`: 215 false
+areas). Inside one PDF engine at one scale this cannot happen for unchanged
+content, but a paragraph that moved by a fraction of a point will speckle.
+Decision 4 makes that one Page layout changed card, not areas.
+
+### 3.4 SVG cleaning (SVG-1)
+
+- **Where:** in the comparison worker, as a plain allow-list over our own
+  XML parser (decision 7). `readers/docx/xml.ts` already enforces decision
+  48: no DOCTYPE (so no entities, no billion laughs), depth at most 256
+  (`LIMITS.xmlMaxDepth`).
+- **What is stripped, before anything else:** every element not on the SVG
+  allow-list (`script`, `foreignObject`, `iframe`, `object`, `embed`, `audio`,
+  `video`, `animate*`, `set`, `handler`, `listener`); every `on*` attribute;
+  `href` and `xlink:href` that are not `#fragment` or a `data:image/png`,
+  `jpeg` or `webp` URL; `style` and `<style>` content with `url(` other than
+  `#fragment`, `@import`, `expression(`; processing instructions; external
+  `use`, `image`, `feImage`, fonts and CSS.
+- **How it is drawn:** the cleaned text, never the user's file, becomes a
+  blob URL drawn by the page in an `<img>` (decision 7). An SVG drawn as an
+  image runs no script and fetches nothing, a second wall behind the
+  cleaner. `img-src 'self' data: blob:` already allows it; the CSP does not
+  change.
+- **Tests:** `unsafe-04-svg-with-script` must strip the `script` element and
+  the `onload` attribute, render, and report no change. Unit tests for each
+  stripped item, and new safety pairs (section 5: external reference, entity
+  bomb, huge canvas, `foreignObject`). A test that the drawn result makes no
+  network request (Chromium, Part K).
+
+### 3.5 Limits (decision 5)
+
+| Limit | Where checked | Stage 6 effect |
+| --- | --- | --- |
+| Any file 50 MB | `intake/intake.ts` | Unchanged |
+| PDF and Word 300 pages | `readers/pdf/read.ts` line 304, `readers/docx/read.ts` lines 37, 46 | Unchanged. 300 pages are drawn twice in the worst case (fingerprint, then compare): about 17 s in Node (3.1) plus the compares; Part B measures Chromium |
+| SVG 10 MB | `intake/intake.ts` line 41 | Unchanged; the cleaner and parser also stop at depth 256 and a cap on element count (decision 8) |
+| Images 50 MP | Stage 5 readers | Word pictures go through the same readers, so the limit and the 120 MP ceiling (decision 94) apply to each embedded picture |
+| Phone warning 100 pages | not built (ROADMAP Stage 10) | Unchanged |
+
+---
+
+## 4. Parts
+
+Order: B (spike), C, D, E, F, G, H, I, J, K. C to F are PDF, G and H Word,
+I to K SVG. G to K do not depend on C to F, except that F's page views are
+reused by K. Every part keeps all 60 scored pairs at 0 missed and 0 false
+alarms, keeps every `expected.json` unchanged, and runs `npm run eval:slow`
+before sign-off when engine code changed.
+
+### Part B: spike, PDF pages in the browser (riskiest, first)
+
+**Goal:** prove in Chromium on the production build, with our CSP, that the
+comparison worker can draw PDF pages with pdf.js into an `OffscreenCanvas`,
+read them back, and get the same pixels as Node.
+
+**Files likely touched:** scratch only, plus a throw-away branch of
+`readers/pdf/read.ts` in a scratch copy. No repo change.
+
+**Measure:** per page time and peak memory for 1, 50 and 300 pages at 72
+and 150 dpi; the readback guard; Node against Chromium pixel parity on
+`pdf-01` to `pdf-08` (count of differing pixels, largest byte); a PDF with
+a JPEG 2000 image and one with JBIG2 (built in scratch) with WebAssembly off;
+Firefox if available.
+
+**Done when:** a written report with those numbers.
+
+**What would change the plan:**
+- Chromium refuses to draw in the worker with our CSP, or pdf.js needs
+  WebAssembly with no working fallback: pages are drawn on the page's main
+  thread instead (decision 1, other choice), or such images are a known
+  limit.
+- Node and Chromium pixels differ on unchanged pages: tests must run in the
+  browser, or a tolerance is needed (a new SPEC decision).
+- 300 pages take over about 60 s or 1 GB in Chromium: fingerprints come from
+  the text only, and pictures are drawn only for paired pages whose text
+  differs or that hold images.
+
+**Model: Opus.**
+
+### Part C: PDF pages added, removed and moved
+
+**Goal:** page fingerprints and matching (3.2); Page added, Page removed and
+Page moved cards; the paragraphs of an added or removed page not listed.
+
+**Files likely touched:** `readers/pdf/read.ts` (page drawing, fingerprints),
+`model/document.ts` (a page fingerprint field), a new `compare/pages.ts`,
+`compare.ts`, `compare/text.ts` (skip the paragraphs of unpaired pages).
+
+**Tests:** fingerprint and matching unit tests (insert, delete, swap,
+duplicate pages, two moves); `pdf-04`, `pdf-05` scored.
+
+**Done when:** `pdf-04` and `pdf-05` at 0 / 0; `pdf-01` to `pdf-03`,
+`pdf-08`, `pdf-real-01`, `pdf-real-02`, `unsafe-01`, `unsafe-05` unchanged.
+
+**Model: Opus.**
+
+### Part D: PDF images
+
+**Goal:** image rectangles from `page.getOperatorList` (paint-image
+operators and their transform), a picture comparison of paired pages, and
+Image changed on a page; with approval (P1), Image added, removed, moved and
+resized.
+
+**Files likely touched:** `readers/pdf/read.ts`, a new `compare/pageImages.ts`,
+`compare/pictures/` used as is.
+
+**Tests:** rectangle extraction on generated PDFs; areas inside one
+rectangle make one card; `pdf-06` scored.
+
+**Done when:** `pdf-06` at 0 / 0, and every PDF pair of Part C still 0 / 0.
+
+**Model: Opus.**
+
+### Part E: PDF page layout, and the notice removed
+
+**Goal:** Page layout changed (decision 4) on a paired page whose text is
+unchanged but whose drawing differs; the `pdfPicturesAndLayout` flag, its
+message and its `INFO_NOTICES` entry removed (decisions 77, 83).
+
+**Files likely touched:** `compare/pages.ts`, `readers/pdf/layout.ts`,
+`model/document.ts`, `model/messages.ts`, `compare.ts`,
+`apps/web/src/Result.tsx`, their tests.
+
+**Tests:** a paragraph moved sideways, a page size change, an unchanged
+re-save; `pdf-07` scored.
+
+**Done when:** `pdf-07` at 0 / 0; no PDF result shows the notice; all PDF
+pairs 0 / 0.
+
+**Model: Opus.**
+
+### Part F: PDF page views
+
+**Goal:** a PDF result gets the five picture views for one page at a time
+(VIEW-13), next to Side by Side and Redline for the text, with a page
+picker; a page is drawn when it is shown and let go afterwards (PRV-6).
+
+**Files likely touched:** `apps/web/src/Result.tsx`, `PictureView.tsx` (no
+change expected: it already takes two sources, a move and boxes), a new
+`apps/web/src/PagePicker.tsx`, `worker/` (draw a page on request),
+`tools/browser-checks/`.
+
+**Tests:** screen tests for the tab row of a PDF result and the picker;
+a browser check that each of the five views renders page 2 of `pdf-06`.
+
+**Done when:** browser check passes with no page or console errors, and the
+memory after opening 20 pages in turn is within 100 MB of the first.
+
+**Model: Opus.**
+
+### Part G: Word pictures
+
+**Goal:** read picture bytes (`a:blip r:embed` and `v:imagedata r:id`
+through the package relationships), make `DocumentImage` blocks with their
+display size, compare them by the Stage 5 readers and `comparePictures`;
+Image added, Image removed, Image changed (and with approval P2, moved and
+resized); remove the picture notice (decision 64). Pictures in headers and
+footers are compared in their band.
+
+**Files likely touched:** `readers/docx/body.ts`, `headers.ts`, `read.ts`,
+`opc.ts`, `compare/text.ts` (image blocks in the story), a new
+`compare/docImages.ts`, `model/messages.ts`, `compare.ts`, `Result.tsx`.
+
+**Tests:** pictures in body, header, table cell; EMF or WMF pictures (not
+readable: decision 6); identical bytes are equal without decoding;
+`docx-05` scored.
+
+**Done when:** `docx-05` at 0 / 0 and every other docx pair (`docx-01` to
+`docx-10`, `unsafe-03`, `unsafe-06`, `unsafe-07`) unchanged.
+
+**Model: Opus.**
+
+### Part H: Word structural layout
+
+**Goal:** breaks and page orientation and size per section, by the labels
+decision 6 approves; tables already compare (Stage 4), so "tables" here is
+only a table's own layout if decision 6 says so.
+
+**Files likely touched:** `readers/docx/body.ts` (`w:pgSz`, `w:pgMar`,
+`w:orient`), `compare/` (a section layout comparer).
+
+**Tests:** portrait to landscape, a page break added, unchanged files with
+different section XML order.
+
+**Done when:** the new pairs of section 5 for this part at 0 / 0; every
+docx pair unchanged.
+
+**Model: Sonnet.**
+
+### Part I: SVG cleaning and reading
+
+**Goal:** the SVG reader: parse with our XML rules, clean (3.4), build the
+`SvgModel`; refuse what is unsafe with the existing message.
+
+**Files likely touched:** new `readers/svg/read.ts`, `clean.ts`;
+`readers/docx/xml.ts` moved or shared; `compare.ts` reader table (SVG stays
+in `NOT_BUILT_YET` until Part K).
+
+**Tests:** one unit test per stripped item; `unsafe-04` cleaned text has no
+script and no handler; the new safety pairs of section 5.
+
+**Done when:** all SVG unit tests pass; `unsafe-04` scored through
+`compareWithUnfinishedReaders`.
+
+**Model: Opus.**
+
+### Part J: SVG inside the file
+
+**Goal:** Element added, removed, changed, moved and Text changed (SPEC 3.9)
+by matching elements (id first, then path of tag and position, then content).
+
+**Files likely touched:** new `compare/svg.ts`, `model/location.ts` (the
+`g#logo › rect#badge` form is already in SPEC 5; confirm the writer).
+
+**Tests:** `svg-01` to `svg-05` source side scored.
+
+**Done when:** the source side of `svg-01` to `svg-05` at 0 / 0.
+
+**Model: Opus.**
+
+### Part K: SVG as a picture, the source view, and SVG on the site
+
+**Goal:** the page draws both cleaned SVGs (decision 7) at the size of
+decision 8, sends the pixels to the worker, `comparePictures` gives the
+`pictureView.areas`, never counted; the five views and a source view
+(VIEW-11); the "looks identical" or "N areas look different" line (SPEC
+3.9); SVG leaves `NOT_BUILT_YET`, and the temporary message, the table and
+its test are deleted.
+
+**Files likely touched:** `apps/web/src/` (drawing, the source view),
+`worker/`, `compare.ts`, `model/messages.ts`, `Home.tsx` message text,
+`tools/browser-checks/`.
+
+**Tests:** `svg-01` to `svg-04` picture areas scored, `svg-05` source only;
+browser check: no network request while an SVG is shown.
+
+**Done when:** all eleven Stage 6 pairs at 0 / 0 in `npm run eval`, all 8
+formats on the production site, browser check passes.
+
+**Model: Opus.**
+
+---
+
+## 5. New answer-key pairs needed
+
+Listed, not created. Synthetic (generated by `tools/answer-key/generate.py`)
+or CC0; no people. Each is counted in `index.json` and the pair-count
+wording updated when it is made.
+
+| Pair | Files | Expected | Part |
+| --- | --- | --- | --- |
+| `pdf-12-page-removed` | 4 pages, then the same without page 2 | Page removed, Page 2 (old) | C |
+| `pdf-13-two-pages-swapped` | Pages 2 and 3 swapped | One Page moved (the later copy, decision 12 style), not two | C |
+| `pdf-14-resaved-same` | Same content, objects reordered by a re-save | Nothing (leave-alone) | C |
+| `pdf-15-blank-page-added` | A blank page inserted | Page added, Page N | C |
+| `pdf-16-image-added` | A picture added on page 1 | Image added, Page 1 (if P1 approved; else unscored) | D |
+| `pdf-17-image-moved` | The same picture 100 pt lower | Image moved, Page 1 (P1) | D |
+| `pdf-18-image-resized` | The same picture at 150% | Image resized, Page 1 (P1) | D |
+| `pdf-19-image-recompressed` | The same picture re-encoded as JPEG at quality 90 | Nothing at the default sensitivity (leave-alone) | D |
+| `pdf-20-page-size-changed` | A4 to US Letter, same text | Page layout changed on every page, or per decision 4 | E |
+| `docx-11-image-added` | A picture added under a heading | Image added | G |
+| `docx-12-image-removed` | A picture removed | Image removed | G |
+| `docx-13-image-same-bytes-new-name` | Same picture, renamed media part | Nothing (leave-alone) | G |
+| `docx-14-image-resized` | Same picture, display size 150% | Image resized (P2) | G |
+| `docx-15-orientation` | One section portrait to landscape | Per decision 6 | H |
+| `svg-06-reformatted` | Whitespace, attribute order, quotes changed | Nothing in the source, `pictureAreas: []` (leave-alone) | J |
+| `svg-07-style-vs-attribute` | `fill="red"` becomes `style="fill:red"` | Per decision 8 (recommended: nothing) | J |
+| `unsafe-10-svg-external-reference` | `<image href="https://...">` and `<use href="other.svg#a">` | Stripped, drawn, no network request, no change | I |
+| `unsafe-11-svg-entity-bomb` | A DOCTYPE with nested entities | "This file couldn't be opened safely, so DiffDoc stopped." | I |
+| `unsafe-12-svg-huge-canvas` | `width="100000" height="100000"` | Drawn at the capped size of decision 8 | I |
+| `unsafe-13-svg-foreign-object` | `<foreignObject>` with HTML and a `javascript:` link | Stripped, no change | I |
+
+---
+
+## 6. Decisions to approve before Part B
+
+1. **Where are PDF pages drawn?** (a) In the comparison worker, with an
+   `OffscreenCanvas`. (b) On the page's main thread. **Recommended: (a)**:
+   the page never freezes and the files stay in one place. Cost of (b): the
+   page can stall for seconds on a 300-page file, and pixels cross to the
+   worker. Part B confirms (a) works with our CSP.
+
+2. **At what size are pages compared?** (a) Every page at 72 dpi for
+   matching, then 150 dpi only for paired pages whose fingerprints differ.
+   (b) Every page at 150 dpi. **Recommended: (a).** Cost of (b): about 2.2 MP
+   per page, up to 0.9 s per changed page, so a 300-page file would take
+   minutes. Cost of (a): a change smaller than about 2 px at 72 dpi can be
+   missed in matching, but the text comparer still catches text changes.
+
+3. **How are pages matched?** (a) Text fingerprint first, picture
+   fingerprint for pages with no text, in order by the longest common run;
+   an out-of-order pair is Page moved. (b) Picture fingerprint only.
+   **Recommended: (a).** Cost of (b): an edited page could pair with the
+   wrong page, and a moved page with a small edit could be missed.
+
+4. **What is one Page layout changed?** (a) One card per page whose text is
+   the same words in the same order but whose drawing differs outside image
+   rectangles. (b) One card per moved block. **Recommended: (a)**, as
+   `pdf-07` expects one card on Page 1. Cost of (b): a new location form and
+   more cards for one change.
+
+5. **PDF and Word Image added, removed, moved and resized (P1, P2).** (a)
+   Include them in Stage 6. (b) Only Image changed, as the ROADMAP names.
+   **Recommended: (a)**: SPEC 3.4 and DOC-6 already ask for them, and the
+   rectangles are there. Cost of (b): DOC-6 stays partly open, and an added
+   picture in a PDF shows nothing.
+
+6. **Word structural layout labels.** Section 3 has no label for a page
+   orientation or size change in Word. (a) Use Page layout changed with the
+   section's location ("Section 2") and the values ("Portrait → Landscape").
+   (b) Do not report it; add it to the About-page limits. **Recommended:
+   (a)**; needs a SPEC decision for the Word location. Cost of (b): a real
+   change is silently missing. Also: Word pictures the readers cannot open
+   (EMF, WMF, TIFF): compared by bytes only, Image changed when the bytes
+   differ, and a known limit. Recommended.
+
+7. **How is an SVG cleaned and drawn?** (a) Our own allow-list over our own
+   XML parser in the worker (the Stage 4 safety rules), and drawn by the page
+   in an `<img>` from a blob of the cleaned text. (b) DOMPurify and
+   `DOMParser` on the page's main thread, as the engine README chose. Neither
+   runs in a Web Worker. **Recommended: (a)**; the engine README line is
+   updated. Cost of (b): a new dependency, parsing the user's file on the
+   page, and the comparison split across page and worker.
+
+8. **SVG drawing size and same-looking source.** (a) Drawn at its own size
+   (viewBox or width and height), with the longer side capped at 4,000 px and
+   at least 512 px, white behind transparent parts, the same size for both
+   sides; and a style property that equals the attribute it replaces
+   (`fill="red"` against `style="fill:red"`) is not a change. (b) Drawn at its
+   stated size with no cap, and every source difference reported.
+   **Recommended: (a).** Cost of (b): a 100000 x 100000 SVG would hit the
+   picture ceiling, and harmless rewrites become Element changed.
+
+No SPEC decision has to change for these; each answer becomes a new Stage 6
+decision (131 onward), and Part E updates decisions 77 and 83 when it removes
+the PDF notice, Part G decision 64.
+
+---
+
+## 7. Known limits expected (for the About page)
+
+- PDF: a page is compared as pdf.js draws it; fonts that are not embedded
+  are drawn with standard fonts, so the picture can differ from the user's
+  viewer (the same on both sides, so no false change).
+- PDF: JPEG 2000 and JBIG2 images depend on pdf.js's plain-JavaScript
+  fallbacks (no WebAssembly); if Part B shows they fail, pages with them are
+  compared without those images.
+- PDF: text inside pictures is not read until Stage 7 (OCR).
+- PDF: a page rotation change shows as Page layout changed (decision 70).
+- PDF: two identical pages (blank pages, repeated forms) may be paired with
+  the other copy; the later copy is reported.
+- Word: exact page layout (where lines and pages fall) is not compared; that
+  needs the server helper (ROADMAP Stage 10).
+- Word: pictures DiffDoc cannot open (EMF, WMF, TIFF) are compared by their
+  bytes only (decision 6).
+- SVG: drawn by the browser, so text uses the browser's fonts, and filters
+  and blend modes can differ slightly between browsers.
+- SVG: scripts, animation, outside images, outside fonts and embedded HTML
+  are removed before anything else, so they are never compared.
+- SVG: the picture areas are a view and never counted; an SVG that looks the
+  same but is written differently shows source changes and no picture areas
+  (SPEC 3.9).
