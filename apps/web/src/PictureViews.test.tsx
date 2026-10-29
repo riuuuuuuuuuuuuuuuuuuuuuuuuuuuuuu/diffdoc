@@ -1,5 +1,5 @@
 // Screen tests for the picture views of Stage 5 Part F2: the tab row, the one view shared by every tab, and each of
-// the five single-picture views. jsdom has no layout and no canvas, so what is checked is what the page is given:
+// the four single-picture views. jsdom has no layout and no canvas, so what is checked is what the page is given:
 // the matrices, the layer styles, the controls and the timers.
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,11 +9,6 @@ import { Result, type PictureSources, type Shown } from './Result.tsx';
 import { FLICKER_INTERVAL_MS, FLICKER_MIN_INTERVAL_MS, PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
 
 vi.mock('./comparer.ts', () => ({ formatSize }));
-// The map the Difference view makes needs a canvas: stand in with a known one (two pixels, bytes 0 and 100).
-vi.mock('./pictureDifference.ts', async (original) => ({
-  ...(await original<typeof import('./pictureDifference.ts')>()),
-  computeDifference: async () => ({ map: Uint8Array.from([0, 100]), width: 2, height: 1 }),
-}));
 
 window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
 Element.prototype.scrollIntoView ??= () => {};
@@ -60,40 +55,41 @@ const matrixOf = (c: HTMLElement, id: string) => layer(c, id).querySelector<HTML
 const zoom = (c: HTMLElement) => c.querySelector('.pv__zoom')!.textContent;
 const names = () => screen.getAllByRole('tab').map((t) => t.textContent?.trim());
 
-describe('the tab row of a picture result (VIEW-5 to VIEW-10, VIEW-14)', () => {
-  it('offers the six views and no Redline; a document keeps Side by Side and Redline', () => {
+describe('the tab row of a picture result (VIEW-5 to VIEW-9, VIEW-14)', () => {
+  it('offers the five views, no Difference and no Redline; a document keeps Side by Side and Redline', () => {
     render(<Result shown={shown()} onBack={() => {}} pictures={urls()} />);
-    expect(names()).toEqual(['Side by Side', 'Overlay', 'Slider', 'Fade', 'Flicker', 'Difference']);
+    expect(names()).toEqual(['Side by Side', 'Overlay', 'Slider', 'Fade', 'Flicker']);
     expect(screen.queryByRole('tab', { name: 'Redline' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Difference' })).toBeNull();
   });
 
   it('every tab can be reached with the keyboard, and each opens its view', () => {
     const { container } = render(<Result shown={shown()} onBack={() => {}} pictures={urls()} />);
     const selected = () => screen.getByRole('tab', { selected: true });
     const seen: string[] = [];
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 4; k++) {
       fireEvent.keyDown(selected(), { key: 'ArrowRight' });
       seen.push(selected().textContent!.trim());
     }
-    expect(seen).toEqual(['Overlay', 'Slider', 'Fade', 'Flicker', 'Difference']);
+    expect(seen).toEqual(['Overlay', 'Slider', 'Fade', 'Flicker']);
     fireEvent.keyDown(selected(), { key: 'ArrowRight' });
     expect(selected().textContent?.trim()).toBe('Side by Side'); // wraps round
     fireEvent.keyDown(selected(), { key: 'End' });
-    expect(screen.getByRole('tab', { selected: true }).textContent?.trim()).toBe('Difference');
+    expect(screen.getByRole('tab', { selected: true }).textContent?.trim()).toBe('Flicker');
     expect(container.querySelector('[role=tabpanel]')).not.toBeNull();
   });
 
   it('a pair with nothing changed opens every view too', () => {
     const none: Shown = { ...shown(), changes: [], notices: [] };
     render(<Result shown={none} onBack={() => {}} pictures={urls()} />);
-    expect(names()).toHaveLength(6);
+    expect(names()).toHaveLength(5);
   });
 
-  it('on a 390 px phone the row wraps to two rows of three, every tab at least 44 px tall, with no page scroll (styles)', () => {
+  it('on a 390 px phone the row wraps to two rows (three, then two), every tab at least 44 px tall, with no page scroll (styles)', () => {
     const css = readFileSync('src/styles.css', 'utf8');
     expect(css).toMatch(/\.tabs--pictures\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/);
     expect(css).toMatch(/\.tabs--pictures \.tab\s*\{[^}]*min-height:\s*44px/);
-    expect(css).toMatch(/@media \(min-width: 1280px\)\s*\{\s*\.tabs--pictures\s*\{[^}]*repeat\(6/);
+    expect(css).toMatch(/@media \(min-width: 1280px\)\s*\{\s*\.tabs--pictures\s*\{[^}]*repeat\(5/);
   });
 });
 
@@ -106,12 +102,12 @@ describe('one view for every tab (VIEW-12, decisions 118 and 119)', () => {
     const percent = zoom(container), matrix = container.querySelectorAll<HTMLElement>('.pv__stage')[1]!.style.transform;
     expect(screen.getByRole('button', { name: 'Reset to fit' }).hasAttribute('disabled')).toBe(false);
 
-    for (const name of ['Overlay', 'Slider', 'Fade', 'Flicker', 'Difference', 'Side by Side']) {
+    for (const name of ['Overlay', 'Slider', 'Fade', 'Flicker', 'Side by Side']) {
       fireEvent.click(screen.getByRole('tab', { name }));
       expect(zoom(container)).toBe(percent);
       expect(screen.getByRole('button', { name: 'Reset to fit' }).hasAttribute('disabled')).toBe(false);
       expect(container.querySelector('.pic-box--current')).not.toBeNull(); // the selected change is still drawn thick
-      const stage = name === 'Side by Side' ? container.querySelectorAll<HTMLElement>('.pv__stage')[1]! : layer(container, name === 'Difference' ? 'boxes' : 'new').querySelector<HTMLElement>('.pv__stage')!;
+      const stage = name === 'Side by Side' ? container.querySelectorAll<HTMLElement>('.pv__stage')[1]! : layer(container, 'new').querySelector<HTMLElement>('.pv__stage')!;
       expect(stage.style.transform).toBe(matrix);
     }
   });
@@ -321,99 +317,5 @@ describe('Flicker (VIEW-9)', () => {
     act(() => { vi.advanceTimersByTime(5000); });
     expect([...c2.querySelectorAll('canvas')]).toEqual(canvases);
     expect(drawn.length).toBe(drawnBefore);
-  });
-});
-
-describe('Difference (VIEW-10)', () => {
-  const pixels = () => drawn.at(-1)!;
-  const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
-
-  it('draws the map as a grey picture and says it is working while it is made', async () => {
-    const { container } = render(viewer('difference'));
-    expect(screen.getByRole('status').textContent).toMatch(/Working out the difference/);
-    await settle();
-    expect(screen.queryByRole('status')).toBeNull();
-    // Bytes 0 and 100 at the default cut-off (byte 31): the first is black, the second is its own brightness.
-    expect([...pixels()]).toEqual([0, 0, 0, 255, 100, 100, 100, 255]);
-    expect(layer(container, 'old').style.visibility).toBe('hidden');
-    expect(layer(container, 'new').style.visibility).toBe('hidden');
-    expect(container.querySelector('[data-layer="difference"] canvas')).not.toBeNull();
-  });
-
-  it('obeys the sensitivity: a difference under the cut-off is drawn black, and the map is not made again', async () => {
-    const { rerender } = render(viewer('difference', { cutoff: 0.1235 }));
-    await settle();
-    expect(pixels()[4]).toBe(100);
-    rerender(viewer('difference', { cutoff: 0.5 })); // byte 128: the 100 is under it
-    await settle();
-    expect([...pixels()]).toEqual([0, 0, 0, 255, 0, 0, 0, 255]);
-    rerender(viewer('difference', { cutoff: 0.05 })); // byte 13
-    await settle();
-    expect(pixels()[4]).toBe(100);
-  });
-
-  it('keeps its size when the sensitivity changes: the canvas is never left 0 x 0', async () => {
-    const { container, rerender } = render(viewer('difference', { cutoff: 0.1235 }));
-    await settle();
-    const canvas = () => container.querySelector<HTMLCanvasElement>('[data-layer="difference"] canvas')!;
-    expect([canvas().width, canvas().height]).toEqual([2, 1]);
-    for (const cutoff of [0.5, 0.05, 0.3, 0.1235]) {
-      rerender(viewer('difference', { cutoff }));
-      await settle();
-      expect([canvas().width, canvas().height]).toEqual([2, 1]);
-    }
-  });
-
-  describe('the note for pictures of different sizes (decision 128(a))', () => {
-    const NOTE = 'The two files have different sizes, so some faint lines along edges may not be real changes.';
-    const bigger: PictureSource = { name: 'new.png', size: { width: 1600, height: 1200 }, url: 'blob:new' };
-
-    it('says so above the picture, as a note a screen reader reads, and leaves the picture, the boxes and the controls in place', async () => {
-      const plain = render(viewer('difference'));
-      await settle();
-      const height = plain.container.querySelector<HTMLElement>('.pv__panes')!.style.height;
-      plain.unmount();
-      const { container } = render(viewer('difference', { current: bigger }));
-      await settle();
-      const note = screen.getByRole('note');
-      expect(note.textContent).toBe(NOTE);
-      // Above the picture: the note comes before the panes, after the zoom bar, and is not inside the pane.
-      const panes = container.querySelector('.pv__panes')!;
-      expect(note.compareDocumentPosition(panes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(container.querySelector('.pv__bar')!.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(panes.contains(note)).toBe(false);
-      // The picture, the boxes and the controls are all still there, and the pane keeps its height.
-      expect(container.querySelector('[data-layer="difference"] canvas')).not.toBeNull();
-      expect(container.querySelectorAll('.pic-box')).toHaveLength(1);
-      for (const name of ['Zoom out', 'Zoom in']) expect(screen.getByRole('button', { name })).not.toBeNull();
-      expect(container.querySelector<HTMLElement>('.pv__panes')!.style.height).toBe(height);
-    });
-
-    it('is not shown when the two pictures have the same size', async () => {
-      render(viewer('difference'));
-      await settle();
-      expect(screen.queryByRole('note')).toBeNull();
-      expect(screen.queryByText(NOTE)).toBeNull();
-    });
-
-    it('is shown only in Difference, and for width or height alone', async () => {
-      const { rerender } = render(viewer('overlay', { current: bigger }));
-      expect(screen.queryByRole('note')).toBeNull();
-      for (const size of [{ width: 800, height: 601 }, { width: 799, height: 600 }]) {
-        rerender(viewer('difference', { current: { name: 'new.png', size, url: 'blob:new' } }));
-        await settle();
-        expect(screen.getByRole('note').textContent).toBe(NOTE);
-      }
-      rerender(viewer('side', { current: bigger }));
-      expect(screen.queryByRole('note')).toBeNull();
-    });
-  });
-
-  it('keeps the map when the tab is left, so it opens at once on return', async () => {
-    const { rerender } = render(viewer('difference'));
-    await settle();
-    rerender(viewer('overlay'));
-    rerender(viewer('difference'));
-    expect(screen.queryByRole('status')).toBeNull();
   });
 });

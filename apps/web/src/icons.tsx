@@ -127,7 +127,3 @@ export const PauseIcon = () => (
 export const PlayIcon = () => (
   <Icon size={16}><path d="M7 4l13 8-13 8z" /></Icon>
 );
-
-export const DifferenceIcon = () => (
-  <Icon><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M12 3v18" /><path d="M12 3h6a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-6z" fill="currentColor" /></Icon>
-);

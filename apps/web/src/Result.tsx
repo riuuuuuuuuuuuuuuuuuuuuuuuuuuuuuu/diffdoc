@@ -11,7 +11,7 @@ import {
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
 import { canvasRatioMove } from './pictureGeometry.ts';
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, DifferenceIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, RedlineIcon, ShieldIcon, SliderIcon } from './icons.tsx';
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, RedlineIcon, ShieldIcon, SliderIcon } from './icons.tsx';
 
 export type Shown = Extract<RunOutcome, { kind: 'result' }>;
 
@@ -23,12 +23,11 @@ type TabEntry = { id: Tab; name: string; icon: ReactNode };
 const SIDE_TAB: TabEntry = { id: 'side', name: 'Side by Side', icon: <ColumnsIcon /> };
 /** A document: Side by Side and Redline. */
 const DOCUMENT_TABS: TabEntry[] = [SIDE_TAB, { id: 'redline', name: 'Redline', icon: <RedlineIcon /> }];
-/** A picture (VIEW-5 to VIEW-10): no Redline, which is a one-column text view (VIEW-14). */
+/** A picture (VIEW-5 to VIEW-9): no Redline, which is a one-column text view (VIEW-14). */
 const PICTURE_TABS: TabEntry[] = [SIDE_TAB, { id: 'overlay', name: 'Overlay', icon: <OverlayIcon /> },
   { id: 'slider', name: 'Slider', icon: <SliderIcon /> },
   { id: 'fade', name: 'Fade', icon: <FadeIcon /> },
-  { id: 'flicker', name: 'Flicker', icon: <FlickerIcon /> },
-  { id: 'difference', name: 'Difference', icon: <DifferenceIcon /> }];
+  { id: 'flicker', name: 'Flicker', icon: <FlickerIcon /> }];
 
 /** SPEC section 2: the type as a symbol as well as a colour. */
 const SYMBOL: Record<ChangeCard['type'], string> = { Added: '+', Removed: '−', Modified: '~' };
@@ -530,7 +529,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
   };
 
   const pictureView = isPicture && pictures && (
-    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' ? 'side' : tab} cutoff={cutoffAt(position)}
+    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' ? 'side' : tab}
       move={given.pictures?.toNew ?? canvasRatioMove(pictures.old.size, pictures.new.size)} />
   );
 
@@ -580,7 +579,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>
           {infoLines}
           {slider}
-          {/* A picture pair with nothing changed still opens every view: Difference of such a pair is all black. */}
+          {/* A picture pair with nothing changed still opens every view. */}
           {pictureView && <>{tabRow}<div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">{pictureView}</div></>}
           <FileDetailsPanel shown={shown} />
         </section>

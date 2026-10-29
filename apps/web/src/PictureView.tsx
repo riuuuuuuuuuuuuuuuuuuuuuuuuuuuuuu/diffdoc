@@ -1,13 +1,12 @@
-// The picture views (Stage 5 Parts F1 and F2, VIEW-5 to VIEW-10, VIEW-14): two picture sources, a move that lines the old one up
+// The picture views (Stage 5 Parts F1 and F2, VIEW-5 to VIEW-9, VIEW-14): two picture sources, a move that lines the old one up
 // with the new one, and a list of numbered boxes. Nothing here knows about image files, so Stage 6 can hand
 // it PDF pages and SVG drawings. Each picture is drawn at its own size inside a stage that one CSS matrix
 // places in the pane (pictureGeometry.ts), so the browser keeps the pixels on the GPU and the boxes move with
 // the picture.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { SENSITIVITY, type Box, type FileDetails, type PictureMove, type Raster, type Size } from '@diffdoc/engine';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { type Box, type FileDetails, type PictureMove, type Raster, type Size } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
 import { ChevronsIcon, FileIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, ResetIcon } from './icons.tsx';
-import { differenceRaster, computeDifference } from './pictureDifference.ts';
 import { LABEL_HEIGHT, fitView, sceneBounds, sideMatrix, sideScale, counterpart, movedBounds, paneRect, placeLabels, revealBox, zoomAbout, type Pane, type Side, type View } from './pictureGeometry.ts';
 
 /**
@@ -23,7 +22,7 @@ function RasterCanvas({ raster, size, label }: { raster: Raster; size: Size; lab
     const el = canvas.current;
     if (!el) return;
     // The size is set here, not left to the width attribute: the cleanup below makes the canvas 0 x 0, and React does not
-    // set an attribute again when the new raster has the same size (the sensitivity slider gives Difference such a raster).
+    // set an attribute again when the new raster has the same size.
     el.width = raster.width;
     el.height = raster.height;
     el.getContext('2d')?.putImageData(new ImageData(raster.data as Uint8ClampedArray<ArrayBuffer>, raster.width, raster.height), 0, 0);
@@ -286,33 +285,6 @@ export function useFlicker(active: boolean) {
   return { playing, showNew, toggle: () => setPlaying((was) => !was) };
 }
 
-/**
- * The difference map for the Difference tab (VIEW-10): made the first time the tab opens, then kept (one byte per pixel,
- * at most 4 MB) so the tab opens at once afterwards and the sensitivity only changes how it is drawn. It is let go with
- * the view (PRV-6).
- */
-function useDifference(active: boolean, old: PictureSource, current: PictureSource, move: PictureMove) {
-  type Found = { old: PictureSource; current: PictureSource; moveKey: string; map: Uint8Array; width: number; height: number };
-  const [found, setFound] = useState<Found | 'failed' | undefined>(undefined);
-  const moveKey = `${move.a},${move.b},${move.tx},${move.ty}`;
-  const fresh = found && found !== 'failed' && found.old === old && found.current === current && found.moveKey === moveKey ? found : undefined;
-  useEffect(() => {
-    if (!active || fresh) return;
-    let stale = false;
-    setFound(undefined);
-    computeDifference(old, current, move).then((d) => { if (!stale) setFound({ old, current, moveKey, ...d }); }, () => { if (!stale) setFound('failed'); });
-    return () => { stale = true; };
-  }, [active, old, current, moveKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  return found === 'failed' ? found : fresh;
-}
-
-/**
- * Difference of two pictures of different pixel sizes (SPEC decision 128(a)): one picture is scaled by the browser to
- * the other's size, so edges can show faint lines the comparison itself does not count. Shown above the picture, only then.
- */
-export const DIFFERENT_SIZES_NOTE = 'The two files have different sizes, so some faint lines along edges may not be real changes.';
-const sameSize = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
-
 type LayerStyles ={ readonly old: CSSProperties | undefined; readonly new: CSSProperties | undefined };
 
 function layerStyles(mode: PictureMode, divider: number, fade: number, showNew: boolean): LayerStyles {
@@ -321,23 +293,19 @@ function layerStyles(mode: PictureMode, divider: number, fade: number, showNew: 
     // At 100% the old picture is hidden, so "new only" holds even where the new picture is transparent.
     case 'fade': return { old: fade >= 100 ? { visibility: 'hidden' } : undefined, new: { opacity: fade / 100 } };
     case 'flicker': return { old: { visibility: showNew ? 'hidden' : 'visible' }, new: { visibility: showNew ? 'visible' : 'hidden' } };
-    // The two pictures stay mounted but hidden, so coming back to another view is as quick as switching between them.
-    case 'difference': return { old: { visibility: 'hidden' }, new: { visibility: 'hidden' } };
     case 'slider': return { old: undefined, new: { clipPath: `inset(0 0 0 ${divider}%)` } };
     case 'overlay': return { old: undefined, new: { opacity: OVERLAY_BLEND } };
     default: return { old: undefined, new: undefined };
   }
 }
 
-/** The six views of a picture result (VIEW-5 to VIEW-10); documents keep Side by Side and Redline. */
-export type PictureMode = 'side' | 'overlay' | 'slider' | 'fade' | 'flicker' | 'difference';
+/** The five views of a picture result (VIEW-5 to VIEW-9); documents keep Side by Side and Redline. */
+export type PictureMode = 'side' | 'overlay' | 'slider' | 'fade' | 'flicker';
 
-export function PictureViewer({ old, current: newer, move, boxes, details, selected, mode = 'side', cutoff = SENSITIVITY }: {
+export function PictureViewer({ old, current: newer, move, boxes, details, selected, mode = 'side' }: {
   old: PictureSource; current: PictureSource; move: PictureMove; boxes: readonly PictureBox[];
   details: { readonly old: FileDetails; readonly new: FileDetails }; selected: number | undefined;
   mode?: PictureMode;
-  /** The sensitivity's cut-off (IMG-7): the Difference view draws differences under it as black. */
-  cutoff?: number;
 }) {
   const single = mode !== 'side';
   const oldPane = useRef<HTMLDivElement>(null), newPane = useRef<HTMLDivElement>(null);
@@ -350,8 +318,6 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
   const [divider, setDivider] = useState(DIVIDER_START);
   const [fade, setFade] = useState(FADE_START);
   const flicker = useFlicker(mode === 'flicker');
-  const difference = useDifference(mode === 'difference', old, newer, move);
-  const differencePicture = useMemo(() => (difference && difference !== 'failed' ? differenceRaster(difference, cutoff) : undefined), [difference, cutoff]);
   // One view for every tab: switching tabs changes what is drawn, never where it is drawn.
   const shared = useSharedView(fit, { width: pane.width, height });
   const { view, custom, setCustom, zoomBy, change } = shared;
@@ -401,7 +367,6 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
           <span className="pv__controls-value pv__controls-value--left">Showing the {flicker.showNew ? 'new' : 'old'} picture</span>
         </div>
       )}
-      {mode === 'difference' && !sameSize(old.size, newer.size) && <p className="pv__note" role="note">{DIFFERENT_SIZES_NOTE}</p>}
       <div className="sbs__row sbs__heads">
         {([['old', old, details.old], ['new', newer, details.new]] as const).map(([side, source, d]) => (
           <div key={side} className="pane-head">
@@ -418,16 +383,8 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
           <ZoomPane name="Old and new picture" shared={shared} paneRef={oldPane} single>
             <Layer id="old" style={layers.old}><Stage size={old.size} side="old" view={view} move={move} current={selected}><Picture source={old} side="old" /></Stage></Layer>
             <Layer id="new" style={layers.new}><Stage size={newer.size} side="new" view={view} move={move} current={selected}><Picture source={newer} side="new" /></Stage></Layer>
-            {mode === 'difference' && differencePicture && (
-              <Layer id="difference"><Stage size={newer.size} side="new" view={view} move={move} current={selected}>
-                <RasterCanvas raster={differencePicture} size={newer.size} label="Where the new picture differs from the old one: black is no difference, brighter is more different" />
-              </Stage></Layer>
-            )}
             <Layer id="boxes"><Stage size={newer.size} side="new" view={view} move={move} boxes={onNew} current={selected} /></Layer>
             <Labels side="new" view={view} move={move} boxes={onNew} current={selected} ghost={undefined} size={{ width: pane.width, height }} />
-            {mode === 'difference' && !differencePicture && (
-              <p className="pv__status" role="status">{difference === 'failed' ? "The difference couldn't be drawn." : 'Working out the difference…'}</p>
-            )}
             {mode === 'slider' && <Divider value={divider} onChange={setDivider} />}
           </ZoomPane>
         </div>
