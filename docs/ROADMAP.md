@@ -212,9 +212,8 @@ Documents are about words. Images need eyes. We build this once and reuse it lat
   - slider
   - fade
   - flicker
-  - difference
 
-  All of them zoom and move in sync.
+  All of them zoom and move in sync. (A sixth view, difference, was built in Part F2 and removed by SPEC decision 130.)
 
 **Done when:** image pairs show the right areas, moves, rotations and metadata changes, and every view works.
 
@@ -230,7 +229,7 @@ With the eyes built, we connect them to the other formats.
 - an image swapped ("Image changed — Page 7")
 - content shifted on the page (a layout change)
 
-All the image views work page by page too.
+All five image views (side by side, overlay, slider, fade, flicker; SPEC decision 130 removed difference) work page by page too.
 
 **Word images and layout.** Compare images inside Word files, plus structural layout (breaks, page orientation, tables), and remove the picture notice when Word pictures are compared (decision 64). Exact Word page layout needs the file turned into pages, which a browser can't do faithfully. That goes to the optional server helper in Stage 10.
 
@@ -335,11 +334,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 
 **Alignment, wrong move at 35 MP (found 2026-10-25, not investigated).** A 7246 x 4830 sharpened photo against its 3623 x 2415 soft copy (the same content, canvas exactly halved) was given a move of scale 82% and shift 2003, 1609 (Image shifted, Image scaled and an Area changed reported). The same build at 36 and 40 MP gave no move. Scratch pair, not in the answer key.
 
-**Memory, Difference of a 12 MP pair (Stage 5 Part F2 review, SPEC decision 126(i)).** About 160 MB stays held after the first Difference of a 12 MP pair, even after a forced garbage collection (+211 to +212 MB when the tab first opens). Trace it with a per-process split (renderer against GPU process) before blaming JavaScript.
-
-**Difference against the engine, JPEG (Stage 5 Part F2 review, SPEC decision 126(i)).** `img-04` shows 2 faint pixels (byte 33, against the cut-off byte 31) in Difference while the engine reports no change (the engine's byte there is 30).
-
-**Difference, pictures of different sizes (Stage 5 Part F2 review).** Difference of a different-size pair shows resampling speckle (`img-26`: 177,960 non-black pixels at the default cut-off, up to byte 135). Note added in G3, SPEC 128(a). G4b (SPEC 129): on the crop-shifted `pair2` the move is now accepted and Difference follows it: 9,443 non-black pixels, 24% outside the five differences (was 42,489 and 83%).
+**Closed by decision 130 (Difference view removed).** The known issues that were only about the Difference view: its memory after the first open of a 12 MP pair, its faint pixels against the engine on a JPEG pair (`img-04`), its speckle on pictures of different sizes, and its slow first open (G2).
 
 **Engine weaknesses found in G2 (not fixed)** (Stage 5 Part G2, real-world pictures, `review-shots/g2.md`). Counts are areas (file-fact and move cards left out). "Node" is the G4 and G4b Node harness (`g4b/out-base.json` before G4b, `g4b/out-new.json` after); where both agree, one figure is given:
 - False areas on re-rendered or upscaled text and UI: `doc-pdf-2x` 215 at the default, 279 at High, 0 at Low (Node and Chromium). The G2 browser High figure of 215 was read before the regroup finished. `app-retina-2x` 32 at the default, 21 at High, 0 at Low (the 21 is the G2 browser table, row 18, High column; Node gives the same). `logo-gradient-4x` 0 at the default, 0 at Low, and at High 22 before G4b and 20 after (Node).
@@ -348,7 +343,6 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - Early reads in the G2 browser run, re-checked in S6A in Chromium, now matching Node: `nature-greek-noise` High 0 to 1, `nature-lake-webp` High 0 to 1, `people-group-burst` Low 1 to 45, `people-portrait-messaging` High 0 to 5, `text-lincoln-50` High 0 to 6. All are false areas at High on leave-alone pairs, except the burst pair, which is real change.
 - A recolour to a colour of the same brightness is missed at the default sensitivity and at Low, and found at High (`logo-flat-recolour`).
 - Compare time 10 to 22 s on 7 to 10 MP photos.
-- Difference first open up to 8 s (one headless run; recheck on a real machine).
 
 **Engine weaknesses found in G3 (two fixed in G4b, SPEC decision 129)** (Stage 5 Part G3, three spot-the-difference photo pairs, each with five known differences, files 1 to 3 px apart in size, `review-shots/g3.md`):
 - Fixed in G4b (SPEC 129): a small crop shift that is not a whole pixel (1.5 px right, 1 px down, `pair2`) was not accepted as a move. Cause found in G4: the aligner found the move within 0.04 px, but the 3 x 3 tolerance (decision 102) already hid most of the offset, so the share with it fell only to 0.74 of its unaligned value, against 0.5 (decision 107); without the tolerance it fell to 0.215. A move is now also accepted when the share without the tolerance halves. `pair2` is now read through the move: false areas 14 to 0 at the default and 10 to 0 at Low; at High no full-height strip is left (before, two strips 193 and 98 px wide spanned four differences; now 5 of 5 found, 75 small false areas, 2,774 pixels against 2,793); Difference 42,489 to 9,443 non-black pixels, 83% to 24% outside the five differences.
@@ -375,7 +369,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
   - Collect feedback, then open it to everyone.
   - Lead the launch message with the privacy promise and the all-in-one angle.
 - **Preview link, deploy and CI:** every change gets a preview link and is checked in CI. Needs a GitHub remote; until then the local pre-commit hook does the check.
-- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture), 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened), 111 (after a move, a few tiny extra changed areas may appear; a very sparse picture can be read as a turn), 117 (an edit over a smooth area, such as clear sky, may be shown as Area added or Area removed instead of Area changed), 124 (on pictures of different sizes, a blur or sharpening of one region is not reported, and a sharper picture that was also moved can still show many tiny areas), 123(c) (an animated WebP shows one still frame) 126(i) (pictures above 4 megapixels are shown in Difference at a reduced size, so a one-pixel change may be weakened there) and 129 (on pictures of different sizes, an edit lying wholly within 4 pixels of the edge is not reported)). No new result-screen notices.
+- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture), 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened), 111 (after a move, a few tiny extra changed areas may appear; a very sparse picture can be read as a turn), 117 (an edit over a smooth area, such as clear sky, may be shown as Area added or Area removed instead of Area changed), 124 (on pictures of different sizes, a blur or sharpening of one region is not reported, and a sharper picture that was also moved can still show many tiny areas), 123(c) (an animated WebP shows one still frame) and 129 (on pictures of different sizes, an edit lying wholly within 4 pixels of the edge is not reported)). No new result-screen notices.
 
 **Known issues, pictures (Stage 5 Parts F and G).** (a) At some fractional ratios between the two pictures' sizes, 1 to 2 stray tiles appear; not traced. (b) iOS long-press on a picture pane may open the system callout (`-webkit-touch-callout`); check on a real phone. (c) Phone polish: a TXT result on a phone has a scroll box inside the scrolling page (nested scroll).
 
@@ -383,7 +377,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 
 **Known issue, forced-colours mode (Stage 5 Part F2 review).** Focus rings are drawn with `box-shadow`, which Windows forced-colours (high contrast) mode removes; check every control there.
 
-**Known gap, browsers and touch (Stage 5 Part F2 review).** Firefox, Safari and real phone touch for the six picture views (slider drag, pinch) were never run.
+**Known gap, browsers and touch (Stage 5 Part F2 review).** Firefox, Safari and real phone touch for the five picture views (slider drag, pinch) were never run.
 
 ---
 
@@ -399,7 +393,7 @@ Below that:
 - **A change list** where each entry shows its location ("Text changed — Page 4", "Page moved — Page 3"). Image changes show small crops of before and after.
 - **View tabs:**
   - documents: side-by-side, redline/unified, text view and raw changes
-  - images, PDF pages and SVG: side-by-side, overlay, slider, fade, flicker and difference
+  - images, PDF pages and SVG: side-by-side, overlay, slider, fade and flicker
   - SVG: a source view of what changed inside the file
 - **Previous/next, search, filters by change and by content type, groups**, a **hide formatting changes** switch, **ignore minor differences** switches and an **image sensitivity** slider.
 - **Export** as a PDF report (with a summary page first), PNG, HTML or JSON.
@@ -426,7 +420,7 @@ Simple outside. Powerful inside.
   - automatic alignment (shift, scale, rotation)
   - metadata
 - **SVG:** visual comparison and inside-the-file comparison.
-- **Views:** side-by-side, overlay, slider, fade, flicker, difference and redline, plus text view and raw changes from the mockup.
+- **Views:** side-by-side, overlay, slider, fade, flicker and redline, plus text view and raw changes from the mockup.
 - **Navigation:**
   - change list, jump to change, previous/next
   - search

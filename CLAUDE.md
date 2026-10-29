@@ -31,7 +31,7 @@ instead of deciding.
 
 ## Current stage
 
-**Stage 5 (images) is in progress: Part G4b done, waiting for review (report `review-shots/g4b.md`): an engine fix for crop-shifted pictures, SPEC decision 129: a move is also accepted when the changed share without the 3 x 3 tolerance halves, and with different canvas sizes a 4 px band along the edges is not compared. Part G3 (SPEC decision 128: the Difference note for different sizes, move amounts and sizes on the cards, Metadata changed as one row; the puzzle-photo test `review-shots/g3.md`) and Part G4 (the causes, `review-shots/g4.md`) came before it. Parts F2 and G1 (SPEC decision 127, no text selection in a picture pane; checked by `tools/browser-checks/picture-drag.mjs`) are signed off. Do not start Stage 6 until the user says so.** The plan is
+**Stage 6 Part A is done, waiting for review (report `review-shots/s6a.md`): G4b clean-ups, the Difference view removed (SPEC decision 130: five picture views), and the Stage 6 plan `docs/STAGE6_PLAN.md`, whose decisions need approval before Part B. Do not start Part B until the user says so. Stage 5 (images) before it: Part G4b (report `review-shots/g4b.md`): an engine fix for crop-shifted pictures, SPEC decision 129: a move is also accepted when the changed share without the 3 x 3 tolerance halves, and with different canvas sizes a 4 px band along the edges is not compared. Part G3 (SPEC decision 128: the Difference note for different sizes, move amounts and sizes on the cards, Metadata changed as one row; the puzzle-photo test `review-shots/g3.md`) and Part G4 (the causes, `review-shots/g4.md`) came before it. Parts F2 and G1 (SPEC decision 127, no text selection in a picture pane; checked by `tools/browser-checks/picture-drag.mjs`) are signed off.** The plan is
 `docs/STAGE5_PLAN.md`; its decisions are `docs/SPEC.md` "Stage 5 decisions" 89
 to 126. Part F is split: F1 (done) is the picture view's first half, F2 (done) is the other five views. Done so far: the PNG, JPEG and
 WebP readers (Part B1); the file-fact cards and the image branch in `compare.ts`
@@ -45,8 +45,8 @@ pictures, upright canvases for oriented files, blob URLs released when the
 result closes (`pictureSources.ts`), and the tall empty page fixed for picture
 results. The development `?pictures` switch is gone. `npm run eval:slow` scores
 `img-22`; run it before a part is signed off. The production result screen for
-an image has the change list, the slider and six views (Side by Side, Overlay,
-Slider, Fade, Flicker, Difference; no Redline; Part F2, SPEC decision 126; Difference is built in the web app; known limits in 126(i): about 160 MB held after the first Difference of a 12 MP pair, and a JPEG pair can show faint pixels the engine ignores). Known miss recorded in Part E: the 12 MP end-to-end time
+an image has the change list, the slider and five views (Side by Side, Overlay,
+Slider, Fade, Flicker; no Redline; Part F2, SPEC decision 126; the Difference view was removed in Stage 6 Part A, SPEC decision 130). Known miss recorded in Part E: the 12 MP end-to-end time
 (about 4.4 to 7 s against 3 s). The slider stops at a cut-off of 0.05, because
 regrouping below that took 1.4 to 10.9 s (SPEC decision 115). After F1, an engine fix
 (SPEC decision 124): pictures of different sizes with no move are compared
