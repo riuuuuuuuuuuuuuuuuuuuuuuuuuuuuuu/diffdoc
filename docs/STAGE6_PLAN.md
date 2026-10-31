@@ -1,6 +1,6 @@
 # Stage 6 plan: reuse the eyes (PDF pages, Word pictures and layout, SVG)
 
-**State (2026-10-29): Part B and B2 done. Plan written in Stage 6 Part A (`review-shots/s6a.md`). The owner approved the 8 decisions of section 6 on 2026-10-29, with the amendments recorded there. The Part B spike (`review-shots/s6b.md`) confirmed decision 1; Part B2 (`review-shots/s6b2.md`) made the host send the security policy as an HTTP header and recorded SPEC Stage 6 decisions 131 to 141. No Stage 6 feature code exists. Next is Part C.**
+**State (2026-10-31): Part C1 in progress. Part B and B2 done. Plan written in Stage 6 Part A (`review-shots/s6a.md`). The owner approved the 8 decisions of section 6 on 2026-10-29, with the amendments recorded there. The Part B spike (`review-shots/s6b.md`) confirmed decision 1; Part B2 (`review-shots/s6b2.md`) made the host send the security policy as an HTTP header and recorded SPEC Stage 6 decisions 131 to 141. Part C0 (`review-shots/s6c0.md`, measurement only) found where the time goes on scanned PDFs; its results are SPEC Stage 6 decisions 142 to 145 (2026-10-31). Part C is split: C1 is the page-reading service, C2 the pairing and the page cards. Part C2 is not started.**
 
 This plan follows `docs/ROADMAP.md` Stage 6 and the SPEC. It changes no SPEC
 decision. Where it needs one, the question is in section 6. Anything I think
@@ -196,15 +196,26 @@ scored at 0 missed and 0 false alarms with every scored pair still at 0 / 0.
   100 page redraws at about 75 ms each (about 7.5 s), plus 25 to 45 s of
   compares, about 58 to 78 s.
 
-  **Image-heavy scan** (Part B2, Step 1d): a synthetic 300-page PDF, every
-  page one 1700 x 2200 greyscale JPEG (48.2 MB), same fingerprint flow. One
-  file: 125.0 s in the worker, median 339 ms per page, slowest 2,387 ms,
-  renderer peak 336 MB. A pair: 128.3 s and 100.0 s in the worker (228.3 s),
-  renderer peak 341 MB. Over the 60 s of Part B's trigger 3, under 1 GB.
-  pdf.js gave each image as decoded pixels (11,220,000 bytes, RGB), not as a
-  browser bitmap, and every one was hashed. Where the time goes (drawing,
-  decoding, hashing) was not measured. Not fixed: the owner decides what
-  Part C does about it (section 4, Part C).
+  **Image-heavy scans** (Part C0, `review-shots/s6c0.md`; SPEC decisions
+  142 to 145). Part B2 measured 228 s for the fingerprints of a 300-page
+  pair of full-page grey JPEGs; C0 found why: pdf.js decoded every image
+  twice (`getOperatorList` and `render` use different cache keys), and
+  SHA-256 of the full decoded pixels took about a fifth of the time. With
+  one render per page (images read from `page.objs`, decision 142), a fast
+  64-bit hash (decision 143) and several workers (decision 144), time in
+  the workers for a 300-page pair (median of 3):
+
+  | pair | workers | time | renderer peak |
+  | --- | --- | --- | --- |
+  | grey scan, US Letter, 1700 x 2200 JPEG a page (A300) | 4 | 49 s | 731 MB |
+  | colour scan, A4, 2480 x 3508 JPEG a page (C300) | 4 | 53 s | 1.26 GB |
+  | colour scan (C300) | 2 | 61 s | 917 MB |
+
+  So colour scans use 2 workers, to stay under 1 GB. These are the page
+  reads only; the 150 dpi redraws and the picture compares come on top
+  (decision 145: a worst case of about 2 minutes, an estimate, not
+  measured). Phones, Firefox and Safari were not measured (ROADMAP
+  Stage 10).
 - **Fonts:** a PDF that does not embed its fonts is drawn with pdf.js's
   standard fonts. The same on both sides, so not a false change, but the
   picture can differ from the user's PDF viewer.
@@ -313,7 +324,7 @@ bands decision 75 finds) are left out of the picture comparison (decision 4).
 | Limit | Where checked | Stage 6 effect |
 | --- | --- | --- |
 | Any file 50 MB | `intake/intake.ts` | Unchanged |
-| PDF and Word 300 pages | `readers/pdf/read.ts` line 304, `readers/docx/read.ts` lines 37, 46 | Unchanged. Chromium (3.1): fingerprints of a 300-page text pair about 25 s, 150 dpi 22.6 s per file. Worst case with compares, every page changed: about 4 to 6 minutes with no cap, about 58 to 78 s with the 50-page cap (SPEC decision 141). An image-heavy 300-page scan pair: 228 s for the fingerprints alone (Part B2) |
+| PDF and Word 300 pages | `readers/pdf/read.ts` line 304, `readers/docx/read.ts` lines 37, 46 | Unchanged. Chromium (3.1): fingerprints of a 300-page text pair about 25 s, 150 dpi 22.6 s per file. Worst case with compares, every page changed: about 4 to 6 minutes with no cap, about 58 to 78 s with the 50-page cap (SPEC decision 141). An image-heavy 300-page scan pair: about 49 s (grey, 4 workers) and 53 to 61 s (colour, 4 or 2 workers) for the page reads alone (Part C0, SPEC decisions 142 to 145; Part B2 measured 228 s before) |
 | SVG 10 MB | `intake/intake.ts` line 41 | Unchanged; the cleaner and parser also stop at depth 256 and a cap on element count (decision 8) |
 | Images 50 MP | Stage 5 readers | Word pictures go through the same readers, so the limit and the 120 MP ceiling (decision 94) apply to each embedded picture |
 | Phone warning 100 pages | not built (ROADMAP Stage 10) | Unchanged |
@@ -372,6 +383,23 @@ Firefox if available.
 Page added, Page removed and Page moved cards; the paragraphs of an added or
 removed page not listed.
 
+Part C is done in two parts (2026-10-31):
+- **C1, the page-reading service.** Records SPEC decisions 142 to 145 from
+  Part C0. One service, used in the comparison worker and in Node tests,
+  that opens a PDF with decision 65/131's options and reads each page with
+  one 72 dpi render (decision 142): page size, text hash and normalised
+  text (without the header and footer bands of decision 75, whose
+  rectangles are kept for later), a 32 x 32 thumbnail, the images
+  (place, size, the fast hash of decision 143; an image mask looked up in
+  `page.objs` by its id, never hashed as pixels) and a "slow path used"
+  flag; the slow path where decision 142 says. Several workers
+  (decision 144), with progress ("Reading page N of M") and Cancel. A
+  Chromium check in `tools/browser-checks/`. No pairing, no cards, no
+  views, no 150 dpi redraw.
+- **C2, the pairing and the cards.** Pairing (decision 133), Page added,
+  Page removed and Page moved, the paragraphs of unpaired pages left out,
+  `pdf-04` and `pdf-05` scored.
+
 **Also in scope (from Part B and B2):**
 - Page drawing in the worker by SPEC decision 131: the three factories
   (an `OffscreenCanvas` canvas factory, a no-op filter factory, a
@@ -386,9 +414,9 @@ removed page not listed.
   never a Node drawing against a stored browser drawing; plus a short
   Chromium check in `tools/browser-checks/` before sign-off.
 - The image-heavy scan result of Part B2 (3.1): fingerprints of a 300-page
-  pair of full-page JPEGs took 228 s in the worker (125 s for one file),
-  renderer peak 341 MB. Over 60 s, under 1 GB. Reported, not fixed; what
-  to do about it is the owner's call.
+  pair of full-page JPEGs took 228 s in the worker. Settled by Part C0 and
+  SPEC decisions 142 to 145 (one render per page, a fast hash, 2 to 4
+  workers: about 49 s grey and 53 to 61 s colour), built in C1.
 - In the first engine commit of Stage 6: fix the stale comment at
   `compare/pictures/compare.ts` line 47 ("Kept for the slider and the
   difference view"), which still mentions the Difference view removed by
@@ -416,6 +444,12 @@ operators and their transform), a picture comparison of paired pages, and
 Image changed on a page; with approval (P1), Image added, removed, moved and
 resized.
 
+Open point for the owner before Part D starts (2026-10-31): SPEC decision
+142 reads a page's images from its drawing, so an image's place is its box
+on the 72 dpi page, not the operator list's transform matrix that this
+goal and SPEC decision 135 name. Only pages that fall back to the slow path
+have the operator list.
+
 **Files likely touched:** `readers/pdf/read.ts`, a new `compare/pageImages.ts`,
 `compare/pictures/` used as is.
 
@@ -438,6 +472,11 @@ message and its `INFO_NOTICES` entry removed (decisions 77, 83).
 
 **Tests:** a paragraph moved sideways, a page size change, an unchanged
 re-save; `pdf-07` scored.
+
+**Measure:** the 150 dpi redraw and picture-compare time on the 300-page
+scan pairs of Part C0 (grey and colour, every page changed, up to the cap
+of SPEC decision 141), in Chromium, and replace the 2-minute estimate of
+SPEC decision 145 with the measured figure.
 
 **Done when:** `pdf-07` at 0 / 0; no PDF result shows the notice; all PDF
 pairs 0 / 0.
@@ -675,7 +714,11 @@ decision 1, drawing in the worker; changes decision 65's option list), 132
 (decision 2), 133 (decision 3), 134 (decision 4), 135 (decision 5), 136
 (decision 6), 137 (decision 7), 138 (decision 8), and from Part B and B2:
 139 (the test strategy), 140 (the security policy as an HTTP header) and
-141 (at most 50 changed pages drawn per pair). Part E updates decisions 77
+141 (at most 50 changed pages drawn per pair). From Part C0 (2026-10-31):
+142 (one render per page, images from `page.objs`, the slow path as a
+fallback, pdf.js pinned exactly), 143 (a fast 64-bit image hash), 144
+(2 to 4 workers) and 145 (the time promise for big PDFs, progress and
+Cancel). Part E updates decisions 77
 and 83 when it removes the PDF notice, Part G decision 64.
 
 ---
@@ -696,8 +739,12 @@ and 83 when it removes the PDF notice, Part G decision 64.
   (`pdf-01` to `pdf-08`); no real PDF was checked for parity.
 - PDF: the shingle pairing margin (SPEC decision 133, 0.764 against 0.424)
   is thin and was tested on synthetic text with a small vocabulary.
-- PDF: an image-heavy 300-page scan takes about 2 minutes per file for the
-  fingerprints alone in Chromium (Part B2).
+- PDF: a 300-page scan pair takes about 50 to 60 s to read in Chromium on
+  a 4-core laptop, and the worst case with redraws and compares is about 2
+  minutes, an estimate (SPEC decision 145). Phones, Firefox and Safari were
+  not measured.
+- PDF: image hashes are fast, not cryptographic (SPEC decision 143): two
+  images crafted on purpose to clash would hide a change.
 - PDF: at most 50 changed pages per pair are drawn and compared as pictures
   (SPEC decision 141); the rest are listed "changed, not drawn".
 - PDF: text inside pictures is not read until Stage 7 (OCR).
