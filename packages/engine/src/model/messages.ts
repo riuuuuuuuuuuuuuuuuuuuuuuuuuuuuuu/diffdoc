@@ -65,6 +65,8 @@ export const MESSAGES = {
   scanned: 'This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors.',
   heavyOnPhone: 'This is a big comparison for a phone and may take a few minutes.',
   cancelled: 'Comparison cancelled. Nothing was uploaded.',
+  /** Stage 6 decision 145: the progress line while a PDF pair's pages are read. Not a refusal. */
+  readingPage: (page: number, pages: number, file: 'old' | 'new') => `Reading page ${page} of ${pages} (${file} file)` as const,
   /**
    * TEMPORARY, not a section 8 message (SPEC "Stage 3 decisions"). Shown for a
    * pair the front desk accepts but no stage reads yet. Delete it with the last

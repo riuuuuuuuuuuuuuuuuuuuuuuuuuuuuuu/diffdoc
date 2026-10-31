@@ -10,7 +10,7 @@ import type { InputFile } from '../intake/intake.ts';
 import { RASTER_FORMATS } from '../model/file.ts';
 import type { ComparisonResult, Refusal } from '../model/result.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
-import type { FromWorker, PictureInfo, ToWorker } from './protocol.ts';
+import type { FromWorker, PagesOutcome, PictureInfo, ToWorker } from './protocol.ts';
 
 /** The parts of a browser Worker this client uses. */
 export interface WorkerLike {
@@ -29,11 +29,15 @@ export type RunOutcome =
   /** The engine broke. Not a section 8 situation. */
   | { readonly kind: 'failed'; readonly error: string };
 
-interface Running {
-  readonly id: number;
-  readonly finish: (outcome: RunOutcome) => void;
-  readonly onProgress: (fraction: number) => void;
-}
+/** What a `readPages` call resolves with. */
+export type PagesRun = PagesOutcome | { readonly kind: 'cancelled' } | { readonly kind: 'failed'; readonly error: string };
+
+/** Pages of one file read so far (MESSAGES.readingPage). */
+export interface PagesProgress { readonly file: 'old' | 'new'; readonly page: number; readonly pages: number }
+
+type Running =
+  | { readonly kind: 'compare'; readonly id: number; readonly finish: (outcome: RunOutcome) => void; readonly onProgress: (fraction: number) => void }
+  | { readonly kind: 'pages'; readonly id: number; readonly finish: (outcome: PagesRun) => void; readonly onProgress: (progress: PagesProgress) => void };
 
 interface Regrouping {
   readonly id: number;
@@ -68,6 +72,7 @@ export class ComparisonWorker {
     const newBytes = newFile.bytes.slice().buffer;
     return new Promise<RunOutcome>((resolve) => {
       this.running = {
+        kind: 'compare',
         id,
         onProgress,
         finish: (outcome) => {
@@ -81,6 +86,30 @@ export class ComparisonWorker {
         new: { name: newFile.name, bytes: newBytes },
       };
       worker.postMessage(request, [oldBytes, newBytes]);
+    });
+  }
+
+  /**
+   * The page fingerprints of a PDF pair (Stage 6 Part C1), read by page workers inside the worker. Starting it
+   * cancels the comparison running; `cancel` stops it and every page worker. `assetBase` is the site's folder of
+   * pdf.js files, ending with "/". `workers` forces the page-worker count (checks only).
+   */
+  readPages(
+    oldFile: InputFile, newFile: InputFile, assetBase: string, onProgress: (progress: PagesProgress) => void = () => {}, workers?: number,
+  ): Promise<PagesRun> {
+    this.cancel();
+    this.dropRegrouping();
+    this.holdsPictures = false;
+    const id = this.nextId++;
+    const worker = this.ensureWorker();
+    const oldBytes = oldFile.bytes.slice().buffer;
+    const newBytes = newFile.bytes.slice().buffer;
+    return new Promise<PagesRun>((resolve) => {
+      this.running = { kind: 'pages', id, onProgress, finish: (outcome) => { this.running = undefined; resolve(outcome); } };
+      worker.postMessage({
+        type: 'pages', id, assetBase, ...(workers ? { workers } : {}),
+        old: { name: oldFile.name, bytes: oldBytes }, new: { name: newFile.name, bytes: newBytes },
+      }, [oldBytes, newBytes]);
     });
   }
 
@@ -147,13 +176,19 @@ export class ComparisonWorker {
       }
       const running = this.running;
       if (!running || message.id !== running.id) return;
+      if (running.kind === 'pages') {
+        if (message.type === 'pages-progress') running.onProgress({ file: message.file, page: message.page, pages: message.pages });
+        else if (message.type === 'pages') running.finish(message.outcome);
+        else if (message.type === 'failed') running.finish({ kind: 'failed', error: message.error });
+        return;
+      }
       if (message.type === 'progress') running.onProgress(message.fraction);
       else if (message.type === 'done') {
         const { outcome, view, pictures } = message;
         this.holdsPictures = outcome.kind === 'result' && !view && (RASTER_FORMATS as readonly string[]).includes(outcome.fileDetails.old.format);
         running.finish(outcome.kind === 'result' && (view || pictures) ? { ...outcome, ...(view ? { view } : {}), ...(pictures ? { pictures } : {}) } : outcome);
       }
-      else running.finish({ kind: 'failed', error: message.error });
+      else if (message.type === 'failed') running.finish({ kind: 'failed', error: message.error });
     };
     worker.onerror = (event) => {
       this.dropRegrouping();

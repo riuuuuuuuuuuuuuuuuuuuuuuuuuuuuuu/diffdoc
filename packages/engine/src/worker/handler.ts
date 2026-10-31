@@ -5,6 +5,7 @@ import { compareFiles } from '../compare.ts';
 import { buildDocumentView } from '../view/document.ts';
 import { buildWordView } from '../view/word.ts';
 import { pictureInfo, uprightPictures } from './pictures.ts';
+import { PageRefusal, readPairPages, type PagePort } from '../readers/pdf/pagePool.ts';
 import type { DocumentModel } from '../model/document.ts';
 import type { ComparisonOutcome, ComparisonResult } from '../model/result.ts';
 import type { FromWorker, PictureInfo, ToWorker } from './protocol.ts';
@@ -39,10 +40,46 @@ export function releaseKept(): void {
  * `compare` is compareFiles on the site. The tests hand in compareWithUnfinishedReaders, which also
  * reads formats still off the site.
  */
-export async function handleRequest(
-  request: ToWorker, post: (message: FromWorker, transfer?: Transferable[]) => void, compare: typeof compareFiles = compareFiles,
+/** Makes the page workers of a `pages` request: real workers in the browser, in-thread ones in tests. */
+export type PagePorts = (assetBase: string) => () => PagePort;
+
+/** A PDF pair's page fingerprints (Stage 6 Part C1). The pool terminates its workers at the end, so nothing is kept. */
+async function handlePages(
+  request: Extract<ToWorker, { type: 'pages' }>, post: (message: FromWorker, transfer?: Transferable[]) => void, ports: PagePorts | undefined,
 ): Promise<void> {
   const { id } = request;
+  const lastSent = { old: -Infinity, new: -Infinity };
+  try {
+    if (!ports) throw new Error('no page workers');
+    const result = await readPairPages(new Uint8Array(request.old.bytes), new Uint8Array(request.new.bytes), {
+      createPort: ports(request.assetBase),
+      hardwareConcurrency: navigator.hardwareConcurrency,
+      ...(request.workers ? { workers: request.workers } : {}),
+      onProgress: ({ side, done, pages }) => {
+        const now = Date.now();
+        if (done < pages && now - lastSent[side] < PROGRESS_INTERVAL_MS) return;
+        lastSent[side] = now;
+        post({ type: 'pages-progress', id, file: side, page: done, pages });
+      },
+    });
+    const thumbnails = [...result.old, ...result.new].map((p) => p.thumbnail.buffer as ArrayBuffer);
+    post({ type: 'pages', id, outcome: { kind: 'pages', old: result.old, new: result.new, workers: result.workers } }, thumbnails);
+  } catch (error) {
+    if (error instanceof PageRefusal) post({ type: 'pages', id, outcome: { kind: 'refused', file: error.side, message: error.refusal } });
+    else post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+export async function handleRequest(
+  request: ToWorker, post: (message: FromWorker, transfer?: Transferable[]) => void, compare: typeof compareFiles = compareFiles,
+  pagePorts?: PagePorts,
+): Promise<void> {
+  const { id } = request;
+  if (request.type === 'pages') {
+    releaseKept();
+    await handlePages(request, post, pagePorts);
+    return;
+  }
   if (request.type === 'regroup') {
     try {
       if (!kept) throw new Error('nothing kept to regroup');
