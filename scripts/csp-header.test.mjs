@@ -62,12 +62,17 @@ test('vite preview sends the policy as a header on every response, equal to the 
     const assets = readdirSync(join(outDir, 'assets'));
     const worker = assets.find((f) => /^compare\.worker-.*\.js$/.test(f));
     assert.ok(worker, 'the build has the comparison worker script');
-    for (const path of [`/assets/${worker}`, ...assets.filter((f) => f !== worker).map((f) => `/assets/${f}`), '/theme.js', '/favicon.svg']) {
+    // pdf.js's standard fonts and its two no-WebAssembly fallbacks are served from our own site (SPEC Stage 6 decision 131).
+    const pdfjs = ['/pdfjs/standard_fonts/FoxitSerif.pfb', '/pdfjs/standard_fonts/LiberationSans-Regular.ttf', '/pdfjs/wasm/openjpeg_nowasm_fallback.js', '/pdfjs/wasm/jbig2_nowasm_fallback.js'];
+    for (const path of [`/assets/${worker}`, ...assets.filter((f) => f !== worker).map((f) => `/assets/${f}`), '/theme.js', '/favicon.svg', ...pdfjs]) {
       const r = await fetch(origin + path);
       assert.equal(r.status, 200, path);
       assert.equal(r.headers.get('content-security-policy'), meta, path);
+      if (path.endsWith('.js')) assert.match(r.headers.get('content-type') ?? '', /javascript/, path);
       await r.arrayBuffer();
     }
+    const files = readdirSync(outDir, { recursive: true }).map(String);
+    assert.deepEqual(files.filter((f) => f.endsWith('.wasm')), [], 'no WebAssembly file is in the build');
   } finally {
     if (server) await new Promise((resolve) => server.httpServer.close(resolve));
     rmSync(outDir, { recursive: true, force: true });

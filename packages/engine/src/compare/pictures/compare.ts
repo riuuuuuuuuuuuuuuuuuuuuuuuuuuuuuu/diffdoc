@@ -44,7 +44,7 @@ export interface PictureFinding {
 
 export interface PictureComparison {
   readonly findings: readonly PictureFinding[];
-  /** Kept for the slider and the difference view (Part E, Part F). */
+  /** Kept for the sensitivity slider (Part E): regrouping reads it instead of comparing again. */
   readonly differenceMap: DifferenceMap;
   /** With the matched pictures, when there are any (decision 124). */
   readonly frame: Frame;

@@ -22,6 +22,7 @@ import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
 import { BULLET_GAP, BULLET_GLYPHS, BULLET_MIN_LINES, BULLET_PRIVATE_USE, BULLET_SIZE, EDGE_TOLERANCE, LINE_SPLIT_GAP, RAISED_REACH, SAME_LINE, SMALL_TEXT, WORD_GAP } from './thresholds.ts';
 import { toDocument } from './layout.ts';
 import type { DocumentModel } from '../../model/document.ts';
+import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 export interface PdfLine {
   readonly text: string;
@@ -238,7 +239,7 @@ export function groupLines(items: readonly Item[], starts: LetterStarts = starti
 }
 
 /** The error a pdf.js failure becomes. Its exceptions cross the fake worker by name. */
-function refusalFor(error: unknown): unknown {
+export function refusalFor(error: unknown): unknown {
   if (error instanceof ReadRefusal || (error instanceof Error && error.name === 'AbortError')) return error;
   const name = error instanceof Error || (typeof error === 'object' && error !== null) ? (error as { name?: string }).name : undefined;
   if (name === 'PasswordException') return new ReadRefusal(MESSAGES.passwordProtected);
@@ -272,13 +273,27 @@ function listenForWarnings() {
 }
 
 /** pdf.js, loaded on first use only (PERF-4). */
-async function loadPdfJs() {
+export async function loadPdfJs() {
   // The legacy build (decision 65): the same pdf.js with its own polyfills, so the
   // code the tests run is the code browsers run, in Node 22 and in browsers that
   // lack the newest JavaScript (Promise.try, Uint8Array.prototype.toHex).
   // The worker module first: it sets globalThis.pdfjsWorker, so pdf.js runs in this thread.
   await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
   return import('pdfjs-dist/legacy/build/pdf.mjs');
+}
+
+/** A page's text items with their positions: ligatures and soft hyphens cleaned, empty items left out (decision 68). */
+export async function textItems(page: PDFPageProxy): Promise<Item[]> {
+  const content = await page.getTextContent({ disableNormalization: true, includeMarkedContent: false });
+  const items: Item[] = [];
+  for (const raw of content.items) {
+    if (!('str' in raw)) continue;
+    const text = cleanText(raw.str);
+    if (!text.trim()) continue;
+    const [a = 0, b = 0, , , e = 0, f = 0] = raw.transform as number[];
+    items.push({ text, x: e, y: f, width: raw.width, size: Math.hypot(a, b) || raw.height, font: raw.fontName });
+  }
+  return items;
 }
 
 export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {}): Promise<PdfText> {
@@ -320,16 +335,10 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
       options.signal?.throwIfAborted();
       const page = await doc.getPage(n);
       try {
-        const content = await page.getTextContent({ disableNormalization: true, includeMarkedContent: false });
-        const items: Item[] = [];
-        for (const raw of content.items) {
-          if (!('str' in raw)) continue;
-          const text = cleanText(raw.str);
-          if (!text.trim()) continue;
-          characters += text.length;
+        const items = await textItems(page);
+        for (const item of items) {
+          characters += item.text.length;
           if (characters > cap) throw unsafe();
-          const [a = 0, b = 0, , , e = 0, f = 0] = raw.transform as number[];
-          items.push({ text, x: e, y: f, width: raw.width, size: Math.hypot(a, b) || raw.height, font: raw.fontName });
         }
         // Never skip a page silently (decision 72): a page pdf.js could not fully read refuses the file.
         if (warnings.take().some((w) => DATA_LOST.test(w))) throw unsafe();
