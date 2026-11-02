@@ -44,12 +44,14 @@ export type ToWorker =
   /**
    * The page fingerprints of a PDF pair (Stage 6 Part C1, decisions 142 to 145). Answered with `pages-progress`
    * messages, then `pages` or `failed`. `assetBase` is the site's folder of pdf.js files ("https://…/pdfjs/").
+   * The files are Blobs (the Files the user chose): this worker passes them on and holds no bytes; each page
+   * worker reads its own.
    */
   | {
     readonly type: 'pages';
     readonly id: number;
-    readonly old: WorkerFile;
-    readonly new: WorkerFile;
+    readonly old: Blob;
+    readonly new: Blob;
     readonly assetBase: string;
     /** For checks: this many page workers, whatever decision 144's rule says. */
     readonly workers?: number;

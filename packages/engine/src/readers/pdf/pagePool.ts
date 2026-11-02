@@ -6,9 +6,15 @@
 //   its largest decoded image is LARGE_IMAGE_BYTES or more (a colour scan, or
 //   a big grey scan: pdf.js holds a grey JPEG as RGB), at most 2 workers read
 //   the pair, so the renderer stays under 1 GB.
+// - The files are Blobs (a File the user chose is one), not bytes: each worker
+//   reads its own bytes from the Blob and hands them to pdf.js without a copy,
+//   so the caller holds no bytes for the page reading. A Blob that cannot be
+//   read (the file was changed or moved on disk) ends the run with
+//   MESSAGES.fileUnreadable, naming the file.
 // - Old and new share the pool. Workers are given a home file in turn (old,
 //   new, old, new) and take its pages one at a time; a worker whose file has
-//   no pages left closes it and helps with the other file.
+//   no pages left to hand out closes it before it opens the other file, so no
+//   worker ever holds both files.
 // - Results are put back in page order, so the fingerprints do not depend on
 //   the worker count. Only the diagnostic `slowPath` flag can: pdf.js shares an
 //   image across pages from the second page that uses it, and which page that
@@ -18,7 +24,7 @@
 //   half result is returned.
 
 import { ReadRefusal } from '../refusal.ts';
-import type { RefusalMessage } from '../../model/messages.ts';
+import { MESSAGES, type RefusalMessage } from '../../model/messages.ts';
 import { openPageReader, pageFingerprints, type PageEnvironment, type PageFingerprint, type PageRead, type PageReader } from './pages.ts';
 
 export type Side = 'old' | 'new';
@@ -29,7 +35,8 @@ export const LARGE_IMAGE_BYTES = 16_000_000;
 
 /** One worker as the pool sees it: in another thread (workerPort) or in this one (inThreadPort). */
 export interface PagePort {
-  open(side: Side, bytes: Uint8Array): Promise<{ readonly pageCount: number; readonly optionsKey: string }>;
+  /** Reads the file's bytes itself, from the Blob. */
+  open(side: Side, file: Blob): Promise<{ readonly pageCount: number; readonly optionsKey: string }>;
   read(side: Side, page: number): Promise<PageRead>;
   close(side: Side): Promise<void>;
   /** Stops it at once and lets go of everything it holds. */
@@ -78,10 +85,19 @@ export function chooseWorkerCount(hardwareConcurrency: number | undefined, first
 
 const abortError = () => new DOMException('The page read was cancelled.', 'AbortError');
 
-export async function readPairPages(oldBytes: Uint8Array, newBytes: Uint8Array, options: PairPagesOptions): Promise<PairPages> {
+/** A Blob's bytes, or MESSAGES.fileUnreadable when the browser cannot read it (the file changed or moved on disk). */
+export async function readBlob(file: Blob): Promise<Uint8Array> {
+  try {
+    return new Uint8Array(await file.arrayBuffer());
+  } catch {
+    throw new ReadRefusal(MESSAGES.fileUnreadable);
+  }
+}
+
+export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairPagesOptions): Promise<PairPages> {
   const { signal } = options;
   signal?.throwIfAborted();
-  const bytes: Record<Side, Uint8Array> = { old: oldBytes, new: newBytes };
+  const files: Record<Side, Blob> = { old: oldFile, new: newFile };
   const ports: PagePort[] = [];
   let stopped = false;
   const stopAll = () => { if (stopped) return; stopped = true; for (const port of ports) port.terminate(); };
@@ -111,7 +127,7 @@ export async function readPairPages(oldBytes: Uint8Array, newBytes: Uint8Array, 
     opened.set(port, sides);
     if (sides.has(side)) return;
     sides.add(side);
-    const { pageCount, optionsKey } = await guard(side, port.open(side, bytes[side]));
+    const { pageCount, optionsKey } = await guard(side, port.open(side, files[side]));
     keys.add(optionsKey);
     if (keys.size > 1) throw new Error('The two files were opened with different pdf.js options (SPEC Stage 6 decision 142).');
     counts[side] = pageCount;
@@ -126,27 +142,31 @@ export async function readPairPages(oldBytes: Uint8Array, newBytes: Uint8Array, 
   const add = () => { const port = options.createPort(); ports.push(port); return port; };
 
   try {
-    // Page 1 of each file first: it chooses the worker count.
+    // Page 1 of each file first, one file in each of two workers: it chooses the worker count. A single worker
+    // has nothing to choose, and reads page 1 of the new file only after it has closed the old one.
     const limit = Math.max(1, Math.min(MAX_PAGE_WORKERS, Math.floor(options.workers ?? options.hardwareConcurrency ?? MAX_PAGE_WORKERS)));
     const first = add();
     const second = limit > 1 ? add() : first;
-    await Promise.all((['old', 'new'] as const).map(async (side) => {
+    if (limit === 1) next.new = 1;
+    await Promise.all((limit > 1 ? ['old', 'new'] as const : ['old'] as const).map(async (side) => {
       const port = side === 'old' ? first : second;
       await open(port, side);
       await readOne(port, side, 1);
     }));
-    const workers = options.workers ?? chooseWorkerCount(options.hardwareConcurrency, [reads.old[0]!, reads.new[0]!]);
+    const workers = limit === 1 ? 1 : options.workers ?? chooseWorkerCount(options.hardwareConcurrency, [reads.old[0]!, reads.new[0]!]);
     while (ports.length < workers) add();
     ports.splice(workers).forEach((port) => port.terminate()); // only when forced lower than 2
     const take = (side: Side) => (next[side] <= counts[side]! ? next[side]++ : undefined);
     await Promise.all(ports.map(async (port, k) => {
       const home: Side = k % 2 === 0 || workers === 1 ? 'old' : 'new';
       for (const side of [home, home === 'old' ? 'new' : 'old'] as const) {
+        if (counts[side] === undefined) await open(port, side); // a single worker: the new file, after the old one
         for (let page = take(side); page !== undefined; page = take(side)) {
           await open(port, side);
           await readOne(port, side, page);
         }
-        if (opened.get(port)?.has(side)) await guard(side, port.close(side));
+        // No pages of this file left to hand out: close it before opening the other one.
+        if (opened.get(port)?.delete(side)) await guard(side, port.close(side));
       }
     }));
     signal?.throwIfAborted();
@@ -160,15 +180,14 @@ export async function readPairPages(oldBytes: Uint8Array, newBytes: Uint8Array, 
 }
 
 /**
- * A worker in this thread: Node tests, and a browser that cannot start a worker from a worker. pdf.js gets a
- * copy of the bytes, because the pool opens the same bytes in every port; with `take` (a page worker, whose
- * bytes were sent to it) it gets the bytes themselves.
+ * A worker in this thread: Node tests, a page worker serving its port, and a browser that cannot start a worker
+ * from a worker. Each open reads the file's bytes from its Blob, once, and pdf.js takes them without a copy.
  */
-export function inThreadPort(env: PageEnvironment, take = false): PagePort {
+export function inThreadPort(env: PageEnvironment): PagePort {
   const readers = new Map<Side, PageReader>();
   return {
-    async open(side, bytes) {
-      const reader = await openPageReader(bytes, env, { take });
+    async open(side, file) {
+      const reader = await openPageReader(await readBlob(file), env, { take: true });
       readers.set(side, reader);
       return { pageCount: reader.pageCount, optionsKey: reader.optionsKey };
     },
@@ -189,7 +208,8 @@ export function inThreadPort(env: PageEnvironment, take = false): PagePort {
 
 /** Messages to a page worker (pages.worker.ts). */
 export type ToPageWorker =
-  | { readonly id: number; readonly type: 'open'; readonly side: Side; readonly bytes: ArrayBuffer; readonly assetBase: string }
+  /** A Blob is sent as a reference to the same data, not a copy of it. */
+  | { readonly id: number; readonly type: 'open'; readonly side: Side; readonly file: Blob; readonly assetBase: string }
   | { readonly id: number; readonly type: 'read'; readonly side: Side; readonly page: number }
   | { readonly id: number; readonly type: 'close'; readonly side: Side };
 
@@ -232,11 +252,7 @@ export function workerPort(worker: PageWorkerLike, assetBase: string): PagePort 
     worker.postMessage({ ...message, id } as ToPageWorker, transfer);
   });
   return {
-    open: (side, bytes) => {
-      // The caller keeps its bytes (other workers open them too), so this worker is sent a copy, moved, not cloned.
-      const copy = bytes.slice().buffer;
-      return send({ type: 'open', side, bytes: copy, assetBase }, [copy]);
-    },
+    open: (side, file) => send({ type: 'open', side, file, assetBase }),
     read: (side, page) => send({ type: 'read', side, page }),
     close: (side) => send({ type: 'close', side }),
     terminate: () => { worker.terminate(); failAll(new DOMException('The page worker was stopped.', 'AbortError')); },
@@ -249,8 +265,8 @@ export function servePageWorker(environment: (assetBase: string) => PageEnvironm
   return async (message: ToPageWorker) => {
     try {
       if (message.type === 'open') {
-        port ??= inThreadPort(environment(message.assetBase), true); // the file was sent to this worker: pdf.js takes it, no copy
-        post({ id: message.id, ok: true, result: await port.open(message.side, new Uint8Array(message.bytes)) }, []);
+        port ??= inThreadPort(environment(message.assetBase)); // reads the Blob itself; pdf.js takes the bytes, no copy
+        post({ id: message.id, ok: true, result: await port.open(message.side, message.file) }, []);
       } else if (message.type === 'read') {
         const read = await port!.read(message.side, message.page);
         post({ id: message.id, ok: true, result: read }, [read.thumbnail.buffer as ArrayBuffer]);

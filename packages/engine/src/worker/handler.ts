@@ -51,7 +51,7 @@ async function handlePages(
   const lastSent = { old: -Infinity, new: -Infinity };
   try {
     if (!ports) throw new Error('no page workers');
-    const result = await readPairPages(new Uint8Array(request.old.bytes), new Uint8Array(request.new.bytes), {
+    const result = await readPairPages(request.old, request.new, {
       createPort: ports(request.assetBase),
       hardwareConcurrency: navigator.hardwareConcurrency,
       ...(request.workers ? { workers: request.workers } : {}),

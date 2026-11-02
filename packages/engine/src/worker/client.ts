@@ -92,24 +92,20 @@ export class ComparisonWorker {
   /**
    * The page fingerprints of a PDF pair (Stage 6 Part C1), read by page workers inside the worker. Starting it
    * cancels the comparison running; `cancel` stops it and every page worker. `assetBase` is the site's folder of
-   * pdf.js files, ending with "/". `workers` forces the page-worker count (checks only).
+   * pdf.js files, ending with "/". `workers` forces the page-worker count (checks only). The files are Blobs (the
+   * Files the user chose), passed on without their bytes: each page worker reads its own.
    */
   readPages(
-    oldFile: InputFile, newFile: InputFile, assetBase: string, onProgress: (progress: PagesProgress) => void = () => {}, workers?: number,
+    oldFile: Blob, newFile: Blob, assetBase: string, onProgress: (progress: PagesProgress) => void = () => {}, workers?: number,
   ): Promise<PagesRun> {
     this.cancel();
     this.dropRegrouping();
     this.holdsPictures = false;
     const id = this.nextId++;
     const worker = this.ensureWorker();
-    const oldBytes = oldFile.bytes.slice().buffer;
-    const newBytes = newFile.bytes.slice().buffer;
     return new Promise<PagesRun>((resolve) => {
       this.running = { kind: 'pages', id, onProgress, finish: (outcome) => { this.running = undefined; resolve(outcome); } };
-      worker.postMessage({
-        type: 'pages', id, assetBase, ...(workers ? { workers } : {}),
-        old: { name: oldFile.name, bytes: oldBytes }, new: { name: newFile.name, bytes: newBytes },
-      }, [oldBytes, newBytes]);
+      worker.postMessage({ type: 'pages', id, assetBase, ...(workers ? { workers } : {}), old: oldFile, new: newFile }, []);
     });
   }
 

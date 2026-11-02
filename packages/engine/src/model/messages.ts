@@ -65,6 +65,11 @@ export const MESSAGES = {
   scanned: 'This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors.',
   heavyOnPhone: 'This is a big comparison for a phone and may take a few minutes.',
   cancelled: 'Comparison cancelled. Nothing was uploaded.',
+  /**
+   * Stage 6 Part C2: a chosen file could not be read from the device while it was compared (it was changed or
+   * moved on disk after it was chosen). Not a section 8 message.
+   */
+  fileUnreadable: "DiffDoc couldn't read a file. It may have been changed or moved. Please choose it again.",
   /** Stage 6 decision 145: the progress line while a PDF pair's pages are read. Not a refusal. */
   readingPage: (page: number, pages: number, file: 'old' | 'new') => `Reading page ${page} of ${pages} (${file} file)` as const,
   /**
@@ -81,7 +86,7 @@ type MessageText<K extends keyof typeof MESSAGES> = Text<(typeof MESSAGES)[K]>;
 /** Why a comparison stopped before producing a result. */
 export type RefusalMessage = MessageText<
   | 'fileTooLarge' | 'tooManyPages' | 'tooManyPagesWord' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
-  | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe' | 'browserAltersPictures'
+  | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe' | 'browserAltersPictures' | 'fileUnreadable'
   | 'notBuiltYet' // TEMPORARY, see above
 >;
 

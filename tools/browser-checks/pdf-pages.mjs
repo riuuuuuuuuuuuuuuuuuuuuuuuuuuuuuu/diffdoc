@@ -8,16 +8,18 @@
 //    number of workers;
 // 3. no console error, no policy violation, no request outside our origin; every worker script carries the
 //    header; inside the comparison worker and a page worker, WebAssembly and eval are blocked;
-// 4. Cancel during a long read: the read stops, and the renderer's memory comes back;
+// 4. Cancel during a long read: the read stops, and the renderer's memory comes back; a file changed on disk
+//    after it was chosen ends the run with MESSAGES.fileUnreadable;
 // 5. if the big scratch PDFs exist (/home/kawai/scratch-realworld/), 3 timed runs each of the 300-page text
 //    pair and the A300 and C300 scan pairs of Part C0: time, worker count, peak renderer memory. Skipped,
 //    with a message, when they are missing. They are never in the repo.
 //
 // Usage: node tools/browser-checks/pdf-pages.mjs [--runs 3] [--no-big] [--out file.json]
-// Needs no `npm run build`: it builds its own page. Playwright is not a dependency of the repo: set
+// The page is given the files as the app gets them: real disk-backed Files from an <input type=file>, set
+// with Playwright's setInputFiles. Needs no `npm run build`: it builds its own page. Playwright is not a dependency of the repo: set
 // PLAYWRIGHT to its index.mjs, or have "playwright" resolvable from here (README.md). Linux only for the
 // memory figures (it reads /proc). Exits with code 1 when a check fails.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -47,23 +49,20 @@ let failed = false;
 const report = { checks: [], fixtures: null, pairs: {}, cancel: null, big: {} };
 const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); report.checks.push({ ok, line }); if (!ok) failed = true; };
 
-// The page, built into a temporary folder; the files it reads are put under /files/.
+// The page, built into a temporary folder; the check worker's fixtures are put under /files/fixtures/.
 const out = mkdtempSync(join(tmpdir(), 'diffdoc-pdf-pages-'));
 await build({ root: HARNESS, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
 cpSync(FIXTURES, join(out, 'files/fixtures'), { recursive: true });
-for (const pair of PAIRS) cpSync(join(ROOT, 'answer-key/pairs', pair), join(out, 'files/pairs', pair), { recursive: true });
 const cancelPair = join(ROOT, 'tools/browser-checks/pairs/pdf-large-cancel');
 if (!existsSync(join(cancelPair, 'old.pdf'))) execFileSync(process.execPath, [join(ROOT, 'tools/browser-checks/make-pdfs.ts')], { stdio: 'ignore' });
-cpSync(cancelPair, join(out, 'files/pairs/pdf-large-cancel'), { recursive: true });
 const bigPresent = BIG_PAIRS.filter(([, o, n]) => existsSync(o) && existsSync(n));
-mkdirSync(join(out, 'files/big'), { recursive: true });
-for (const [name, o, n] of bigPresent) { symlinkSync(o, join(out, `files/big/${name}-old.pdf`)); symlinkSync(n, join(out, `files/big/${name}-new.pdf`)); }
 
 const freePort = () => new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 const port = await freePort();
 const server = await preview({ root: HARNESS, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: { outDir: out }, preview: { host: '127.0.0.1', port, strictPort: true, open: false } });
 const origin = `http://127.0.0.1:${port}`;
 const POLICY = (await import(pathToFileURL(join(WEB, 'csp.ts')).href)).CONTENT_SECURITY_POLICY;
+const { MESSAGES } = await import(pathToFileURL(join(ROOT, 'packages/engine/src/model/messages.ts')).href);
 
 // Renderer memory: the summed RSS of every Chromium renderer process under this Node process.
 function processTree(root) {
@@ -108,6 +107,8 @@ async function session() {
   await page.waitForFunction(() => window.ready === true);
   return s;
 }
+/** Puts two files from disk in the page's file inputs, as a user choosing them would. */
+const choose = async (page, oldPath, newPath) => { await page.setInputFiles('#old', oldPath); await page.setInputFiles('#new', newPath); };
 const strip = (pages) => pages.map(({ slow: _, ...rest }) => rest);
 
 const NAMES = ['one-image', 'one-image-changed', 'shared-image', 'inline-image', 'image-mask', 'two-images', 'grey-jpeg', 'colour-jpeg', 'text-only', 'textless'];
@@ -130,14 +131,24 @@ try {
     check(fx.hashes?.['one-image']?.[0] !== fx.hashes?.['one-image-changed']?.[0], 'a changed image gives another hash');
 
     for (const pair of PAIRS) {
-      const url = (side) => `/files/pairs/${pair}/${side}.pdf`;
+      await choose(s.page, join(ROOT, 'answer-key/pairs', pair, 'old.pdf'), join(ROOT, 'answer-key/pairs', pair, 'new.pdf'));
       const runs = {};
-      for (const workers of [undefined, 1, 4]) runs[workers ?? 'rule'] = await s.page.evaluate(([o, n, w]) => window.readPair(o, n, w ?? undefined), [url('old'), url('new'), workers ?? null]);
+      for (const workers of [undefined, 1, 4]) runs[workers ?? 'rule'] = await s.page.evaluate((w) => window.readPair(w ?? undefined), workers ?? null);
       const r = runs.rule;
       report.pairs[pair] = { workers: r.workers, ms: r.ms, progress: r.progress, old: r.old, new: r.new };
       check(r.kind === 'pages', `${pair}: read, ${r.old?.length} + ${r.new?.length} pages, ${r.workers} workers chosen, ${r.ms} ms, ${r.progress} progress messages`);
       for (const k of ['1', '4']) check(runs[k].kind === 'pages' && JSON.stringify(strip(runs[k].old)) === JSON.stringify(strip(r.old)) && JSON.stringify(strip(runs[k].new)) === JSON.stringify(strip(r.new)), `${pair}: the same fingerprints with ${k} worker(s)`);
     }
+    // A file changed on disk after it was chosen: the browser can no longer read it.
+    const tmp = mkdtempSync(join(tmpdir(), 'diffdoc-changed-'));
+    const changedPath = join(tmp, 'new.pdf');
+    cpSync(join(ROOT, 'answer-key/pairs', PAIRS[0], 'new.pdf'), changedPath);
+    await choose(s.page, join(ROOT, 'answer-key/pairs', PAIRS[0], 'old.pdf'), changedPath);
+    writeFileSync(changedPath, Buffer.concat([readFileSync(changedPath), Buffer.from('\n% changed\n')]));
+    const changed = await s.page.evaluate(() => window.readPair());
+    rmSync(tmp, { recursive: true, force: true });
+    report.changedOnDisk = changed;
+    check(changed.kind === 'refused' && changed.detail === `new: ${MESSAGES.fileUnreadable}`, `a file changed on disk after it was chosen: ${changed.kind} (${changed.detail})`);
     const compareWorker = s.workers.find((w) => /compare\.worker/.test(w.url()));
     const probe = compareWorker ? await compareWorker.evaluate(PROBE) : null;
     check(probe?.wasm.startsWith('CompileError') && probe?.eval.startsWith('EvalError'), `comparison worker: WebAssembly ${probe?.wasm}; eval ${probe?.eval}`);
@@ -154,11 +165,11 @@ try {
   // 4: Cancel during a long read (the biggest pair present), memory before, at the peak and after.
   {
     const [name, o, n] = bigPresent.find(([k]) => k === 'A300') ?? ['pdf-large-cancel'];
-    const url = (side) => (o ? `/files/big/${name}-${side}.pdf` : `/files/pairs/pdf-large-cancel/${side}.pdf`);
     const s = await session();
+    await choose(s.page, o ?? join(cancelPair, 'old.pdf'), n ?? join(cancelPair, 'new.pdf'));
     await s.page.waitForTimeout(1000);
     const mem = sampler();
-    await s.page.evaluate(([a, b]) => window.startLong(a, b), [url('old'), url('new')]);
+    await s.page.evaluate(() => window.startLong());
     await s.page.waitForFunction(() => window.longProgress >= 20, null, { timeout: 300000, polling: 100 });
     const pageWorker = s.workers.find((w) => /pages\.worker/.test(w.url()));
     const probe = pageWorker ? await pageWorker.evaluate(PROBE).catch((e) => ({ wasm: String(e), eval: '' })) : null;
@@ -167,7 +178,7 @@ try {
     const outcome = await s.page.evaluate(() => window.cancel());
     const cancelMs = Date.now() - at;
     const progressAtCancel = await s.page.evaluate(() => window.longProgress);
-    await s.page.evaluate(() => window.gc?.()); // the page's own copy of the two files, fetched for the check
+    await s.page.evaluate(() => window.gc?.());
     await s.page.waitForTimeout(3000);
     const { base, peak } = mem.stop();
     const after = rendererMB();
@@ -183,7 +194,7 @@ try {
 
   // 5: the big pairs, a fresh browser for every run.
   if (!BIG) console.log('skip big pairs: --no-big');
-  for (const [name, , , changed] of BIG_PAIRS) {
+  for (const [name, oldPath, newPath, changed] of BIG_PAIRS) {
     if (!BIG) break;
     if (!bigPresent.some(([k]) => k === name)) { console.log(`skip ${name}: its files are not in ${SCRATCH}`); continue; }
     for (const forced of name === 'C300' ? [undefined, 4] : [undefined]) {
@@ -191,9 +202,10 @@ try {
       const runs = [];
       for (let k = 0; k < RUNS; k++) {
         const s = await session();
+        await choose(s.page, oldPath, newPath);
         await s.page.waitForTimeout(1000);
         const mem = sampler();
-        const r = await s.page.evaluate(([a, b, w]) => window.readPair(a, b, w ?? undefined), [`/files/big/${name}-old.pdf`, `/files/big/${name}-new.pdf`, forced ?? null]);
+        const r = await s.page.evaluate((w) => window.readPair(w ?? undefined), forced ?? null);
         const { base, peak } = mem.stop();
         const differ = r.kind === 'pages' ? r.old.flatMap((p, i) => (JSON.stringify(p.images.map((x) => x.split(' ').pop())) !== JSON.stringify(r.new[i].images.map((x) => x.split(' ').pop())) || p.thumb !== r.new[i].thumb ? [p.n] : [])) : null;
         runs.push({ ms: r.ms, workers: r.workers, base, peak, differ, slowPages: r.kind === 'pages' ? r.old.filter((p) => p.slow).length + r.new.filter((p) => p.slow).length : null, errors: s.errors.length, kind: r.kind, detail: r.detail });

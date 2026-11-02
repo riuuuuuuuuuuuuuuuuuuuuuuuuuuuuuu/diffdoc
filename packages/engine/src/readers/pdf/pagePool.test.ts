@@ -16,11 +16,13 @@ import { MESSAGES } from '../../model/messages.ts';
 
 const env = nodeEnvironment();
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`page-fixtures/${name}.pdf`, import.meta.url)));
-const OLD = fixture('shared-image');
-const NEW = buildPdf({ pages: Array.from({ length: 9 }, (_, k) => ({ texts: [
+const OLD_BYTES = fixture('shared-image');
+const NEW_BYTES = buildPdf({ pages: Array.from({ length: 9 }, (_, k) => ({ texts: [
   { text: 'Field notes', x: 72, y: 760 },
   { text: `Entry ${k + 1}: the river was ${k % 3 ? 'calm' : 'high'} today.`, x: 72, y: 600 },
 ] })) });
+const OLD = new Blob([OLD_BYTES]);
+const NEW = new Blob([NEW_BYTES as Uint8Array<ArrayBuffer>]);
 
 /** Counts the ports made and terminated, around in-thread ports. */
 function counted() {
@@ -102,7 +104,7 @@ test('files opened with different options are refused (decision 142)', async () 
   const createPort = (): PagePort => {
     const inner = inThreadPort(env);
     const key = `options ${k++}`;
-    return { ...inner, open: async (side, bytes) => ({ ...(await inner.open(side, bytes)), optionsKey: key }) };
+    return { ...inner, open: async (side, file) => ({ ...(await inner.open(side, file)), optionsKey: key }) };
   };
   await assert.rejects(readPairPages(OLD, NEW, { createPort, workers: 2 }), /different pdf.js options/);
 });
@@ -114,7 +116,7 @@ test('a refused file says which file it was', async () => {
     objects: [`<< /Filter /Standard /V 2 /R 3 /Length 128 /P -3904 /O <${hex(32, 11)}> /U <${hex(32, 29)}> >>`],
     trailerExtra: `/Encrypt 7 0 R /ID [<${hex(16, 3)}> <${hex(16, 3)}>]`,
   });
-  await assert.rejects(readPairPages(OLD, locked, { createPort: counted().createPort, workers: 2 }),
+  await assert.rejects(readPairPages(OLD, new Blob([locked as Uint8Array<ArrayBuffer>]), { createPort: counted().createPort, workers: 2 }),
     (e: unknown) => e instanceof PageRefusal && e.side === 'new' && e.refusal === MESSAGES.passwordProtected);
 });
 
@@ -148,19 +150,52 @@ test('across the worker boundary the fingerprints are the same as in this thread
   assert.deepEqual(comparable(across.new), comparable(inThread.new));
 });
 
-test('the caller\'s bytes stay usable after the pair is read, in this thread and across the boundary', async () => {
-  const oldBytes = OLD.slice();
-  const newBytes = NEW.slice();
-  const first = await readPairPages(oldBytes, newBytes, { createPort: counted().createPort, workers: 2 });
+test('a page worker is sent the Blob, reads its own bytes and hands them to pdf.js without a copy', async () => {
   const received: ToPageWorker[] = [];
-  await readPairPages(oldBytes, newBytes, { createPort: () => workerPort(fakeWorker(received), 'unused/'), workers: 2 });
-  assert.deepEqual(oldBytes, OLD);
-  assert.deepEqual(newBytes, NEW);
-  const again = await readPairPages(oldBytes, newBytes, { createPort: counted().createPort, workers: 1 });
-  assert.deepEqual(comparable(again.old), comparable(first.old));
-  // A page worker hands the file it was sent to pdf.js without copying it: the buffer it received is detached.
+  await readPairPages(OLD, NEW, { createPort: () => workerPort(fakeWorker(received), 'unused/'), workers: 2 });
   const opens = received.filter((m) => m.type === 'open');
-  assert.ok(opens.length >= 2 && opens.every((m) => m.type === 'open' && m.bytes.byteLength === 0));
+  assert.ok(opens.length >= 2 && opens.every((m) => m.type === 'open' && m.file instanceof Blob), 'the message carries a Blob, not bytes');
+  // The bytes the worker read from the Blob are taken by pdf.js: their buffer is detached after the open.
+  const read: ArrayBuffer[] = [];
+  const spied = { size: OLD.size, arrayBuffer: async () => { const b = await OLD.arrayBuffer(); read.push(b); return b; } } as unknown as Blob;
+  const serve = servePageWorker(() => env, () => {});
+  await serve({ id: 1, type: 'open', side: 'old', file: spied, assetBase: 'unused/' });
+  assert.equal(read.length, 1, 'read once');
+  assert.equal(read[0]!.byteLength, 0, 'handed to pdf.js, not copied');
+});
+
+test('a worker closes a file once none of its pages are left to hand out, before it opens the other file', async () => {
+  for (const workers of [1, 2, 4]) {
+    const events: string[][] = [];
+    const createPort = (): PagePort => {
+      const inner = inThreadPort(env);
+      const log: string[] = [];
+      events.push(log);
+      const held = new Set<string>();
+      return {
+        ...inner,
+        open: (side, file) => { held.add(side); log.push(`open ${side} holding ${[...held].join('+')}`); return inner.open(side, file); },
+        close: (side) => { held.delete(side); log.push(`close ${side}`); return inner.close(side); },
+      };
+    };
+    await readPairPages(OLD, NEW, { createPort, workers });
+    for (const log of events) {
+      assert.ok(log.every((e) => !e.includes('+')), `${workers} worker(s): never both files at once: ${log.join(', ')}`);
+      const opened = log.filter((e) => e.startsWith('open')).map((e) => e.split(' ')[1]);
+      const closed = log.filter((e) => e.startsWith('close')).map((e) => e.split(' ')[1]);
+      assert.deepEqual(closed, opened, `${workers} worker(s): every file it opened is closed, in order`);
+    }
+  }
+});
+
+test('a file that cannot be read any more (changed or moved on disk) ends the run, naming the file', async () => {
+  const unreadable = { size: 100, arrayBuffer: () => Promise.reject(new DOMException('The requested file could not be read.', 'NotReadableError')) } as unknown as Blob;
+  await assert.rejects(readPairPages(OLD, unreadable, { createPort: counted().createPort, workers: 2 }),
+    (e: unknown) => e instanceof PageRefusal && e.side === 'new' && e.refusal === MESSAGES.fileUnreadable);
+  const sent: FromWorker[] = [];
+  await handleRequest({ type: 'pages', id: 3, old: unreadable, new: NEW, assetBase: 'unused/', workers: 2 }, (m) => sent.push(m), undefined, () => () => inThreadPort(env));
+  assert.deepEqual(sent.at(-1), { type: 'pages', id: 3, outcome: { kind: 'refused', file: 'old', message: MESSAGES.fileUnreadable } });
+  assert.equal(MESSAGES.fileUnreadable, "DiffDoc couldn't read a file. It may have been changed or moved. Please choose it again.");
 });
 
 test('a page worker error ends the run, stops every worker and names the failure', async () => {
@@ -187,7 +222,7 @@ test('a page worker error ends the run, stops every worker and names the failure
 test('the comparison worker answers a pages request with progress, then the fingerprints', async () => {
   const sent: FromWorker[] = [];
   await handleRequest(
-    { type: 'pages', id: 7, old: { name: 'a.pdf', bytes: OLD.slice().buffer }, new: { name: 'b.pdf', bytes: NEW.slice().buffer }, assetBase: 'unused/', workers: 2 },
+    { type: 'pages', id: 7, old: OLD, new: NEW, assetBase: 'unused/', workers: 2 },
     (m) => sent.push(m), undefined, () => () => inThreadPort(env),
   );
   const last = sent.at(-1)!;

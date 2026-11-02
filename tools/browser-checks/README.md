@@ -119,7 +119,9 @@ the PDF page-reading service in Chromium. It builds its own small page
 (`pdf-pages/`) with the web app's Vite config, so the real comparison
 worker, its page workers and the pdf.js fonts and fallbacks under
 `/pdfjs/` are built as on the site, and serves it with `vite preview`,
-which sends the Content-Security-Policy header. It checks: the fast path
+which sends the Content-Security-Policy header. The files are given to
+the page as the app gets them: real disk-backed Files in two
+`<input type=file>`, set with Playwright's `setInputFiles`. It checks: the fast path
 and the slow path give the same fingerprints on every fixture of
 `packages/engine/src/readers/pdf/page-fixtures/`, in the same renderer;
 the fixed hash vector equals Node's; `pdf-04`, `pdf-05`, `pdf-06` and
@@ -127,7 +129,9 @@ the fixed hash vector equals Node's; `pdf-04`, `pdf-05`, `pdf-06` and
 no console error, no policy violation, no request outside our origin,
 every worker script with the header, WebAssembly and `eval` blocked in
 the comparison worker and in a page worker; Cancel during a long read
-stops it and the renderer's memory comes back. If the big scratch PDFs
+stops it and the renderer's memory comes back; a file changed on disk
+after it was chosen ends the run with "DiffDoc couldn't read a file…".
+If the big scratch PDFs
 of Part C0 exist (`/home/kawai/scratch-realworld/g6a/pdf/p300.pdf`,
 `g6b/pdfs/scan300-*.pdf`, `g6b/pdfs/c0-C300-*.pdf`), it also times 3 runs
 of each (time, worker count, peak renderer memory, read from `/proc`, so

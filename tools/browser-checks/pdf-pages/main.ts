@@ -9,7 +9,6 @@ import { hash64 } from '../../../packages/engine/src/readers/pdf/hash.ts';
 
 const client = new ComparisonWorker(() => new EngineWorker());
 const assetBase = new URL('/pdfjs/', location.href).href;
-const bytes = async (url: string) => new Uint8Array(await (await fetch(url)).arrayBuffer());
 
 /** A short, comparable form of each fingerprint: the thumbnail as a hash, never its values (decision 139). */
 const summary = (pages: readonly PageFingerprint[]) => pages.map((p) => ({
@@ -21,23 +20,26 @@ const w = window as unknown as Record<string, unknown>;
 w.violations = [] as string[];
 document.addEventListener('securitypolicyviolation', (e) => (w.violations as string[]).push(`${e.violatedDirective} ${e.blockedURI}`));
 
-w.readPair = async (oldUrl: string, newUrl: string, workers?: number) => {
-  const [o, n] = await Promise.all([bytes(oldUrl), bytes(newUrl)]);
+/** The files chosen in the page's two file inputs: real disk-backed Files, as the app gets them (set by Playwright). */
+const chosen = () => ['old', 'new'].map((id) => (document.getElementById(id) as HTMLInputElement).files![0]!) as [File, File];
+
+w.readPair = async (workers?: number) => {
+  const [o, n] = chosen();
   let progress = 0;
   let last: unknown = null;
   const t = performance.now();
-  const run = await client.readPages({ name: 'old.pdf', bytes: o }, { name: 'new.pdf', bytes: n }, assetBase, (p) => { progress++; last = p; }, workers);
+  const run = await client.readPages(o, n, assetBase, (p) => { progress++; last = p; }, workers);
   const ms = Math.round(performance.now() - t);
-  if (run.kind !== 'pages') return { kind: run.kind, detail: run.kind === 'failed' ? run.error : run.kind === 'refused' ? run.message : '', ms };
+  if (run.kind !== 'pages') return { kind: run.kind, detail: run.kind === 'failed' ? run.error : run.kind === 'refused' ? `${run.file}: ${run.message}` : '', ms };
   return { kind: 'pages', ms, workers: run.workers, progress, last, old: summary(run.old), new: summary(run.new) };
 };
 
 let long: Promise<string> | undefined;
 w.longProgress = 0;
-w.startLong = async (oldUrl: string, newUrl: string) => {
-  const [o, n] = await Promise.all([bytes(oldUrl), bytes(newUrl)]);
+w.startLong = () => {
+  const [o, n] = chosen();
   w.longProgress = 0;
-  long = client.readPages({ name: 'old.pdf', bytes: o }, { name: 'new.pdf', bytes: n }, assetBase, (p) => { w.longProgress = p.page; }).then((r) => r.kind);
+  long = client.readPages(o, n, assetBase, (p) => { w.longProgress = p.page; }).then((r) => r.kind);
 };
 w.cancel = async () => {
   client.cancel();
