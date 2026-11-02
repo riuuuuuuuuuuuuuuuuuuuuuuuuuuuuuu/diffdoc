@@ -159,12 +159,16 @@ export async function readPairPages(oldBytes: Uint8Array, newBytes: Uint8Array, 
   }
 }
 
-/** A worker in this thread: Node tests, and a browser that cannot start a worker from a worker. */
-export function inThreadPort(env: PageEnvironment): PagePort {
+/**
+ * A worker in this thread: Node tests, and a browser that cannot start a worker from a worker. pdf.js gets a
+ * copy of the bytes, because the pool opens the same bytes in every port; with `take` (a page worker, whose
+ * bytes were sent to it) it gets the bytes themselves.
+ */
+export function inThreadPort(env: PageEnvironment, take = false): PagePort {
   const readers = new Map<Side, PageReader>();
   return {
     async open(side, bytes) {
-      const reader = await openPageReader(bytes, env);
+      const reader = await openPageReader(bytes, env, { take });
       readers.set(side, reader);
       return { pageCount: reader.pageCount, optionsKey: reader.optionsKey };
     },
@@ -207,7 +211,9 @@ type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
 export function workerPort(worker: PageWorkerLike, assetBase: string): PagePort {
   let nextId = 1;
   const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
-  const failAll = (error: unknown) => { for (const w of waiting.values()) w.reject(error); waiting.clear(); };
+  /** Set once the worker failed or was stopped: every request after it fails at once. */
+  let failure: unknown;
+  const failAll = (error: unknown) => { failure ??= error; for (const w of waiting.values()) w.reject(error); waiting.clear(); };
   worker.onmessage = ({ data }) => {
     const w = waiting.get(data.id);
     if (!w) return;
@@ -215,15 +221,20 @@ export function workerPort(worker: PageWorkerLike, assetBase: string): PagePort 
     if (data.ok) w.resolve(data.result);
     else w.reject(data.refusal ? new ReadRefusal(data.refusal) : new Error(data.error));
   };
-  worker.onerror = (event) => { event.preventDefault?.(); failAll(new Error(event.message || 'A page worker stopped.')); };
+  worker.onerror = (event) => {
+    event.preventDefault?.();
+    failAll(new Error(`A page worker stopped: ${event.message || 'no reason given'}`));
+  };
   const send = <T>(message: WithoutId<ToPageWorker>, transfer: Transferable[] = []) => new Promise<T>((resolve, reject) => {
+    if (failure !== undefined) { reject(failure); return; }
     const id = nextId++;
     waiting.set(id, { resolve: resolve as (v: unknown) => void, reject });
     worker.postMessage({ ...message, id } as ToPageWorker, transfer);
   });
   return {
     open: (side, bytes) => {
-      const copy = bytes.slice().buffer; // each worker gets its own copy of the file
+      // The caller keeps its bytes (other workers open them too), so this worker is sent a copy, moved, not cloned.
+      const copy = bytes.slice().buffer;
       return send({ type: 'open', side, bytes: copy, assetBase }, [copy]);
     },
     read: (side, page) => send({ type: 'read', side, page }),
@@ -238,7 +249,7 @@ export function servePageWorker(environment: (assetBase: string) => PageEnvironm
   return async (message: ToPageWorker) => {
     try {
       if (message.type === 'open') {
-        port ??= inThreadPort(environment(message.assetBase));
+        port ??= inThreadPort(environment(message.assetBase), true); // the file was sent to this worker: pdf.js takes it, no copy
         post({ id: message.id, ok: true, result: await port.open(message.side, new Uint8Array(message.bytes)) }, []);
       } else if (message.type === 'read') {
         const read = await port!.read(message.side, message.page);

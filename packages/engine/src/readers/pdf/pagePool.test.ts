@@ -118,14 +118,23 @@ test('a refused file says which file it was', async () => {
     (e: unknown) => e instanceof PageRefusal && e.side === 'new' && e.refusal === MESSAGES.passwordProtected);
 });
 
-/** A page worker in this thread behind the message boundary: messages are structured-cloned, as postMessage does. */
-function fakeWorker(): PageWorkerLike {
-  const worker: PageWorkerLike = {
+/**
+ * A page worker in this thread behind the message boundary: messages are structured-cloned with their transfer
+ * list, as postMessage does, so a transferred buffer is detached on the sending side. `received` keeps every
+ * message as the worker got it.
+ */
+function fakeWorker(received: ToPageWorker[] = []): PageWorkerLike & { terminated: boolean } {
+  const worker = {
     onmessage: null,
     onerror: null,
-    postMessage: (message: ToPageWorker) => { void serve(structuredClone(message)); },
-    terminate: () => {},
-  };
+    terminated: false,
+    postMessage: (message: ToPageWorker, transfer: Transferable[]) => {
+      const copy = structuredClone(message, { transfer });
+      received.push(copy);
+      void serve(copy);
+    },
+    terminate: () => { worker.terminated = true; },
+  } as PageWorkerLike & { terminated: boolean };
   const serve = servePageWorker(() => env, (reply: FromPageWorker) => {
     setTimeout(() => worker.onmessage?.({ data: structuredClone(reply) } as MessageEvent<FromPageWorker>), 0);
   });
@@ -137,6 +146,42 @@ test('across the worker boundary the fingerprints are the same as in this thread
   const across = await readPairPages(OLD, NEW, { createPort: () => workerPort(fakeWorker(), 'unused/'), workers: 2 });
   assert.deepEqual(comparable(across.old), comparable(inThread.old));
   assert.deepEqual(comparable(across.new), comparable(inThread.new));
+});
+
+test('the caller\'s bytes stay usable after the pair is read, in this thread and across the boundary', async () => {
+  const oldBytes = OLD.slice();
+  const newBytes = NEW.slice();
+  const first = await readPairPages(oldBytes, newBytes, { createPort: counted().createPort, workers: 2 });
+  const received: ToPageWorker[] = [];
+  await readPairPages(oldBytes, newBytes, { createPort: () => workerPort(fakeWorker(received), 'unused/'), workers: 2 });
+  assert.deepEqual(oldBytes, OLD);
+  assert.deepEqual(newBytes, NEW);
+  const again = await readPairPages(oldBytes, newBytes, { createPort: counted().createPort, workers: 1 });
+  assert.deepEqual(comparable(again.old), comparable(first.old));
+  // A page worker hands the file it was sent to pdf.js without copying it: the buffer it received is detached.
+  const opens = received.filter((m) => m.type === 'open');
+  assert.ok(opens.length >= 2 && opens.every((m) => m.type === 'open' && m.bytes.byteLength === 0));
+});
+
+test('a page worker error ends the run, stops every worker and names the failure', async () => {
+  const workers: (PageWorkerLike & { terminated: boolean })[] = [];
+  let reads = 0;
+  const createPort = () => {
+    const worker = fakeWorker();
+    const post = worker.postMessage.bind(worker);
+    worker.postMessage = (message, transfer) => {
+      if (message.type === 'read' && ++reads === 4) {
+        setTimeout(() => worker.onerror?.({ message: 'Out of memory', preventDefault: () => {} } as ErrorEvent), 0);
+        return;
+      }
+      post(message, transfer);
+    };
+    workers.push(worker);
+    return workerPort(worker, 'unused/');
+  };
+  await assert.rejects(readPairPages(OLD, NEW, { createPort, workers: 2 }), /A page worker stopped: Out of memory/);
+  assert.equal(workers.length, 2);
+  assert.ok(workers.every((w) => w.terminated), 'every worker is terminated');
 });
 
 test('the comparison worker answers a pages request with progress, then the fingerprints', async () => {

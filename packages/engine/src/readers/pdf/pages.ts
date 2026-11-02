@@ -176,13 +176,21 @@ interface CanvasFactory {
   destroy(entry: { canvas: OffscreenCanvas; context: OffscreenCanvasRenderingContext2D }): void;
 }
 
-export async function openPageReader(bytes: Uint8Array, env: PageEnvironment): Promise<PageReader> {
+export interface OpenOptions {
+  /**
+   * The bytes are handed to pdf.js, which takes their buffer (it is detached here). Only for bytes nobody needs
+   * afterwards, such as a file a page worker was sent. Otherwise pdf.js gets a copy.
+   */
+  readonly take?: boolean;
+}
+
+export async function openPageReader(bytes: Uint8Array, env: PageEnvironment, open: OpenOptions = {}): Promise<PageReader> {
   const pdfjs = await loadPdfJs();
   if (pdfjs.version !== PDFJS_VERSION) {
     throw new Error(`pdf.js ${pdfjs.version} is not the pinned ${PDFJS_VERSION}: check SPEC Stage 6 decision 142 before using it`);
   }
   const options = documentOptions(env);
-  const task = pdfjs.getDocument({ data: bytes.slice(), ...options }); // pdf.js takes ownership of the buffer it is given
+  const task = pdfjs.getDocument({ data: open.take ? bytes : bytes.slice(), ...options }); // pdf.js takes the buffer it is given
   let doc: PDFDocumentProxy;
   try {
     doc = await task.promise;
