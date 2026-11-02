@@ -112,6 +112,34 @@ are all blocked.
 It exits with code 1 if a check fails. The same header is also checked
 without a browser by `scripts/csp-header.test.mjs`, part of `npm run check`.
 
+## Reading PDF pages
+
+`pdf-pages.mjs` (Stage 6 Part C1, SPEC Stage 6 decisions 142 to 145) checks
+the PDF page-reading service in Chromium. It builds its own small page
+(`pdf-pages/`) with the web app's Vite config, so the real comparison
+worker, its page workers and the pdf.js fonts and fallbacks under
+`/pdfjs/` are built as on the site, and serves it with `vite preview`,
+which sends the Content-Security-Policy header. It checks: the fast path
+and the slow path give the same fingerprints on every fixture of
+`packages/engine/src/readers/pdf/page-fixtures/`, in the same renderer;
+the fixed hash vector equals Node's; `pdf-04`, `pdf-05`, `pdf-06` and
+`pdf-08` read the same with 1, 4 and the chosen number of page workers;
+no console error, no policy violation, no request outside our origin,
+every worker script with the header, WebAssembly and `eval` blocked in
+the comparison worker and in a page worker; Cancel during a long read
+stops it and the renderer's memory comes back. If the big scratch PDFs
+of Part C0 exist (`/home/kawai/scratch-realworld/g6a/pdf/p300.pdf`,
+`g6b/pdfs/scan300-*.pdf`, `g6b/pdfs/c0-C300-*.pdf`), it also times 3 runs
+of each (time, worker count, peak renderer memory, read from `/proc`, so
+Linux only); without them it says so and skips them. They are never
+committed.
+
+    node tools/browser-checks/pdf-pages.mjs                # all, about 15 minutes with the big PDFs
+    node tools/browser-checks/pdf-pages.mjs --no-big       # about 1 minute
+    node tools/browser-checks/pdf-pages.mjs --runs 1 --out result.json
+
+It needs no `npm run build`. It exits with code 1 if a check fails.
+
 ## Generated files
 
 `make-pdfs.ts` writes four PDF pairs to `tools/browser-checks/pairs/`: a

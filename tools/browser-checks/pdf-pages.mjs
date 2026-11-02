@@ -1,0 +1,214 @@
+// The PDF page-reading service in Chromium (Stage 6 Part C1, SPEC Stage 6 decisions 139 and 142 to 145).
+// Builds the page in pdf-pages/ with the web app's Vite config (so the real comparison worker, its page
+// workers and the pdf.js fonts and fallbacks are built as on the site), serves it with `vite preview`, which
+// sends the Content-Security-Policy as an HTTP header on every response (decision 140), and checks:
+// 1. the fast path and the slow path give the same fingerprints on every fixture, in the same renderer,
+//    and the fixed hash vector equals Node's (hash.test.ts);
+// 2. pdf-04, pdf-05, pdf-06 and pdf-08 are read by the page workers, the same with 1, 4 and the chosen
+//    number of workers;
+// 3. no console error, no policy violation, no request outside our origin; every worker script carries the
+//    header; inside the comparison worker and a page worker, WebAssembly and eval are blocked;
+// 4. Cancel during a long read: the read stops, and the renderer's memory comes back;
+// 5. if the big scratch PDFs exist (/home/kawai/scratch-realworld/), 3 timed runs each of the 300-page text
+//    pair and the A300 and C300 scan pairs of Part C0: time, worker count, peak renderer memory. Skipped,
+//    with a message, when they are missing. They are never in the repo.
+//
+// Usage: node tools/browser-checks/pdf-pages.mjs [--runs 3] [--no-big] [--out file.json]
+// Needs no `npm run build`: it builds its own page. Playwright is not a dependency of the repo: set
+// PLAYWRIGHT to its index.mjs, or have "playwright" resolvable from here (README.md). Linux only for the
+// memory figures (it reads /proc). Exits with code 1 when a check fails.
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { build, preview } from 'vite';
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args[i + 1]; };
+const RUNS = Number(option('--runs', 3));
+const BIG = !args.includes('--no-big');
+const OUT = option('--out', undefined);
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const WEB = join(ROOT, 'apps/web');
+const HARNESS = fileURLToPath(new URL('pdf-pages/', import.meta.url));
+const FIXTURES = join(ROOT, 'packages/engine/src/readers/pdf/page-fixtures');
+const PAIRS = ['pdf-04-page-added', 'pdf-05-pages-reordered', 'pdf-06-image-swapped', 'pdf-08-header-footer-edited'];
+const SCRATCH = '/home/kawai/scratch-realworld';
+const BIG_PAIRS = [
+  ['text300', `${SCRATCH}/g6a/pdf/p300.pdf`, `${SCRATCH}/g6a/pdf/p300.pdf`, []],
+  ['A300', `${SCRATCH}/g6b/pdfs/scan300-old.pdf`, `${SCRATCH}/g6b/pdfs/scan300-new.pdf`, [100, 200]],
+  ['C300', `${SCRATCH}/g6b/pdfs/c0-C300-old.pdf`, `${SCRATCH}/g6b/pdfs/c0-C300-new.pdf`, [100, 200]],
+];
+const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+
+let failed = false;
+const report = { checks: [], fixtures: null, pairs: {}, cancel: null, big: {} };
+const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); report.checks.push({ ok, line }); if (!ok) failed = true; };
+
+// The page, built into a temporary folder; the files it reads are put under /files/.
+const out = mkdtempSync(join(tmpdir(), 'diffdoc-pdf-pages-'));
+await build({ root: HARNESS, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
+cpSync(FIXTURES, join(out, 'files/fixtures'), { recursive: true });
+for (const pair of PAIRS) cpSync(join(ROOT, 'answer-key/pairs', pair), join(out, 'files/pairs', pair), { recursive: true });
+const cancelPair = join(ROOT, 'tools/browser-checks/pairs/pdf-large-cancel');
+if (!existsSync(join(cancelPair, 'old.pdf'))) execFileSync(process.execPath, [join(ROOT, 'tools/browser-checks/make-pdfs.ts')], { stdio: 'ignore' });
+cpSync(cancelPair, join(out, 'files/pairs/pdf-large-cancel'), { recursive: true });
+const bigPresent = BIG_PAIRS.filter(([, o, n]) => existsSync(o) && existsSync(n));
+mkdirSync(join(out, 'files/big'), { recursive: true });
+for (const [name, o, n] of bigPresent) { symlinkSync(o, join(out, `files/big/${name}-old.pdf`)); symlinkSync(n, join(out, `files/big/${name}-new.pdf`)); }
+
+const freePort = () => new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const port = await freePort();
+const server = await preview({ root: HARNESS, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: { outDir: out }, preview: { host: '127.0.0.1', port, strictPort: true, open: false } });
+const origin = `http://127.0.0.1:${port}`;
+const POLICY = (await import(pathToFileURL(join(WEB, 'csp.ts')).href)).CONTENT_SECURITY_POLICY;
+
+// Renderer memory: the summed RSS of every Chromium renderer process under this Node process.
+function processTree(root) {
+  const kids = new Map();
+  for (const d of readdirSync('/proc')) {
+    if (!/^\d+$/.test(d)) continue;
+    try { const st = readFileSync(`/proc/${d}/stat`, 'utf8'); const ppid = +st.slice(st.lastIndexOf(')') + 2).split(' ')[1]; (kids.get(ppid) ?? kids.set(ppid, []).get(ppid)).push(+d); } catch {}
+  }
+  const all = []; const walk = (p) => { for (const k of kids.get(p) ?? []) { all.push(k); walk(k); } }; walk(root); return all;
+}
+const rendererMB = () => {
+  let kb = 0;
+  for (const p of processTree(process.pid)) {
+    try { if (readFileSync(`/proc/${p}/cmdline`, 'utf8').includes('--type=renderer')) kb += +/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${p}/status`, 'utf8'))[1]; } catch {}
+  }
+  return Math.round(kb / 1024);
+};
+const sampler = () => { const base = rendererMB(); let peak = base; const t = setInterval(() => { peak = Math.max(peak, rendererMB()); }, 25); return { base, stop: () => { clearInterval(t); return { base, peak: Math.max(peak, rendererMB()) }; } }; };
+
+const PROBE = `(async () => {
+  await new Promise((r) => setTimeout(r, 0));
+  const err = (e) => e.name + ': ' + e.message.slice(0, 80);
+  const out = {};
+  try { out.eval = String((0, eval)('1')); } catch (e) { out.eval = err(e); }
+  try { await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); out.wasm = 'compiled'; } catch (e) { out.wasm = err(e); }
+  return out;
+})()`;
+
+/** A fresh browser and page, with every console error, outside request, worker and response header recorded. */
+async function session() {
+  const browser = await chromium.launch({ args: ['--js-flags=--expose-gc'] }); // gc() only to measure what Cancel gave back
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const s = { browser, page, errors: [], outside: [], headers: new Map(), workers: [] };
+  const onConsole = (where) => (m) => { if (m.type() === 'error' || /Content Security Policy|Refused to/.test(m.text())) s.errors.push(`${where} ${m.type()}: ${m.text().slice(0, 200)}`); };
+  page.on('console', onConsole('page'));
+  page.on('pageerror', (e) => s.errors.push('pageerror: ' + e.message));
+  page.on('worker', (w) => { s.workers.push(w); w.on('console', onConsole(`worker ${w.url().replace(origin, '')}`)); });
+  context.on('request', (r) => { const u = r.url(); if (!u.startsWith(origin) && !u.startsWith('blob:') && !u.startsWith('data:')) s.outside.push(u); });
+  context.on('response', (r) => { if (r.url().startsWith(origin)) s.headers.set(r.url().replace(origin, ''), r.headers()['content-security-policy'] ?? null); });
+  await page.goto(origin + '/index.html');
+  await page.waitForFunction(() => window.ready === true);
+  return s;
+}
+const strip = (pages) => pages.map(({ slow: _, ...rest }) => rest);
+
+const NAMES = ['one-image', 'one-image-changed', 'shared-image', 'inline-image', 'image-mask', 'two-images', 'grey-jpeg', 'colour-jpeg', 'text-only', 'textless'];
+const NODE_SLOW = { 'shared-image': [false, true, true], 'inline-image': [true], 'image-mask': [true], 'two-images': [true] };
+
+try {
+  // 1 to 3: fixtures, small pairs, the policy.
+  {
+    const s = await session();
+    const fx = await s.page.evaluate((names) => window.checkFixtures(names), NAMES);
+    report.fixtures = fx;
+    check(!fx.error, `fixtures read in a worker: ${fx.error ?? 'yes'} (ImageDecoder ${fx.ImageDecoder}, VideoFrame ${fx.VideoFrame})`);
+    check(fx.vector === 'c9941ab815940ccf', `hash vector equals Node's: ${fx.vector}`);
+    for (const name of NAMES) {
+      const f = fx.fixtures?.[name];
+      check(f?.equal && f.imagesEqual && f.thumbnailsEqual, `${name}: fast and slow path equal (images ${f?.imagesEqual}, thumbnails ${f?.thumbnailsEqual}, whole ${f?.equal}); slow path used ${JSON.stringify(f?.slowPath)}`);
+      const expected = NODE_SLOW[name] ?? Array(f?.pages ?? 0).fill(false);
+      check(JSON.stringify(f?.slowPath) === JSON.stringify(expected), `${name}: fallback where Node falls back (${JSON.stringify(expected)})`);
+    }
+    check(fx.hashes?.['one-image']?.[0] !== fx.hashes?.['one-image-changed']?.[0], 'a changed image gives another hash');
+
+    for (const pair of PAIRS) {
+      const url = (side) => `/files/pairs/${pair}/${side}.pdf`;
+      const runs = {};
+      for (const workers of [undefined, 1, 4]) runs[workers ?? 'rule'] = await s.page.evaluate(([o, n, w]) => window.readPair(o, n, w ?? undefined), [url('old'), url('new'), workers ?? null]);
+      const r = runs.rule;
+      report.pairs[pair] = { workers: r.workers, ms: r.ms, progress: r.progress, old: r.old, new: r.new };
+      check(r.kind === 'pages', `${pair}: read, ${r.old?.length} + ${r.new?.length} pages, ${r.workers} workers chosen, ${r.ms} ms, ${r.progress} progress messages`);
+      for (const k of ['1', '4']) check(runs[k].kind === 'pages' && JSON.stringify(strip(runs[k].old)) === JSON.stringify(strip(r.old)) && JSON.stringify(strip(runs[k].new)) === JSON.stringify(strip(r.new)), `${pair}: the same fingerprints with ${k} worker(s)`);
+    }
+    const compareWorker = s.workers.find((w) => /compare\.worker/.test(w.url()));
+    const probe = compareWorker ? await compareWorker.evaluate(PROBE) : null;
+    check(probe?.wasm.startsWith('CompileError') && probe?.eval.startsWith('EvalError'), `comparison worker: WebAssembly ${probe?.wasm}; eval ${probe?.eval}`);
+    const scripts = [...s.headers.keys()].filter((u) => /worker-.*\.js$/.test(u));
+    check(scripts.some((u) => /pages\.worker/.test(u)) && scripts.every((u) => s.headers.get(u) === POLICY), `worker scripts with the header: ${scripts.join(', ')}`);
+    check([...s.headers.values()].every((h) => h === POLICY), `every response from our origin has the header (${s.headers.size})`);
+    check(!(await s.page.evaluate(() => window.violations)).length, 'policy violations on the page: none');
+    check(!s.outside.length, `requests outside our origin: ${s.outside.length}`);
+    check(!s.errors.length, `console errors: ${s.errors.length ? s.errors.join(' | ') : 'none'}`);
+    report.fixtureSession = { errors: s.errors, scripts, pdfjsFiles: [...s.headers.keys()].filter((u) => u.startsWith('/pdfjs/')) };
+    await s.browser.close();
+  }
+
+  // 4: Cancel during a long read (the biggest pair present), memory before, at the peak and after.
+  {
+    const [name, o, n] = bigPresent.find(([k]) => k === 'A300') ?? ['pdf-large-cancel'];
+    const url = (side) => (o ? `/files/big/${name}-${side}.pdf` : `/files/pairs/pdf-large-cancel/${side}.pdf`);
+    const s = await session();
+    await s.page.waitForTimeout(1000);
+    const mem = sampler();
+    await s.page.evaluate(([a, b]) => window.startLong(a, b), [url('old'), url('new')]);
+    await s.page.waitForFunction(() => window.longProgress >= 20, null, { timeout: 300000, polling: 100 });
+    const pageWorker = s.workers.find((w) => /pages\.worker/.test(w.url()));
+    const probe = pageWorker ? await pageWorker.evaluate(PROBE).catch((e) => ({ wasm: String(e), eval: '' })) : null;
+    const during = rendererMB();
+    const at = Date.now();
+    const outcome = await s.page.evaluate(() => window.cancel());
+    const cancelMs = Date.now() - at;
+    const progressAtCancel = await s.page.evaluate(() => window.longProgress);
+    await s.page.evaluate(() => window.gc?.()); // the page's own copy of the two files, fetched for the check
+    await s.page.waitForTimeout(3000);
+    const { base, peak } = mem.stop();
+    const after = rendererMB();
+    const progressLater = await s.page.evaluate(() => window.longProgress);
+    const live = s.workers.filter((w) => /pages\.worker|compare\.worker/.test(w.url())).length;
+    report.cancel = { pair: name, base, during, peak, after, cancelMs, outcome, progressAtCancel, progressLater, probe };
+    check(probe?.wasm.startsWith('CompileError') && probe?.eval.startsWith('EvalError'), `page worker: WebAssembly ${probe?.wasm}; eval ${probe?.eval}`);
+    check(outcome === 'cancelled' && progressLater === progressAtCancel, `cancel (${name}): outcome ${outcome} in ${cancelMs} ms at page ${progressAtCancel}; no progress after it`);
+    check(after <= base + Math.max(60, 0.2 * (peak - base)), `cancel (${name}): renderer memory ${base} MB before, ${peak} MB peak, ${after} MB 3 s after cancel (${live} workers seen in total)`);
+    check(!s.errors.length, `cancel: console errors: ${s.errors.length ? s.errors.join(' | ') : 'none'}`);
+    await s.browser.close();
+  }
+
+  // 5: the big pairs, a fresh browser for every run.
+  if (!BIG) console.log('skip big pairs: --no-big');
+  for (const [name, , , changed] of BIG_PAIRS) {
+    if (!BIG) break;
+    if (!bigPresent.some(([k]) => k === name)) { console.log(`skip ${name}: its files are not in ${SCRATCH}`); continue; }
+    for (const forced of name === 'C300' ? [undefined, 4] : [undefined]) {
+      const label = forced ? `${name} (4 workers forced)` : name;
+      const runs = [];
+      for (let k = 0; k < RUNS; k++) {
+        const s = await session();
+        await s.page.waitForTimeout(1000);
+        const mem = sampler();
+        const r = await s.page.evaluate(([a, b, w]) => window.readPair(a, b, w ?? undefined), [`/files/big/${name}-old.pdf`, `/files/big/${name}-new.pdf`, forced ?? null]);
+        const { base, peak } = mem.stop();
+        const differ = r.kind === 'pages' ? r.old.flatMap((p, i) => (JSON.stringify(p.images.map((x) => x.split(' ').pop())) !== JSON.stringify(r.new[i].images.map((x) => x.split(' ').pop())) || p.thumb !== r.new[i].thumb ? [p.n] : [])) : null;
+        runs.push({ ms: r.ms, workers: r.workers, base, peak, differ, slowPages: r.kind === 'pages' ? r.old.filter((p) => p.slow).length + r.new.filter((p) => p.slow).length : null, errors: s.errors.length, kind: r.kind, detail: r.detail });
+        console.log(`     ${label} run ${k + 1}: ${r.kind} ${r.ms} ms, ${r.workers} workers, renderer ${base} -> ${peak} MB, differing pages ${JSON.stringify(differ)}`);
+        await s.browser.close();
+      }
+      const stat = (xs) => { const v = [...xs].sort((a, b) => a - b); return [v[0], v[Math.floor(v.length / 2)], v.at(-1)]; };
+      report.big[label] = { runs, seconds: stat(runs.map((x) => x.ms / 1000)), peakMB: stat(runs.map((x) => x.peak)) };
+      check(runs.every((x) => x.kind === 'pages' && !x.errors && JSON.stringify(x.differ) === JSON.stringify(changed)),
+        `${label}: ${runs[0].workers} workers; s ${report.big[label].seconds.map((v) => v.toFixed(1)).join(' / ')}; peak MB ${report.big[label].peakMB.join(' / ')}; differing pages ${JSON.stringify(runs[0].differ)} (expected ${JSON.stringify(changed)})`);
+    }
+  }
+} finally {
+  await new Promise((r) => server.httpServer.close(r));
+  rmSync(out, { recursive: true, force: true });
+  if (OUT) writeFileSync(OUT, JSON.stringify(report, null, 1));
+}
+process.exitCode = failed ? 1 : 0;
