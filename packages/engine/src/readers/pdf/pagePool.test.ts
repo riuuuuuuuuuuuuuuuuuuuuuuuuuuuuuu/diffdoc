@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPdf } from './fixture.ts';
-import { LARGE_IMAGE_BYTES, PageRefusal, chooseWorkerCount, inThreadPort, readPairPages, servePageWorker, workerPort, type FromPageWorker, type PagePort, type PageProgress, type PageWorkerLike, type ToPageWorker } from './pagePool.ts';
+import { LARGE_IMAGE_BYTES, PageRefusal, chooseWorkerCount, inThreadPort, readPairPages, samplePages, servePageWorker, workerPort, type FromPageWorker, type PagePort, type PageProgress, type PageWorkerLike, type Side, type ToPageWorker } from './pagePool.ts';
 import type { PageFingerprint, PageRead } from './pages.ts';
 import { nodeEnvironment } from './pdfjs-assets.node.ts';
 import { handleRequest } from '../../worker/handler.ts';
@@ -79,7 +79,7 @@ test('cancel stops every worker and gives no result', async () => {
   assert.equal(pool.terminated(), pool.made.length);
 });
 
-test('decision 144: up to 4 workers, no more than the cores, 2 when page 1 holds a large image', () => {
+test('decision 144: up to 4 workers, no more than the cores, 2 when a sampled page holds a large image', () => {
   const page = (largestImageBytes: number) => ({ largestImageBytes }) as PageRead;
   assert.equal(chooseWorkerCount(8, [page(0), page(0)]), 4);
   assert.equal(chooseWorkerCount(undefined, [page(0), page(0)]), 4);
@@ -87,7 +87,37 @@ test('decision 144: up to 4 workers, no more than the cores, 2 when page 1 holds
   assert.equal(chooseWorkerCount(1, [page(0), page(0)]), 1);
   assert.equal(chooseWorkerCount(8, [page(LARGE_IMAGE_BYTES - 1), page(0)]), 4);
   assert.equal(chooseWorkerCount(8, [page(0), page(LARGE_IMAGE_BYTES)]), 2);
+  assert.equal(chooseWorkerCount(8, [page(0), page(0), page(0), page(0), page(0), page(LARGE_IMAGE_BYTES)]), 2);
   assert.equal(chooseWorkerCount(1, [page(LARGE_IMAGE_BYTES), page(0)]), 1);
+  assert.deepEqual(samplePages(9), [1, 5, 9]);
+  assert.deepEqual(samplePages(4), [1, 2, 4]);
+  assert.deepEqual(samplePages(2), [1, 2]);
+  assert.deepEqual(samplePages(1), [1]);
+});
+
+test('the first, middle and last pages of each file choose the worker count, and no page is read twice', async () => {
+  /** Ports that read nothing: 9 pages a file, a large image only where `large` says. */
+  const fakePool = (large: Partial<Record<Side, number>>) => {
+    const reads: string[] = [];
+    const createPort = (): PagePort => ({
+      open: async () => ({ pageCount: 9, optionsKey: 'same' }),
+      read: async (side, page) => {
+        reads.push(`${side} ${page}`);
+        return { number: page, width: 612, height: 792, rotation: 0, items: [], thumbnail: new Uint8Array(1024), images: [], slowPath: false, largestImageBytes: large[side] === page ? LARGE_IMAGE_BYTES : 0 };
+      },
+      close: async () => {},
+      terminate: () => {},
+    });
+    return { createPort, reads };
+  };
+  for (const [large, expected] of [[{}, 4], [{ old: 1 }, 2], [{ new: 5 }, 2], [{ old: 9 }, 2], [{ new: 4 }, 4]] as const) {
+    const pool = fakePool(large);
+    const result = await readPairPages(OLD, NEW, { createPort: pool.createPort, hardwareConcurrency: 8 });
+    assert.equal(result.workers, expected, JSON.stringify(large));
+    assert.deepEqual(pool.reads.slice(0, 6).sort(), ['new 1', 'new 5', 'new 9', 'old 1', 'old 5', 'old 9']);
+    assert.equal(pool.reads.length, 18, 'every page read once');
+    assert.equal(new Set(pool.reads).size, 18);
+  }
 });
 
 test('without a forced count the pool follows the rule: small pages, 4 workers on 8 cores, 2 on 2', async () => {

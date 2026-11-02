@@ -2,10 +2,11 @@
 // Stage 6 decision 144), with progress ("Reading page N of M") and Cancel.
 //
 // - Worker count: at most 4, never more than navigator.hardwareConcurrency,
-//   and 2 when the images are large. Page 1 of each file is read first; if
-//   its largest decoded image is LARGE_IMAGE_BYTES or more (a colour scan, or
-//   a big grey scan: pdf.js holds a grey JPEG as RGB), at most 2 workers read
-//   the pair, so the renderer stays under 1 GB.
+//   and 2 when the images are large. The first, middle and last pages of each
+//   file are read first (they are not read again later); if the largest
+//   decoded image on any of them is LARGE_IMAGE_BYTES or more (a colour scan,
+//   or a big grey scan: pdf.js holds a grey JPEG as RGB), at most 2 workers
+//   read the pair, to hold the renderer's memory down.
 // - The files are Blobs (a File the user chose is one), not bytes: each worker
 //   reads its own bytes from the Blob and hands them to pdf.js without a copy,
 //   so the caller holds no bytes for the page reading. A Blob that cannot be
@@ -76,10 +77,15 @@ export class PageRefusal extends ReadRefusal {
   }
 }
 
-/** The rule of decision 144. */
-export function chooseWorkerCount(hardwareConcurrency: number | undefined, firstPages: readonly PageRead[]): number {
+/** The pages read first to choose the worker count: the first, middle and last, each once. */
+export function samplePages(pageCount: number): number[] {
+  return [...new Set([1, Math.ceil(pageCount / 2), pageCount])].filter((n) => n >= 1);
+}
+
+/** The rule of decision 144, from the sampled pages of both files. */
+export function chooseWorkerCount(hardwareConcurrency: number | undefined, sampled: readonly PageRead[]): number {
   const limit = Math.max(1, Math.min(MAX_PAGE_WORKERS, Math.floor(hardwareConcurrency ?? MAX_PAGE_WORKERS)));
-  const large = firstPages.some((p) => p.largestImageBytes >= LARGE_IMAGE_BYTES);
+  const large = sampled.some((p) => p.largestImageBytes >= LARGE_IMAGE_BYTES);
   return large ? Math.min(limit, 2) : limit;
 }
 
@@ -142,8 +148,9 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
   const add = () => { const port = options.createPort(); ports.push(port); return port; };
 
   try {
-    // Page 1 of each file first, one file in each of two workers: it chooses the worker count. A single worker
-    // has nothing to choose, and reads page 1 of the new file only after it has closed the old one.
+    // The sampled pages of each file first (first, middle, last), one file in each of two workers: they choose the
+    // worker count, and are not read again. A single worker has nothing to choose: it reads page 1 only, and reads
+    // the new file only after it has closed the old one.
     const limit = Math.max(1, Math.min(MAX_PAGE_WORKERS, Math.floor(options.workers ?? options.hardwareConcurrency ?? MAX_PAGE_WORKERS)));
     const first = add();
     const second = limit > 1 ? add() : first;
@@ -151,12 +158,16 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
     await Promise.all((limit > 1 ? ['old', 'new'] as const : ['old'] as const).map(async (side) => {
       const port = side === 'old' ? first : second;
       await open(port, side);
-      await readOne(port, side, 1);
+      for (const page of limit === 1 ? [1] : samplePages(counts[side]!)) await readOne(port, side, page);
     }));
-    const workers = limit === 1 ? 1 : options.workers ?? chooseWorkerCount(options.hardwareConcurrency, [reads.old[0]!, reads.new[0]!]);
+    const sampled = [...reads.old, ...reads.new].filter((read) => read !== undefined);
+    const workers = limit === 1 ? 1 : options.workers ?? chooseWorkerCount(options.hardwareConcurrency, sampled);
     while (ports.length < workers) add();
     ports.splice(workers).forEach((port) => port.terminate()); // only when forced lower than 2
-    const take = (side: Side) => (next[side] <= counts[side]! ? next[side]++ : undefined);
+    const take = (side: Side) => {
+      while (next[side] <= counts[side]! && reads[side][next[side] - 1]) next[side]++; // a sampled page, read already
+      return next[side] <= counts[side]! ? next[side]++ : undefined;
+    };
     await Promise.all(ports.map(async (port, k) => {
       const home: Side = k % 2 === 0 || workers === 1 ? 'old' : 'new';
       for (const side of [home, home === 'old' ? 'new' : 'old'] as const) {
