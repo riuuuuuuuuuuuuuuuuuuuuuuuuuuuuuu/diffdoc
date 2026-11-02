@@ -124,6 +124,9 @@ the page as the app gets them: real disk-backed Files in two
 `<input type=file>`, set with Playwright's `setInputFiles`. It checks: the fast path
 and the slow path give the same fingerprints on every fixture of
 `packages/engine/src/readers/pdf/page-fixtures/`, in the same renderer;
+the JPEG 2000 and JBIG2 fixtures (`tools/pdf-fixtures/make-jpx-jbig2.py`)
+draw through the served no-WebAssembly fallbacks the same as their Flate
+reference, and both fallback files load with the header;
 the fixed hash vector equals Node's; `pdf-04`, `pdf-05`, `pdf-06` and
 `pdf-08` read the same with 1, 4 and the chosen number of page workers;
 no console error, no policy violation, no request outside our origin,

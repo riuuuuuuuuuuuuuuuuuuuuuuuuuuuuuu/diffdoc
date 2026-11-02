@@ -3,7 +3,8 @@
 // workers and the pdf.js fonts and fallbacks are built as on the site), serves it with `vite preview`, which
 // sends the Content-Security-Policy as an HTTP header on every response (decision 140), and checks:
 // 1. the fast path and the slow path give the same fingerprints on every fixture, in the same renderer,
-//    and the fixed hash vector equals Node's (hash.test.ts);
+//    and the fixed hash vector equals Node's (hash.test.ts); the JPEG 2000 and JBIG2 fixtures draw through
+//    the served no-WebAssembly fallbacks the same as their Flate reference;
 // 2. pdf-04, pdf-05, pdf-06 and pdf-08 are read by the page workers, the same with 1, 4 and the chosen
 //    number of workers;
 // 3. no console error, no policy violation, no request outside our origin; every worker script carries the
@@ -111,7 +112,7 @@ async function session() {
 const choose = async (page, oldPath, newPath) => { await page.setInputFiles('#old', oldPath); await page.setInputFiles('#new', newPath); };
 const strip = (pages) => pages.map(({ slow: _, ...rest }) => rest);
 
-const NAMES = ['one-image', 'one-image-changed', 'shared-image', 'inline-image', 'image-mask', 'two-images', 'grey-jpeg', 'colour-jpeg', 'text-only', 'textless'];
+const NAMES = ['one-image', 'one-image-changed', 'shared-image', 'inline-image', 'image-mask', 'two-images', 'grey-jpeg', 'colour-jpeg', 'text-only', 'textless', 'jpx', 'jbig2', 'flate'];
 const NODE_SLOW = { 'shared-image': [false, true, true], 'inline-image': [true], 'image-mask': [true], 'two-images': [true] };
 
 try {
@@ -129,6 +130,12 @@ try {
       check(JSON.stringify(f?.slowPath) === JSON.stringify(expected), `${name}: fallback where Node falls back (${JSON.stringify(expected)})`);
     }
     check(fx.hashes?.['one-image']?.[0] !== fx.hashes?.['one-image-changed']?.[0], 'a changed image gives another hash');
+    // pdf.js's no-WebAssembly fallbacks, served from /pdfjs/wasm/ (decision 131): the JPEG 2000 and JBIG2 pages
+    // draw the same as the same pattern stored as Flate, and are not blank.
+    const vs = (name) => `${name} ${fx.fixtures?.[name]?.thumbHash}, flate ${fx.fixtures?.flate?.thumbHash}`;
+    check(fx.fixtures?.flate?.darkest < 128, `flate reference draws its pattern (darkest thumbnail cell ${fx.fixtures?.flate?.darkest})`);
+    check(fx.fixtures?.jpx?.thumbHash === fx.fixtures?.flate?.thumbHash, `JPEG 2000 drawn as the Flate reference (${vs('jpx')})`);
+    check(fx.fixtures?.jbig2?.thumbHash === fx.fixtures?.flate?.thumbHash, `JBIG2 drawn as the Flate reference (${vs('jbig2')})`);
 
     for (const pair of PAIRS) {
       await choose(s.page, join(ROOT, 'answer-key/pairs', pair, 'old.pdf'), join(ROOT, 'answer-key/pairs', pair, 'new.pdf'));
@@ -158,7 +165,11 @@ try {
     check(!(await s.page.evaluate(() => window.violations)).length, 'policy violations on the page: none');
     check(!s.outside.length, `requests outside our origin: ${s.outside.length}`);
     check(!s.errors.length, `console errors: ${s.errors.length ? s.errors.join(' | ') : 'none'}`);
-    report.fixtureSession = { errors: s.errors, scripts, pdfjsFiles: [...s.headers.keys()].filter((u) => u.startsWith('/pdfjs/')) };
+    const pdfjsFiles = [...s.headers.keys()].filter((u) => u.startsWith('/pdfjs/'));
+    for (const file of ['/pdfjs/wasm/openjpeg_nowasm_fallback.js', '/pdfjs/wasm/jbig2_nowasm_fallback.js']) {
+      check(s.headers.get(file) === POLICY, `${file} loaded, with the header`);
+    }
+    report.fixtureSession = { errors: s.errors, scripts, pdfjsFiles };
     await s.browser.close();
   }
 

@@ -27,6 +27,9 @@ self.onmessage = async (event: MessageEvent<{ names: string[]; base: string; ass
         equal: auto.length === slow.length && auto.every((p, k) => same(p, slow[k]!)),
         imagesEqual: auto.every((p, k) => JSON.stringify(p.images) === JSON.stringify(slow[k]?.images)),
         thumbnailsEqual: auto.every((p, k) => p.thumbnail.join() === slow[k]?.thumbnail.join()),
+        // Same-run only (decision 139): which pages draw alike, and whether anything dark was drawn at all.
+        thumbHash: hash64(Uint8Array.from(auto.flatMap((p) => [...p.thumbnail]))),
+        darkest: Math.min(...auto.flatMap((p) => [...p.thumbnail])),
       };
     }
     self.postMessage({ vector, fixtures, hashes, VideoFrame: typeof VideoFrame, ImageDecoder: typeof ImageDecoder });
