@@ -212,8 +212,11 @@ scored at 0 missed and 0 false alarms with every scored pair still at 0 / 0.
   | colour scan (C300) | 2 | 61 s | 917 MB |
 
   Part C2 (2026-11-02, the built service, the files given as disk-backed
-  Files, so each page worker reads its own bytes and the page and the
-  comparison worker hold none during page reading; `review-shots/s6c2.md`):
+  Files, so each page worker reads its own bytes; `review-shots/s6c2.md`).
+  That the page and the comparison worker hold none during page reading is
+  true for the check page only: the real app's page keeps the file bytes it
+  read when the files were chosen (about 84 MB for the C300 pair), so its
+  peak is higher than these figures by about that much:
 
   | pair | workers | time (min / median / max) | renderer peak |
   | --- | --- | --- | --- |
@@ -413,7 +416,8 @@ Part C is done in two parts (2026-10-31):
   Page removed and Page moved, the paragraphs of unpaired pages left out,
   `pdf-04` and `pdf-05` scored. Step 0 first (2026-11-02): the page
   reading takes Blobs (each page worker reads its own bytes; the
-  comparison worker holds no file during page reading; a worker closes a
+  comparison worker holds no file during page reading, though the real
+  app's page keeps the file bytes, about 84 MB for C300; a worker closes a
   file before it opens the other), a file changed on disk gives
   `MESSAGES.fileUnreadable`, the large-image rule samples the first,
   middle and last pages, and the JPEG 2000 and JBIG2 fallbacks are drawn
