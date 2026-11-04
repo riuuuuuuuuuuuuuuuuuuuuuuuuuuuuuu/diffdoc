@@ -217,3 +217,15 @@ test('sharedWords: each word counted once, lowercase; nothing shared is 0', () =
   assert.equal(sharedWords([], []), 0);
   assert.equal(sharedWords(['a', 'b', 'c', 'd'], ['a', 'b', 'x', 'y']), 0.5);
 });
+
+test('a removed page card goes after the page before it that kept its order, not after a page that moved (Part C2 T5)', () => {
+  const para = (seed: number) => Array.from({ length: 30 }, (_, k) => `w${seed}x${k}`).join(' ') + '.';
+  const [A, B, C, M, R, D, N] = [1, 2, 3, 4, 5, 6, 7].map(para) as [string, string, string, string, string, string, string];
+  // Old: A, B, C, M, R, D. New: M moved to the front, N added after A, R removed.
+  const pairing = pairPages(pages(A, B, C, M, R, D), pages(M, A, N, B, C, D));
+  assert.deepEqual([pairing.added, pairing.removed, pairing.pairs.filter((p) => p.moved).map((p) => `${p.old}->${p.new}`)], [[3], [5], ['4->1']]);
+  const story = (texts: string[]): Block[] => texts.map((t, k) => ({ kind: 'paragraph', inlines: [{ kind: 'text', text: t.slice(0, 6) }], placement: { page: k + 1 } }) as unknown as Block);
+  const cards = pageCards(pairing, story([A, B, C, M, R, D]), story([M, A, N, B, C, D]));
+  // R sat after C (new page 5), so its card comes after Page added at page 3.
+  assert.deepEqual(cards.map((c) => `${c.label} @ ${c.location.kind === 'page' ? c.location.page : ''}`), ['Page moved @ 1', 'Page added @ 3', 'Page removed @ 5']);
+});

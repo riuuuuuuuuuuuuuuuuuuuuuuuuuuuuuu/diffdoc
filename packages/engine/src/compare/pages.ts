@@ -211,8 +211,9 @@ export function pageCards(pairing: PagePairing, oldStory: readonly Block[], newS
       location: { kind: 'page', page: p.new }, oldLocation: { kind: 'page', page: p.old }, ...oldValue(p.old), ...newValue(p.new),
     } });
   }
-  // A removed page goes where it was: after the new page paired with the old page before it.
-  const newOf = new Map(pairing.pairs.map((p) => [p.old, p.new]));
+  // A removed page goes where it was: after the new page paired with the old page before it, in order (a page that
+  // moved is somewhere else now: Part C2 T5).
+  const newOf = new Map(pairing.pairs.filter((p) => !p.moved).map((p) => [p.old, p.new]));
   for (const page of pairing.removed) {
     let before = 0;
     for (let k = page - 1; k >= 1 && !before; k--) before = newOf.get(k) ?? 0;
