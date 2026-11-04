@@ -54,11 +54,10 @@ test('a duplicated page: the later copy is the page added', () => {
   assert.deepEqual(summary(pages(A, B, B, C), pages(A, B, C)).removed, [3]);
 });
 
-test('an edited page between equal pages is no page card, not a page added plus a page removed', () => {
+test('an edited page between equal pages pairs with its old self, not a page added plus a page removed', () => {
   const edited = C.replace(/^\S+ \S+/, 'freshly painted');
   const s = summary(pages(A, B, C, D), pages(A, B, edited, D));
-  // Its text is mostly found on the other side, so its paragraphs are compared as text (decision 133).
-  assert.deepEqual(s, { moved: [], paired: ['1-1', '2-2', '4-4'], added: [], removed: [] });
+  assert.deepEqual(s, { moved: [], paired: ['1-1', '2-2', '3-3', '4-4'], added: [], removed: [] });
 });
 
 test('reflowed pages, the last 40% of each page moved to the next, are no page cards', () => {
@@ -72,7 +71,10 @@ test('reflowed pages, the last 40% of each page moved to the next, are no page c
     carry = w.slice(cut).join(' ');
   }
   reflowed.push(carry);
-  assert.deepEqual(summary(pages(...texts), pages(...reflowed)), { moved: [], paired: [], added: [], removed: [] });
+  // Five old pages against six new: paired by containment, the page left over mostly found, so no card.
+  const s = summary(pages(...texts), pages(...reflowed));
+  assert.deepEqual([s.moved, s.added, s.removed], [[], [], []]);
+  assert.equal(s.paired.length, 5);
 });
 
 test('a page of new text among reflowed pages is the one page added', () => {
@@ -82,17 +84,25 @@ test('a page of new text among reflowed pages is the one page added', () => {
   assert.deepEqual([s.added, s.removed], [[3], []]);
 });
 
-test('pages too different to be the same page are removed and added', () => {
-  assert.deepEqual(summary(pages(A, B, C), pages(A, D, C)), { moved: [], paired: ['1-1', '3-3'], added: [2], removed: [2] });
+test('a gap with as many old pages as new pairs them in order, however different, with no page card', () => {
+  assert.deepEqual(summary(pages(A, B, C), pages(A, D, C)), { moved: [], paired: ['1-1', '2-2', '3-3'], added: [], removed: [] });
+  assert.deepEqual(summary(pages(A, B, C, D), pages(A, E, 'Short new page.', D)).paired, ['1-1', '2-2', '3-3', '4-4']);
+});
+
+test('in a gap of unequal size, pages too different are removed and added; short pages are never measured', () => {
+  const fresh = 'appendix weather log temperatures stayed between eight and fourteen degrees and no rain fell on any of the three inspection days';
+  assert.deepEqual(summary(pages(A, B, C), pages(A, fresh, 'One more page.', C)), { moved: [], paired: ['1-1', '3-4'], added: [2, 3], removed: [2] });
+  // A short page is added even when its words are found on the other side.
+  assert.deepEqual(summary(pages(A, B, C), pages(A, B, 'Deck steel joint.', C)).added, [3]);
 });
 
 test('a blank page inserted is a page added; blank pages pair by their picture', () => {
   assert.deepEqual(summary(pages(A, B), pages(A, '', B)), { moved: [], paired: ['1-1', '2-3'], added: [2], removed: [] });
   assert.deepEqual(summary(pages(A, '', B), pages(A, '', B)).paired, ['1-1', '2-2', '3-3']);
-  // Pages without text that look different are not the same page.
+  // Pages without text that look different, one for one in a gap, are paired in order (no page card).
   const dark = new Uint8Array(1024).fill(40);
   const s = pairPages([page(1, A), page(2, '', BLANK)], [page(1, A), page(2, '', dark)]);
-  assert.deepEqual([s.added, s.removed], [[2], [2]]);
+  assert.deepEqual([s.added, s.removed, s.pairs.length], [[], [], 2]);
 });
 
 test('header and footer bands are already out of the page text, so a page number does not unpair pages', () => {

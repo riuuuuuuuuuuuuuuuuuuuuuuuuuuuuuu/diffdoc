@@ -11,14 +11,20 @@
 // 3. A page left over whose key equals a page left over on the other side is
 //    the same page out of order: Page moved, old and new linked (locked
 //    decision 1), never an add plus a remove.
-// 4. A page still without a partner is Page added or Page removed only when
-//    most of its text is found nowhere in the other file: its containment,
-//    the share of its 3-word shingles found on the other file's pages left
-//    without a partner, is below FOUND. A page whose text is mostly found
-//    there is the same text reflowed or edited, not a new or lost page: it
-//    gets no page card, and its paragraphs are compared as text (decision
-//    76). A page with no text has nothing to find, so it is added or removed.
-//    Such a card is one card, its paragraphs not listed (SPEC 3.5).
+// 4. Inside each gap between paired runs, the pages left over:
+//    (a) the same number on both sides: paired in order, as edited pages
+//        (no page card; their paragraphs are compared as text);
+//    (b) otherwise, pages of MIN_WORDS words or more are paired best first
+//        by containment (the share of a page's 3-word shingles found in the
+//        other page, the larger of the two ways), at FOUND or more, keeping
+//        only pairs that keep their order. A page still without a partner is
+//        Page added or Page removed, unless it has MIN_WORDS words or more
+//        and its text is mostly found (containment FOUND or more) on the
+//        other file's pages left over after 3: then it is reflowed or edited
+//        text, with no page card, its paragraphs compared as text (decision
+//        76). Shorter pages are not measured: too few shingles to trust.
+//    An added or removed page is one card, its paragraphs not listed
+//    (SPEC 3.5).
 
 import type { ChangeCard } from '../model/change.ts';
 import type { Block } from '../model/document.ts';
@@ -29,10 +35,12 @@ import { normalizeText, type CompareOptions } from './options.ts';
 import { isTextBlock, textOf } from './text.ts';
 
 /**
- * Below this containment a page left over is added or removed (decision 133). Measured on a 30-page pair: reflowed
- * pages 0.984 or more, truly added or removed pages 0.044 or less (review-shots/s6c2.md, "C2 continued").
+ * Containment at which a page's text counts as found (decision 133). Measured on 30-page pairs: reflowed pages 0.984
+ * or more, truly added or removed pages 0.044 or less (Part C2, 2026-11-04).
  */
 export const FOUND = 0.5;
+/** Pages with fewer words are not measured by containment (decision 133). */
+export const MIN_WORDS = 15;
 
 /** What pairing needs of a page. */
 export type PageKeys = Pick<PageFingerprint, 'number' | 'text' | 'thumbnail' | 'images'>;
@@ -40,7 +48,7 @@ export type PageKeys = Pick<PageFingerprint, 'number' | 'text' | 'thumbnail' | '
 export interface PagePair {
   readonly old: number;
   readonly new: number;
-  /** Paired out of order: a Page moved card. */
+  /** Equal pages paired out of order: a Page moved card. Edited pages are always paired in order. */
   readonly moved: boolean;
 }
 
@@ -72,6 +80,24 @@ function shingles(words: readonly string[]): Set<string> {
   const out = new Set<string>();
   for (let k = 0; k + 2 < words.length; k++) out.add(`${words[k]} ${words[k + 1]} ${words[k + 2]}`);
   return out;
+}
+
+/** The pairs that keep their order: the longest run increasing in both files. The others crossed. */
+function inOrder(pairs: readonly (readonly [number, number])[]): Set<number> {
+  const sorted = pairs.map((p, k) => [p[0], p[1], k] as const).sort((x, y) => x[0] - y[0]);
+  const best: number[] = [];
+  const before: number[] = [];
+  for (let k = 0; k < sorted.length; k++) {
+    before[k] = -1;
+    best[k] = 1;
+    for (let j = 0; j < k; j++) {
+      if (sorted[j]![1] < sorted[k]![1] && best[j]! + 1 > best[k]!) { best[k] = best[j]! + 1; before[k] = j; }
+    }
+  }
+  const kept = new Set<number>();
+  let at = best.reduce((m, v, k) => (v > best[m]! ? k : m), 0);
+  while (sorted.length && at >= 0) { kept.add(sorted[at]![2]); at = before[at]!; }
+  return kept;
 }
 
 /** The share of a page's shingles found in any of the other sets; 0 for a page with no text. */
@@ -113,13 +139,32 @@ export function pairPages(oldPages: readonly PageKeys[], newPages: readonly Page
     if (to) pair(from, to, true);
   }
 
-  // 4. Pages left over: added or removed only when their text is mostly found nowhere in the other file.
+  // 4. Pages left over, gap by gap.
   const leftOld = a.filter((p) => !pairedOld.has(p));
   const leftNew = b.filter((p) => !pairedNew.has(p));
-  const sets = new Map([...leftOld, ...leftNew].map((p) => [p, shingles(p.words)] as const));
-  const lost = (page: Keyed, other: readonly Keyed[]) => containment(sets.get(page)!, other.map((p) => sets.get(p)!)) < FOUND;
-  const added = leftNew.filter((p) => lost(p, leftOld)).map((p) => p.number);
-  const removed = leftOld.filter((p) => lost(p, leftNew)).map((p) => p.number);
+  const measured = (p: Keyed) => p.words.length >= MIN_WORDS;
+  const sets = new Map([...leftOld, ...leftNew].filter(measured).map((p) => [p, shingles(p.words)] as const));
+  for (const g of gaps) {
+    const olds = g.old.filter((p) => !pairedOld.has(p));
+    const news = g.new.filter((p) => !pairedNew.has(p));
+    if (!olds.length || !news.length) continue;
+    if (olds.length === news.length) {
+      olds.forEach((from, k) => pair(from, news[k]!, false));
+      continue;
+    }
+    const scored = olds.filter(measured).flatMap((from) => news.filter(measured).map((to) => ({
+      from, to, score: Math.max(containment(sets.get(from)!, [sets.get(to)!]), containment(sets.get(to)!, [sets.get(from)!])),
+    }))).filter((x) => x.score >= FOUND)
+      .sort((x, y) => y.score - x.score || x.from.number - y.from.number || x.to.number - y.to.number);
+    const found: { from: Keyed; to: Keyed }[] = [];
+    for (const { from, to } of scored) if (!found.some((f) => f.from === from || f.to === to)) found.push({ from, to });
+    const kept = inOrder(found.map((f) => [f.from.number, f.to.number] as const));
+    found.forEach((f, k) => { if (kept.has(k)) pair(f.from, f.to, false); });
+  }
+  const lost = (page: Keyed, other: readonly Keyed[]) =>
+    !measured(page) || containment(sets.get(page)!, other.filter(measured).map((p) => sets.get(p)!)) < FOUND;
+  const added = b.filter((p) => !pairedNew.has(p) && lost(p, leftOld)).map((p) => p.number);
+  const removed = a.filter((p) => !pairedOld.has(p) && lost(p, leftNew)).map((p) => p.number);
 
   return { pairs: pairs.sort((x, y) => x.new - y.new), added, removed };
 }
