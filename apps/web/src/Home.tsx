@@ -3,6 +3,7 @@
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { MESSAGES, checkFiles, detectFormat, readFile, type InputFile, type PagesProgress, type Refusal } from '@diffdoc/engine';
 import { comparer, formatSize } from './comparer.ts';
+import { PAGE_SHARE, pagesFraction, type PagesSeen } from './pageProgress.ts';
 import type { Shown } from './Result.tsx';
 import { CloseIcon, FileIcon, ImageIcon, PenIcon, ShieldIcon, SwapIcon, UploadIcon } from './icons.tsx';
 
@@ -28,8 +29,6 @@ const FORMAT_CARDS: { title: string; formats: string[]; icon: ReactNode; tone: s
 
 /** The site's folder of pdf.js files (fonts and fallbacks, SPEC Stage 6 decision 131), for the page workers. */
 const PDFJS_ASSETS = new URL(`${import.meta.env.BASE_URL}pdfjs/`, location.href).href;
-/** The share of the progress bar for reading a PDF pair's pages; the text comparison takes the rest. */
-const PAGE_SHARE = 0.8;
 
 type Phase =
   | { readonly kind: 'idle' }
@@ -137,13 +136,11 @@ export function Home({ files, setFiles, onResult }: {
    * page N of M"), then the text is compared. The bar gives the page reading PAGE_SHARE of its length.
    */
   const comparePdf = (oldFile: Chosen, newFile: Chosen) => {
-    const read = { old: 0, new: 0 };
-    const pages = { old: 0, new: 0 };
+    const seen: PagesSeen = {};
     const onPages = ({ file, page, pages: of }: PagesProgress) => {
-      read[file] = page;
-      pages[file] = of;
-      const fraction = PAGE_SHARE * ((read.old + read.new) / Math.max(1, pages.old + pages.new));
-      setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction, reading: MESSAGES.readingPage(page, of, file) } : p));
+      seen[file] = { page, pages: of };
+      setPhase((p) => (p.kind === 'comparing'
+        ? { kind: 'comparing', fraction: pagesFraction(seen, p.fraction), reading: MESSAGES.readingPage(page, of, file) } : p));
     };
     return comparer.compare({ name: oldFile.input.name, blob: oldFile.file }, { name: newFile.input.name, blob: newFile.file }, {},
       (fraction) => setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction: PAGE_SHARE + (1 - PAGE_SHARE) * fraction } : p)),
