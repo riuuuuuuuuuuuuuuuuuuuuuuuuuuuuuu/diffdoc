@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SAME_PAGE, jaccard, pageCards, pairPages, type PageKeys } from './pages.ts';
+import { FOUND, containment, pageCards, pairPages, type PageKeys } from './pages.ts';
 import type { Block } from '../model/document.ts';
 
 const WORDS = 'deck steel joint bearing cable pier span girder rivet weld paint rust drain rail lamp sign kerb slab truss arch'.split(' ');
@@ -54,10 +54,32 @@ test('a duplicated page: the later copy is the page added', () => {
   assert.deepEqual(summary(pages(A, B, B, C), pages(A, B, C)).removed, [3]);
 });
 
-test('an edited page between equal pages pairs with its old self, not a page added plus a page removed', () => {
+test('an edited page between equal pages is no page card, not a page added plus a page removed', () => {
   const edited = C.replace(/^\S+ \S+/, 'freshly painted');
   const s = summary(pages(A, B, C, D), pages(A, B, edited, D));
-  assert.deepEqual(s, { moved: [], paired: ['1-1', '2-2', '3-3', '4-4'], added: [], removed: [] });
+  // Its text is mostly found on the other side, so its paragraphs are compared as text (decision 133).
+  assert.deepEqual(s, { moved: [], paired: ['1-1', '2-2', '4-4'], added: [], removed: [] });
+});
+
+test('reflowed pages, the last 40% of each page moved to the next, are no page cards', () => {
+  const texts = [A, B, C, D, E];
+  const reflowed: string[] = [];
+  let carry = '';
+  for (const t of texts) {
+    const w = t.split(' ');
+    const cut = Math.round(w.length * 0.6);
+    reflowed.push(`${carry} ${w.slice(0, cut).join(' ')}`.trim());
+    carry = w.slice(cut).join(' ');
+  }
+  reflowed.push(carry);
+  assert.deepEqual(summary(pages(...texts), pages(...reflowed)), { moved: [], paired: [], added: [], removed: [] });
+});
+
+test('a page of new text among reflowed pages is the one page added', () => {
+  const fresh = 'appendix weather log temperatures stayed between eight and fourteen degrees and no rain fell on any of the three inspection days';
+  const [b1, b2] = [B.split(' ').slice(0, 25).join(' '), B.split(' ').slice(25).join(' ')];
+  const s = summary(pages(A, B, C), pages(A, b1, fresh, `${b2} ${C}`));
+  assert.deepEqual([s.added, s.removed], [[3], []]);
 });
 
 test('pages too different to be the same page are removed and added', () => {
@@ -78,10 +100,13 @@ test('header and footer bands are already out of the page text, so a page number
   assert.deepEqual(summary(pages(A, B, C), pages(A, B, E, C)).added, [3]);
 });
 
-test('shingles: the same page scores 1, a third edited still pairs, unrelated pages do not', () => {
+test('containment: a page found whole scores 1, split over two pages still 1 but for the cut, a page of no text 0', () => {
   const set = (t: string) => new Set(t.split(' ').slice(0, -2).map((_, k, w) => w.slice(k, k + 3).join(' ')));
-  assert.equal(jaccard(set(A), set(A)), 1);
-  assert.ok(jaccard(set(A), set(B)) < SAME_PAGE);
+  assert.equal(containment(set(A), [set(B), set(A)]), 1);
+  const w = A.split(' ');
+  assert.ok(containment(set(A), [set(w.slice(0, 20).join(' ')), set(w.slice(20).join(' '))]) >= FOUND);
+  assert.equal(containment(new Set(), [set(A)]), 0);
+  assert.ok(containment(set('appendix weather log temperatures stayed between eight and fourteen degrees'), [set(A), set(B)]) < FOUND);
 });
 
 test('the cards: one each, located by page, showing the first line of the page, never its paragraphs', () => {

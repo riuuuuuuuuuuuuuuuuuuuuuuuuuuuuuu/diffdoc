@@ -11,12 +11,14 @@
 // 3. A page left over whose key equals a page left over on the other side is
 //    the same page out of order: Page moved, old and new linked (locked
 //    decision 1), never an add plus a remove.
-// 4. Inside each gap between paired runs, the pages left over are paired by
-//    the Jaccard index of their sets of 3-word shingles, best pair first, at
-//    SAME_PAGE or more. A pair that crosses another pair of the same gap is
-//    out of order, so it is a move too.
-// 5. A page still without a partner is Page added or Page removed: one card,
-//    its paragraphs not listed (SPEC 3.5).
+// 4. A page still without a partner is Page added or Page removed only when
+//    most of its text is found nowhere in the other file: its containment,
+//    the share of its 3-word shingles found on the other file's pages left
+//    without a partner, is below FOUND. A page whose text is mostly found
+//    there is the same text reflowed or edited, not a new or lost page: it
+//    gets no page card, and its paragraphs are compared as text (decision
+//    76). A page with no text has nothing to find, so it is added or removed.
+//    Such a card is one card, its paragraphs not listed (SPEC 3.5).
 
 import type { ChangeCard } from '../model/change.ts';
 import type { Block } from '../model/document.ts';
@@ -26,8 +28,11 @@ import { align } from './align.ts';
 import { normalizeText, type CompareOptions } from './options.ts';
 import { isTextBlock, textOf } from './text.ts';
 
-/** The share of shingles two pages need in common to be the same page edited (decision 133). */
-export const SAME_PAGE = 0.5;
+/**
+ * Below this containment a page left over is added or removed (decision 133). Measured on a 30-page pair: reflowed
+ * pages 0.984 or more, truly added or removed pages 0.044 or less (review-shots/s6c2.md, "C2 continued").
+ */
+export const FOUND = 0.5;
 
 /** What pairing needs of a page. */
 export type PageKeys = Pick<PageFingerprint, 'number' | 'text' | 'thumbnail' | 'images'>;
@@ -42,6 +47,7 @@ export interface PagePair {
 export interface PagePairing {
   /** In new page order. */
   readonly pairs: readonly PagePair[];
+  /** A page in neither list nor a pair has its text mostly found on the other side's pages left over: no page card. */
   readonly added: readonly number[];
   readonly removed: readonly number[];
 }
@@ -68,29 +74,12 @@ function shingles(words: readonly string[]): Set<string> {
   return out;
 }
 
-export function jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
-  if (!a.size || !b.size) return 0;
-  let common = 0;
-  for (const s of a) if (b.has(s)) common++;
-  return common / (a.size + b.size - common);
-}
-
-/** The pairs that keep their order: the longest run increasing in both files. The others crossed. */
-function inOrder(pairs: readonly (readonly [number, number])[]): Set<number> {
-  const sorted = pairs.map((p, k) => [p[0], p[1], k] as const).sort((x, y) => x[0] - y[0]);
-  const best: number[] = [];
-  const before: number[] = [];
-  for (let k = 0; k < sorted.length; k++) {
-    before[k] = -1;
-    best[k] = 1;
-    for (let j = 0; j < k; j++) {
-      if (sorted[j]![1] < sorted[k]![1] && best[j]! + 1 > best[k]!) { best[k] = best[j]! + 1; before[k] = j; }
-    }
-  }
-  const kept = new Set<number>();
-  let at = best.reduce((m, v, k) => (v > best[m]! ? k : m), 0);
-  while (sorted.length && at >= 0) { kept.add(sorted[at]![2]); at = before[at]!; }
-  return kept;
+/** The share of a page's shingles found in any of the other sets; 0 for a page with no text. */
+export function containment(page: ReadonlySet<string>, other: readonly ReadonlySet<string>[]): number {
+  if (!page.size) return 0;
+  let found = 0;
+  for (const s of page) if (other.some((o) => o.has(s))) found++;
+  return found / page.size;
 }
 
 export function pairPages(oldPages: readonly PageKeys[], newPages: readonly PageKeys[], options: CompareOptions = {}): PagePairing {
@@ -117,36 +106,22 @@ export function pairPages(oldPages: readonly PageKeys[], newPages: readonly Page
   }
 
   // 3. Equal pages out of order: moved.
-  const leftNew = new Map<string, Keyed[]>();
-  for (const p of gaps.flatMap((g) => g.new)) (leftNew.get(p.key) ?? leftNew.set(p.key, []).get(p.key)!).push(p);
+  const byKey = new Map<string, Keyed[]>();
+  for (const p of gaps.flatMap((g) => g.new)) (byKey.get(p.key) ?? byKey.set(p.key, []).get(p.key)!).push(p);
   for (const from of gaps.flatMap((g) => g.old)) {
-    const to = leftNew.get(from.key)?.shift();
+    const to = byKey.get(from.key)?.shift();
     if (to) pair(from, to, true);
   }
 
-  // 4. Edited pages inside a gap: the most alike first.
-  for (const g of gaps) {
-    const olds = g.old.filter((p) => !pairedOld.has(p) && p.words.length);
-    const news = g.new.filter((p) => !pairedNew.has(p) && p.words.length);
-    if (!olds.length || !news.length) continue;
-    const sets = new Map([...olds, ...news].map((p) => [p, shingles(p.words)] as const));
-    const scored = olds.flatMap((from) => news.map((to) => ({ from, to, score: jaccard(sets.get(from)!, sets.get(to)!) })))
-      .filter((s) => s.score >= SAME_PAGE)
-      .sort((x, y) => y.score - x.score || x.from.number - y.from.number || x.to.number - y.to.number);
-    const found: { from: Keyed; to: Keyed }[] = [];
-    for (const { from, to } of scored) {
-      if (found.some((f) => f.from === from || f.to === to)) continue;
-      found.push({ from, to });
-    }
-    const kept = inOrder(found.map((f) => [f.from.number, f.to.number] as const));
-    found.forEach((f, k) => pair(f.from, f.to, !kept.has(k)));
-  }
+  // 4. Pages left over: added or removed only when their text is mostly found nowhere in the other file.
+  const leftOld = a.filter((p) => !pairedOld.has(p));
+  const leftNew = b.filter((p) => !pairedNew.has(p));
+  const sets = new Map([...leftOld, ...leftNew].map((p) => [p, shingles(p.words)] as const));
+  const lost = (page: Keyed, other: readonly Keyed[]) => containment(sets.get(page)!, other.map((p) => sets.get(p)!)) < FOUND;
+  const added = leftNew.filter((p) => lost(p, leftOld)).map((p) => p.number);
+  const removed = leftOld.filter((p) => lost(p, leftNew)).map((p) => p.number);
 
-  return {
-    pairs: pairs.sort((x, y) => x.new - y.new),
-    added: b.filter((p) => !pairedNew.has(p)).map((p) => p.number),
-    removed: a.filter((p) => !pairedOld.has(p)).map((p) => p.number),
-  };
+  return { pairs: pairs.sort((x, y) => x.new - y.new), added, removed };
 }
 
 /** What a page card shows of its page: the text of the first block on it, if it has any text. */
