@@ -722,9 +722,11 @@ def flow(blocks, x=72, top=770, bottom=72, width=451, page_h=842):
     return pages, where
 
 
-def build_pdf(pages, images=None, title="DiffDoc answer key"):
+def build_pdf(pages, images=None, title="DiffDoc answer key", resaved=False):
     """pages: list of op lists. ops: ('text', x, y, font, size, s) or
-    ('image', name, x, y, w, h). images: {name: dict(data, w, h, cs, filter)}."""
+    ('image', name, x, y, w, h). images: {name: dict(data, w, h, cs, filter)}.
+    resaved: write the objects last to first, as a re-save may (same objects,
+    other bytes)."""
     images = images or {}
     objs = {}
     objs[3] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
@@ -765,7 +767,7 @@ def build_pdf(pages, images=None, title="DiffDoc answer key"):
 
     out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
     offsets = {}
-    for i in range(1, nxt):
+    for i in (range(nxt - 1, 0, -1) if resaved else range(1, nxt)):
         offsets[i] = len(out)
         out += f"{i} 0 obj\n".encode() + objs[i] + b"\nendobj\n"
     xref = len(out)
@@ -997,6 +999,60 @@ def gen_pdf():
          notes=["The same header and footer edit repeats on all 3 pages. Each is one change, "
                 "located at the first page and marked as running throughout (SPEC 3.6).",
                 "Page numbers count up 1, 2, 3 in both files and are not a change."])
+
+    # 12, 13, 14, 15, 21, 23: pages (Stage 6 Part C2, docs/STAGE6_PLAN.md section 5)
+    emit("pdf-12-page-removed", cat, "Page removed", "Pages", "find-it",
+         ("old.pdf", build_pdf(paged(sections))), ("new.pdf", build_pdf(paged(sections[:1] + sections[2:]))),
+         {"changes": [change("Page removed", "Page", "Page 2", oldValue=sections[1][0])]},
+         notes=["Old has 4 pages, new has 3: the Steelwork page (old page 2) is gone. One change; "
+                "its paragraphs are not listed (SPEC 3.5)."])
+    swapped = [sections[0], sections[2], sections[1], sections[3]]
+    emit("pdf-13-two-pages-swapped", cat, "Two pages swapped", "Page moves", "find-it",
+         ("old.pdf", build_pdf(paged(sections))), ("new.pdf", build_pdf(paged(swapped))),
+         {"changes": [change("Page moved", "Page", "Page 2", oldLocation="Page 3",
+                             newLocation="Page 2", oldValue=sections[2][0], newValue=sections[2][0])]},
+         notes=["Old order Deck, Steelwork, Joints, Bearings. New order Deck, Joints, Steelwork, "
+                "Bearings. Either page could be the one that moved; one Page moved is reported, "
+                "the later page (Joints, old page 3), as SPEC Stage 3 decision 12 reports the later "
+                "copy. Not two moves, no text change."])
+    emit("pdf-14-resaved-same", cat, "Re-saved, same content", "Leave it alone", "leave-alone",
+         ("old.pdf", build_pdf(paged(sections))), ("new.pdf", build_pdf(paged(sections), resaved=True)),
+         {},
+         notes=["The same objects written in the opposite order, as a re-save may: the bytes "
+                "differ, the pages do not."])
+    emit("pdf-15-blank-page-added", cat, "Blank page added", "Pages", "find-it",
+         ("old.pdf", build_pdf(paged(three))), ("new.pdf", build_pdf(paged(three)[:1] + [[]] + paged(three)[1:])),
+         {"changes": [change("Page added", "Page", "Page 2")],
+          "notices": ["Some pages in these files have no text to read, so they may be scans. Those pages aren't compared yet."]},
+         notes=["A page with nothing on it is inserted after page 1. It has no text, so its card "
+                "has no value, and the no-text notice of SPEC decision 83 is shown."])
+    joints_edited = (sections[2][0], sections[2][1].replace("at night with one lane closed",
+                                                            "at night with both lanes closed"))
+    emit("pdf-23-edited-page-in-run", cat, "Edited page between equal pages", "Pages", "find-it",
+         ("old.pdf", build_pdf(paged(sections))),
+         ("new.pdf", build_pdf(paged(sections[:2] + [joints_edited] + sections[3:]))),
+         {"changes": [change("Text changed", "Text", "Page 3", oldValue=sections[2][1],
+                             newValue=joints_edited[1], wordsRemoved=["one", "lane"], wordsAdded=["both", "lanes"])]},
+         notes=["Page 3 of 4 has one sentence edited; pages 1, 2 and 4 are equal. The page pairs "
+                "with its old self (SPEC Stage 6 decision 133), so this is one Text changed, not a "
+                "Page removed plus a Page added."])
+    def numbered(secs):
+        pages = paged(secs)
+        for n, ops in enumerate(pages, 1):
+            ops.append(("text", 72, 40, "F1", 9, f"Page {n} of {len(pages)}"))
+        return pages
+    emit("pdf-21-page-numbers-insert", cat, "Page added", "Pages", "find-it",
+         ("old.pdf", build_pdf(numbered(sections))),
+         ("new.pdf", build_pdf(numbered(sections[:2] + [extra] + sections[2:]))),
+         {"changes": [change("Page added", "Page", "Page 3", newValue=extra[0]),
+                      change("Footer changed", "Text", "Footer, page 1", oldValue="Page 1 of 4",
+                             newValue="Page 1 of 5", runsThroughout=True)]},
+         notes=["Every page has the footer \"Page N of M\". Old has 4 pages \"of 4\"; new has a "
+                "page inserted after page 2, so 5 pages \"of 5\". One Page added. The page numbers "
+                "count up and are no change, but the total changed on every page, which is one "
+                "Footer changed at the first page, running throughout (SPEC 3.6, decision 75). "
+                "The pages after the inserted one pair with their old selves: no Page moved, no "
+                "Text changed."])
 
     # 9-11. Scans
     letter = [("h", "Notice to residents"),
@@ -2035,7 +2091,7 @@ def main():
     gen_images_part_c()
     gen_images_part_d()
     gen_images_real()
-    assert len(INDEX) == 75, len(INDEX)
+    assert len(INDEX) == 81, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

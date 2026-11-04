@@ -1,0 +1,48 @@
+{
+  "id": "pdf-21-page-numbers-insert",
+  "category": "PDF",
+  "specRow": "Page added",
+  "tests": "Pages",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 3327
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 3976
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Page added",
+      "contentType": "Page",
+      "location": "Page 3",
+      "newValue": "Appendix: weather log"
+    },
+    {
+      "type": "Modified",
+      "label": "Footer changed",
+      "contentType": "Text",
+      "location": "Footer, page 1",
+      "oldValue": "Page 1 of 4",
+      "newValue": "Page 1 of 5",
+      "runsThroughout": true
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 1,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Every page has the footer \"Page N of M\". Old has 4 pages \"of 4\"; new has a page inserted after page 2, so 5 pages \"of 5\". One Page added. The page numbers count up and are no change, but the total changed on every page, which is one Footer changed at the first page, running throughout (SPEC 3.6, decision 75). The pages after the inserted one pair with their old selves: no Page moved, no Text changed."
+  ],
+  "decisions": []
+}

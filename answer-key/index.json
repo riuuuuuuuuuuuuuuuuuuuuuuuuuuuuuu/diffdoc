@@ -1,9 +1,9 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 75,
+  "pairCount": 81,
   "kinds": {
-    "find-it": 53,
-    "leave-alone": 13,
+    "find-it": 58,
+    "leave-alone": 14,
     "safety": 9
   },
   "pairs": [
@@ -265,6 +265,66 @@
       "old": "pairs/pdf-08-header-footer-edited/old.pdf",
       "new": "pairs/pdf-08-header-footer-edited/new.pdf",
       "expected": "pairs/pdf-08-header-footer-edited/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "pdf-12-page-removed",
+      "category": "PDF",
+      "specRow": "Page removed",
+      "kind": "find-it",
+      "old": "pairs/pdf-12-page-removed/old.pdf",
+      "new": "pairs/pdf-12-page-removed/new.pdf",
+      "expected": "pairs/pdf-12-page-removed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-13-two-pages-swapped",
+      "category": "PDF",
+      "specRow": "Two pages swapped",
+      "kind": "find-it",
+      "old": "pairs/pdf-13-two-pages-swapped/old.pdf",
+      "new": "pairs/pdf-13-two-pages-swapped/new.pdf",
+      "expected": "pairs/pdf-13-two-pages-swapped/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-14-resaved-same",
+      "category": "PDF",
+      "specRow": "Re-saved, same content",
+      "kind": "leave-alone",
+      "old": "pairs/pdf-14-resaved-same/old.pdf",
+      "new": "pairs/pdf-14-resaved-same/new.pdf",
+      "expected": "pairs/pdf-14-resaved-same/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "pdf-15-blank-page-added",
+      "category": "PDF",
+      "specRow": "Blank page added",
+      "kind": "find-it",
+      "old": "pairs/pdf-15-blank-page-added/old.pdf",
+      "new": "pairs/pdf-15-blank-page-added/new.pdf",
+      "expected": "pairs/pdf-15-blank-page-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-23-edited-page-in-run",
+      "category": "PDF",
+      "specRow": "Edited page between equal pages",
+      "kind": "find-it",
+      "old": "pairs/pdf-23-edited-page-in-run/old.pdf",
+      "new": "pairs/pdf-23-edited-page-in-run/new.pdf",
+      "expected": "pairs/pdf-23-edited-page-in-run/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-21-page-numbers-insert",
+      "category": "PDF",
+      "specRow": "Page added",
+      "kind": "find-it",
+      "old": "pairs/pdf-21-page-numbers-insert/old.pdf",
+      "new": "pairs/pdf-21-page-numbers-insert/new.pdf",
+      "expected": "pairs/pdf-21-page-numbers-insert/expected.json",
       "changeCount": 2
     },
     {

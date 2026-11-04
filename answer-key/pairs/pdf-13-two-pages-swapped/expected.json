@@ -1,0 +1,42 @@
+{
+  "id": "pdf-13-two-pages-swapped",
+  "category": "PDF",
+  "specRow": "Two pages swapped",
+  "tests": "Page moves",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 3139
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 3139
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Page moved",
+      "contentType": "Page",
+      "location": "Page 2",
+      "oldLocation": "Page 3",
+      "newLocation": "Page 2",
+      "oldValue": "Joints",
+      "newValue": "Joints"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Old order Deck, Steelwork, Joints, Bearings. New order Deck, Joints, Steelwork, Bearings. Either page could be the one that moved; one Page moved is reported, the later page (Joints, old page 3), as SPEC Stage 3 decision 12 reports the later copy. Not two moves, no text change."
+  ],
+  "decisions": []
+}

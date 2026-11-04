@@ -1,0 +1,41 @@
+{
+  "id": "pdf-15-blank-page-added",
+  "category": "PDF",
+  "specRow": "Blank page added",
+  "tests": "Pages",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 2525
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 2760
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Page added",
+      "contentType": "Page",
+      "location": "Page 2"
+    }
+  ],
+  "notices": [
+    "Some pages in these files have no text to read, so they may be scans. Those pages aren't compared yet."
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "A page with nothing on it is inserted after page 1. It has no text, so its card has no value, and the no-text notice of SPEC decision 83 is shown."
+  ],
+  "decisions": []
+}

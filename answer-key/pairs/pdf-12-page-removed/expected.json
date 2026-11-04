@@ -1,0 +1,39 @@
+{
+  "id": "pdf-12-page-removed",
+  "category": "PDF",
+  "specRow": "Page removed",
+  "tests": "Pages",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 3139
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 2508
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Removed",
+      "label": "Page removed",
+      "contentType": "Page",
+      "location": "Page 2",
+      "oldValue": "Steelwork"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 1,
+    "modified": 0
+  },
+  "notes": [
+    "Old has 4 pages, new has 3: the Steelwork page (old page 2) is gone. One change; its paragraphs are not listed (SPEC 3.5)."
+  ],
+  "decisions": []
+}

@@ -1,0 +1,31 @@
+{
+  "id": "pdf-14-resaved-same",
+  "category": "PDF",
+  "specRow": "Re-saved, same content",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 3139
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 3139
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same objects written in the opposite order, as a re-save may: the bytes differ, the pages do not."
+  ],
+  "decisions": []
+}
