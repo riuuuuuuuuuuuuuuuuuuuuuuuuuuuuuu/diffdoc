@@ -1054,6 +1054,47 @@ def gen_pdf():
                 "The pages after the inserted one pair with their old selves: no Page moved, no "
                 "Text changed."])
 
+    # 24, 25: slides, short pages (Stage 6 Part C2 T2). 12 slides of 8 to 12 words: a heading and one line.
+    slides = [("Project goals", "Reduce inspection time by a third this year"),
+              ("Current state", "Two crews cover forty bridges every spring"),
+              ("Main problem", "Paper forms are retyped by hand each week"),
+              ("Proposal", "Tablets with offline forms for every crew"),
+              ("Costs", "Twelve tablets and one licence cost nine thousand"),
+              ("Timeline", "Pilot in March, all crews by June"),
+              ("Risks", "Battery life in cold weather and lost devices"),
+              ("Training", "One morning session per crew before the pilot"),
+              ("Measures", "Hours per inspection and forms needing correction"),
+              ("Owners", "Fleet team for devices, engineers for forms"),
+              ("Decision needed", "Approve the pilot budget at this meeting"),
+              ("Questions", "Contact the inspection office with any questions")]
+    assert all(8 <= len(f"{h} {t}".split()) <= 12 for h, t in slides)
+    costs = ("Costs", "Fifteen tablets and two licences cost eleven thousand")
+    training = ("Training", "Two afternoon sessions per crew after the pilot")
+    support = ("Support", "Help desk answers device problems within one day")
+    edited = slides[:4] + [costs] + slides[5:]
+    emit("pdf-24-slides-edit-and-insert", cat, "Page added", "Pages", "find-it",
+         ("old.pdf", build_pdf(paged(slides))),
+         ("new.pdf", build_pdf(paged(edited[:8] + [support] + edited[8:]))),
+         {"changes": [change("Text changed", "Text", "Page 5", oldValue=slides[4][1], newValue=costs[1],
+                             wordsRemoved=["Twelve", "one", "licence", "nine"],
+                             wordsAdded=["Fifteen", "two", "licences", "eleven"]),
+                      change("Page added", "Page", "Page 9", newValue=support[0])]},
+         notes=["Twelve slides, each a heading and one short line (8 to 10 words). Slide 5's line "
+                "is edited and a new slide is inserted after slide 8. One Text changed on slide 5 "
+                "and one Page added (slide 9, showing its own heading); headings stay paragraphs of "
+                "their own and are never joined to the line before them across a page break."])
+    emit("pdf-25-slides-edit-next-to-insert", cat, "Page added", "Pages", "find-it",
+         ("old.pdf", build_pdf(paged(slides))),
+         ("new.pdf", build_pdf(paged(slides[:7] + [training, support] + slides[8:]))),
+         {"changes": [change("Text changed", "Text", "Page 8", oldValue=slides[7][1], newValue=training[1],
+                             wordsRemoved=["One", "morning", "session", "before"],
+                             wordsAdded=["Two", "afternoon", "sessions", "after"]),
+                      change("Page added", "Page", "Page 9", newValue=support[0])]},
+         notes=["The same twelve slides. Slide 8's line is edited and a new slide is inserted right "
+                "after it. Slide 8 pairs with its old self by shared words (SPEC decision 133), so "
+                "one Text changed on slide 8 and one Page added (slide 9), not Page removed plus "
+                "Page added."])
+
     # 9-11. Scans
     letter = [("h", "Notice to residents"),
               ("p", "Water to the east side of the village will be switched off on Tuesday "
@@ -2091,7 +2132,7 @@ def main():
     gen_images_part_c()
     gen_images_part_d()
     gen_images_real()
-    assert len(INDEX) == 81, len(INDEX)
+    assert len(INDEX) == 83, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

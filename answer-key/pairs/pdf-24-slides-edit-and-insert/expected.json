@@ -1,0 +1,59 @@
+{
+  "id": "pdf-24-slides-edit-and-insert",
+  "category": "PDF",
+  "specRow": "Page added",
+  "tests": "Pages",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 4997
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 5368
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 5",
+      "oldValue": "Twelve tablets and one licence cost nine thousand",
+      "newValue": "Fifteen tablets and two licences cost eleven thousand",
+      "wordsRemoved": [
+        "Twelve",
+        "one",
+        "licence",
+        "nine"
+      ],
+      "wordsAdded": [
+        "Fifteen",
+        "two",
+        "licences",
+        "eleven"
+      ]
+    },
+    {
+      "type": "Added",
+      "label": "Page added",
+      "contentType": "Page",
+      "location": "Page 9",
+      "newValue": "Support"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 1,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Twelve slides, each a heading and one short line (8 to 10 words). Slide 5's line is edited and a new slide is inserted after slide 8. One Text changed on slide 5 and one Page added (slide 9, showing its own heading); headings stay paragraphs of their own and are never joined to the line before them across a page break."
+  ],
+  "decisions": []
+}

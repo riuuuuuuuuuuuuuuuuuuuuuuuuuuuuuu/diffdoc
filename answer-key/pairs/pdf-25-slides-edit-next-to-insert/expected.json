@@ -1,0 +1,59 @@
+{
+  "id": "pdf-25-slides-edit-next-to-insert",
+  "category": "PDF",
+  "specRow": "Page added",
+  "tests": "Pages",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 4997
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 5366
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 8",
+      "oldValue": "One morning session per crew before the pilot",
+      "newValue": "Two afternoon sessions per crew after the pilot",
+      "wordsRemoved": [
+        "One",
+        "morning",
+        "session",
+        "before"
+      ],
+      "wordsAdded": [
+        "Two",
+        "afternoon",
+        "sessions",
+        "after"
+      ]
+    },
+    {
+      "type": "Added",
+      "label": "Page added",
+      "contentType": "Page",
+      "location": "Page 9",
+      "newValue": "Support"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 1,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The same twelve slides. Slide 8's line is edited and a new slide is inserted right after it. Slide 8 pairs with its old self by shared words (SPEC decision 133), so one Text changed on slide 8 and one Page added (slide 9), not Page removed plus Page added."
+  ],
+  "decisions": []
+}

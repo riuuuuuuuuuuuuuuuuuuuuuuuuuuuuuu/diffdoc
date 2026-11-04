@@ -1,6 +1,6 @@
 # Answer key
 
-The 81 file pairs from SPEC.md section 10: 58 find-it, 14 leave-alone and
+The 83 file pairs from SPEC.md section 10: 60 find-it, 14 leave-alone and
 9 safety. The 49 of Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
 `pdf-real-01` and `pdf-real-02`, added in Stage 4, `img-14-resolution-changed`,
@@ -12,7 +12,10 @@ Stage 5 Part E, and `img-26-upscaled-soft`, `img-27-resized-with-edit` and
 sizes and sharpness, built from the same two photos), and `pdf-12-page-removed`,
 `pdf-13-two-pages-swapped`, `pdf-14-resaved-same`, `pdf-15-blank-page-added`,
 `pdf-21-page-numbers-insert` and `pdf-23-edited-page-in-run`, added in Stage 6
-Part C2 (`docs/STAGE6_PLAN.md` section 5). `npm run eval` runs them all and reports missed changes and
+Part C2 (`docs/STAGE6_PLAN.md` section 5), and `pdf-24-slides-edit-and-insert` and
+`pdf-25-slides-edit-next-to-insert`, added in Part C2 T2 and not scored yet: the
+engine joins a slide's heading to the line before it across the page break
+(SPEC decision 76), so their expected output is not reached yet. `npm run eval` runs them all and reports missed changes and
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.

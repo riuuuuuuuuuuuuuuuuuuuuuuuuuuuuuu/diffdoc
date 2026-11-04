@@ -1,8 +1,8 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 81,
+  "pairCount": 83,
   "kinds": {
-    "find-it": 58,
+    "find-it": 60,
     "leave-alone": 14,
     "safety": 9
   },
@@ -325,6 +325,26 @@
       "old": "pairs/pdf-21-page-numbers-insert/old.pdf",
       "new": "pairs/pdf-21-page-numbers-insert/new.pdf",
       "expected": "pairs/pdf-21-page-numbers-insert/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "pdf-24-slides-edit-and-insert",
+      "category": "PDF",
+      "specRow": "Page added",
+      "kind": "find-it",
+      "old": "pairs/pdf-24-slides-edit-and-insert/old.pdf",
+      "new": "pairs/pdf-24-slides-edit-and-insert/new.pdf",
+      "expected": "pairs/pdf-24-slides-edit-and-insert/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "pdf-25-slides-edit-next-to-insert",
+      "category": "PDF",
+      "specRow": "Page added",
+      "kind": "find-it",
+      "old": "pairs/pdf-25-slides-edit-next-to-insert/old.pdf",
+      "new": "pairs/pdf-25-slides-edit-next-to-insert/new.pdf",
+      "expected": "pairs/pdf-25-slides-edit-next-to-insert/expected.json",
       "changeCount": 2
     },
     {
