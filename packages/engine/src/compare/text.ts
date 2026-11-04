@@ -435,14 +435,25 @@ function styleAndFormatting(from: Para, to: Para): ChangeCard[] {
 /**
  * PDF pages paired by compare/pages.ts (Stage 6 Part C2): the blocks of an added or removed page are left out,
  * since that page is one card (SPEC 3.5), and the old blocks are put in the order of their pages' partners, so a
- * moved page is one Page moved card, not moved paragraphs. Each block keeps its own index (refs.ts).
+ * moved page is one Page moved card, not moved paragraphs. An old page in no pair (its text reflowed onto other
+ * pages, decision 133) stays right after the last page before it that kept its order (Part C2 T5: ordered by its
+ * own old number, it went before that page when pages were inserted earlier). Each block keeps its own index
+ * (refs.ts).
  */
 function onPairedPages(a: Para[], b: Para[], pages: PagePairing): [Para[], Para[]] {
   const removed = new Set(pages.removed);
   const added = new Set(pages.added);
   const newOf = new Map(pages.pairs.map((p) => [p.old, p.new]));
+  const inOrder = new Set(pages.pairs.filter((p) => !p.moved).map((p) => p.old));
   const pageOf = (p: Para) => p.block.placement.page ?? 0;
-  const order = (p: Para) => newOf.get(pageOf(p)) ?? pageOf(p);
+  const orderOf = new Map<number, number>();
+  let last = 0;
+  for (const page of [...new Set(a.map(pageOf))].sort((x, y) => x - y)) {
+    const partner = newOf.get(page);
+    orderOf.set(page, partner ?? last);
+    if (partner !== undefined && inOrder.has(page)) last = partner;
+  }
+  const order = (p: Para) => orderOf.get(pageOf(p))!;
   return [
     a.filter((p) => !removed.has(pageOf(p))).sort((x, y) => order(x) - order(y)), // stable: a page keeps its own order
     b.filter((p) => !added.has(pageOf(p))),
