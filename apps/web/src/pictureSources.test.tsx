@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const details = (name: string): FileDetails => ({ name, sizeBytes: 10, format: 'png', dimensions: { width: 8, height: 6 } });
 const shown = (extra: Partial<Shown> = {}): Shown => ({ kind: 'result', changes: [], notices: [], fileDetails: { old: details('a.png'), new: details('b.png') }, ...extra });
-const chosen = (name: string) => ({ input: { name, bytes: new Uint8Array([1, 2, 3]) }, type: 'PNG' });
+const chosen = (name: string) => ({ input: { name, bytes: new Uint8Array([1, 2, 3]) }, file: new File([new Uint8Array([1, 2, 3])], name), type: 'PNG' });
 const files: ChosenFiles = { old: chosen('a.png'), new: chosen('b.png') };
 
 function urls() {

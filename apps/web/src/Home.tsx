@@ -1,7 +1,7 @@
 // The home screen from docs/mockup.jpg: two upload boxes, Compare Files, the
 // V1 format cards. Runs the front desk, then the comparison in the worker.
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { MESSAGES, checkFiles, detectFormat, readFile, type InputFile, type Refusal } from '@diffdoc/engine';
+import { MESSAGES, checkFiles, detectFormat, readFile, type InputFile, type PagesProgress, type Refusal } from '@diffdoc/engine';
 import { comparer, formatSize } from './comparer.ts';
 import type { Shown } from './Result.tsx';
 import { CloseIcon, FileIcon, ImageIcon, PenIcon, ShieldIcon, SwapIcon, UploadIcon } from './icons.tsx';
@@ -11,6 +11,8 @@ export type Side = 'old' | 'new';
 /** A file the user picked, read into memory. It never leaves the device (PRV-1). */
 export interface Chosen {
   readonly input: InputFile;
+  /** The File itself: a PDF pair is passed to the worker as Files, so each page worker reads its own bytes (Stage 6 Part C2). */
+  readonly file: File;
   /** The real type, from the bytes (IN-3). Absent when the engine does not support it. */
   readonly type: string | undefined;
 }
@@ -24,10 +26,16 @@ const FORMAT_CARDS: { title: string; formats: string[]; icon: ReactNode; tone: s
   { title: 'Vector', formats: ['SVG'], icon: <PenIcon />, tone: 'blue' },
 ];
 
+/** The site's folder of pdf.js files (fonts and fallbacks, SPEC Stage 6 decision 131), for the page workers. */
+const PDFJS_ASSETS = new URL(`${import.meta.env.BASE_URL}pdfjs/`, location.href).href;
+/** The share of the progress bar for reading a PDF pair's pages; the text comparison takes the rest. */
+const PAGE_SHARE = 0.8;
+
 type Phase =
   | { readonly kind: 'idle' }
   | { readonly kind: 'reading' }
-  | { readonly kind: 'comparing'; readonly fraction: number }
+  /** `reading`: while a PDF pair's pages are read, MESSAGES.readingPage. */
+  | { readonly kind: 'comparing'; readonly fraction: number; readonly reading?: string }
   /** Every message shown here is an engine MESSAGES string, word for word. */
   | { readonly kind: 'stopped'; readonly message: string; readonly file?: Side | 'both' };
 
@@ -36,7 +44,7 @@ export async function readChosen(file: File, side: Side): Promise<Chosen | Refus
   const read = await readFile(file, side);
   if (read.kind === 'refused') return read;
   const detected = detectFormat(read.file.bytes, read.file.name);
-  return { input: read.file, type: detected.supported ? detected.format.toUpperCase() : undefined };
+  return { input: read.file, file, type: detected.supported ? detected.format.toUpperCase() : undefined };
 }
 
 function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
@@ -124,6 +132,24 @@ export function Home({ files, setFiles, onResult }: {
     }
   };
 
+  /**
+   * A PDF pair (Stage 6 Part C2): the Files go to the worker, whose page workers read the pages first ("Reading
+   * page N of M"), then the text is compared. The bar gives the page reading PAGE_SHARE of its length.
+   */
+  const comparePdf = (oldFile: Chosen, newFile: Chosen) => {
+    const read = { old: 0, new: 0 };
+    const pages = { old: 0, new: 0 };
+    const onPages = ({ file, page, pages: of }: PagesProgress) => {
+      read[file] = page;
+      pages[file] = of;
+      const fraction = PAGE_SHARE * ((read.old + read.new) / Math.max(1, pages.old + pages.new));
+      setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction, reading: MESSAGES.readingPage(page, of, file) } : p));
+    };
+    return comparer.compare({ name: oldFile.input.name, blob: oldFile.file }, { name: newFile.input.name, blob: newFile.file }, {},
+      (fraction) => setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction: PAGE_SHARE + (1 - PAGE_SHARE) * fraction } : p)),
+      { assetBase: PDFJS_ASSETS, onPages });
+  };
+
   const compare = async () => {
     const { old: oldFile, new: newFile } = files;
     if (!oldFile || !newFile) return;
@@ -134,8 +160,10 @@ export function Home({ files, setFiles, onResult }: {
       return;
     }
     setPhase({ kind: 'comparing', fraction: 0 });
-    const outcome = await comparer.compare(oldFile.input, newFile.input, {}, (fraction) =>
-      setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction } : p)));
+    const outcome = checked.old === 'pdf' && checked.new === 'pdf'
+      ? await comparePdf(oldFile, newFile)
+      : await comparer.compare(oldFile.input, newFile.input, {}, (fraction) =>
+        setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction } : p)));
     switch (outcome.kind) {
       case 'result':
         setPhase({ kind: 'idle' });
@@ -196,7 +224,7 @@ export function Home({ files, setFiles, onResult }: {
       {phase.kind === 'comparing' ? (
         <div className="progress">
           <div className="progress__row">
-            <span id="progress-label">Comparing your files…</span>
+            <span id="progress-label">{phase.reading ?? 'Comparing your files…'}</span>
             <span aria-hidden="true">{Math.round(phase.fraction * 100)}%</span>
           </div>
           <div className="progress__track" role="progressbar" aria-labelledby="progress-label"

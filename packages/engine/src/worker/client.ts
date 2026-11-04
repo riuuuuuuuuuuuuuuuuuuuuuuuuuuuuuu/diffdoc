@@ -35,8 +35,21 @@ export type PagesRun = PagesOutcome | { readonly kind: 'cancelled' } | { readonl
 /** Pages of one file read so far (MESSAGES.readingPage). */
 export interface PagesProgress { readonly file: 'old' | 'new'; readonly page: number; readonly pages: number }
 
+/** A PDF the user chose, passed to the worker as its File (a Blob), not as bytes (Stage 6 Part C2). */
+export interface BlobFile { readonly name: string; readonly blob: Blob }
+
+/** For a PDF pair given as Blobs: where the page workers find pdf.js's files, and their progress. */
+export interface PdfPagesOptions {
+  /** The site's folder of pdf.js files, ending with "/". */
+  readonly assetBase: string;
+  readonly onPages?: (progress: PagesProgress) => void;
+}
+
 type Running =
-  | { readonly kind: 'compare'; readonly id: number; readonly finish: (outcome: RunOutcome) => void; readonly onProgress: (fraction: number) => void }
+  | {
+    readonly kind: 'compare'; readonly id: number; readonly finish: (outcome: RunOutcome) => void; readonly onProgress: (fraction: number) => void;
+    readonly onPages?: ((progress: PagesProgress) => void) | undefined;
+  }
   | { readonly kind: 'pages'; readonly id: number; readonly finish: (outcome: PagesRun) => void; readonly onProgress: (progress: PagesProgress) => void };
 
 interface Regrouping {
@@ -58,34 +71,43 @@ export class ComparisonWorker {
     this.createWorker = createWorker;
   }
 
-  /** Compare two files in the background. Starting a new comparison cancels the one running. */
+  /**
+   * Compare two files in the background. Starting a new comparison cancels the one running. A PDF pair may be given
+   * as Blobs (the Files the user chose) with `pdf`: its pages are read by page workers first ("Reading page N of M",
+   * `pdf.onPages`), then the worker reads the bytes once for the text comparison.
+   */
   compare(
-    oldFile: InputFile, newFile: InputFile, options: CompareOptions = {}, onProgress: (fraction: number) => void = () => {},
+    oldFile: InputFile | BlobFile, newFile: InputFile | BlobFile, options: CompareOptions = {}, onProgress: (fraction: number) => void = () => {},
+    pdf?: PdfPagesOptions,
   ): Promise<RunOutcome> {
     this.cancel();
     this.dropRegrouping();
     this.holdsPictures = false;
     const id = this.nextId++;
     const worker = this.ensureWorker();
-    // Copy into fresh buffers so transferring them never detaches the caller's bytes.
-    const oldBytes = oldFile.bytes.slice().buffer;
-    const newBytes = newFile.bytes.slice().buffer;
+    // Copy bytes into fresh buffers so transferring them never detaches the caller's bytes. A Blob is not copied.
+    const transfer: ArrayBuffer[] = [];
+    const sent = (file: InputFile | BlobFile) => {
+      if ('blob' in file) return { name: file.name, blob: file.blob };
+      const bytes = file.bytes.slice().buffer;
+      transfer.push(bytes);
+      return { name: file.name, bytes };
+    };
     return new Promise<RunOutcome>((resolve) => {
       this.running = {
         kind: 'compare',
         id,
         onProgress,
+        onPages: pdf?.onPages,
         finish: (outcome) => {
           this.running = undefined;
           resolve(outcome);
         },
       };
       const request: ToWorker = {
-        type: 'compare', id, options,
-        old: { name: oldFile.name, bytes: oldBytes },
-        new: { name: newFile.name, bytes: newBytes },
+        type: 'compare', id, options, old: sent(oldFile), new: sent(newFile), ...(pdf ? { assetBase: pdf.assetBase } : {}),
       };
-      worker.postMessage(request, [oldBytes, newBytes]);
+      worker.postMessage(request, transfer);
     });
   }
 
@@ -179,6 +201,7 @@ export class ComparisonWorker {
         return;
       }
       if (message.type === 'progress') running.onProgress(message.fraction);
+      else if (message.type === 'pages-progress') running.onPages?.({ file: message.file, page: message.page, pages: message.pages });
       else if (message.type === 'done') {
         const { outcome, view, pictures } = message;
         this.holdsPictures = outcome.kind === 'result' && !view && (RASTER_FORMATS as readonly string[]).includes(outcome.fileDetails.old.format);

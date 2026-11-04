@@ -52,8 +52,9 @@ test('file details are never changes and never counted, even when every detail d
   const outcome = await compareFiles({ name: 'first.pdf', bytes: a }, { name: 'second.pdf', bytes: b });
   if (outcome.kind !== 'result') return assert.fail();
   assert.notDeepEqual(outcome.fileDetails.old, outcome.fileDetails.new);
-  assert.deepEqual(outcome.changes, []);
-  assert.deepEqual(summarize(outcome.changes), { total: 0, added: 0, removed: 0, modified: 0 });
+  // The added blank page is one Page added (SPEC decision 133, owner decision 2026-11-04); the Producer is no card.
+  assert.deepEqual(outcome.changes, [{ type: 'Added', label: 'Page added', contentType: 'Page', significance: 'Major', location: { kind: 'page', page: 2 } }]);
+  assert.deepEqual(summarize(outcome.changes), { total: 1, added: 1, removed: 0, modified: 0 });
   // A leave-alone answer-key pair whose files differ in size still has no changes.
   const leave = await rowsOf(file('docx-10-properties-ignored', 'old', 'docx'), file('docx-10-properties-ignored', 'new', 'docx'));
   assert.notEqual(leave.rows[1]!.split(' | ')[0], leave.rows[1]!.split(' | ')[1]);

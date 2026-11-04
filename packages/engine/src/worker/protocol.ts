@@ -25,11 +25,20 @@ export interface PictureInfo {
   readonly upright?: { readonly old?: Raster; readonly new?: Raster };
 }
 
-export interface WorkerFile {
-  readonly name: string;
-  /** Transferred, not copied. */
-  readonly bytes: ArrayBuffer;
-}
+export type WorkerFile =
+  | {
+    readonly name: string;
+    /** Transferred, not copied. */
+    readonly bytes: ArrayBuffer;
+  }
+  /**
+   * A PDF, as the File the user chose (Stage 6 Part C2): the page workers read its pages first, then this worker
+   * reads its bytes once for the text comparison and drops them after it. A Blob is passed by reference, not copied.
+   */
+  | {
+    readonly name: string;
+    readonly blob: Blob;
+  };
 
 export type ToWorker =
   | {
@@ -38,6 +47,8 @@ export type ToWorker =
     readonly old: WorkerFile;
     readonly new: WorkerFile;
     readonly options: CompareOptions;
+    /** With Blob files (PDF): the site's folder of pdf.js files ("https://…/pdfjs/"), for the page workers. */
+    readonly assetBase?: string;
   }
   /** The last image comparison again at another sensitivity, from the difference map the worker kept (plan 3.12). Answered with `done`, or `failed` when nothing is kept. */
   | { readonly type: 'regroup'; readonly id: number; readonly sensitivity: number }
@@ -66,7 +77,7 @@ export type FromWorker =
   | { readonly type: 'progress'; readonly id: number; readonly fraction: number }
   /** `view` is what the document views draw: TXT and Markdown (DocumentView) or Word (WordView). `pictures` is what the picture views draw with: images only. */
   | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo }
-  /** Pages of one file read so far ("Reading page N of M", MESSAGES.readingPage). */
+  /** Pages of one file read so far ("Reading page N of M", MESSAGES.readingPage): a `pages` request, or a `compare` request with PDF Blobs. */
   | { readonly type: 'pages-progress'; readonly id: number; readonly file: 'old' | 'new'; readonly page: number; readonly pages: number }
   | { readonly type: 'pages'; readonly id: number; readonly outcome: PagesOutcome }
   /** Something broke inside the engine. Not a section 8 message; the page decides what to show. */

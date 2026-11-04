@@ -5,7 +5,9 @@ import { compareFiles } from '../compare.ts';
 import { buildDocumentView } from '../view/document.ts';
 import { buildWordView } from '../view/word.ts';
 import { pictureInfo, uprightPictures } from './pictures.ts';
-import { PageRefusal, readPairPages, type PagePort } from '../readers/pdf/pagePool.ts';
+import { PageRefusal, readBlob, readPairPages, type PagePort, type PairPages, type Side } from '../readers/pdf/pagePool.ts';
+import { ReadRefusal } from '../readers/refusal.ts';
+import type { InputFile } from '../intake/intake.ts';
 import type { DocumentModel } from '../model/document.ts';
 import type { ComparisonOutcome, ComparisonResult } from '../model/result.ts';
 import type { FromWorker, PictureInfo, ToWorker } from './protocol.ts';
@@ -43,25 +45,42 @@ export function releaseKept(): void {
 /** Makes the page workers of a `pages` request: real workers in the browser, in-thread ones in tests. */
 export type PagePorts = (assetBase: string) => () => PagePort;
 
-/** A PDF pair's page fingerprints (Stage 6 Part C1). The pool terminates its workers at the end, so nothing is kept. */
+/** Reads a PDF pair's pages with the page workers, sending `pages-progress`. The pool terminates its workers at the end. */
+function readPages(
+  id: number, oldFile: Blob, newFile: Blob, assetBase: string | undefined, workers: number | undefined,
+  post: (message: FromWorker, transfer?: Transferable[]) => void, ports: PagePorts | undefined,
+): Promise<PairPages> {
+  if (!ports || assetBase === undefined) return Promise.reject(new Error('no page workers'));
+  const lastSent = { old: -Infinity, new: -Infinity };
+  return readPairPages(oldFile, newFile, {
+    createPort: ports(assetBase),
+    hardwareConcurrency: navigator.hardwareConcurrency,
+    ...(workers ? { workers } : {}),
+    onProgress: ({ side, done, pages }) => {
+      const now = Date.now();
+      if (done < pages && now - lastSent[side] < PROGRESS_INTERVAL_MS) return;
+      lastSent[side] = now;
+      post({ type: 'pages-progress', id, file: side, page: done, pages });
+    },
+  });
+}
+
+/** A Blob's bytes, or the refusal of that file when it cannot be read any more. */
+async function bytesOf(file: Blob, side: Side): Promise<Uint8Array> {
+  try {
+    return await readBlob(file);
+  } catch (error) {
+    throw error instanceof ReadRefusal ? new PageRefusal(error.refusal, side) : error;
+  }
+}
+
+/** A PDF pair's page fingerprints (Stage 6 Part C1). Nothing is kept. */
 async function handlePages(
   request: Extract<ToWorker, { type: 'pages' }>, post: (message: FromWorker, transfer?: Transferable[]) => void, ports: PagePorts | undefined,
 ): Promise<void> {
   const { id } = request;
-  const lastSent = { old: -Infinity, new: -Infinity };
   try {
-    if (!ports) throw new Error('no page workers');
-    const result = await readPairPages(request.old, request.new, {
-      createPort: ports(request.assetBase),
-      hardwareConcurrency: navigator.hardwareConcurrency,
-      ...(request.workers ? { workers: request.workers } : {}),
-      onProgress: ({ side, done, pages }) => {
-        const now = Date.now();
-        if (done < pages && now - lastSent[side] < PROGRESS_INTERVAL_MS) return;
-        lastSent[side] = now;
-        post({ type: 'pages-progress', id, file: side, page: done, pages });
-      },
-    });
+    const result = await readPages(id, request.old, request.new, request.assetBase, request.workers, post, ports);
     const thumbnails = [...result.old, ...result.new].map((p) => p.thumbnail.buffer as ArrayBuffer);
     post({ type: 'pages', id, outcome: { kind: 'pages', old: result.old, new: result.new, workers: result.workers } }, thumbnails);
   } catch (error) {
@@ -95,11 +114,32 @@ export async function handleRequest(
   let docs: [DocumentModel, DocumentModel] | undefined;
   let pictures: PictureInfo | undefined;
   try {
+    let oldFile: InputFile;
+    let newFile: InputFile;
+    let pdfPages: PairPages | undefined;
+    if ('blob' in request.old || 'blob' in request.new) {
+      // A PDF pair as the user's Files (Stage 6 Part C2): the page workers read the pages first, and only then
+      // are the bytes read here, once each, for the text comparison. They are dropped when this request ends.
+      if (!('blob' in request.old && 'blob' in request.new)) throw new Error('both files must be Blobs');
+      try {
+        pdfPages = await readPages(id, request.old.blob, request.new.blob, request.assetBase, undefined, post, pagePorts);
+        oldFile = { name: request.old.name, bytes: await bytesOf(request.old.blob, 'old') };
+        newFile = { name: request.new.name, bytes: await bytesOf(request.new.blob, 'new') };
+      } catch (error) {
+        if (!(error instanceof PageRefusal)) throw error;
+        post({ type: 'done', id, outcome: { kind: 'refused', file: error.side, message: error.refusal } });
+        return;
+      }
+    } else {
+      oldFile = { name: request.old.name, bytes: new Uint8Array(request.old.bytes) };
+      newFile = { name: request.new.name, bytes: new Uint8Array(request.new.bytes) };
+    }
     const outcome = await compare(
-      { name: request.old.name, bytes: new Uint8Array(request.old.bytes) },
-      { name: request.new.name, bytes: new Uint8Array(request.new.bytes) },
+      oldFile,
+      newFile,
       request.options,
       {
+        ...(pdfPages ? { pdfPages } : {}),
         onProgress: (fraction) => {
           const now = Date.now();
           if (fraction < 1 && now - lastSent < PROGRESS_INTERVAL_MS) return;
@@ -108,7 +148,7 @@ export async function handleRequest(
         },
         onDocuments: (oldDoc, newDoc) => { docs = [oldDoc, newDoc]; },
         onPictures: (oldPicture, newPicture, comparison) => {
-          const upright = uprightPictures(oldPicture, newPicture, new Uint8Array(request.old.bytes), new Uint8Array(request.new.bytes));
+          const upright = uprightPictures(oldPicture, newPicture, oldFile.bytes, newFile.bytes);
           pictures = { ...pictureInfo(oldPicture, newPicture, comparison), ...(upright ? { upright } : {}) };
         },
         onRegroup: (regroup) => { kept = regroup; },

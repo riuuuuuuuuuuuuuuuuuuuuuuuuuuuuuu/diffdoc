@@ -38,6 +38,7 @@ import type { LocationOfKind } from '../model/location.ts';
 import { normalizeText, onlyMinorDifferences, type CompareOptions } from './options.ts';
 import { diffWords, tokenize } from './words.ts';
 import { align, alignSimple } from './align.ts';
+import type { PagePairing } from './pages.ts';
 import { compareTableRows, sameTable, tableText } from './tables.ts';
 import { alignedOldText, comparedText } from './headers.ts';
 import { withRef } from './refs.ts';
@@ -431,12 +432,30 @@ function styleAndFormatting(from: Para, to: Para): ChangeCard[] {
   return cards;
 }
 
+/**
+ * PDF pages paired by compare/pages.ts (Stage 6 Part C2): the blocks of an added or removed page are left out,
+ * since that page is one card (SPEC 3.5), and the old blocks are put in the order of their pages' partners, so a
+ * moved page is one Page moved card, not moved paragraphs. Each block keeps its own index (refs.ts).
+ */
+function onPairedPages(a: Para[], b: Para[], pages: PagePairing): [Para[], Para[]] {
+  const removed = new Set(pages.removed);
+  const added = new Set(pages.added);
+  const newOf = new Map(pages.pairs.map((p) => [p.old, p.new]));
+  const pageOf = (p: Para) => p.block.placement.page ?? 0;
+  const order = (p: Para) => newOf.get(pageOf(p)) ?? pageOf(p);
+  return [
+    a.filter((p) => !removed.has(pageOf(p))).sort((x, y) => order(x) - order(y)), // stable: a page keeps its own order
+    b.filter((p) => !added.has(pageOf(p))),
+  ];
+}
+
 export function compareText(
   oldDoc: DocumentModel, newDoc: DocumentModel, options: CompareOptions = {}, progress: Progress = () => {},
-  algorithms: Algorithms = FAST,
+  algorithms: Algorithms = FAST, pages?: PagePairing,
 ): ChangeCard[] {
-  const a = paragraphs(oldDoc.story, options);
-  const b = paragraphs(newDoc.story, options);
+  let a = paragraphs(oldDoc.story, options);
+  let b = paragraphs(newDoc.story, options);
+  if (pages) [a, b] = onPairedPages(a, b, pages);
   rankWords([...a, ...b].filter((p) => !isTable(p)));
   progress(0.1);
 

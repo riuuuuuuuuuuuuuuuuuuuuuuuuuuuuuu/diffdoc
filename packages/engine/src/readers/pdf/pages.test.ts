@@ -165,7 +165,7 @@ test('pdfjs-dist is pinned exactly to the version the fast path was checked agai
 test('pdf.js internals: image ids start with img_, mask ids with mask_, shared images with g_, and a drawing records one box per image', async () => {
   const pdfjs = await loadPdfJs();
   const draw = async (name: Fixture, pageNumber: number) => {
-    const task = pdfjs.getDocument({ data: fixture(name), useWasm: false, isOffscreenCanvasSupported: false, verbosity: 0, standardFontDataUrl: env.assets.standardFontDataUrl });
+    const task = pdfjs.getDocument({ data: fixture(name), useWasm: false, isOffscreenCanvasSupported: false, verbosity: 0, standardFontDataUrl: env.assets!.standardFontDataUrl });
     const doc = await task.promise;
     try {
       const page = await doc.getPage(pageNumber);

@@ -51,7 +51,8 @@ export interface PdfAssets {
 }
 
 export interface PageEnvironment {
-  readonly assets: PdfAssets;
+  /** Absent: pdf.js finds no standard fonts or fallbacks (text is read the same; drawings use its fallback font). */
+  readonly assets?: PdfAssets;
   /** In a browser worker, the three factories of decision 131. In Node, absent: pdf.js uses its own. */
   readonly factories?: {
     readonly CanvasFactory: typeof OffscreenCanvasFactory;
@@ -152,8 +153,7 @@ function documentOptions(env: PageEnvironment) {
     disableAutoFetch: true,
     isOffscreenCanvasSupported: false,
     verbosity: 0, // errors only: the text reader, not this service, refuses a page pdf.js could not fully read (decision 72)
-    standardFontDataUrl: env.assets.standardFontDataUrl,
-    wasmUrl: env.assets.wasmUrl,
+    ...(env.assets ? { standardFontDataUrl: env.assets.standardFontDataUrl, wasmUrl: env.assets.wasmUrl } : {}),
     ...env.factories,
   };
 }

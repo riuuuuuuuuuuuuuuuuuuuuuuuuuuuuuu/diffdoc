@@ -15,6 +15,8 @@ import type { OpenedPicture } from './readers/raster/picture.ts';
 import { ReadRefusal } from './readers/refusal.ts';
 import type { DocumentModel } from './model/document.ts';
 import { compareText } from './compare/text.ts';
+import { pageCards, pairPages, type PagePairing } from './compare/pages.ts';
+import { readPdfPages, type PageEnvironment, type PageFingerprint } from './readers/pdf/pages.ts';
 import { compareProperties } from './compare/properties.ts';
 import { compareHeadersFooters } from './compare/headers.ts';
 import { comparePictureFacts } from './compare/picture.ts';
@@ -45,6 +47,38 @@ export interface CompareHooks {
    * both decoded pictures until it is dropped (PRV-6).
    */
   readonly onRegroup?: (regroup: (sensitivity: number) => ComparisonResult) => void;
+  /**
+   * A PDF pair's page fingerprints, read already (in the browser, by the page workers: Stage 6 Part C2). Without
+   * them the pages are read here, one at a time, with `pageEnvironment`.
+   */
+  readonly pdfPages?: { readonly old: readonly PageFingerprint[]; readonly new: readonly PageFingerprint[] };
+  /** Where pdf.js finds its fonts and fallbacks when the pages are read here (Node: pdfjs-assets.node.ts). */
+  readonly pageEnvironment?: PageEnvironment;
+}
+
+/** Without a page environment, pdf.js finds no standard fonts: text is read the same, drawings use its fallback font. */
+const NO_ASSETS: PageEnvironment = {};
+
+/** A PDF pair's pages, paired (SPEC Stage 6 decision 133), or the refusal of the file that could not be read. */
+async function pdfPagePairing(oldFile: InputFile, newFile: InputFile, options: CompareOptions, hooks: CompareHooks): Promise<PagePairing | Refusal> {
+  let pages = hooks.pdfPages;
+  if (!pages) {
+    const env = hooks.pageEnvironment ?? NO_ASSETS;
+    const read = async (file: InputFile, side: 'old' | 'new') => {
+      try {
+        return await readPdfPages(file.bytes, env, hooks.signal ? { signal: hooks.signal } : {});
+      } catch (error) {
+        if (error instanceof ReadRefusal) return { kind: 'refused', file: side, message: error.refusal } as const;
+        throw error;
+      }
+    };
+    const oldPages = await read(oldFile, 'old');
+    if ('kind' in oldPages) return oldPages;
+    const newPages = await read(newFile, 'new');
+    if ('kind' in newPages) return newPages;
+    pages = { old: oldPages, new: newPages };
+  }
+  return pairPages(pages.old, pages.new, options);
 }
 
 /**
@@ -148,17 +182,22 @@ async function run(
   if (oldDoc.kind === 'refused') return oldDoc;
   const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal);
   if (newDoc.kind === 'refused') return newDoc;
+  // PDF pages are paired first (Stage 6 Part C2): an added, removed or moved page is one card.
+  // The same bytes are the same pages: nothing to read.
+  const identical = sameBytes(oldFile.bytes, newFile.bytes);
+  const pairing = intake.old === 'pdf' && intake.new === 'pdf' && !identical ? await pdfPagePairing(oldFile, newFile, options, hooks) : undefined;
+  if (pairing && 'kind' in pairing) return pairing;
   hooks.onDocuments?.(oldDoc, newDoc);
   progress(0.2);
 
-  // Whole-file property changes come first, then headers and footers, then the story in reading order.
+  // Whole-file property changes come first, then headers and footers, then pages, then the story in reading order.
   const changes = [
     ...compareProperties(oldDoc, newDoc),
     ...compareHeadersFooters(oldDoc, newDoc, options),
-    ...compareText(oldDoc, newDoc, options, (f) => progress(0.2 + 0.8 * f)),
+    ...(pairing ? pageCards(pairing, oldDoc.story, newDoc.story) : []),
+    ...compareText(oldDoc, newDoc, options, (f) => progress(0.2 + 0.8 * f), undefined, pairing),
   ];
   const notices: NoticeMessage[] = [];
-  const identical = sameBytes(oldFile.bytes, newFile.bytes);
   // Decisions 64 and 77: what either file has that is not compared. Never a change, never counted.
   const notCompared = new Set([...(oldDoc.notCompared ?? []), ...(newDoc.notCompared ?? [])]);
   if (identical) notices.push(MESSAGES.identical);
