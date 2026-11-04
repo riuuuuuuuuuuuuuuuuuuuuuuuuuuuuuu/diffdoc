@@ -12,8 +12,9 @@
 //    or a bullet (decision 88) starts a paragraph. Lines join
 //    with a space; a hyphen at a line end before a lowercase letter is dropped.
 // 4. One story: a paragraph that runs on past a column or page break is
-//    joined with the next one (decision 76). A paragraph's page is the page
-//    where it starts. Every block is a plain paragraph: no headings, lists or
+//    joined with the next one (decision 76), never across a change of font
+//    size (a heading) or before a list marker such as "b)". A paragraph's
+//    page is the page where it starts. Every block is a plain paragraph: no headings, lists or
 //    formatting are guessed from a PDF (decision 74).
 
 import type { Block, DocumentModel, HeaderFooter, Inline, PageInfo, RunFormat } from '../../model/document.ts';
@@ -212,10 +213,15 @@ export interface PdfParagraph {
   /** Its last line, and the widest line of the piece it is in: to tell whether it runs on. */
   lastWidth: number;
   pieceWidth: number;
+  /** The font sizes of its first and last lines: a paragraph never runs on into one of another size (decision 76). */
+  readonly firstSize: number;
+  lastSize: number;
 }
 
 const endsSentence = (text: string) => /[.!?:;…"”’)\]]\s*$/.test(text);
 const startsLower = (text: string) => /^\p{Ll}/u.test(text);
+/** "a) ", "b. ": a list item, not running text that starts in lowercase (decision 76). */
+const startsListMarker = (text: string) => /^\p{Ll}[).]\s/u.test(text);
 
 /** Joins two pieces of running text: a hyphen at the end before a lowercase letter is dropped. */
 export function joinText(before: string, after: string): string {
@@ -241,10 +247,11 @@ export function paragraphsOf(piece: readonly PdfLine[], page: number, steps: Lin
     const resized = prev ? Math.abs(line.fontSize - prev.fontSize) > SIZE_CHANGE * prev.fontSize : false;
     const current = out.at(-1);
     if (!current || wide || indent || resized || line.bullet) {
-      out.push({ text: line.text, page, lastWidth: line.width, pieceWidth });
+      out.push({ text: line.text, page, lastWidth: line.width, pieceWidth, firstSize: line.fontSize, lastSize: line.fontSize });
     } else {
       current.text = joinText(current.text, line.text);
       current.lastWidth = line.width;
+      current.lastSize = line.fontSize;
     }
     prev = line;
   }
@@ -255,8 +262,12 @@ export function paragraphsOf(piece: readonly PdfLine[], page: number, steps: Lin
  * Whether a paragraph runs on into the next one across a column or page
  * break (decision 76): the next starts in lowercase, or the paragraph ends
  * without a full stop or similar on a line that runs to the end of the line.
+ * Never when the font size changes by more than SIZE_CHANGE (as inside a
+ * piece, a heading stands alone) or the next starts with a list marker.
  */
 export function runsOn(before: PdfParagraph, after: PdfParagraph): boolean {
+  if (Math.abs(after.firstSize - before.lastSize) > SIZE_CHANGE * before.lastSize) return false;
+  if (startsListMarker(after.text)) return false;
   if (startsLower(after.text)) return true;
   return !endsSentence(before.text) && before.lastWidth >= FULL_LINE * before.pieceWidth;
 }
@@ -287,6 +298,7 @@ export function story(body: readonly PdfLine[][], pageNumbers: readonly number[]
         last.text = joinText(last.text, first.text);
         last.lastWidth = first.lastWidth;
         last.pieceWidth = first.pieceWidth;
+        last.lastSize = first.lastSize;
         paragraphs.shift();
       }
       out.push(...paragraphs);

@@ -13,9 +13,9 @@ sizes and sharpness, built from the same two photos), and `pdf-12-page-removed`,
 `pdf-13-two-pages-swapped`, `pdf-14-resaved-same`, `pdf-15-blank-page-added`,
 `pdf-21-page-numbers-insert` and `pdf-23-edited-page-in-run`, added in Stage 6
 Part C2 (`docs/STAGE6_PLAN.md` section 5), and `pdf-24-slides-edit-and-insert` and
-`pdf-25-slides-edit-next-to-insert`, added in Part C2 T2 and not scored yet: the
-engine joins a slide's heading to the line before it across the page break
-(SPEC decision 76), so their expected output is not reached yet. `npm run eval` runs them all and reports missed changes and
+`pdf-25-slides-edit-next-to-insert`, added in Part C2 T2 and scored from Part C2
+T3 (branch `claude/d76-joining`: decision 76 never joins across a change of font
+size or before a list marker). `npm run eval` runs them all and reports missed changes and
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.

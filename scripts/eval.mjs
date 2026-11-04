@@ -142,7 +142,6 @@ const FOR_LATER = {
   // Word, a step at a time (docs/STAGE4_PLAN.md section 4).
   'docx-05-': 'Stage 6', // images inside Word files
   'pdf-06-': 'Stage 6', 'pdf-07-': 'Stage 6', // PDF pages and layout
-  'pdf-24-': 'decision 76 joining (Stage 6 Part C2 T3)', 'pdf-25-': 'decision 76 joining (Stage 6 Part C2 T3)', // slides: headings joined across page breaks
   'pdf-09-': 'Stage 7', 'pdf-10-': 'Stage 7', 'pdf-11-': 'Stage 7', // scanned pages (OCR)
   'svg-': 'Stage 6',
   'unsafe-04-': 'Stage 6', // SVG cleaned before anything else
