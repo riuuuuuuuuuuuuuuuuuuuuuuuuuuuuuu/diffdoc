@@ -17,12 +17,17 @@
 //    (b) otherwise, pages of MIN_WORDS words or more are paired best first
 //        by containment (the share of a page's 3-word shingles found in the
 //        other page, the larger of the two ways), at FOUND or more, keeping
-//        only pairs that keep their order. A page still without a partner is
-//        Page added or Page removed, unless it has MIN_WORDS words or more
-//        and its text is mostly found (containment FOUND or more) on the
-//        other file's pages left over after 3: then it is reflowed or edited
-//        text, with no page card, its paragraphs compared as text (decision
-//        76). Shorter pages are not measured: too few shingles to trust.
+//        only pairs that keep their order. Shorter pages have too few
+//        shingles to trust, so a pair with a page of fewer than MIN_WORDS
+//        words (both with text) is scored by shared words instead: 2 x
+//        shared words / (words in A + words in B), each page's words counted
+//        once, lowercase; best first, after the containment pairs, at
+//        SHARED_WORDS or more. Pairs that cross another pair of the gap are
+//        dropped. A page still without a partner is Page added or Page
+//        removed, unless it has MIN_WORDS words or more and its text is
+//        mostly found (containment FOUND or more) on the other file's pages
+//        left over after 3: then it is reflowed or edited text, with no page
+//        card, its paragraphs compared as text (decision 76).
 //    An added or removed page is one card, its paragraphs not listed
 //    (SPEC 3.5).
 
@@ -41,6 +46,8 @@ import { isTextBlock, textOf } from './text.ts';
 export const FOUND = 0.5;
 /** Pages with fewer words are not measured by containment (decision 133). */
 export const MIN_WORDS = 15;
+/** Share of shared words at which a pair with a short page is the same page edited (decision 133, Part C2 T1). */
+export const SHARED_WORDS = 0.5;
 
 /** What pairing needs of a page. */
 export type PageKeys = Pick<PageFingerprint, 'number' | 'text' | 'thumbnail' | 'images'>;
@@ -100,6 +107,16 @@ function inOrder(pairs: readonly (readonly [number, number])[]): Set<number> {
   return kept;
 }
 
+/** 2 x shared words / (words in A + words in B), each page's words counted once, lowercase; 0 when both have none. */
+export function sharedWords(a: readonly string[], b: readonly string[]): number {
+  const x = new Set(a.map((w) => w.toLowerCase()));
+  const y = new Set(b.map((w) => w.toLowerCase()));
+  if (!x.size && !y.size) return 0;
+  let shared = 0;
+  for (const w of x) if (y.has(w)) shared++;
+  return (2 * shared) / (x.size + y.size);
+}
+
 /** The share of a page's shingles found in any of the other sets; 0 for a page with no text. */
 export function containment(page: ReadonlySet<string>, other: readonly ReadonlySet<string>[]): number {
   if (!page.size) return 0;
@@ -152,12 +169,16 @@ export function pairPages(oldPages: readonly PageKeys[], newPages: readonly Page
       olds.forEach((from, k) => pair(from, news[k]!, false));
       continue;
     }
+    const best = (x: { score: number; from: Keyed; to: Keyed }, y: { score: number; from: Keyed; to: Keyed }) =>
+      y.score - x.score || x.from.number - y.from.number || x.to.number - y.to.number;
     const scored = olds.filter(measured).flatMap((from) => news.filter(measured).map((to) => ({
       from, to, score: Math.max(containment(sets.get(from)!, [sets.get(to)!]), containment(sets.get(to)!, [sets.get(from)!])),
-    }))).filter((x) => x.score >= FOUND)
-      .sort((x, y) => y.score - x.score || x.from.number - y.from.number || x.to.number - y.to.number);
+    }))).filter((x) => x.score >= FOUND).sort(best);
+    // Short pages: by shared words, after the containment pairs.
+    const short = olds.flatMap((from) => news.filter((to) => from.words.length && to.words.length && (!measured(from) || !measured(to)))
+      .map((to) => ({ from, to, score: sharedWords(from.words, to.words) }))).filter((x) => x.score >= SHARED_WORDS).sort(best);
     const found: { from: Keyed; to: Keyed }[] = [];
-    for (const { from, to } of scored) if (!found.some((f) => f.from === from || f.to === to)) found.push({ from, to });
+    for (const { from, to } of [...scored, ...short]) if (!found.some((f) => f.from === from || f.to === to)) found.push({ from, to });
     const kept = inOrder(found.map((f) => [f.from.number, f.to.number] as const));
     found.forEach((f, k) => { if (kept.has(k)) pair(f.from, f.to, false); });
   }

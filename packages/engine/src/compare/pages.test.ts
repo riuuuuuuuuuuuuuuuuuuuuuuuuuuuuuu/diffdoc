@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FOUND, containment, pageCards, pairPages, type PageKeys } from './pages.ts';
+import { FOUND, MIN_WORDS, SHARED_WORDS, containment, pageCards, sharedWords, pairPages, type PageKeys } from './pages.ts';
 import type { Block } from '../model/document.ts';
 
 const WORDS = 'deck steel joint bearing cable pier span girder rivet weld paint rust drain rail lamp sign kerb slab truss arch'.split(' ');
@@ -130,4 +130,90 @@ test('the cards: one each, located by page, showing the first line of the page, 
     ['Page removed', { kind: 'page', page: 3 }, null, 'Joints', null],
   ]);
   assert.ok(cards.every((c) => c.contentType === 'Page'));
+});
+
+// ---- Short pages (Part C2 T1): pairs with a page under MIN_WORDS words are scored by shared words.
+
+/** Twelve slides of 8 to 10 words each, as the reader gives a page's text: the heading, then the line. */
+const SLIDES = [
+  'Project goals Reduce inspection time by a third this year',
+  'Current state Two crews cover forty bridges every spring',
+  'Main problem Paper forms are retyped by hand each week',
+  'Proposal Tablets with offline forms for every crew',
+  'Costs Twelve tablets and one licence cost nine thousand',
+  'Timeline Pilot in March, all crews by June',
+  'Risks Battery life in cold weather and lost devices',
+  'Training One morning session per crew before the pilot',
+  'Measures Hours per inspection and forms needing correction',
+  'Owners Fleet team for devices, engineers for forms',
+  'Decision needed Approve the pilot budget at this meeting',
+  'Questions Contact the inspection office with any questions',
+];
+const SLIDE_5 = 'Costs Fifteen tablets and two licences cost eleven thousand';
+const SLIDE_8 = 'Training Two afternoon sessions per crew after the pilot';
+const NEW_SLIDE = 'Support Help desk answers device problems within one day';
+
+test('the slides are short pages: every one is under MIN_WORDS words', () => {
+  for (const t of [...SLIDES, SLIDE_5, SLIDE_8, NEW_SLIDE]) assert.ok(t.split(' ').length < MIN_WORDS, t);
+});
+
+test('slides: slide 5 edited and a slide inserted after slide 8 is one Page added (slide 9), slide 5 paired', () => {
+  const edited = [...SLIDES.slice(0, 4), SLIDE_5, ...SLIDES.slice(5)];
+  const s = summary(pages(...SLIDES), pages(...edited.slice(0, 8), NEW_SLIDE, ...edited.slice(8)));
+  assert.deepEqual([s.moved, s.added, s.removed], [[], [9], []]);
+  assert.ok(s.paired.includes('5-5'));
+  assert.equal(s.paired.length, 12);
+});
+
+test('slides: slide 5 edited only pairs every slide in order, no page card', () => {
+  const s = summary(pages(...SLIDES), pages(...SLIDES.slice(0, 4), SLIDE_5, ...SLIDES.slice(5)));
+  assert.deepEqual(s, { moved: [], paired: SLIDES.map((_, k) => `${k + 1}-${k + 1}`), added: [], removed: [] });
+});
+
+test('slides: slide 8 edited with a slide inserted right after it pairs slide 8 by shared words; slide 9 is the Page added', () => {
+  assert.ok(sharedWords(SLIDES[7]!.split(' '), SLIDE_8.split(' ')) >= SHARED_WORDS);
+  assert.ok(sharedWords(SLIDES[7]!.split(' '), NEW_SLIDE.split(' ')) < SHARED_WORDS);
+  const s = summary(pages(...SLIDES), pages(...SLIDES.slice(0, 7), SLIDE_8, NEW_SLIDE, ...SLIDES.slice(8)));
+  assert.deepEqual([s.moved, s.added, s.removed], [[], [9], []]);
+  assert.ok(s.paired.includes('8-8'));
+});
+
+test('a short page duplicated: the later copy is the Page added', () => {
+  assert.deepEqual(summary(pages(SLIDES[0]!, SLIDES[1]!, SLIDES[2]!), pages(SLIDES[0]!, SLIDES[1]!, SLIDES[1]!, SLIDES[2]!)),
+    { moved: [], paired: ['1-1', '2-2', '3-4'], added: [3], removed: [] });
+});
+
+test('a page with no text is never scored by shared words: it stays Page added', () => {
+  const s = summary(pages(SLIDES[0]!, SLIDES[7]!, SLIDES[2]!), pages(SLIDES[0]!, '', SLIDE_8, SLIDES[2]!));
+  assert.deepEqual([s.moved, s.added, s.removed], [[], [2], []]);
+  assert.ok(s.paired.includes('2-3'));
+});
+
+test('short pages that would pair across each other: the crossing pair is dropped, its pages are cards', () => {
+  // Old: goals, [risks, training], questions. New: goals, [training edited, new slide, risks edited], questions.
+  const risks = 'Risks Battery life in cold weather and stolen devices';
+  const s = summary(pages(SLIDES[0]!, SLIDES[6]!, SLIDES[7]!, SLIDES[11]!), pages(SLIDES[0]!, SLIDE_8, NEW_SLIDE, risks, SLIDES[11]!));
+  // Both pairs score at SHARED_WORDS or more, but risks 2->4 and training 3->2 cross; one is kept, in order, no move.
+  assert.deepEqual(s.moved, []);
+  assert.equal(s.paired.length, 3);
+  assert.deepEqual(s.paired.filter((p) => p !== '1-1' && p !== '4-5').length, 1);
+  assert.equal(s.added.length, 2);
+  assert.equal(s.removed.length, 1);
+  // The same input gives the same answer: the old page first in the tie of the order rule.
+  assert.deepEqual(s, summary(pages(SLIDES[0]!, SLIDES[6]!, SLIDES[7]!, SLIDES[11]!), pages(SLIDES[0]!, SLIDE_8, NEW_SLIDE, risks, SLIDES[11]!)));
+});
+
+test('a tie in shared words: the earlier new page is paired, the later one is the Page added (decision 12)', () => {
+  const copyA = 'Training One afternoon session per crew before the pilot';
+  const copyB = 'Training One evening session per crew before the pilot';
+  assert.equal(sharedWords(SLIDES[7]!.split(' '), copyA.split(' ')), sharedWords(SLIDES[7]!.split(' '), copyB.split(' ')));
+  const s = summary(pages(SLIDES[0]!, SLIDES[7]!, SLIDES[2]!), pages(SLIDES[0]!, copyA, copyB, SLIDES[2]!));
+  assert.deepEqual(s, { moved: [], paired: ['1-1', '2-2', '3-4'], added: [3], removed: [] });
+});
+
+test('sharedWords: each word counted once, lowercase; nothing shared is 0', () => {
+  assert.equal(sharedWords(['The', 'the', 'pilot'], ['THE', 'pilot']), 1);
+  assert.equal(sharedWords(['a', 'b'], ['c', 'd']), 0);
+  assert.equal(sharedWords([], []), 0);
+  assert.equal(sharedWords(['a', 'b', 'c', 'd'], ['a', 'b', 'x', 'y']), 0.5);
 });
