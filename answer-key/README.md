@@ -1,6 +1,6 @@
 # Answer key
 
-The 83 file pairs from SPEC.md section 10: 60 find-it, 14 leave-alone and
+The 88 file pairs from SPEC.md section 10: 64 find-it, 15 leave-alone and
 9 safety. The 49 of Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
 `pdf-real-01` and `pdf-real-02`, added in Stage 4, `img-14-resolution-changed`,
@@ -15,11 +15,13 @@ sizes and sharpness, built from the same two photos), and `pdf-12-page-removed`,
 Part C2 (`docs/STAGE6_PLAN.md` section 5), and `pdf-24-slides-edit-and-insert` and
 `pdf-25-slides-edit-next-to-insert`, added in Part C2 T2 and scored from Part C2
 T3 (SPEC decision 76, owner decision 2026-11-05: never joined across a change of
-font size or before a list marker). `npm run eval` runs them all and reports missed changes and
+font size or before a list marker), and `pdf-16-image-added`, `pdf-17-image-moved`,
+`pdf-18-image-resized`, `pdf-19-image-recompressed` and `pdf-22-small-logo-swapped`, added in
+Stage 6 Part D (SPEC decision 146). `npm run eval` runs them all and reports missed changes and
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 70 of the 83 (2026-11-05). It only grows; the
+- `scored.json` lists the pairs `npm run eval` must score: 76 of the 88 (2026-11-05). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
 - `scored-slow.json` lists pairs too slow for every commit (`img-22`, two

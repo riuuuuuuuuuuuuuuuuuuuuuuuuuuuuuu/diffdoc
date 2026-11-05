@@ -1,0 +1,31 @@
+{
+  "id": "pdf-19-image-recompressed",
+  "category": "PDF",
+  "specRow": "Image recompressed",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 10825
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 11442
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same chart at the same place. The old file stores it as a JPEG at quality 88, as every PDF picture of the answer key; the new file has that JPEG decoded and encoded again at quality 90, so the stored bytes and the decoded pixels differ slightly. Nothing to report at the default sensitivity (owner decision, Stage 6 Part D, 2026-11-05)."
+  ],
+  "decisions": []
+}

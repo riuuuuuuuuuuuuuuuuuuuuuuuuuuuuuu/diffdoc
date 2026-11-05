@@ -663,6 +663,7 @@ def gen_word():
 # --------------------------------------------------------------------------
 
 A4 = (595, 842)
+LETTER = (612, 792)
 _metric_cache = {}
 
 
@@ -722,11 +723,12 @@ def flow(blocks, x=72, top=770, bottom=72, width=451, page_h=842):
     return pages, where
 
 
-def build_pdf(pages, images=None, title="DiffDoc answer key", resaved=False):
+def build_pdf(pages, images=None, title="DiffDoc answer key", resaved=False, page_size=None):
     """pages: list of op lists. ops: ('text', x, y, font, size, s) or
     ('image', name, x, y, w, h). images: {name: dict(data, w, h, cs, filter)}.
     resaved: write the objects last to first, as a re-save may (same objects,
-    other bytes)."""
+    other bytes). page_size: in points, A4 if not given."""
+    page_size = page_size or A4
     images = images or {}
     objs = {}
     objs[3] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
@@ -758,7 +760,7 @@ def build_pdf(pages, images=None, title="DiffDoc answer key", resaved=False):
         xo = ""
         if used:
             xo = " /XObject << " + " ".join(f"/{n} {img_ids[n]} 0 R" for n in dict.fromkeys(used)) + " >>"
-        objs[nxt + 1] = (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {A4[0]} {A4[1]}] "
+        objs[nxt + 1] = (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page_size[0]} {page_size[1]}] "
                          f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >>{xo} >> /Contents {nxt} 0 R >>").encode()
         kids.append(nxt + 1)
         nxt += 2
@@ -782,6 +784,31 @@ def jpeg_xobject(img, quality=88):
     img = img.convert("RGB")
     return {"data": jpeg_bytes(img, quality), "w": img.width, "h": img.height,
             "cs": "DeviceRGB", "filter": "DCTDecode"}
+
+
+def flate_xobject(img):
+    """A lossless picture, as a PNG would be stored in a PDF."""
+    img = img.convert("RGB")
+    return {"data": zlib.compress(img.tobytes(), 9), "w": img.width, "h": img.height,
+            "cs": "DeviceRGB", "filter": "FlateDecode"}
+
+
+def reencoded_xobject(xobj, quality):
+    """The same JPEG picture decoded and encoded again at another quality, as a re-save may do."""
+    img = Image.open(io.BytesIO(xobj["data"]))
+    img.load()
+    return jpeg_xobject(img, quality)
+
+
+def logo(kind):
+    """A 40 x 40 px logo: a blue ring, or an orange diamond."""
+    img = Image.new("RGB", (40, 40), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    if kind == "ring":
+        d.ellipse((4, 4, 35, 35), outline=(30, 111, 217), width=6)
+    else:
+        d.polygon([(20, 3), (37, 20), (20, 37), (3, 20)], fill=(224, 123, 0))
+    return img
 
 
 # Paragraphs for the PDF pairs. Plain ASCII so the base-14 fonts can show them.
@@ -967,6 +994,52 @@ def gen_pdf():
          ("old.pdf", with_image(CHART_A)), ("new.pdf", with_image(CHART_B)),
          {"changes": [change("Image changed", "Image", "Page 2")]},
          notes=["Same position and size on page 2, different picture."])
+
+    # 16 to 19, 22: images on a page (Stage 6 Part D, docs/STAGE6_PLAN.md section 5).
+    # One page of text with the chart below it; the chart's box is what changes.
+    def chart_page(boxes, xobj):
+        p, _ = flow([("h", "Traffic"), ("p", R[6])])
+        for box in boxes:
+            p[0].append(("image", "Chart", *box))
+        return build_pdf([p[0]], images={"Chart": xobj} if boxes else None)
+    chart = jpeg_xobject(CHART_A)
+    at = (72, 420, 300, 187.5)  # x, y (bottom), width, height, in points
+    emit("pdf-16-image-added", cat, "Image added", "Images", "find-it",
+         ("old.pdf", chart_page([], chart)), ("new.pdf", chart_page([at], chart)),
+         {"changes": [change("Image added", "Image", "Page 1")]},
+         notes=["A one-page report. The new file has a chart below the paragraph; the old file "
+                "has none. The text is the same."])
+    emit("pdf-17-image-moved", cat, "Image moved", "Images", "find-it",
+         ("old.pdf", chart_page([at], chart)), ("new.pdf", chart_page([(72, 320, 300, 187.5)], chart)),
+         {"changes": [change("Image moved", "Image", "Page 1", oldLocation="Page 1", newLocation="Page 1")]},
+         notes=["The same picture (the same image object, the same pixels), drawn 100 pt lower on "
+                "the same page, at the same size. One Image moved, not an Image changed."])
+    emit("pdf-18-image-resized", cat, "Image resized", "Images", "find-it",
+         ("old.pdf", chart_page([(72, 450, 200, 125)], chart)),
+         ("new.pdf", chart_page([(72, 387.5, 300, 187.5)], chart)),
+         {"changes": [change("Image resized", "Image", "Page 1")]},
+         notes=["The same picture drawn at 150% (200 x 125 pt to 300 x 187.5 pt), its top left "
+                "corner where it was. One Image resized, not an Image moved or changed."])
+    emit("pdf-19-image-recompressed", cat, "Image recompressed", "Leave it alone", "leave-alone",
+         ("old.pdf", chart_page([at], chart)), ("new.pdf", chart_page([at], reencoded_xobject(chart, 90))),
+         {},
+         notes=["The same chart at the same place. The old file stores it as a JPEG at quality 88, "
+                "as every PDF picture of the answer key; the new file has that JPEG decoded and "
+                "encoded again at quality 90, so the stored bytes and the decoded pixels differ "
+                "slightly. Nothing to report at the default sensitivity (owner decision, Stage 6 "
+                "Part D, 2026-11-05)."])
+
+    def logo_page(kind):
+        p, _ = flow([("h", "Harbour bridge inspection"), ("p", R[0]), ("p", R[1]), ("p", R[2])],
+                    top=700, page_h=LETTER[1])
+        p[0].append(("image", "Logo", 520, 730, 40, 40))
+        return build_pdf([p[0]], images={"Logo": flate_xobject(logo(kind))}, page_size=LETTER)
+    emit("pdf-22-small-logo-swapped", cat, "Image swapped on one page", "Images", "find-it",
+         ("old.pdf", logo_page("ring")), ("new.pdf", logo_page("diamond")),
+         {"changes": [change("Image changed", "Image", "Page 1")]},
+         notes=["A US Letter page of text with a 40 x 40 px logo in the top right corner, drawn "
+                "40 x 40 pt. The logo is swapped for another of the same size. A 32 x 32 thumbnail "
+                "of the page hardly sees it (SPEC Stage 6 decision 132); the image hash does."])
 
     # 7. Layout shifted: one paragraph block moves 36 pt to the right, same line breaks
     def shifted(dx):
@@ -2132,7 +2205,7 @@ def main():
     gen_images_part_c()
     gen_images_part_d()
     gen_images_real()
-    assert len(INDEX) == 83, len(INDEX)
+    assert len(INDEX) == 88, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

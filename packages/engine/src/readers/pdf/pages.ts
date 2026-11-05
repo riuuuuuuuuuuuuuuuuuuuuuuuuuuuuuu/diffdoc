@@ -29,6 +29,7 @@
 // decoder path (decision 142): `optionsKey` names them, and the worker pool
 // refuses to mix keys.
 
+import type { Raster } from '../../model/file.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { ReadRefusal, unsafe } from '../refusal.ts';
@@ -138,6 +139,11 @@ export interface PageReader {
   readonly optionsKey: string;
   /** `path` 'slow' is for tests: the operator list even where the fast path would do. */
   read(page: number, path?: ImagePath): Promise<PageRead>;
+  /**
+   * The page drawn again at `scale` (decision 132's 150 dpi redraw, Part D), as RGBA. Nothing is kept: the
+   * canvas is let go and the page cleaned up before it returns.
+   */
+  draw(page: number, scale: number): Promise<Raster>;
   close(): Promise<void>;
 }
 
@@ -207,6 +213,7 @@ export async function openPageReader(bytes: Uint8Array, env: PageEnvironment, op
     pageCount: doc.numPages,
     optionsKey: optionsKeyOf(options),
     read: (page, path = 'auto') => readPage(pdfjs, doc, page, path).catch((error: unknown) => { throw pdfFailure(error); }),
+    draw: (page, scale) => drawPage(pdfjs, doc, page, scale).catch((error: unknown) => { throw pdfFailure(error); }),
     close: () => task.destroy(),
   };
 }
@@ -270,6 +277,37 @@ async function readPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: num
   }
 }
 
+/**
+ * One page drawn at `scale`, read back as RGBA; annotations are never drawn (decision 131). The page was read before
+ * (readPage applied decision 72 to it), and warnings while drawing are not looked at or printed, as there.
+ */
+async function drawPage(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, scale: number): Promise<Raster> {
+  const warnings = listenForWarnings();
+  try {
+    return await drawPageListened(pdfjs, doc, number, scale);
+  } finally {
+    warnings.stop();
+  }
+}
+
+async function drawPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, scale: number): Promise<Raster> {
+  const page = await doc.getPage(number);
+  const viewport = page.getViewport({ scale });
+  const width = Math.max(1, Math.ceil(viewport.width));
+  const height = Math.max(1, Math.ceil(viewport.height));
+  const factory = doc.canvasFactory as CanvasFactory;
+  const canvas = factory.create(width, height);
+  try {
+    const annotationMode = pdfjs.AnnotationMode.DISABLE;
+    await page.render({ canvas: canvas.canvas as unknown as HTMLCanvasElement, canvasContext: canvas.context as unknown as CanvasRenderingContext2D, viewport, annotationMode }).promise;
+    const { data } = canvas.context.getImageData(0, 0, width, height);
+    return { width, height, data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength) };
+  } finally {
+    factory.destroy(canvas);
+    page.cleanup();
+  }
+}
+
 /** A 32 x 32 grey thumbnail of an RGBA drawing: each cell the rounded average of its pixels' luma. */
 export function thumbnailOf(rgba: ArrayLike<number>, width: number, height: number, n = THUMBNAIL_SIZE): Uint8Array {
   const cellOf = new Uint16Array(width);
@@ -306,7 +344,7 @@ const boxOfCorners = (xs: readonly number[], ys: readonly number[]): Box => {
  * The boxes pdf.js recorded while drawing, one per drawn image, in drawing
  * order: three corners of a parallelogram, each a fraction of the canvas size.
  */
-function boxesOf(coords: ArrayLike<number> | null, width: number, height: number): Box[] {
+export function boxesOf(coords: ArrayLike<number> | null, width: number, height: number): Box[] {
   const boxes: Box[] = [];
   if (!coords) return boxes;
   for (let k = 0; k + 5 < coords.length; k += 6) {

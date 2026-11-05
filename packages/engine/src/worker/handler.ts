@@ -6,6 +6,7 @@ import { buildDocumentView } from '../view/document.ts';
 import { buildWordView } from '../view/word.ts';
 import { pictureInfo, uprightPictures } from './pictures.ts';
 import { PageRefusal, readBlob, readPairPages, type PagePort, type PairPages, type Side } from '../readers/pdf/pagePool.ts';
+import { browserEnvironment } from '../readers/pdf/pages.ts';
 import { ReadRefusal } from '../readers/refusal.ts';
 import type { InputFile } from '../intake/intake.ts';
 import type { DocumentModel } from '../model/document.ts';
@@ -140,6 +141,8 @@ export async function handleRequest(
       request.options,
       {
         ...(pdfPages ? { pdfPages } : {}),
+        // A PDF page with an image to compare is drawn again here, in this worker (Stage 6 Part D, decision 131).
+        ...(pdfPages && request.assetBase !== undefined ? { pageEnvironment: browserEnvironment(request.assetBase) } : {}),
         onProgress: (fraction) => {
           const now = Date.now();
           if (fraction < 1 && now - lastSent < PROGRESS_INTERVAL_MS) return;

@@ -16,7 +16,8 @@ import { ReadRefusal } from './readers/refusal.ts';
 import type { DocumentModel } from './model/document.ts';
 import { compareText } from './compare/text.ts';
 import { pageCards, pairPages, type PagePairing } from './compare/pages.ts';
-import { readPdfPages, type PageEnvironment, type PageFingerprint } from './readers/pdf/pages.ts';
+import { openPageReader, readPdfPages, type PageEnvironment, type PageFingerprint, type PageReader } from './readers/pdf/pages.ts';
+import { pageImageCards, REDRAW_SCALE, type PageDrawer } from './compare/pageImages.ts';
 import { compareProperties } from './compare/properties.ts';
 import { compareHeadersFooters } from './compare/headers.ts';
 import { comparePictureFacts } from './compare/picture.ts';
@@ -59,8 +60,12 @@ export interface CompareHooks {
 /** Without a page environment, pdf.js finds no standard fonts: text is read the same, drawings use its fallback font. */
 const NO_ASSETS: PageEnvironment = {};
 
-/** A PDF pair's pages, paired (SPEC Stage 6 decision 133), or the refusal of the file that could not be read. */
-async function pdfPagePairing(oldFile: InputFile, newFile: InputFile, options: CompareOptions, hooks: CompareHooks): Promise<PagePairing | Refusal> {
+interface PdfPages { readonly old: readonly PageFingerprint[]; readonly new: readonly PageFingerprint[] }
+
+/** A PDF pair's pages, read and paired (SPEC Stage 6 decision 133), or the refusal of the file that could not be read. */
+async function pdfPagePairing(
+  oldFile: InputFile, newFile: InputFile, options: CompareOptions, hooks: CompareHooks,
+): Promise<{ pairing: PagePairing; pages: PdfPages } | Refusal> {
   let pages = hooks.pdfPages;
   if (!pages) {
     const env = hooks.pageEnvironment ?? NO_ASSETS;
@@ -78,7 +83,32 @@ async function pdfPagePairing(oldFile: InputFile, newFile: InputFile, options: C
     if ('kind' in newPages) return newPages;
     pages = { old: oldPages, new: newPages };
   }
-  return pairPages(pages.old, pages.new, options);
+  return { pairing: pairPages(pages.old, pages.new, options), pages };
+}
+
+/**
+ * The image cards of a PDF pair's paired pages (Stage 6 Part D). Both files are opened again here only when a page
+ * has an image to compare as a picture, and closed before this returns.
+ */
+async function pdfImageCards(
+  oldFile: InputFile, newFile: InputFile, paired: { pairing: PagePairing; pages: PdfPages }, options: CompareOptions, hooks: CompareHooks,
+): Promise<ChangeCard[] | Refusal> {
+  const env = hooks.pageEnvironment ?? NO_ASSETS;
+  const readers: Partial<Record<'old' | 'new', Promise<PageReader>>> = {};
+  const open = (side: 'old' | 'new') => (readers[side] ??= openPageReader((side === 'old' ? oldFile : newFile).bytes, env));
+  let side: 'old' | 'new' = 'old'; // the file being drawn, named if it is refused
+  const drawer: PageDrawer = { draw: async (s, page) => { side = s; return (await open(s)).draw(page, REDRAW_SCALE); } };
+  try {
+    return await pageImageCards(paired.pairing, paired.pages.old, paired.pages.new, async () => drawer, {
+      ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}),
+      checkCancel: () => hooks.signal?.throwIfAborted(),
+    });
+  } catch (error) {
+    if (error instanceof ReadRefusal) return { kind: 'refused', file: side, message: error.refusal };
+    throw error;
+  } finally {
+    await Promise.all(Object.values(readers).map(async (r) => (await r.catch(() => undefined))?.close()));
+  }
 }
 
 /**
@@ -185,17 +215,23 @@ async function run(
   // PDF pages are paired first (Stage 6 Part C2): an added, removed or moved page is one card.
   // The same bytes are the same pages: nothing to read.
   const identical = sameBytes(oldFile.bytes, newFile.bytes);
-  const pairing = intake.old === 'pdf' && intake.new === 'pdf' && !identical ? await pdfPagePairing(oldFile, newFile, options, hooks) : undefined;
-  if (pairing && 'kind' in pairing) return pairing;
+  const paired = intake.old === 'pdf' && intake.new === 'pdf' && !identical ? await pdfPagePairing(oldFile, newFile, options, hooks) : undefined;
+  if (paired && 'kind' in paired) return paired;
+  const pairing = paired?.pairing;
   hooks.onDocuments?.(oldDoc, newDoc);
   progress(0.2);
 
-  // Whole-file property changes come first, then headers and footers, then pages, then the story in reading order.
+  // Whole-file property changes come first, then headers and footers, then pages, then the story in reading order,
+  // with a PDF's image cards among it by page (Stage 6 Part D).
+  const story = compareText(oldDoc, newDoc, options, (f) => progress(0.2 + 0.7 * f), undefined, pairing);
+  const images = paired ? await pdfImageCards(oldFile, newFile, paired, options, hooks) : [];
+  if ('kind' in images) return images;
+  progress(1);
   const changes = [
     ...compareProperties(oldDoc, newDoc),
     ...compareHeadersFooters(oldDoc, newDoc, options),
     ...(pairing ? pageCards(pairing, oldDoc.story, newDoc.story) : []),
-    ...compareText(oldDoc, newDoc, options, (f) => progress(0.2 + 0.8 * f), undefined, pairing),
+    ...byPage(story, images),
   ];
   const notices: NoticeMessage[] = [];
   // Decisions 64 and 77: what either file has that is not compared. Never a change, never counted.
@@ -217,6 +253,23 @@ async function run(
     notices,
     ...(pdfFlags.length && !identical ? { notCompared: pdfFlags } : {}),
   };
+}
+
+/**
+ * Image cards put among the story's cards: each before the first story card on a later page. A story card located
+ * otherwise keeps its place.
+ */
+function byPage(story: readonly ChangeCard[], images: readonly ChangeCard[]): ChangeCard[] {
+  if (!images.length) return [...story];
+  const pageOf = (card: ChangeCard) => (card.location.kind === 'page' ? card.location.page : undefined);
+  const out: ChangeCard[] = [];
+  let next = 0;
+  for (const card of story) {
+    const page = pageOf(card);
+    while (page !== undefined && next < images.length && pageOf(images[next]!)! < page) out.push(images[next++]!);
+    out.push(card);
+  }
+  return [...out, ...images.slice(next)];
 }
 
 /** Read one picture: its pixels and the facts the file states. A reader's refusal is a refusal of that file. */

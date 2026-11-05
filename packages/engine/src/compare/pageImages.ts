@@ -1,0 +1,167 @@
+// PDF images on paired pages (Stage 6 Part D, plan decision 5, SPEC 3.4,
+// DOC-6, SPEC Stage 6 decisions 132, 135 and 146).
+//
+// Each paired page's images come from its fingerprint (pages.ts): the drawn
+// box on the 72 dpi page (decisions 135 and 142, never the operator list's
+// matrix) and a hash of the decoded pixels (decision 143, compared only
+// within one run). For each paired page where both sides have text (a page
+// without text may be a scan, left to Stage 7):
+// 1. The same hash at the same place (within POSITION_TOLERANCE_PT): the same
+//    image, no card.
+// 2. The same hash elsewhere, nearest first: Image resized when its width or
+//    height differs, else Image moved. One card, never also Image changed.
+// 3. Left over, an old and a new image whose boxes overlap, the largest
+//    overlap first: a suspect. Hashes differ when pixels differ at all, so a
+//    re-encoded picture is a suspect too. Both pages are drawn again at
+//    150 dpi (decision 132), each image's own box is cut out, and the two
+//    are compared as pictures (compare/pictures, as is). Any area at the
+//    sensitivity is one Image changed, however many areas there are. No
+//    area: the same picture, so Image resized or Image moved if its box
+//    changed, else nothing.
+// 4. Still left over: Image removed (old) and Image added (new).
+// The pages of a Page added or Page removed card are not looked at (SPEC
+// 3.5); a moved page's images are, located at its new page.
+
+import type { ChangeCard } from '../model/change.ts';
+import type { Raster } from '../model/file.ts';
+import type { PageFingerprint, PageImage } from '../readers/pdf/pages.ts';
+import type { PagePairing } from './pages.ts';
+import { comparePictures } from './pictures/compare.ts';
+
+/**
+ * How far an image's box may move or change size, in points, and still be the same place (decision 146). Above 1 pt
+ * on purpose: Chromium and Node 24+ hand pdf.js's image corners over as Float16 and Node 22 as Float32, so one box
+ * differs by up to 0.3 pt in place and 0.4 pt in size on A4 and US Letter (measured on 20,000 random boxes).
+ */
+export const POSITION_TOLERANCE_PT = 2;
+
+/** Pages are drawn again at 150 dpi to compare a suspect image (decision 132). */
+export const REDRAW_SCALE = 150 / 72;
+
+type Box = Pick<PageImage, 'x' | 'y' | 'width' | 'height'>;
+
+const near = (a: number, b: number) => Math.abs(a - b) <= POSITION_TOLERANCE_PT;
+export const sameSize = (a: Box, b: Box) => near(a.width, b.width) && near(a.height, b.height);
+export const samePlace = (a: Box, b: Box) => sameSize(a, b) && near(a.x, b.x) && near(a.y, b.y);
+
+const overlap = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+const distance = (a: Box, b: Box) => Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2);
+
+export interface ImageMatch<T extends PageImage = PageImage> {
+  /** Same pixels, another box. */
+  readonly moved: readonly (readonly [T, T])[];
+  readonly resized: readonly (readonly [T, T])[];
+  /** Different pixels, overlapping boxes: compared as pictures. */
+  readonly suspects: readonly (readonly [T, T])[];
+  readonly added: readonly T[];
+  readonly removed: readonly T[];
+}
+
+/** Steps 1, 2 and 4 of the header, and the suspects of step 3. Pure: boxes and hashes only. */
+export function matchPageImages<T extends PageImage>(oldImages: readonly T[], newImages: readonly T[]): ImageMatch<T> {
+  const olds = new Set(oldImages);
+  const news = new Set(newImages);
+  const pairUp = (score: (o: T, n: T) => number | undefined) => {
+    const scored: { o: T; n: T; score: number; k: number }[] = [];
+    let k = 0;
+    for (const o of olds) for (const n of news) { const s = score(o, n); if (s !== undefined) scored.push({ o, n, score: s, k: k++ }); }
+    scored.sort((x, y) => x.score - y.score || x.k - y.k);
+    const out: [T, T][] = [];
+    for (const { o, n } of scored) {
+      if (!olds.has(o) || !news.has(n)) continue;
+      olds.delete(o);
+      news.delete(n);
+      out.push([o, n]);
+    }
+    return out;
+  };
+  pairUp((o, n) => (o.hash === n.hash && samePlace(o, n) ? distance(o, n) : undefined));
+  const same = pairUp((o, n) => (o.hash === n.hash ? distance(o, n) : undefined));
+  const suspects = pairUp((o, n) => {
+    const shared = overlap(o, n);
+    return shared > 0 ? -shared / Math.min(o.width * o.height, n.width * n.height) : undefined;
+  });
+  return {
+    moved: same.filter(([o, n]) => sameSize(o, n)),
+    resized: same.filter(([o, n]) => !sameSize(o, n)),
+    suspects,
+    added: [...news],
+    removed: [...olds],
+  };
+}
+
+/** Draws a page of either file at REDRAW_SCALE. */
+export interface PageDrawer {
+  draw(side: 'old' | 'new', page: number): Promise<Raster>;
+}
+
+export interface PageImageOptions {
+  readonly sensitivity?: number;
+  readonly checkCancel?: () => void;
+}
+
+/** A box in points cut out of a page drawn at REDRAW_SCALE: edges rounded outwards, kept inside, at least 1 px. */
+export function cropBox(page: Raster, box: Box): Raster {
+  const s = REDRAW_SCALE;
+  const x0 = Math.min(page.width - 1, Math.max(0, Math.floor(box.x * s)));
+  const y0 = Math.min(page.height - 1, Math.max(0, Math.floor(box.y * s)));
+  const x1 = Math.min(page.width, Math.max(x0 + 1, Math.ceil((box.x + box.width) * s)));
+  const y1 = Math.min(page.height, Math.max(y0 + 1, Math.ceil((box.y + box.height) * s)));
+  const width = x1 - x0;
+  const height = y1 - y0;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const from = ((y0 + y) * page.width + x0) * 4;
+    data.set(page.data.subarray(from, from + width * 4), y * width * 4);
+  }
+  return { width, height, data };
+}
+
+const hasText = (page: PageFingerprint | undefined) => !!page && page.text.trim() !== '';
+
+/**
+ * The image cards of every paired page, in new page order (a removed image at its own page, among them), and
+ * within a page from the top. `drawer` is asked for only when a page has a suspect.
+ */
+export async function pageImageCards(
+  pairing: PagePairing, oldPages: readonly PageFingerprint[], newPages: readonly PageFingerprint[],
+  drawer: () => Promise<PageDrawer>, options: PageImageOptions = {},
+): Promise<ChangeCard[]> {
+  const checkCancel = options.checkCancel ?? (() => {});
+  let opened: Promise<PageDrawer> | undefined;
+  const found: { order: number; top: number; left: number; card: ChangeCard }[] = [];
+  const at = (page: number) => ({ kind: 'page', page }) as const;
+  const add = (order: number, box: Box, card: ChangeCard) => found.push({ order, top: box.y, left: box.x, card });
+  for (const pair of pairing.pairs) {
+    const from = oldPages[pair.old - 1];
+    const to = newPages[pair.new - 1];
+    if (!hasText(from) || !hasText(to)) continue;
+    const match = matchPageImages(from!.images, to!.images);
+    const moved = [...match.moved];
+    const resized = [...match.resized];
+    if (match.suspects.length) {
+      checkCancel();
+      const draw = await (opened ??= drawer());
+      const oldPage = await draw.draw('old', pair.old);
+      const newPage = await draw.draw('new', pair.new);
+      for (const [o, n] of match.suspects) {
+        checkCancel();
+        const { findings } = comparePictures(cropBox(oldPage, o), cropBox(newPage, n), {
+          ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}), checkCancel,
+        });
+        if (findings.length) add(pair.new, n, { type: 'Modified', label: 'Image changed', contentType: 'Image', significance: 'Major', location: at(pair.new) });
+        else if (!sameSize(o, n)) resized.push([o, n]);
+        else if (!samePlace(o, n)) moved.push([o, n]);
+      }
+    }
+    for (const [o, n] of moved) {
+      add(pair.new, n, { type: 'Modified', label: 'Image moved', contentType: 'Image', significance: 'Major', location: at(pair.new), oldLocation: at(pair.old) });
+    }
+    for (const [, n] of resized) add(pair.new, n, { type: 'Modified', label: 'Image resized', contentType: 'Image', significance: 'Major', location: at(pair.new) });
+    for (const n of match.added) add(pair.new, n, { type: 'Added', label: 'Image added', contentType: 'Image', significance: 'Major', location: at(pair.new) });
+    // A removed image is located at its old page, and listed with the other cards of that page's pair.
+    for (const o of match.removed) add(pair.new, o, { type: 'Removed', label: 'Image removed', contentType: 'Image', significance: 'Major', location: at(pair.old) });
+  }
+  return found.sort((a, b) => a.order - b.order || a.top - b.top || a.left - b.left).map((f) => f.card);
+}

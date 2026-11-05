@@ -1,9 +1,9 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 83,
+  "pairCount": 88,
   "kinds": {
-    "find-it": 60,
-    "leave-alone": 14,
+    "find-it": 64,
+    "leave-alone": 15,
     "safety": 9
   },
   "pairs": [
@@ -245,6 +245,56 @@
       "old": "pairs/pdf-06-image-swapped/old.pdf",
       "new": "pairs/pdf-06-image-swapped/new.pdf",
       "expected": "pairs/pdf-06-image-swapped/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-16-image-added",
+      "category": "PDF",
+      "specRow": "Image added",
+      "kind": "find-it",
+      "old": "pairs/pdf-16-image-added/old.pdf",
+      "new": "pairs/pdf-16-image-added/new.pdf",
+      "expected": "pairs/pdf-16-image-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-17-image-moved",
+      "category": "PDF",
+      "specRow": "Image moved",
+      "kind": "find-it",
+      "old": "pairs/pdf-17-image-moved/old.pdf",
+      "new": "pairs/pdf-17-image-moved/new.pdf",
+      "expected": "pairs/pdf-17-image-moved/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-18-image-resized",
+      "category": "PDF",
+      "specRow": "Image resized",
+      "kind": "find-it",
+      "old": "pairs/pdf-18-image-resized/old.pdf",
+      "new": "pairs/pdf-18-image-resized/new.pdf",
+      "expected": "pairs/pdf-18-image-resized/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-19-image-recompressed",
+      "category": "PDF",
+      "specRow": "Image recompressed",
+      "kind": "leave-alone",
+      "old": "pairs/pdf-19-image-recompressed/old.pdf",
+      "new": "pairs/pdf-19-image-recompressed/new.pdf",
+      "expected": "pairs/pdf-19-image-recompressed/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "pdf-22-small-logo-swapped",
+      "category": "PDF",
+      "specRow": "Image swapped on one page",
+      "kind": "find-it",
+      "old": "pairs/pdf-22-small-logo-swapped/old.pdf",
+      "new": "pairs/pdf-22-small-logo-swapped/new.pdf",
+      "expected": "pairs/pdf-22-small-logo-swapped/expected.json",
       "changeCount": 1
     },
     {

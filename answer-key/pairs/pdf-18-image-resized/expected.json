@@ -1,0 +1,38 @@
+{
+  "id": "pdf-18-image-resized",
+  "category": "PDF",
+  "specRow": "Image resized",
+  "tests": "Images",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 10825
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 10825
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Image resized",
+      "contentType": "Image",
+      "location": "Page 1"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The same picture drawn at 150% (200 x 125 pt to 300 x 187.5 pt), its top left corner where it was. One Image resized, not an Image moved or changed."
+  ],
+  "decisions": []
+}

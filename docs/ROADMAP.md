@@ -350,11 +350,20 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 **PDF text, known misses (Stage 6 Part C2, 2026-11-05).**
 - A drop cap garbles the lines of its page (SPEC decisions 73 and 88; not the size rule of decision 76).
 - A footnote at the foot of a page stops a body paragraph from joining across the page break.
-- When PDF "Image moved" or "Image resized" is built, its position tolerance must be above 1 point, because Chromium gives image corners as Float16 (about 0.2 point per corner).
+- Done in Part D (SPEC decision 146): the position tolerance of PDF Image moved and Image resized is 2 pt, above 1 point, because Chromium gives image corners as Float16 (up to 0.3 pt in place, 0.4 pt in size).
 - Polish: "Comparing your files…" shows for up to 1.2 s before the first "Reading page" label; consider a start label from MESSAGES.
 - Memory: the real-app peak at 300 pages with 2 workers is about 1000 MiB. The first fix is to stop the page keeping the PDF bytes it read when the files were chosen (`readChosen` and `Chosen.input.bytes`): expected peak about 890 MiB, no time cost. The identical-files check then compares sizes first and reads in 1 MB chunks only when the sizes are equal.
 - A real two-PDF page-card check with the owner's own Word or LibreOffice reports was not done.
 - Same-page memory: the peak rose 1003, 1013 and 1020 MiB over 3 runs in one page, and 10 full runs of the colour scan pair in one page (2026-11-05) peaked at 1003, 1041, 1021, 993, 1005, 1015, 1044, 1016, 1016 and 1016 MiB, a straight-line slope of +0.48 MiB per run (r = 0.09), with 710 to 733 MiB 15 s after each result; no leak, the run-to-run spread is about 50 MiB.
+
+**PDF images, known misses (Stage 6 Part D, 2026-11-05; SPEC decision 146).**
+- A lossless picture of flat graphics re-encoded as JPEG gives one false Image changed (the answer-key bar chart, Flate against JPEG quality 90: 17 one-pixel seams at the bar edges). The same weakness as the Stage 5 flat-graphics recompression above; a fix there fixes this.
+- Pages without text (scans, picture-only pages) get no image cards until Stage 7 (owner decision).
+- A re-encoded picture that also moved away from its old box is Image removed plus Image added: pictures are matched apart only by equal hashes.
+- An image under or over text is cut out with that text, so a text edit on a picture can also give Image changed.
+- A real move or resize of 2 pt or less is not reported (the 2 pt place tolerance, SPEC decision 146).
+- No redraw cap in Part D (owner decision). Worst case measured in Node only: 300 text pages, every small chart re-encoded, Part D step 42 to 58 s after 18.6 s of page reading. Chromium not measured; estimated 1.5 to 2.5 minutes in all, inside decision 145. With a full-page picture on each of 300 pages the Part D step alone is estimated at 2.5 to 4.5 minutes, which would break decision 145's "about 2 to 3 minutes". Measure in Chromium in Part E, and consider a cap or faster cut-out compares if it holds.
+- Open gap: SPEC decision 145's "page cards shown before the picture compares finish" is not built; the whole result arrives at once. Proposed for Part E.
 
 **Closed by decision 130 (Difference view removed).** The known issues that were only about the Difference view: its memory after the first open of a 12 MP pair, its faint pixels against the engine on a JPEG pair (`img-04`), its speckle on pictures of different sizes, and its slow first open (G2).
 
