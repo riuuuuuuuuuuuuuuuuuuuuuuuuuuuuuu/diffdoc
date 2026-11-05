@@ -19,7 +19,7 @@ font size or before a list marker). `npm run eval` runs them all and reports mis
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score. It only grows; the
+- `scored.json` lists the pairs `npm run eval` must score: 70 of the 83 (2026-11-05). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
 - `scored-slow.json` lists pairs too slow for every commit (`img-22`, two
