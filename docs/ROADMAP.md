@@ -354,6 +354,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - Polish: "Comparing your files…" shows for up to 1.2 s before the first "Reading page" label; consider a start label from MESSAGES.
 - Memory: the real-app peak at 300 pages with 2 workers is about 1000 MiB. The first fix is to stop the page keeping the PDF bytes it read when the files were chosen (`readChosen` and `Chosen.input.bytes`): expected peak about 890 MiB, no time cost. The identical-files check then compares sizes first and reads in 1 MB chunks only when the sizes are equal.
 - A real two-PDF page-card check with the owner's own Word or LibreOffice reports was not done.
+- Same-page memory: the peak rose 1003, 1013 and 1020 MiB over 3 runs in one page, and 10 full runs of the colour scan pair in one page (2026-11-05) peaked at 1003, 1041, 1021, 993, 1005, 1015, 1044, 1016, 1016 and 1016 MiB, a straight-line slope of +0.48 MiB per run (r = 0.09), with 710 to 733 MiB 15 s after each result; no leak, the run-to-run spread is about 50 MiB.
 
 **Closed by decision 130 (Difference view removed).** The known issues that were only about the Difference view: its memory after the first open of a 12 MP pair, its faint pixels against the engine on a JPEG pair (`img-04`), its speckle on pictures of different sizes, and its slow first open (G2).
 
