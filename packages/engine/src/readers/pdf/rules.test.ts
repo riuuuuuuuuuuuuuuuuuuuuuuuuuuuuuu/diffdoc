@@ -45,7 +45,7 @@ test('"Page N of 10" becoming "Page N of 12" on every page is one Footer changed
 test('a lone page number counting up in the footer is no change', async () => {
   // The files differ (their producer, which is never compared), so this is a real comparison, not identical bytes.
   const result = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: withFooter((n) => `${n}`, '/Producer (A)') }, { name: 'b.pdf', bytes: withFooter((n) => `${n}`, '/Producer (B)') });
-  assert.deepEqual(result.kind === 'result' && [result.changes, result.notices], [[], [MESSAGES.noDifferences, MESSAGES.pdfPicturesAndLayoutNotCompared]]);
+  assert.deepEqual(result.kind === 'result' && [result.changes, result.notices], [[], [MESSAGES.noDifferences]]);
   const doc = await readPdf(withFooter((n) => `${n}`), 'x.pdf');
   assert.deepEqual(doc.footers[0]!.inlines.map((i) => i.kind), ['field']);
 });

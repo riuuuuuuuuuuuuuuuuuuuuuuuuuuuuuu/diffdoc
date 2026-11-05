@@ -38,17 +38,32 @@ export interface PagesProgress { readonly file: 'old' | 'new'; readonly page: nu
 /** A PDF the user chose, passed to the worker as its File (a Blob), not as bytes (Stage 6 Part C2). */
 export interface BlobFile { readonly name: string; readonly blob: Blob }
 
+/** A PDF pair's result before its pages are drawn and compared as pictures (Stage 6 Part E, decision 145). */
+export type EarlyResult = ComparisonResult & { readonly view?: DocumentView | WordView };
+
+/** Page pairs drawn and compared as pictures so far, of `pairs` (MESSAGES.checkingPictures). */
+export interface PicturesProgress { readonly done: number; readonly pairs: number }
+
 /** For a PDF pair given as Blobs: where the page workers find pdf.js's files, and their progress. */
 export interface PdfPagesOptions {
   /** The site's folder of pdf.js files, ending with "/". */
   readonly assetBase: string;
   readonly onPages?: (progress: PagesProgress) => void;
+  /**
+   * The result so far, before the pages are drawn and compared as pictures: the page cards, the text and the rest, no
+   * image or Page layout changed card yet. Called at most once, and only when there are pages to draw; the promise
+   * then resolves with the whole result, or `cancelled` if the user leaves first.
+   */
+  readonly onEarly?: (early: EarlyResult, progress: PicturesProgress) => void;
+  readonly onPictures?: (progress: PicturesProgress) => void;
 }
 
 type Running =
   | {
     readonly kind: 'compare'; readonly id: number; readonly finish: (outcome: RunOutcome) => void; readonly onProgress: (fraction: number) => void;
     readonly onPages?: ((progress: PagesProgress) => void) | undefined;
+    readonly onEarly?: ((early: EarlyResult, progress: PicturesProgress) => void) | undefined;
+    readonly onPictures?: ((progress: PicturesProgress) => void) | undefined;
   }
   | { readonly kind: 'pages'; readonly id: number; readonly finish: (outcome: PagesRun) => void; readonly onProgress: (progress: PagesProgress) => void };
 
@@ -102,6 +117,8 @@ export class ComparisonWorker {
         id,
         onProgress,
         onPages: pdf?.onPages,
+        onEarly: pdf?.onEarly,
+        onPictures: pdf?.onPictures,
         finish: (outcome) => {
           this.running = undefined;
           resolve(outcome);
@@ -205,6 +222,9 @@ export class ComparisonWorker {
       }
       if (message.type === 'progress') running.onProgress(message.fraction);
       else if (message.type === 'pages-progress') running.onPages?.({ file: message.file, page: message.page, pages: message.pages });
+      else if (message.type === 'early') {
+        running.onEarly?.(message.view ? { ...message.outcome, view: message.view } : message.outcome, { done: 0, pairs: message.pairs });
+      } else if (message.type === 'pictures-progress') running.onPictures?.({ done: message.done, pairs: message.pairs });
       else if (message.type === 'done') {
         const { outcome, view, pictures } = message;
         this.holdsPictures = outcome.kind === 'result' && !view && (RASTER_FORMATS as readonly string[]).includes(outcome.fileDetails.old.format);

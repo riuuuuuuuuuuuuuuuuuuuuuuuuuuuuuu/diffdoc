@@ -88,11 +88,11 @@ export type Block = Heading | Paragraph | ListItem | Table | DocumentImage;
 
 /**
  * What a document has that DiffDoc does not compare (decisions 64 and 77).
- * Word: "pictures" (until Stage 6), "notes" (never). PDF:
- * "pdfPicturesAndLayout" (always, until Stage 6), "pdfPagesWithoutText" (a page
- * with no readable text, maybe a scan, until Stage 7).
+ * Word: "pictures" (until Stage 6), "notes" (never). PDF: "pdfPagesWithoutText"
+ * (a page with no readable text, maybe a scan, until Stage 7). PDF's
+ * "pdfPicturesAndLayout" was removed in Stage 6 Part E (decisions 77, 83, 147).
  */
-export type NotCompared = 'pictures' | 'notes' | 'pdfPicturesAndLayout' | 'pdfPagesWithoutText';
+export type NotCompared = 'pictures' | 'notes' | 'pdfPagesWithoutText';
 
 /** A header or footer, kept apart from the main text (DOC-8). */
 export interface HeaderFooter {

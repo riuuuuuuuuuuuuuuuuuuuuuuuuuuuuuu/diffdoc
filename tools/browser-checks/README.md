@@ -40,6 +40,8 @@ Each job is `<folder>::<pair>`; the pair folder holds `old.<ext>` and
 names). Put `cancel:` in front of a job to click Cancel while the files
 are read (use `tools/browser-checks/pairs::pdf-large-cancel`).
 
+A PDF pair with pages to draw first shows its result so far with "Checking pictures and page layout" (Stage 6 Part E); the run waits for the whole result and says when the result so far showed first.
+
 Pictures (PNG, JPG, WEBP) are compared by the built site. For an image pair the run also checks that both
 pictures are in the Side by Side view, fitted inside their panes, and prints the page height.
 

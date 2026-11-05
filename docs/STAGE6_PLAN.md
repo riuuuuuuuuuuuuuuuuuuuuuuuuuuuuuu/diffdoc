@@ -1,6 +1,6 @@
 # Stage 6 plan: reuse the eyes (PDF pages, Word pictures and layout, SVG)
 
-**State (2026-11-05): Part D built on branch `claude/s6-part-d` (`review-shots/s6d.md`, SPEC decision 146): PDF Image added, removed, changed, moved and resized; `pdf-06` scored. Earlier state (2026-11-02): Part C1 signed off; Part C2 started (`review-shots/s6c2.md`): Step 0 done (the page reading takes Blobs, the large-image rule samples three pages, the measurements of SPEC decisions 144 and 145 replaced), the pairing module built and unit-tested, its wiring into the comparison waiting for the owner (two open points in the report). Part B and B2 done. Plan written in Stage 6 Part A (`review-shots/s6a.md`). The owner approved the 8 decisions of section 6 on 2026-10-29, with the amendments recorded there. The Part B spike (`review-shots/s6b.md`) confirmed decision 1; Part B2 (`review-shots/s6b2.md`) made the host send the security policy as an HTTP header and recorded SPEC Stage 6 decisions 131 to 141. Part C0 (`review-shots/s6c0.md`, measurement only) found where the time goes on scanned PDFs; its results are SPEC Stage 6 decisions 142 to 145 (2026-10-31). Part C is split: C1 is the page-reading service, C2 the pairing and the page cards.**
+**State (2026-11-05): Part E built on branch `claude/s6-part-e` (`review-shots/s6e.md`, SPEC decision 147): PDF Page layout changed, the pictures-and-layout notice removed, early page cards, the Chromium measurements; `pdf-07` and the new `pdf-20` scored. Before: Part D built on branch `claude/s6-part-d` (`review-shots/s6d.md`, SPEC decision 146): PDF Image added, removed, changed, moved and resized; `pdf-06` scored. Earlier state (2026-11-02): Part C1 signed off; Part C2 started (`review-shots/s6c2.md`): Step 0 done (the page reading takes Blobs, the large-image rule samples three pages, the measurements of SPEC decisions 144 and 145 replaced), the pairing module built and unit-tested, its wiring into the comparison waiting for the owner (two open points in the report). Part B and B2 done. Plan written in Stage 6 Part A (`review-shots/s6a.md`). The owner approved the 8 decisions of section 6 on 2026-10-29, with the amendments recorded there. The Part B spike (`review-shots/s6b.md`) confirmed decision 1; Part B2 (`review-shots/s6b2.md`) made the host send the security policy as an HTTP header and recorded SPEC Stage 6 decisions 131 to 141. Part C0 (`review-shots/s6c0.md`, measurement only) found where the time goes on scanned PDFs; its results are SPEC Stage 6 decisions 142 to 145 (2026-10-31). Part C is split: C1 is the page-reading service, C2 the pairing and the page cards.**
 
 This plan follows `docs/ROADMAP.md` Stage 6 and the SPEC. It changes no SPEC
 decision. Where it needs one, the question is in section 6. Anything I think
@@ -782,8 +782,10 @@ and 83 when it removes the PDF notice, Part G decision 64.
 - PDF: the shingle pairing margin (SPEC decision 133, 0.764 against 0.424)
   is thin and was tested on synthetic text with a small vocabulary.
 - PDF: a 300-page scan pair takes about 60 to 80 s (grey) and 56 to 116 s
-  (colour) to read in Chromium on a 4-core laptop, and the worst case with
-  redraws and compares is about 2 minutes, an estimate (SPEC decision 145).
+  (colour) to read in Chromium on a 4-core laptop (39 s and 72 s on the real app
+  in Part E); scan pages are never drawn again; the worst text case measured,
+  300 pages each with a re-encoded full-page picture, took 80 to 86 s (SPEC
+  decisions 145 and 147).
 - PDF: a page with more than one image, and every page after the first that
   shares an image with another page (a logo), takes the slow path: about
   1.05 to 1.12 times the time for a small logo (Part C2). Phones, Firefox and Safari were

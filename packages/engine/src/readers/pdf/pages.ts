@@ -97,6 +97,12 @@ export interface PageRead {
   readonly height: number;
   /** /Rotate, in degrees, kept as it is (decision 70). */
   readonly rotation: number;
+  /**
+   * pdf.js's viewport transform at 72 dpi: a point (x, y) as the page is stored is drawn at
+   * (t[0] x + t[2] y + t[4], t[1] x + t[3] y + t[5]), in points from the drawn page's top left. Places the header
+   * and footer lines on the drawing (Part E, decision 147), whatever the page's rotation and origin.
+   */
+  readonly toDrawn: readonly number[];
   readonly items: readonly Item[];
   /** Grey, row by row, THUMBNAIL_SIZE x THUMBNAIL_SIZE: each cell the average of its part of the drawn page. */
   readonly thumbnail: Uint8Array;
@@ -122,6 +128,8 @@ export interface PageFingerprint {
   readonly width: number;
   readonly height: number;
   readonly rotation: number;
+  /** As PageRead.toDrawn. */
+  readonly toDrawn: readonly number[];
   /** The page's words without its header and footer lines, single-spaced. */
   readonly text: string;
   readonly textHash: string;
@@ -270,7 +278,9 @@ async function readPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: num
       images.push({ ...box, pixelWidth: image.width, pixelHeight: image.height, hash: image.hash });
     }
     const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = page.view;
-    return { number, width: x1 - x0, height: y1 - y0, rotation: page.rotate, items, thumbnail, images, slowPath: !fast, largestImageBytes };
+    return {
+      number, width: x1 - x0, height: y1 - y0, rotation: page.rotate, toDrawn: [...viewport.transform], items, thumbnail, images, slowPath: !fast, largestImageBytes,
+    };
   } finally {
     factory.destroy(canvas);
     page.cleanup();
@@ -523,7 +533,7 @@ export function pageFingerprints(reads: readonly PageRead[]): PageFingerprint[] 
       kind: band.kind, x: line.x, y: line.baseline - 0.3 * line.fontSize, width: line.width, height: 1.3 * line.fontSize,
     })));
     return {
-      number: read.number, width: read.width, height: read.height, rotation: read.rotation,
+      number: read.number, width: read.width, height: read.height, rotation: read.rotation, toDrawn: read.toDrawn,
       text, textHash: hashText(text), bands: rects, thumbnail: read.thumbnail, images: read.images, slowPath: read.slowPath,
     };
   });

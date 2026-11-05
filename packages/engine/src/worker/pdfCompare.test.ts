@@ -66,3 +66,62 @@ test('Files without the PDF options, or a File with bytes, do not type-check', (
   };
   assert.equal(typeof never, 'function');
 });
+
+// ---------------------------------------------------------------- early page cards (Stage 6 Part E, decision 145)
+
+/** Three pages; `shift` moves page 1's line sideways, `extra` adds a page at the end. */
+const layoutPdf = (shift: number, extra: boolean) => buildPdf({ pages: [
+  ...['Deck', 'Steelwork', 'Joints'].map((title, k) => ({ texts: [
+    { text: title, x: 72, y: 740, size: 16 },
+    { text: `The ${title.toLowerCase()} was inspected over three days in early spring.`, x: 72 + (k === 0 ? shift : 0), y: 700 },
+  ] })),
+  ...(extra ? [{ texts: [{ text: 'Appendix', x: 72, y: 740, size: 16 }, { text: 'Temperatures stayed between eight and fourteen degrees.', x: 72, y: 700 }] }] : []),
+] });
+
+test('the page cards come first, before the pages are drawn; the whole result adds the Page layout changed card', async () => {
+  const events: string[] = [];
+  const outcome = await compareWithUnfinishedReaders({ name: 'old.pdf', bytes: layoutPdf(0, false) }, { name: 'new.pdf', bytes: layoutPdf(36, true) }, {}, {
+    pageEnvironment: env,
+    onEarlyResult: (early, pairs) => events.push(`early ${pairs}: ${early.changes.map((c) => c.label).join(', ')} | ${early.notices.join(', ')}`),
+    onPagePictures: (done, pairs) => events.push(`drawn ${done} of ${pairs}`),
+  });
+  assert.deepEqual(events, ['early 1: Page added | ', 'drawn 1 of 1']);
+  assert.deepEqual(outcome.kind === 'result' && outcome.changes.map((c) => c.label), ['Page added', 'Page layout changed']);
+});
+
+test('no early result when no page is drawn, and none says "No differences found" before it is checked', async () => {
+  const events: string[] = [];
+  const same = await compareWithUnfinishedReaders({ name: 'old.pdf', bytes: layoutPdf(0, false) }, { name: 'new.pdf', bytes: layoutPdf(0, true) }, {}, {
+    pageEnvironment: env, onEarlyResult: () => events.push('early'),
+  });
+  assert.equal(events.length, 0);
+  assert.deepEqual(same.kind === 'result' && same.changes.map((c) => c.label), ['Page added']);
+  const shifted = await compareWithUnfinishedReaders({ name: 'old.pdf', bytes: layoutPdf(0, false) }, { name: 'new.pdf', bytes: layoutPdf(36, false) }, {}, {
+    pageEnvironment: env, onEarlyResult: (early) => events.push(`early: ${early.changes.length} changes, ${early.notices.length} notices`),
+  });
+  assert.deepEqual(events, ['early: 0 changes, 0 notices']);
+  assert.deepEqual(shifted.kind === 'result' && shifted.changes.map((c) => c.label), ['Page layout changed']);
+});
+
+test('the client hands the early result and the picture progress on, then resolves with the whole result', async () => {
+  const result = (labels: string[]) => ({ kind: 'result' as const, changes: labels.map((label) => ({ type: 'Added', label, contentType: 'Page', significance: 'Major', location: { kind: 'page', page: 2 } })) as never, fileDetails: { old: { name: 'a.pdf', sizeBytes: 1, format: 'pdf' as const }, new: { name: 'b.pdf', sizeBytes: 1, format: 'pdf' as const } }, notices: [] });
+  const scripted: WorkerLike = {
+    onmessage: null, onerror: null, terminate() {},
+    postMessage(message: ToWorker) {
+      const send = (reply: FromWorker) => setTimeout(() => scripted.onmessage?.({ data: reply } as MessageEvent<FromWorker>));
+      send({ type: 'early', id: message.id, outcome: result(['Page added']), pairs: 2 });
+      send({ type: 'pictures-progress', id: message.id, done: 1, pairs: 2 });
+      send({ type: 'pictures-progress', id: message.id, done: 2, pairs: 2 });
+      send({ type: 'done', id: message.id, outcome: result(['Page added', 'Page layout changed']) });
+    },
+  };
+  const seen: string[] = [];
+  const client = new ComparisonWorker(() => scripted);
+  const outcome = await client.compare(file('old.pdf', 'Old words'), file('new.pdf', 'New words'), {}, () => {}, {
+    ...PDF_OPTIONS,
+    onEarly: (early, progress) => seen.push(`early ${early.changes.length} ${progress.done}/${progress.pairs}`),
+    onPictures: (progress) => seen.push(`${progress.done}/${progress.pairs}`),
+  });
+  assert.deepEqual(seen, ['early 1 0/2', '1/2', '2/2']);
+  assert.deepEqual(outcome.kind === 'result' && outcome.changes.map((c) => c.label), ['Page added', 'Page layout changed']);
+});

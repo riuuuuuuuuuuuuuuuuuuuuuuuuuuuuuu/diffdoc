@@ -44,16 +44,17 @@ const show = (shown: Shown) => render(<Result shown={shown} onBack={() => {}} />
 const panel = () => screen.queryByRole('region', { name: 'File details' });
 
 describe('notices (decisions 64 and 83)', () => {
-  it('a PDF result shows the pictures-and-layout notice', async () => {
-    show(await asFormat('pdf', [MESSAGES.pdfPicturesAndLayoutNotCompared], [2, 2]));
-    expect(screen.getByText("Pictures and page layout in PDF files aren't compared yet, so changes to them will not appear in this list.")).toBeTruthy();
+  it('a PDF result shows no pictures-and-layout notice any more (Stage 6 Part E)', async () => {
+    const { container } = show(await asFormat('pdf', [], [2, 2]));
+    expect(screen.queryByText(/Pictures and page layout in PDF files/)).toBeNull();
+    expect(container.querySelector('.info-notes')).toBeNull();
     expect(screen.queryByText(MESSAGES.pdfPagesWithoutText)).toBeNull();
   });
 
-  it('a PDF result with a page without text shows both PDF notices', async () => {
-    show(await asFormat('pdf', [MESSAGES.pdfPicturesAndLayoutNotCompared, MESSAGES.pdfPagesWithoutText], [2, 2]));
-    expect(screen.getByText(MESSAGES.pdfPicturesAndLayoutNotCompared)).toBeTruthy();
+  it('a PDF result with a page without text shows the no-text notice only', async () => {
+    const { container } = show(await asFormat('pdf', [MESSAGES.pdfPagesWithoutText], [2, 2]));
     expect(screen.getByText(MESSAGES.pdfPagesWithoutText)).toBeTruthy();
+    expect(container.querySelectorAll('.info-notes li').length).toBe(1);
   });
 
   it('TXT and Markdown results show no notice', async () => {
@@ -120,6 +121,42 @@ describe('File details panel (decision 84)', () => {
     const list = screen.getByRole('complementary', { name: 'Changes' }).querySelector('ol')!;
     expect(list.querySelectorAll('li')).toHaveLength(1);
     expect(list.contains(panel())).toBe(false);
+  });
+});
+
+describe('a PDF result so far, while its pages are drawn (Stage 6 Part E, decision 145)', () => {
+  it('shows the cards so far, their summary and the picture progress line; the whole result replaces it', async () => {
+    const base = await asFormat('pdf', [], [2, 2]);
+    const pending = { ...base, pending: { done: 1, pairs: 4 } };
+    const { container, rerender } = render(<Result shown={pending} onBack={() => {}} />);
+    expect(screen.getByText('1 change detected')).toBeTruthy();
+    expect(screen.getByText(MESSAGES.checkingPictures(1, 4))).toBeTruthy();
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('25');
+    // Select the card, then the whole result arrives with a card before it.
+    fireEvent.click(container.querySelector('[data-change="0"]')!);
+    const layout = { type: 'Modified', label: 'Page layout changed', contentType: 'Page', significance: 'Major', location: { kind: 'page', page: 1 } } as ChangeCard;
+    rerender(<Result shown={{ ...base, changes: [layout, ...base.changes] }} onBack={() => {}} />);
+    expect(screen.queryByText(MESSAGES.checkingPictures(1, 4))).toBeNull();
+    expect(screen.getByText('2 changes detected')).toBeTruthy();
+    expect(container.querySelector('.change--current')?.getAttribute('data-change')).toBe('1');
+  });
+
+  it('a page size card shows its sizes as one line under its location (decision 147); the count does not change', async () => {
+    const base = await asFormat('pdf', [], [2, 2]);
+    const size = { type: 'Modified', label: 'Page layout changed', contentType: 'Page', significance: 'Major', location: { kind: 'page', page: 1 },
+      oldValue: '595 × 842 pt', newValue: '612 × 792 pt', group: 'page-size' } as ChangeCard;
+    const { container } = show({ ...base, changes: [size] });
+    expect(container.querySelector('[data-change="0"] .change__detail')?.textContent).toBe('595 × 842 pt → 612 × 792 pt');
+    expect(screen.getByText('1 change detected')).toBeTruthy();
+  });
+
+  it('with no card so far: no tick, no "No differences found", the progress line instead', async () => {
+    const base = await asFormat('pdf', [], [2, 2]);
+    const { container } = show({ ...base, changes: [], notices: [], pending: { done: 0, pairs: 3 } });
+    expect(screen.getByText(MESSAGES.checkingPictures(0, 3))).toBeTruthy();
+    expect(screen.queryByText(MESSAGES.noDifferences)).toBeNull();
+    expect(container.querySelector('.nothing__icon')).toBeNull();
+    expect(MESSAGES.checkingPictures(1, 1)).toBe('Checking pictures and page layout: 1 of 1 page done');
   });
 });
 

@@ -9,7 +9,7 @@ import { boxesOf, openPageReader, readPdfPages, type PageFingerprint, type PageI
 import { nodeEnvironment } from '../readers/pdf/pdfjs-assets.node.ts';
 import type { Raster } from '../model/file.ts';
 import type { PagePairing } from './pages.ts';
-import { matchPageImages, pageImageCards, POSITION_TOLERANCE_PT, REDRAW_SCALE, type PageDrawer } from './pageImages.ts';
+import { matchPageImages, pagePictureCards, POSITION_TOLERANCE_PT, REDRAW_SCALE, type PageDrawer } from './pageImages.ts';
 
 const image = (x: number, y: number, width: number, height: number, hash = 'a'): PageImage =>
   ({ x, y, width, height, pixelWidth: 400, pixelHeight: 250, hash });
@@ -94,7 +94,7 @@ test('Float32 corners (Node 22) and Float16 corners (Chromium, Node 24+) give th
 // ---------------------------------------------------------------- cards
 
 const page = (number: number, images: PageImage[], text = 'Some words on the page'): PageFingerprint => ({
-  number, width: 595, height: 842, rotation: 0, text, textHash: '', bands: [], thumbnail: new Uint8Array(1024), images, slowPath: false,
+  number, width: 595, height: 842, rotation: 0, toDrawn: [1, 0, 0, -1, 0, 842], text, textHash: '', bands: [], thumbnail: new Uint8Array(1024), images, slowPath: false,
 });
 const pairing = (pairs: [number, number, boolean?][]): PagePairing => ({ pairs: pairs.map(([o, n, moved]) => ({ old: o, new: n, moved: !!moved })), added: [], removed: [] });
 
@@ -120,23 +120,23 @@ function drawer(pages: Record<string, Raster>, log: string[] = []): () => Promis
 
 test('areas inside one image box make one Image changed, located at its new page', async () => {
   const spots = [[100, 260], [200, 300], [300, 380], [150, 400]] as const;
-  const cards = await pageImageCards(pairing([[2, 3]]), [page(1, []), page(2, [image(72, 234.5, 300, 187.5, 'a')])],
+  const cards = await pagePictureCards(pairing([[2, 3]]), [page(1, []), page(2, [image(72, 234.5, 300, 187.5, 'a')])],
     [page(1, []), page(2, []), page(3, [image(72, 234.5, 300, 187.5, 'b')])], drawer({ 'old 2': drawn(), 'new 3': drawn(spots) }));
   assert.deepEqual(cards.map((c) => [c.label, c.location]), [['Image changed', { kind: 'page', page: 3 }]]);
 });
 
 test('different pixels that look the same at 150 dpi are no change; moved, they are Image moved', async () => {
   const pages = { 'old 1': drawn([[100, 260]]), 'new 1': drawn([[100, 260]]) };
-  const same = await pageImageCards(pairing([[1, 1]]), [page(1, [image(72, 234.5, 300, 187.5, 'a')])], [page(1, [image(72, 234.5, 300, 187.5, 'b')])], drawer(pages));
+  const same = await pagePictureCards(pairing([[1, 1]]), [page(1, [image(72, 234.5, 300, 187.5, 'a')])], [page(1, [image(72, 234.5, 300, 187.5, 'b')])], drawer(pages));
   assert.deepEqual(same, []);
-  const moved = await pageImageCards(pairing([[1, 1]]), [page(1, [image(72, 234.5, 300, 187.5, 'a')])], [page(1, [image(72, 244.5, 300, 187.5, 'b')])],
+  const moved = await pagePictureCards(pairing([[1, 1]]), [page(1, [image(72, 234.5, 300, 187.5, 'a')])], [page(1, [image(72, 244.5, 300, 187.5, 'b')])],
     drawer({ 'old 1': drawn([[100, 260]]), 'new 1': drawn([[100, 270]]) }));
   assert.deepEqual(moved.map((c) => c.label), ['Image moved']);
 });
 
 test('nothing is drawn unless a page has a suspect, and pages without text are left alone', async () => {
   const log: string[] = [];
-  const cards = await pageImageCards(pairing([[1, 1], [2, 2]]),
+  const cards = await pagePictureCards(pairing([[1, 1], [2, 2]]),
     [page(1, [image(72, 234.5, 300, 187.5, 'a')]), page(2, [image(0, 0, 595, 842, 'scan-a')], '')],
     [page(1, [image(72, 334.5, 300, 187.5, 'a'), image(72, 600, 50, 50, 'c')]), page(2, [image(0, 0, 595, 842, 'scan-b')], '')], drawer({}, log));
   assert.deepEqual(log, []);
@@ -144,7 +144,7 @@ test('nothing is drawn unless a page has a suspect, and pages without text are l
 });
 
 test('a removed image is located at its old page; a moved page\'s image cards at its new one', async () => {
-  const cards = await pageImageCards(pairing([[1, 1], [3, 2, true]]),
+  const cards = await pagePictureCards(pairing([[1, 1], [3, 2, true]]),
     [page(1, []), page(2, []), page(3, [image(72, 100, 50, 50, 'x'), image(200, 100, 50, 50, 'y')])],
     [page(1, []), page(2, [image(72, 300, 50, 50, 'x')])], drawer({}));
   assert.deepEqual(cards.map((c) => [c.label, c.location, c.oldLocation]), [

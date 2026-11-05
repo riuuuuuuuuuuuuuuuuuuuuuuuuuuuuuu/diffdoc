@@ -253,7 +253,9 @@ test('every PDF block is a plain paragraph, and PDF formatting is never reported
   const b = buildPdf({ pages: [{ texts: [{ text: 'Big title', x: 72, y: 760, size: 12 }, ...column(['Body text.'], 72, 700)] }] });
   const doc = await readPdf(a, 'a.pdf');
   assert.deepEqual(doc.story.map((s) => s.kind), ['paragraph', 'paragraph']);
-  assert.deepEqual((await compare(a, b)).changes, []);
+  // No Formatting changed or Style changed. Since Stage 6 Part E the page is drawn differently with the same words,
+  // which is one Page layout changed (decision 147), not a formatting card.
+  assert.deepEqual((await compare(a, b)).changes.map(brief), ['Page layout changed @ Page 1']);
 });
 
 // ---- Step 3: headers and footers (decision 75)
@@ -349,14 +351,14 @@ test('page numbers counting up are no change', async () => {
 
 // ---- Step 7: honest notices, as data (decision 77)
 
-test('notice flags: every PDF sets pictures-and-layout; a page with no text sets no-text; neither changes the count', async () => {
+test('notice flags: a page with no text sets no-text, which changes no count; pictures-and-layout is gone (Part E)', async () => {
   const a = pdf(page(['Text.']), { texts: [] });
   const b = pdf(page(['Text edited.']), { texts: [] });
   const outcome = await compare(a, b);
-  assert.deepEqual(outcome.notCompared, ['pdfPicturesAndLayout', 'pdfPagesWithoutText']);
+  assert.deepEqual(outcome.notCompared, ['pdfPagesWithoutText']);
   assert.deepEqual(summarize(outcome.changes), { total: 1, added: 0, removed: 0, modified: 1 });
   const plain = await compare(pdf(page(['Text.'])), pdf(page(['Other text.'])));
-  assert.deepEqual(plain.notCompared, ['pdfPicturesAndLayout']);
+  assert.equal(plain.notCompared, undefined);
 });
 
 // ---- Step 9: cancel
@@ -369,16 +371,16 @@ test('cancel stops a PDF comparison while it reads', async () => {
   await assert.rejects(pending, (e) => e instanceof Error && e.name === 'AbortError');
 });
 
-test('the two PDF notices (decision 83): pictures and layout always, no-text when a page has none; never on identical files or other formats', async () => {
+test('the PDF notice (decision 83): no-text when a page has none; never on identical files; the pictures-and-layout notice is gone (Part E)', async () => {
   const a = pdf(page(['Text.']), { texts: [] });
   const b = pdf(page(['Text edited.']), { texts: [] });
   const both = await compare(a, b);
-  assert.deepEqual(both.notices, [MESSAGES.pdfPicturesAndLayoutNotCompared, MESSAGES.pdfPagesWithoutText]);
+  assert.deepEqual(both.notices, [MESSAGES.pdfPagesWithoutText]);
   assert.equal(both.changes.length, 1);
   const nothing = await compare(pdf(page(['Same words.'])), buildPdf({ info: '/Producer (other)', pages: [page(['Same words.'])] }));
-  assert.deepEqual(nothing.notices, [MESSAGES.noDifferences, MESSAGES.pdfPicturesAndLayoutNotCompared]);
+  assert.deepEqual(nothing.notices, [MESSAGES.noDifferences]);
   const same = pdf(page(['Same.']), { texts: [] });
   assert.deepEqual((await compare(same, same)).notices, [MESSAGES.identical]);
-  assert.equal(MESSAGES.pdfPicturesAndLayoutNotCompared, "Pictures and page layout in PDF files aren't compared yet, so changes to them will not appear in this list.");
+  assert.equal('pdfPicturesAndLayoutNotCompared' in MESSAGES, false);
   assert.equal(MESSAGES.pdfPagesWithoutText, "Some pages in these files have no text to read, so they may be scans. Those pages aren't compared yet.");
 });

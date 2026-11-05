@@ -307,6 +307,10 @@ button.dropzone:disabled { cursor: progress; }
 
 .summary { display: flex; flex-wrap: wrap; gap: 0 4px; margin-top: 2px; color: var(--muted); font-size: 0.95rem; }
 /* Decision 64: what a Word result does not compare. Neutral: never red or yellow. */
+/* Stage 6 Part E: a PDF's pictures and layout still being checked, under the summary. */
+.pending { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-width: 420px; color: var(--muted); font-size: 0.85rem; }
+.pending .progress__track { height: 6px; }
+.nothing .pending { margin: 0 auto 12px; text-align: center; }
 .info-notes { margin: 6px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 0.85rem; }
 .info-notes li { display: flex; gap: 6px; align-items: flex-start; margin-top: 2px; }
 .info-notes svg { flex: none; margin-top: 2px; }

@@ -112,6 +112,7 @@ export async function handleRequest(
   }
   releaseKept();
   let lastSent = -Infinity;
+  let lastPictures = -Infinity;
   let docs: [DocumentModel, DocumentModel] | undefined;
   let pictures: PictureInfo | undefined;
   try {
@@ -150,6 +151,17 @@ export async function handleRequest(
           post({ type: 'progress', id, fraction });
         },
         onDocuments: (oldDoc, newDoc) => { docs = [oldDoc, newDoc]; },
+        // Decision 145 (Part E): the page cards before the pages are drawn, laid out as the whole result will be.
+        onEarlyResult: (early, pairs) => {
+          const view = docs && buildWordView(docs[0], docs[1], early.changes, request.options);
+          post({ type: 'early', id, outcome: early, ...(view ? { view } : {}), pairs });
+        },
+        onPagePictures: (done, pairs) => {
+          const now = Date.now();
+          if (done < pairs && now - lastPictures < PROGRESS_INTERVAL_MS) return;
+          lastPictures = now;
+          post({ type: 'pictures-progress', id, done, pairs });
+        },
         onPictures: (oldPicture, newPicture, comparison) => {
           const upright = uprightPictures(oldPicture, newPicture, oldFile.bytes, newFile.bytes);
           pictures = { ...pictureInfo(oldPicture, newPicture, comparison), ...(upright ? { upright } : {}) };

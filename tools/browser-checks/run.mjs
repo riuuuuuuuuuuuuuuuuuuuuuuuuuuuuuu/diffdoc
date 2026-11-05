@@ -63,7 +63,11 @@ for (const job of jobs) {
     console.log(`${pair}: cancel shown after ${Date.now() - t} ms`);
   }
   await page.waitForSelector('main.results, [role=alert]', { timeout: 60000 });
+  // A PDF's result so far shows while its pages are drawn (Stage 6 Part E): read the whole result, after it.
+  const early = await page.locator('.pending').count() > 0;
+  if (early) await page.waitForSelector('.pending', { state: 'detached', timeout: 600000 });
   await page.waitForTimeout(400);
+  if (early) console.log(`${pair}: the result so far showed first, with its picture progress line`);
   const name = `${pair}-${label}`;
   await page.screenshot({ path: join(out, `${name}.png`), fullPage: true });
   const text = async (sel) => (await page.locator(sel).allTextContents()).map((s) => s.trim()).filter(Boolean);

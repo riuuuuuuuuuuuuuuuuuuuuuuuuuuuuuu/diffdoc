@@ -52,3 +52,50 @@ describe('Home: a comparison that failed inside the engine', () => {
     expect(screen.queryByText(/Out of memory/)).toBeNull();
   });
 });
+
+describe('Home: a PDF pair whose pages are drawn as pictures (Stage 6 Part E, decision 145)', () => {
+  it('shows the result so far with its picture progress, then the whole result in its place', async () => {
+    const early = { kind: 'result', changes: [], fileDetails: {}, notices: [] };
+    const whole = { kind: 'result', changes: [], fileDetails: {}, notices: [MESSAGES.noDifferences] };
+    compare.mockImplementationOnce(async (...args: unknown[]) => {
+      const pdf = args[4] as { onEarly: (r: unknown, p: unknown) => void; onPictures: (p: unknown) => void };
+      pdf.onEarly(early, { done: 0, pairs: 2 });
+      pdf.onPictures({ done: 1, pairs: 2 });
+      return whole as never;
+    });
+    const shown: [unknown, unknown][] = [];
+    const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
+    render(<Home files={files} setFiles={() => {}} onResult={(r, replaces) => shown.push([r, replaces])} />);
+    fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
+    await waitFor(() => expect(shown).toHaveLength(3));
+    expect(shown[0]).toEqual([{ ...early, pending: { done: 0, pairs: 2 } }, undefined]);
+    expect(shown[1]).toEqual([{ ...early, pending: { done: 1, pairs: 2 } }, shown[0]![0]]);
+    expect(shown[2]![0]).toBe(whole);
+    expect(shown[2]![1]).toBe(shown[1]![0]);
+  });
+
+  it('a failure after the result so far was shown goes back with the section 8 message; a cancel (the user left) does nothing', async () => {
+    const early = { kind: 'result', changes: [], fileDetails: {}, notices: [] };
+    for (const [outcome, expected] of [[{ kind: 'failed', error: 'x' }, [{ message: MESSAGES.unsafe }]], [{ kind: 'cancelled' }, []]] as const) {
+      compare.mockImplementationOnce(async (...args: unknown[]) => {
+        (args[4] as { onEarly: (r: unknown, p: unknown) => void }).onEarly(early, { done: 0, pairs: 1 });
+        return outcome as never;
+      });
+      const stopped: unknown[] = [];
+      const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
+      const { unmount } = render(<Home files={files} setFiles={() => {}} onResult={() => {}} onStopped={(why) => stopped.push(why)} />);
+      fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
+      await waitFor(() => expect(compare).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(stopped).toEqual(expected);
+      unmount();
+      compare.mockClear();
+    }
+  });
+
+  it('opens with the message of a comparison that stopped after its result so far', async () => {
+    const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
+    render(<Home files={files} setFiles={() => {}} onResult={() => {}} stopped={{ message: MESSAGES.unsafe }} />);
+    expect(screen.getByRole('alert').textContent).toBe(MESSAGES.unsafe);
+  });
+});

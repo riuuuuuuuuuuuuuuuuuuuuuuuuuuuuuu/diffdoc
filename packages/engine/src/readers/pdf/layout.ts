@@ -333,9 +333,9 @@ export function toDocument(pdf: PdfText, name: string, sizeBytes: number): Docum
     return hf ? [hf] : [];
   };
   const pages: PageInfo[] = pdf.pages.map((p) => ({ number: p.number, size: { width: p.width, height: p.height }, scanned: p.lines.length === 0 }));
-  // Decision 77: what a PDF result does not compare yet. Data only; the screen words them as decision 83 says.
-  const notCompared: ('pdfPicturesAndLayout' | 'pdfPagesWithoutText')[] = ['pdfPicturesAndLayout'];
-  if (pdf.pages.some((p) => p.lines.length === 0)) notCompared.push('pdfPagesWithoutText');
+  // Decision 77: what a PDF result does not compare yet. Data only; the screen words it as decision 83 says. The
+  // pictures-and-layout flag was removed in Stage 6 Part E, when pictures and page layout came to be compared.
+  const notCompared: 'pdfPagesWithoutText'[] = pdf.pages.some((p) => p.lines.length === 0) ? ['pdfPagesWithoutText'] : [];
   return {
     kind: 'document', format: 'pdf',
     details: { name, sizeBytes, format: 'pdf', pageCount: pdf.pageCount },

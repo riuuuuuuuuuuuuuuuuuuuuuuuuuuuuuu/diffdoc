@@ -2,7 +2,7 @@
 
 import type { Raster } from '../model/file.ts';
 import type { CompareOptions } from '../compare/options.ts';
-import type { ComparisonOutcome } from '../model/result.ts';
+import type { ComparisonOutcome, ComparisonResult } from '../model/result.ts';
 import type { RefusalMessage } from '../model/messages.ts';
 import type { PageFingerprint } from '../readers/pdf/pages.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
@@ -80,5 +80,13 @@ export type FromWorker =
   /** Pages of one file read so far ("Reading page N of M", MESSAGES.readingPage): a `pages` request, or a `compare` request with PDF Blobs. */
   | { readonly type: 'pages-progress'; readonly id: number; readonly file: 'old' | 'new'; readonly page: number; readonly pages: number }
   | { readonly type: 'pages'; readonly id: number; readonly outcome: PagesOutcome }
+  /**
+   * A PDF pair's result so far, before its pages are drawn and compared as pictures (Stage 6 Part E, decision 145):
+   * the page cards and everything else, no image or Page layout changed card yet. `pairs`: how many page pairs will
+   * be drawn. `done` follows with the whole result.
+   */
+  | { readonly type: 'early'; readonly id: number; readonly outcome: ComparisonResult; readonly view?: DocumentView | WordView; readonly pairs: number }
+  /** Page pairs drawn and compared so far, after `early` (MESSAGES.checkingPictures). */
+  | { readonly type: 'pictures-progress'; readonly id: number; readonly done: number; readonly pairs: number }
   /** Something broke inside the engine. Not a section 8 message; the page decides what to show. */
   | { readonly type: 'failed'; readonly id: number; readonly error: string };

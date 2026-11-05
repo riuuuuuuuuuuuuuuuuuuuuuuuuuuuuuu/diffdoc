@@ -46,11 +46,6 @@ export const MESSAGES = {
    * Stage 6, when pictures inside Word files are compared.
    */
   wordPicturesNotCompared: "Pictures inside Word files aren't compared yet, so a changed picture will not appear in this list.",
-  /**
-   * Decision 83: shown on every PDF result. TEMPORARY: removed in Stage 6, when
-   * pictures and page layout in PDF files are compared.
-   */
-  pdfPicturesAndLayoutNotCompared: "Pictures and page layout in PDF files aren't compared yet, so changes to them will not appear in this list.",
   /** Decision 83: shown when a page of either PDF has no text. TEMPORARY: removed in Stage 7, when scans are read. */
   pdfPagesWithoutText: 'Some pages in these files have no text to read, so they may be scans. Those pages aren\'t compared yet.',
   /** Decision 64: shown on Word results with notes, comments or text boxes, which are never compared (decision 52). */
@@ -73,6 +68,11 @@ export const MESSAGES = {
   /** Stage 6 decision 145: the progress line while a PDF pair's pages are read. Not a refusal. */
   readingPage: (page: number, pages: number, file: 'old' | 'new') => `Reading page ${page} of ${pages} (${file} file)` as const,
   /**
+   * Stage 6 Part E, decisions 145 and 147: the progress line on the result screen while a PDF pair's pages are drawn
+   * and compared as pictures, after the page cards are shown. Not a refusal; gone when the result is complete.
+   */
+  checkingPictures: (done: number, pages: number) => `Checking pictures and page layout: ${done} of ${pages} ${pages === 1 ? 'page' : 'pages'} done` as const,
+  /**
    * TEMPORARY, not a section 8 message (SPEC "Stage 3 decisions"). Shown for a
    * pair the front desk accepts but no stage reads yet. Delete it with the last
    * entry of NOT_BUILT_YET in compare.ts (Stage 6).
@@ -91,4 +91,4 @@ export type RefusalMessage = MessageText<
 >;
 
 /** Shown alongside a result. */
-export type NoticeMessage = MessageText<'identical' | 'noDifferences' | 'reducedSize' | 'animatedFirstFrame' | 'scanned' | 'wordPicturesNotCompared' | 'wordNotesNotCompared' | 'pdfPicturesAndLayoutNotCompared' | 'pdfPagesWithoutText'>;
+export type NoticeMessage = MessageText<'identical' | 'noDifferences' | 'reducedSize' | 'animatedFirstFrame' | 'scanned' | 'wordPicturesNotCompared' | 'wordNotesNotCompared' | 'pdfPagesWithoutText'>;

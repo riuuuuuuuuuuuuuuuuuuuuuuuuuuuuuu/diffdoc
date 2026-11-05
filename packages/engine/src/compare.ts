@@ -17,7 +17,7 @@ import type { DocumentModel } from './model/document.ts';
 import { compareText } from './compare/text.ts';
 import { pageCards, pairPages, type PagePairing } from './compare/pages.ts';
 import { openPageReader, readPdfPages, type PageEnvironment, type PageFingerprint, type PageReader } from './readers/pdf/pages.ts';
-import { pageImageCards, REDRAW_SCALE, type PageDrawer } from './compare/pageImages.ts';
+import { pagePictureCards, REDRAW_SCALE, type PageDrawer } from './compare/pageImages.ts';
 import { compareProperties } from './compare/properties.ts';
 import { compareHeadersFooters } from './compare/headers.ts';
 import { comparePictureFacts } from './compare/picture.ts';
@@ -55,6 +55,14 @@ export interface CompareHooks {
   readonly pdfPages?: { readonly old: readonly PageFingerprint[]; readonly new: readonly PageFingerprint[] };
   /** Where pdf.js finds its fonts and fallbacks when the pages are read here (Node: pdfjs-assets.node.ts). */
   readonly pageEnvironment?: PageEnvironment;
+  /**
+   * A PDF pair with pages to draw (Stage 6 Part E, SPEC decision 145): called before they are drawn, with the result
+   * so far (the page cards, the story, headers, footers and properties; no image or Page layout changed card yet,
+   * and no "No differences found") and the number of page pairs to draw. The final result comes when they are done.
+   */
+  readonly onEarlyResult?: (result: ComparisonResult, pairsToDraw: number) => void;
+  /** After each page pair is drawn and compared (Part E): how many of them are done. */
+  readonly onPagePictures?: (done: number, pairs: number) => void;
 }
 
 /** Without a page environment, pdf.js finds no standard fonts: text is read the same, drawings use its fallback font. */
@@ -87,11 +95,13 @@ async function pdfPagePairing(
 }
 
 /**
- * The image cards of a PDF pair's paired pages (Stage 6 Part D). Both files are opened again here only when a page
- * has an image to compare as a picture, and closed before this returns.
+ * The image cards (Stage 6 Part D) and Page layout changed cards (Part E) of a PDF pair's paired pages. Both files are
+ * opened again here only when a page must be drawn, and closed before this returns. `story` holds the cards already
+ * found, which stop a page's layout card.
  */
-async function pdfImageCards(
-  oldFile: InputFile, newFile: InputFile, paired: { pairing: PagePairing; pages: PdfPages }, options: CompareOptions, hooks: CompareHooks,
+async function pdfPictureCards(
+  oldFile: InputFile, newFile: InputFile, paired: { pairing: PagePairing; pages: PdfPages }, story: readonly ChangeCard[],
+  options: CompareOptions, hooks: CompareHooks, onPlan: (pairs: number) => void,
 ): Promise<ChangeCard[] | Refusal> {
   const env = hooks.pageEnvironment ?? NO_ASSETS;
   const readers: Partial<Record<'old' | 'new', Promise<PageReader>>> = {};
@@ -99,9 +109,12 @@ async function pdfImageCards(
   let side: 'old' | 'new' = 'old'; // the file being drawn, named if it is refused
   const drawer: PageDrawer = { draw: async (s, page) => { side = s; return (await open(s)).draw(page, REDRAW_SCALE); } };
   try {
-    return await pageImageCards(paired.pairing, paired.pages.old, paired.pages.new, async () => drawer, {
+    return await pagePictureCards(paired.pairing, paired.pages.old, paired.pages.new, async () => drawer, {
       ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}),
       checkCancel: () => hooks.signal?.throwIfAborted(),
+      otherCards: story,
+      onPlan,
+      ...(hooks.onPagePictures ? { onPair: hooks.onPagePictures } : {}),
     });
   } catch (error) {
     if (error instanceof ReadRefusal) return { kind: 'refused', file: side, message: error.refusal };
@@ -222,42 +235,43 @@ async function run(
   progress(0.2);
 
   // Whole-file property changes come first, then headers and footers, then pages, then the story in reading order,
-  // with a PDF's image cards among it by page (Stage 6 Part D).
+  // with a PDF's image and Page layout changed cards among it by page (Stage 6 Parts D and E).
   const story = compareText(oldDoc, newDoc, options, (f) => progress(0.2 + 0.7 * f), undefined, pairing);
-  const images = paired ? await pdfImageCards(oldFile, newFile, paired, options, hooks) : [];
-  if ('kind' in images) return images;
-  progress(1);
-  const changes = [
+  const before = [
     ...compareProperties(oldDoc, newDoc),
     ...compareHeadersFooters(oldDoc, newDoc, options),
     ...(pairing ? pageCards(pairing, oldDoc.story, newDoc.story) : []),
-    ...byPage(story, images),
   ];
-  const notices: NoticeMessage[] = [];
   // Decisions 64 and 77: what either file has that is not compared. Never a change, never counted.
   const notCompared = new Set([...(oldDoc.notCompared ?? []), ...(newDoc.notCompared ?? [])]);
-  if (identical) notices.push(MESSAGES.identical);
-  else {
-    if (changes.length === 0) notices.push(MESSAGES.noDifferences);
-    if (notCompared.has('pictures')) notices.push(MESSAGES.wordPicturesNotCompared);
-    if (notCompared.has('notes')) notices.push(MESSAGES.wordNotesNotCompared);
-    if (notCompared.has('pdfPicturesAndLayout')) notices.push(MESSAGES.pdfPicturesAndLayoutNotCompared);
-    if (notCompared.has('pdfPagesWithoutText')) notices.push(MESSAGES.pdfPagesWithoutText);
-  }
-  // PDF only, for now: the flags themselves, kept as data for the Stage 9 exports (the notices above are the words).
+  // PDF only, for now: the flags themselves, kept as data for the Stage 9 exports (the notices are the words).
   const pdfFlags = [...notCompared].filter((f) => f.startsWith('pdf'));
-  return {
-    kind: 'result',
-    changes,
-    fileDetails: { old: oldDoc.details, new: newDoc.details },
-    notices,
-    ...(pdfFlags.length && !identical ? { notCompared: pdfFlags } : {}),
+  /** `checked`: every card is in; only then may it say "No differences found." */
+  const resultFor = (changes: ChangeCard[], checked: boolean): ComparisonResult => {
+    const notices: NoticeMessage[] = [];
+    if (identical) notices.push(MESSAGES.identical);
+    else {
+      if (changes.length === 0 && checked) notices.push(MESSAGES.noDifferences);
+      if (notCompared.has('pictures')) notices.push(MESSAGES.wordPicturesNotCompared);
+      if (notCompared.has('notes')) notices.push(MESSAGES.wordNotesNotCompared);
+      if (notCompared.has('pdfPagesWithoutText')) notices.push(MESSAGES.pdfPagesWithoutText);
+    }
+    return {
+      kind: 'result', changes, fileDetails: { old: oldDoc.details, new: newDoc.details }, notices,
+      ...(pdfFlags.length && !identical ? { notCompared: pdfFlags } : {}),
+    };
   };
+  // Decision 145: the page cards (and everything else found so far) are shown before the pages are drawn.
+  const early = (pairs: number) => { if (pairs > 0) hooks.onEarlyResult?.(resultFor([...before, ...story], false), pairs); };
+  const pictures = paired ? await pdfPictureCards(oldFile, newFile, paired, story, options, hooks, early) : [];
+  if ('kind' in pictures) return pictures;
+  progress(1);
+  return resultFor([...before, ...byPage(story, pictures)], true);
 }
 
 /**
- * Image cards put among the story's cards: each before the first story card on a later page. A story card located
- * otherwise keeps its place.
+ * Image and Page layout changed cards put among the story's cards: each before the first story card on a later page.
+ * A story card located otherwise keeps its place.
  */
 function byPage(story: readonly ChangeCard[], images: readonly ChangeCard[]): ChangeCard[] {
   if (!images.length) return [...story];

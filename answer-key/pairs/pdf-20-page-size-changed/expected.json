@@ -1,0 +1,48 @@
+{
+  "id": "pdf-20-page-size-changed",
+  "category": "PDF",
+  "specRow": "Page size changed",
+  "tests": "Layout",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 1895
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 1895
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Page layout changed",
+      "contentType": "Page",
+      "location": "Page 1",
+      "oldValue": "595 × 842 pt",
+      "newValue": "612 × 792 pt"
+    },
+    {
+      "type": "Modified",
+      "label": "Page layout changed",
+      "contentType": "Page",
+      "location": "Page 2",
+      "oldValue": "595 × 842 pt",
+      "newValue": "612 × 792 pt"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
+  "notes": [
+    "Two pages, A4 (595 x 842 pt) in the old file and US Letter (612 x 792 pt) in the new. The words, fonts and line breaks are the same, written at the same points from the bottom left of the page. One Page layout changed per page, as SPEC Stage 6 decision 134 (plan decision 4) gives one card per page; each card carries the drawn page size in whole points, old and new, and the cards share one group (decision 147, owner decision 2026-11-05). The headings differ page to page, so none is a header on the shorter page (decision 75)."
+  ],
+  "decisions": []
+}

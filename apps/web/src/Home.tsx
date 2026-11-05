@@ -37,6 +37,9 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
+/** Why a comparison stopped: an engine MESSAGES string, and the file it is about. */
+export interface Stopped { readonly message: string; readonly file?: Side | 'both' }
+
 type Phase =
   | { readonly kind: 'idle' }
   | { readonly kind: 'reading' }
@@ -111,12 +114,17 @@ function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
   );
 }
 
-export function Home({ files, setFiles, onResult }: {
+export function Home({ files, setFiles, onResult, onStopped, stopped }: {
   files: ChosenFiles;
   setFiles: (update: (files: ChosenFiles) => ChosenFiles) => void;
-  onResult: (result: Shown) => void;
+  /** `replaces`: the result this one updates (a PDF's result so far, Stage 6 Part E); see App. */
+  onResult: (result: Shown, replaces?: Shown) => void;
+  /** A PDF comparison stopped after its result so far was shown: back here, with the message. */
+  onStopped?: (why: Stopped, replaces: Shown) => void;
+  /** Shown when this screen opens: why the last comparison stopped. */
+  stopped?: Stopped | undefined;
 }) {
-  const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+  const [phase, setPhase] = useState<Phase>(stopped ? { kind: 'stopped', ...stopped } : { kind: 'idle' });
   const compareButton = useRef<HTMLButtonElement>(null);
   const busy = phase.kind === 'comparing' || phase.kind === 'reading';
   const ready = files.old !== undefined && files.new !== undefined && !busy;
@@ -140,18 +148,28 @@ export function Home({ files, setFiles, onResult }: {
 
   /**
    * A PDF pair (Stage 6 Part C2): the Files go to the worker, whose page workers read the pages first ("Reading
-   * page N of M"), then the text is compared. The bar gives the page reading PAGE_SHARE of its length.
+   * page N of M"), then the text is compared. The bar gives the page reading PAGE_SHARE of its length. When pages
+   * must be drawn as pictures (Part E, decision 145), the result so far is shown first, with its picture progress
+   * (`shown.pending`), and the whole result replaces it. `early.current` is the result so far on screen.
    */
-  const comparePdf = (oldFile: Chosen, newFile: Chosen) => {
+  const comparePdf = (oldFile: Chosen, newFile: Chosen, early: { current: Shown | undefined }) => {
     const seen: PagesSeen = {};
     const onPages = ({ file, page, pages: of }: PagesProgress) => {
       seen[file] = { page, pages: of };
       setPhase((p) => (p.kind === 'comparing'
         ? { kind: 'comparing', fraction: pagesFraction(seen, p.fraction), reading: MESSAGES.readingPage(page, of, file) } : p));
     };
+    const showSoFar = (next: Shown) => {
+      onResult(next, early.current);
+      early.current = next;
+    };
     return comparer.compare({ name: oldFile.input.name, blob: oldFile.file }, { name: newFile.input.name, blob: newFile.file }, {},
       (fraction) => setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction: PAGE_SHARE + (1 - PAGE_SHARE) * fraction } : p)),
-      { assetBase: PDFJS_ASSETS, onPages });
+      {
+        assetBase: PDFJS_ASSETS, onPages,
+        onEarly: (result, pending) => showSoFar({ ...result, pending }),
+        onPictures: (pending) => { if (early.current) showSoFar({ ...early.current, pending }); },
+      });
   };
 
   const compare = async () => {
@@ -164,11 +182,19 @@ export function Home({ files, setFiles, onResult }: {
       return;
     }
     setPhase({ kind: 'comparing', fraction: 0 });
+    const early: { current: Shown | undefined } = { current: undefined };
     // Identical PDFs take the normal path: no page workers, nothing to read page by page (Part C2 round 3).
     const outcome = checked.old === 'pdf' && checked.new === 'pdf' && !sameBytes(oldFile.input.bytes, newFile.input.bytes)
-      ? await comparePdf(oldFile, newFile)
+      ? await comparePdf(oldFile, newFile, early)
       : await comparer.compare(oldFile.input, newFile.input, {}, (fraction) =>
         setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction } : p)));
+    if (early.current) {
+      // The result so far is on screen (Part E): the whole result replaces it. Cancelled means the user left it.
+      if (outcome.kind === 'result') onResult(outcome, early.current);
+      else if (outcome.kind === 'refused') onStopped?.({ message: outcome.message, file: outcome.file }, early.current);
+      else if (outcome.kind === 'failed') onStopped?.({ message: MESSAGES.unsafe }, early.current);
+      return;
+    }
     switch (outcome.kind) {
       case 'result':
         setPhase({ kind: 'idle' });

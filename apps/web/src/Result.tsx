@@ -6,14 +6,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, summarize, summaryLine,
-  type ChangeCard, type Raster, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
+  type ChangeCard, type PicturesProgress, type Raster, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
 import { canvasRatioMove } from './pictureGeometry.ts';
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, RedlineIcon, ShieldIcon, SliderIcon } from './icons.tsx';
 
-export type Shown = Extract<RunOutcome, { kind: 'result' }>;
+/**
+ * A result on screen. `pending`: a PDF's result so far, while its pages are still drawn and compared as pictures
+ * (Stage 6 Part E, decision 145); the whole result replaces it.
+ */
+export type Shown = Extract<RunOutcome, { kind: 'result' }> & { readonly pending?: PicturesProgress };
 
 /** The two files as pictures, from blob URLs of the user's own files (Part F1). Made by the page's owner, which also releases them (PRV-6). */
 export interface PictureSources { readonly old: PictureSource; readonly new: PictureSource }
@@ -57,6 +61,8 @@ export function amount(card: ChangeCard): string | undefined {
   if (card.label === 'Image scaled') return `${card.detail.percent}%`;
   if (card.label === 'Image rotated') return `${card.detail.degrees}° ${card.detail.direction}`;
   if (card.label === 'Dimensions changed') return card.oldValue && card.newValue ? `${card.oldValue} → ${card.newValue}` : undefined;
+  // A PDF page's new size (SPEC decision 147): "595 × 842 pt → 612 × 792 pt". Display only.
+  if (card.label === 'Page layout changed') return card.oldValue && card.newValue ? `${card.oldValue} → ${card.newValue}` : undefined;
   return undefined;
 }
 
@@ -104,8 +110,27 @@ function Crops({ card }: { card: AreaCard }) {
 /** Notices that say what is not compared (decisions 64 and 83): shown as quiet information, apart from the other messages. */
 const INFO_NOTICES: ReadonlySet<string> = new Set([
   MESSAGES.wordPicturesNotCompared, MESSAGES.wordNotesNotCompared,
-  MESSAGES.pdfPicturesAndLayoutNotCompared, MESSAGES.pdfPagesWithoutText, // decision 83
+  MESSAGES.pdfPagesWithoutText, // decision 83
 ]);
+
+/**
+ * The progress line while a PDF's pages are drawn and compared as pictures (Stage 6 Part E, decision 145): the cards
+ * so far are shown, and the image and Page layout changed cards join when this is done.
+ */
+function PicturesPending({ progress }: { progress: PicturesProgress }) {
+  const percent = progress.pairs ? Math.round((100 * progress.done) / progress.pairs) : 0;
+  return (
+    <div className="pending" role="status">
+      <span id="pending-label" className="pending__label">{MESSAGES.checkingPictures(progress.done, progress.pairs)}</span>
+      <div className="progress__track" role="progressbar" aria-labelledby="pending-label" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+        <div className="progress__fill" style={{ width: `${percent}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** The same card in a new list: what a selection follows when a PDF's whole result replaces its result so far. */
+const sameCard = (a: ChangeCard, b: ChangeCard) => JSON.stringify(a) === JSON.stringify(b);
 
 const lineName = (line: number) => formatLocation({ kind: 'line', line });
 
@@ -476,6 +501,17 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const heading = useRef<HTMLHeadingElement>(null);
 
+  // A PDF's whole result replaced its result so far (Part E): the selected card keeps its selection, at its new place.
+  const before = useRef(changes);
+  useEffect(() => {
+    const old = before.current;
+    before.current = changes;
+    if (old === changes || current === undefined) return;
+    const card = old[current];
+    const at = card ? changes.findIndex((c) => sameCard(c, card)) : -1;
+    setCurrent(at < 0 ? undefined : at);
+  }, [changes]);
+
   // The screen changed under a keyboard or screen reader user: start them at the top. The page too: the
   // scroll position of the screen before (a long upload screen on a phone) must not carry over.
   useEffect(() => {
@@ -564,6 +600,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
           <h1 ref={heading} tabIndex={-1}>{shown.fileDetails.new.name}</h1>
           {changes.length > 0 && <Summary changes={changes} />}
           {changes.length > 0 && infoLines}
+          {changes.length > 0 && shown.pending && <PicturesPending progress={shown.pending} />}
         </div>
         <p className="device-note"><ShieldIcon /> Processed on your device</p>
       </div>
@@ -572,8 +609,9 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
 
       {changes.length === 0 ? (
         // RES-5. The engine says which: identical bytes, or no differences.
-        <section className="nothing" role="status">
-          <span className="nothing__icon"><CheckIcon /></span>
+        <section className="nothing" role={shown.pending ? undefined : 'status'}>
+          {/* Nothing found so far, pages still drawn (Part E): no tick until every page is checked. */}
+          {shown.pending ? <PicturesPending progress={shown.pending} /> : <span className="nothing__icon"><CheckIcon /></span>}
           {/* Only the engine's own verdict: a result it has not checked in full never reads "No differences found." */}
           {verdict && <h2>{verdict}</h2>}
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>

@@ -1,8 +1,8 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 88,
+  "pairCount": 89,
   "kinds": {
-    "find-it": 64,
+    "find-it": 65,
     "leave-alone": 15,
     "safety": 9
   },
@@ -306,6 +306,16 @@
       "new": "pairs/pdf-07-layout-shifted/new.pdf",
       "expected": "pairs/pdf-07-layout-shifted/expected.json",
       "changeCount": 1
+    },
+    {
+      "id": "pdf-20-page-size-changed",
+      "category": "PDF",
+      "specRow": "Page size changed",
+      "kind": "find-it",
+      "old": "pairs/pdf-20-page-size-changed/old.pdf",
+      "new": "pairs/pdf-20-page-size-changed/new.pdf",
+      "expected": "pairs/pdf-20-page-size-changed/expected.json",
+      "changeCount": 2
     },
     {
       "id": "pdf-08-header-footer-edited",

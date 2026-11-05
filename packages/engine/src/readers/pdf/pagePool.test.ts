@@ -103,7 +103,7 @@ test('the first, middle and last pages of each file choose the worker count, and
       open: async () => ({ pageCount: 9, optionsKey: 'same' }),
       read: async (side, page) => {
         reads.push(`${side} ${page}`);
-        return { number: page, width: 612, height: 792, rotation: 0, items: [], thumbnail: new Uint8Array(1024), images: [], slowPath: false, largestImageBytes: large[side] === page ? LARGE_IMAGE_BYTES : 0 };
+        return { number: page, width: 612, height: 792, rotation: 0, toDrawn: [1, 0, 0, -1, 0, 792], items: [], thumbnail: new Uint8Array(1024), images: [], slowPath: false, largestImageBytes: large[side] === page ? LARGE_IMAGE_BYTES : 0 };
       },
       close: async () => {},
       terminate: () => {},

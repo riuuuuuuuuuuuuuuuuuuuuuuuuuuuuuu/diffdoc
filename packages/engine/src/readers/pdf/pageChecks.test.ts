@@ -78,7 +78,7 @@ test('the character cap: a pair over it stops early with the text reader\'s mess
 test('a cancel during the last sampled page: no port is made after the pool stopped, every port is terminated', async () => {
   let made = 0;
   let terminated = 0;
-  const empty = (page: number): PageRead => ({ number: page, width: 612, height: 792, rotation: 0, items: [], thumbnail: new Uint8Array(1024), images: [], slowPath: false, largestImageBytes: 0 });
+  const empty = (page: number): PageRead => ({ number: page, width: 612, height: 792, rotation: 0, toDrawn: [1, 0, 0, -1, 0, 792], items: [], thumbnail: new Uint8Array(1024), images: [], slowPath: false, largestImageBytes: 0 });
   const createPort = (): PagePort => {
     made++;
     return {

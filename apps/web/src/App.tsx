@@ -1,6 +1,6 @@
 // The two screens from docs/mockup.jpg: home and results.
-import { useEffect, useState, type ReactNode } from 'react';
-import { Home, type ChosenFiles } from './Home.tsx';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Home, type ChosenFiles, type Stopped } from './Home.tsx';
 import { Result, type Shown } from './Result.tsx';
 import { usePictureSources } from './pictureSources.ts';
 import { comparer } from './comparer.ts';
@@ -43,12 +43,33 @@ const NO_FILES: ChosenFiles = { old: undefined, new: undefined };
 export function App() {
   const [files, setFiles] = useState<ChosenFiles>(NO_FILES);
   const [result, setResult] = useState<Shown | undefined>(undefined);
+  /** Why a comparison stopped after its result screen was shown (a PDF failing while its pages were drawn). */
+  const [stopped, setStopped] = useState<Stopped | undefined>(undefined);
+  const shownNow = useRef(result);
+  shownNow.current = result;
   const pictures = usePictureSources(result, files);
 
-  // PRV-6: closing the result lets go of what the image slider kept in the worker.
+  // PRV-6: closing the result lets go of what the image slider kept in the worker. A PDF whose pages are still
+  // drawn (Stage 6 Part E) is stopped: the user left its result.
   useEffect(() => {
-    if (!result) comparer.release();
+    if (result) return;
+    comparer.cancel();
+    comparer.release();
   }, [result]);
+
+  /**
+   * Shows a result. `replaces`: the result it updates (a PDF's result so far, Stage 6 Part E), shown only while that
+   * one still is, so a result the user has left never comes back.
+   */
+  const show = (next: Shown, replaces?: Shown) => {
+    setStopped(undefined);
+    setResult((now) => (replaces === undefined || now === replaces ? next : now));
+  };
+  const stop = (why: Stopped, replaces: Shown) => {
+    if (shownNow.current !== replaces) return;
+    setStopped(why);
+    setResult(undefined);
+  };
 
   // A file dropped beside the upload boxes must not make the browser open it and lose the page.
   useEffect(() => {
@@ -73,7 +94,7 @@ export function App() {
           <a className="pill" href="#about">About</a>
           <a className="pill" href="#privacy">Privacy</a>
         </Topbar>
-        <Home files={files} setFiles={(update) => setFiles(update)} onResult={setResult} />
+        <Home files={files} setFiles={(update) => setFiles(update)} onResult={show} onStopped={stop} stopped={stopped} />
       </>
     );
   }

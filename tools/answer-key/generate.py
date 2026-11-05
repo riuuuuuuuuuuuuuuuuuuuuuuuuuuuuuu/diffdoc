@@ -1052,6 +1052,21 @@ def gen_pdf():
          notes=["The second paragraph on page 1 is drawn 36 pt further right. "
                 "Its words and line breaks are unchanged."])
 
+    # 20. Page size changed: A4 to US Letter, the same text at the same place on the stored page (Stage 6 Part E).
+    two = paged(sections[:2])
+    emit("pdf-20-page-size-changed", cat, "Page size changed", "Layout", "find-it",
+         ("old.pdf", build_pdf(two)), ("new.pdf", build_pdf(two, page_size=LETTER)),
+         {"changes": [change("Page layout changed", "Page", "Page 1",
+                             oldValue="595 × 842 pt", newValue="612 × 792 pt"),
+                      change("Page layout changed", "Page", "Page 2",
+                             oldValue="595 × 842 pt", newValue="612 × 792 pt")]},
+         notes=["Two pages, A4 (595 x 842 pt) in the old file and US Letter (612 x 792 pt) in the new. "
+                "The words, fonts and line breaks are the same, written at the same points from the "
+                "bottom left of the page. One Page layout changed per page, as SPEC Stage 6 decision 134 "
+                "(plan decision 4) gives one card per page; each card carries the drawn page size in whole points, "
+                "old and new, and the cards share one group (decision 147, owner decision 2026-11-05). "
+                "The headings differ page to page, so none is a header on the shorter page (decision 75)."])
+
     # 8. Header and footer edited on a 3-page document
     def hf(header, footer):
         pages = paged(sections[:3])
@@ -2205,7 +2220,7 @@ def main():
     gen_images_part_c()
     gen_images_part_d()
     gen_images_real()
-    assert len(INDEX) == 88, len(INDEX)
+    assert len(INDEX) == 89, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

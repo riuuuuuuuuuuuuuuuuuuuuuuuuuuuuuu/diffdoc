@@ -21,12 +21,15 @@
 // 4. Still left over: Image removed (old) and Image added (new).
 // The pages of a Page added or Page removed card are not looked at (SPEC
 // 3.5); a moved page's images are, located at its new page.
+// The same drawing of a pair also serves its Page layout changed check
+// (pageLayout.ts, Part E): a pair is drawn at most once.
 
-import type { ChangeCard } from '../model/change.ts';
+import type { ChangeCard, ChangeCardOf } from '../model/change.ts';
 import type { Raster } from '../model/file.ts';
 import type { PageFingerprint, PageImage } from '../readers/pdf/pages.ts';
 import type { PagePairing } from './pages.ts';
 import { comparePictures } from './pictures/compare.ts';
+import { layoutCheck, layoutDiffers, pageSizeGroup, pageSizeValue, sameText } from './pageLayout.ts';
 
 /**
  * How far an image's box may move or change size, in points, and still be the same place (decision 146). Above 1 pt
@@ -120,40 +123,91 @@ export function cropBox(page: Raster, box: Box): Raster {
 
 const hasText = (page: PageFingerprint | undefined) => !!page && page.text.trim() !== '';
 
+export interface PagePictureOptions extends PageImageOptions {
+  /** Cards already found (the story's): a page with one gets no Page layout changed (pageLayout.ts). */
+  readonly otherCards?: readonly ChangeCard[];
+  /** Called once, before anything is drawn, with the number of page pairs that will be drawn. */
+  readonly onPlan?: (pairs: number) => void;
+  /** Called after each drawn pair is compared, with how many of them are done. */
+  readonly onPair?: (done: number, pairs: number) => void;
+}
+
+/** The pages a card is on: its own page, and the old page of a removed or moved one. */
+function pagesWithCards(cards: readonly ChangeCard[]): { old: Set<number>; new: Set<number> } {
+  const out = { old: new Set<number>(), new: new Set<number>() };
+  for (const card of cards) {
+    if (card.location.kind === 'page') (card.type === 'Removed' ? out.old : out.new).add(card.location.page);
+    if (card.oldLocation?.kind === 'page') out.old.add(card.oldLocation.page);
+  }
+  return out;
+}
+
 /**
- * The image cards of every paired page, in new page order (a removed image at its own page, among them), and
- * within a page from the top. `drawer` is asked for only when a page has a suspect.
+ * The image cards (decision 146) and the Page layout changed cards (pageLayout.ts, decision 147) of every paired page,
+ * in new page order (a removed image at its own page, among them), and within a page from the top, a page's layout
+ * card first. `drawer` is asked for only when a page must be drawn: it has a suspect image, or its layout must be
+ * compared as a picture. Both are done on one drawing of the pair.
  */
-export async function pageImageCards(
+export async function pagePictureCards(
   pairing: PagePairing, oldPages: readonly PageFingerprint[], newPages: readonly PageFingerprint[],
-  drawer: () => Promise<PageDrawer>, options: PageImageOptions = {},
+  drawer: () => Promise<PageDrawer>, options: PagePictureOptions = {},
 ): Promise<ChangeCard[]> {
   const checkCancel = options.checkCancel ?? (() => {});
   let opened: Promise<PageDrawer> | undefined;
   const found: { order: number; top: number; left: number; card: ChangeCard }[] = [];
   const at = (page: number) => ({ kind: 'page', page }) as const;
   const add = (order: number, box: Box, card: ChangeCard) => found.push({ order, top: box.y, left: box.x, card });
-  for (const pair of pairing.pairs) {
+  const taken = pagesWithCards(options.otherCards ?? []);
+
+  // What each pair needs, before anything is drawn, so the number of pairs to draw is known.
+  const plans = pairing.pairs.flatMap((pair) => {
     const from = oldPages[pair.old - 1];
     const to = newPages[pair.new - 1];
-    if (!hasText(from) || !hasText(to)) continue;
+    if (!hasText(from) || !hasText(to)) return [];
     const match = matchPageImages(from!.images, to!.images);
+    const certain = match.moved.length + match.resized.length + match.added.length + match.removed.length > 0;
+    const layout = !pair.moved && !certain && sameText(from!, to!) && !taken.new.has(pair.new) && !taken.old.has(pair.old)
+      ? layoutCheck(from!, to!) : undefined;
+    const draw = match.suspects.length > 0 || layout === 'draw';
+    return [{ pair, from: from!, to: to!, match, layout, draw }];
+  });
+  const toDraw = plans.filter((p) => p.draw).length;
+  options.onPlan?.(toDraw);
+
+  let drawnPairs = 0;
+  for (const { pair, from, to, match, layout, draw } of plans) {
     const moved = [...match.moved];
     const resized = [...match.resized];
-    if (match.suspects.length) {
+    let changed = false;
+    if (draw) {
       checkCancel();
-      const draw = await (opened ??= drawer());
-      const oldPage = await draw.draw('old', pair.old);
-      const newPage = await draw.draw('new', pair.new);
+      const drawing = await (opened ??= drawer());
+      const oldPage = await drawing.draw('old', pair.old);
+      const newPage = await drawing.draw('new', pair.new);
       for (const [o, n] of match.suspects) {
         checkCancel();
         const { findings } = comparePictures(cropBox(oldPage, o), cropBox(newPage, n), {
           ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}), checkCancel,
         });
-        if (findings.length) add(pair.new, n, { type: 'Modified', label: 'Image changed', contentType: 'Image', significance: 'Major', location: at(pair.new) });
-        else if (!sameSize(o, n)) resized.push([o, n]);
+        if (findings.length) {
+          changed = true;
+          add(pair.new, n, { type: 'Modified', label: 'Image changed', contentType: 'Image', significance: 'Major', location: at(pair.new) });
+        } else if (!sameSize(o, n)) resized.push([o, n]);
         else if (!samePlace(o, n)) moved.push([o, n]);
       }
+      // Masks the drawings in place: the crops above are done with them.
+      if (layout === 'draw' && !changed && !moved.length && !resized.length) {
+        checkCancel();
+        if (layoutDiffers(oldPage, newPage, from, to, REDRAW_SCALE, {
+          ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}), checkCancel,
+        })) add(pair.new, { x: -1, y: -1, width: 0, height: 0 }, layoutCard(pair.new));
+      }
+      options.onPair?.(++drawnPairs, toDraw);
+    }
+    if (layout === 'size' && !changed && !moved.length && !resized.length) {
+      add(pair.new, { x: -1, y: -1, width: 0, height: 0 }, {
+        ...layoutCard(pair.new), oldValue: pageSizeValue(from), newValue: pageSizeValue(to), group: pageSizeGroup(from, to),
+      });
     }
     for (const [o, n] of moved) {
       add(pair.new, n, { type: 'Modified', label: 'Image moved', contentType: 'Image', significance: 'Major', location: at(pair.new), oldLocation: at(pair.old) });
@@ -165,3 +219,7 @@ export async function pageImageCards(
   }
   return found.sort((a, b) => a.order - b.order || a.top - b.top || a.left - b.left).map((f) => f.card);
 }
+
+/** One Page layout changed, located at the new page (decision 147). */
+const layoutCard = (page: number): ChangeCardOf<'Page layout changed'> =>
+  ({ type: 'Modified', label: 'Page layout changed', contentType: 'Page', significance: 'Major', location: { kind: 'page', page } });
