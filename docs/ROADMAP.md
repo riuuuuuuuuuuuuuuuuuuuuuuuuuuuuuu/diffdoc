@@ -352,6 +352,8 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - A footnote at the foot of a page stops a body paragraph from joining across the page break.
 - When PDF "Image moved" or "Image resized" is built, its position tolerance must be above 1 point, because Chromium gives image corners as Float16 (about 0.2 point per corner).
 - Polish: "Comparing your files…" shows for up to 1.2 s before the first "Reading page" label; consider a start label from MESSAGES.
+- Memory: the real-app peak at 300 pages with 2 workers is about 1000 MiB. The first fix is to stop the page keeping the PDF bytes it read when the files were chosen (`readChosen` and `Chosen.input.bytes`): expected peak about 890 MiB, no time cost. The identical-files check then compares sizes first and reads in 1 MB chunks only when the sizes are equal.
+- A real two-PDF page-card check with the owner's own Word or LibreOffice reports was not done.
 
 **Closed by decision 130 (Difference view removed).** The known issues that were only about the Difference view: its memory after the first open of a 12 MP pair, its faint pixels against the engine on a JPEG pair (`img-04`), its speckle on pictures of different sizes, and its slow first open (G2).
 

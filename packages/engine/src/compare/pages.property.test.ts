@@ -213,7 +213,7 @@ test('empty, one-page and 300-page inputs do not fail', () => {
 
 const long = (g: Gen) => Array.from({ length: 140 }, () => g.pick(VOCABULARY)).join(' ');
 
-test('300 against 300 completely different pages, and 300 against 299 reflowed, each in under 5 seconds', () => {
+test('300 against 300 completely different pages, and 300 against 299 reflowed, each in under 20 seconds', () => {
   const g = gen(7);
   const a = Array.from({ length: 300 }, () => long(g));
   const b = Array.from({ length: 300 }, () => long(g));

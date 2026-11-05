@@ -132,7 +132,13 @@ the fixed hash vector equals Node's; `pdf-04`, `pdf-05`, `pdf-06` and
 no console error, no policy violation, no request outside our origin,
 every worker script with the header, WebAssembly and `eval` blocked in
 the comparison worker and in a page worker; Cancel during a long read
-stops it and the renderer's memory comes back; a file changed on disk
+stops it (measured on the real app, 2026-11-05, colour scan pair: the
+renderer's memory does not fully come back; 15 s after a cancel about
+500 MiB stays above the starting point, 704 to 712 against 204 MiB, and
+it did not grow over 3 cycles in one page; 3 full runs in one page
+peaked at 1003, 1013 and 1020 MiB and settled at 724 to 728 MiB, and a
+full run after a cancel peaked at 997 MiB, so the memory is reused, not
+leaked); a file changed on disk
 after it was chosen ends the run with "DiffDoc couldn't read a file…".
 If the big scratch PDFs
 of Part C0 exist (`/home/kawai/scratch-realworld/g6a/pdf/p300.pdf`,
