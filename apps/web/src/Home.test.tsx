@@ -2,10 +2,10 @@
 // the two files are byte-identical, where nothing needs reading page by page. The worker client is mocked.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { formatSize } from '@diffdoc/engine';
+import { MESSAGES, formatSize } from '@diffdoc/engine';
 import { Home, readChosen, type Chosen } from './Home.tsx';
 
-const compare = vi.fn(async (..._args: unknown[]) => ({ kind: 'cancelled' as const }));
+const compare = vi.fn(async (..._args: unknown[]): Promise<{ kind: 'cancelled' } | { kind: 'failed'; error: string }> => ({ kind: 'cancelled' }));
 vi.mock('./comparer.ts', () => ({ formatSize, comparer: { compare: (...args: unknown[]) => compare(...args) } }));
 
 afterEach(() => { cleanup(); compare.mockClear(); });
@@ -41,5 +41,14 @@ describe('Home: which path a PDF pair takes', () => {
     expect(oldFile).toHaveProperty('blob');
     expect(newFile).toHaveProperty('blob');
     expect(pdf).toMatchObject({ assetBase: expect.stringMatching(/pdfjs\/$/) });
+  });
+});
+
+describe('Home: a comparison that failed inside the engine', () => {
+  it('shows the plain section 8 message, never the engine\'s own words (a page worker that stopped, R6)', async () => {
+    compare.mockResolvedValueOnce({ kind: 'failed', error: 'A page worker stopped: Out of memory' });
+    await run('1 0 obj << >> endobj', '2 0 obj << >> endobj');
+    expect(await screen.findByText(MESSAGES.unsafe)).toBeTruthy();
+    expect(screen.queryByText(/Out of memory/)).toBeNull();
   });
 });

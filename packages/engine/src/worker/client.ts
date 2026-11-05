@@ -74,8 +74,11 @@ export class ComparisonWorker {
   /**
    * Compare two files in the background. Starting a new comparison cancels the one running. A PDF pair may be given
    * as Blobs (the Files the user chose) with `pdf`: its pages are read by page workers first ("Reading page N of M",
-   * `pdf.onPages`), then the worker reads the bytes once for the text comparison.
+   * `pdf.onPages`), then the worker reads the bytes once for the text comparison. Blobs come only as a pair and
+   * only with `pdf` (Part C2 round 3): the worker has no other way to read them.
    */
+  compare(oldFile: InputFile, newFile: InputFile, options?: CompareOptions, onProgress?: (fraction: number) => void): Promise<RunOutcome>;
+  compare(oldFile: BlobFile, newFile: BlobFile, options: CompareOptions, onProgress: (fraction: number) => void, pdf: PdfPagesOptions): Promise<RunOutcome>;
   compare(
     oldFile: InputFile | BlobFile, newFile: InputFile | BlobFile, options: CompareOptions = {}, onProgress: (fraction: number) => void = () => {},
     pdf?: PdfPagesOptions,
