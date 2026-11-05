@@ -30,6 +30,13 @@ const FORMAT_CARDS: { title: string; formats: string[]; icon: ReactNode; tone: s
 /** The site's folder of pdf.js files (fonts and fallbacks, SPEC Stage 6 decision 131), for the page workers. */
 const PDFJS_ASSETS = new URL(`${import.meta.env.BASE_URL}pdfjs/`, location.href).href;
 
+/** Byte for byte the same: the engine says so at once (MESSAGES.identical), with no page to read. */
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return false;
+  return true;
+}
+
 type Phase =
   | { readonly kind: 'idle' }
   | { readonly kind: 'reading' }
@@ -157,7 +164,8 @@ export function Home({ files, setFiles, onResult }: {
       return;
     }
     setPhase({ kind: 'comparing', fraction: 0 });
-    const outcome = checked.old === 'pdf' && checked.new === 'pdf'
+    // Identical PDFs take the normal path: no page workers, nothing to read page by page (Part C2 round 3).
+    const outcome = checked.old === 'pdf' && checked.new === 'pdf' && !sameBytes(oldFile.input.bytes, newFile.input.bytes)
       ? await comparePdf(oldFile, newFile)
       : await comparer.compare(oldFile.input, newFile.input, {}, (fraction) =>
         setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction } : p)));
