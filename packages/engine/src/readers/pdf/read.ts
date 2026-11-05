@@ -257,22 +257,36 @@ export function refusalFor(error: unknown): unknown {
  * empty and goes on; DiffDoc refuses the file instead (decision 72). Font
  * fallbacks and other harmless warnings are not on this list.
  */
-const DATA_LOST = /Invalid stream|Indexing all PDF objects|ignoring errors during|FormatError|Bad XRef|XRefEntry|Invalid object ref|Unexpected end/i;
+export const DATA_LOST = /Invalid stream|Indexing all PDF objects|ignoring errors during|FormatError|Bad XRef|XRefEntry|Invalid object ref|Unexpected end/i;
+
+/** Readers listening now: one console.warn patch serves them all, and the last to stop puts the original back. */
+const listening = new Set<string[]>();
+let original: typeof console.warn | undefined;
 
 /**
  * pdf.js reports skipped data only as warnings, printed with console.warn
  * ("Warning: ..."). While a PDF is read, those lines are taken out of the
  * console and kept; everything else is printed as before.
  */
-function listenForWarnings() {
-  const original = console.warn;
+export function listenForWarnings() {
   const seen: string[] = [];
-  console.warn = (...args: unknown[]) => {
-    const first = args[0];
-    if (typeof first === 'string' && first.startsWith('Warning: ')) seen.push(first);
-    else original.apply(console, args);
+  if (!listening.size) {
+    original = console.warn;
+    console.warn = (...args: unknown[]) => {
+      const first = args[0];
+      if (typeof first === 'string' && first.startsWith('Warning: ')) for (const list of listening) list.push(first);
+      else original!.apply(console, args);
+    };
+  }
+  listening.add(seen);
+  return {
+    take: () => seen.splice(0),
+    stop: () => {
+      if (!listening.delete(seen) || listening.size) return;
+      console.warn = original!;
+      original = undefined;
+    },
   };
-  return { take: () => seen.splice(0), stop: () => { console.warn = original; } };
 }
 
 /** pdf.js, loaded on first use only (PERF-4). */

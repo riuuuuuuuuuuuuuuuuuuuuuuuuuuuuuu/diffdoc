@@ -31,11 +31,11 @@
 
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
-import { ReadRefusal } from '../refusal.ts';
+import { ReadRefusal, unsafe } from '../refusal.ts';
 import { FetchBinaryDataFactory, NoFilterFactory, OffscreenCanvasFactory } from './factories.ts';
 import { hash64, hashText, seedOf } from './hash.ts';
 import { splitHeadersFooters } from './layout.ts';
-import { groupLines, loadPdfJs, mergeStarts, refusalFor, startingLetters, textItems, type Item, type PdfPageText } from './read.ts';
+import { DATA_LOST, groupLines, listenForWarnings, loadPdfJs, mergeStarts, refusalFor, startingLetters, textItems, type Item, type PdfPageText } from './read.ts';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 /** The pdf.js version the fast path was checked against (decision 142). */
@@ -152,7 +152,7 @@ function documentOptions(env: PageEnvironment) {
     disableStream: true,
     disableAutoFetch: true,
     isOffscreenCanvasSupported: false,
-    verbosity: 0, // errors only: the text reader, not this service, refuses a page pdf.js could not fully read (decision 72)
+    verbosity: 1, // warnings: how pdf.js says it skipped data, refused as the text reader does (decision 72, readPage)
     ...(env.assets ? { standardFontDataUrl: env.assets.standardFontDataUrl, wasmUrl: env.assets.wasmUrl } : {}),
     ...env.factories,
   };
@@ -190,6 +190,8 @@ export async function openPageReader(bytes: Uint8Array, env: PageEnvironment, op
     throw new Error(`pdf.js ${pdfjs.version} is not the pinned ${PDFJS_VERSION}: check SPEC Stage 6 decision 142 before using it`);
   }
   const options = documentOptions(env);
+  // What pdf.js says while opening the file does not concern any page: the text reader ignores it too.
+  const warnings = listenForWarnings();
   const task = pdfjs.getDocument({ data: open.take ? bytes : bytes.slice(), ...options }); // pdf.js takes the buffer it is given
   let doc: PDFDocumentProxy;
   try {
@@ -198,6 +200,8 @@ export async function openPageReader(bytes: Uint8Array, env: PageEnvironment, op
   } catch (error) {
     await task.destroy();
     throw error instanceof ReadRefusal ? error : refusalFor(error);
+  } finally {
+    warnings.stop();
   }
   return {
     pageCount: doc.numPages,
@@ -209,7 +213,30 @@ export async function openPageReader(bytes: Uint8Array, env: PageEnvironment, op
 
 // ---------------------------------------------------------------- one page
 
+/**
+ * A warning that pdf.js skipped data (DATA_LOST, as the text reader reads it). Not one about a task we ended: pdf.js
+ * says "ignoring errors during ... Worker task was terminated" when a document is closed while its text is read,
+ * which in one thread can reach another port's page (Node tests; a browser without nested workers).
+ */
+export const damaged = (warning: string) => DATA_LOST.test(warning) && !/Worker task was terminated/.test(warning);
+
+/**
+ * One page. Decision 72 as the text reader applies it: a warning that pdf.js skipped data, while the page is opened
+ * and its text read, refuses the file (MESSAGES.unsafe). Warnings while it is drawn are not looked at, as the text
+ * reader never draws, and are not printed. pdf.js's warnings come only through console.warn, one per thread: a page
+ * worker reads one page at a time, so they are that page's own. (Several ports in one thread, as in a browser
+ * without nested workers, share them: a damage warning still refuses the pair, but may name the other file.)
+ */
 async function readPage(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, path: ImagePath): Promise<PageRead> {
+  const warnings = listenForWarnings();
+  try {
+    return await readPageListened(pdfjs, doc, number, path, warnings);
+  } finally {
+    warnings.stop();
+  }
+}
+
+async function readPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, path: ImagePath, warnings: { take(): string[] }): Promise<PageRead> {
   const page = await doc.getPage(number);
   const viewport = page.getViewport({ scale: 1 });
   const width = Math.max(1, Math.ceil(viewport.width));
@@ -219,6 +246,7 @@ async function readPage(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, pat
   const annotationMode = pdfjs.AnnotationMode.DISABLE; // annotations are never read (decision 131)
   try {
     const items = await textItems(page);
+    if (warnings.take().some(damaged)) throw unsafe();
     // The slow path asked for: operator list first, then the drawing, as decision 142 describes it.
     const listed = path === 'slow' ? await listedImages(pdfjs, page, annotationMode) : undefined;
     page.imageCoordinates = null; // pdf.js records boxes only on a page's first recorded drawing

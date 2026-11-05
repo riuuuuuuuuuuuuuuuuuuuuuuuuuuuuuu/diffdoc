@@ -26,6 +26,7 @@
 
 import { ReadRefusal } from '../refusal.ts';
 import { MESSAGES, type RefusalMessage } from '../../model/messages.ts';
+import { LIMITS } from '../../model/limits.ts';
 import { openPageReader, pageFingerprints, type PageEnvironment, type PageFingerprint, type PageRead, type PageReader } from './pages.ts';
 
 export type Side = 'old' | 'new';
@@ -59,6 +60,8 @@ export interface PairPagesOptions {
   readonly workers?: number;
   readonly signal?: AbortSignal;
   readonly onProgress?: (progress: PageProgress) => void;
+  /** For tests: a lower character cap than LIMITS.pdfMaxTextCharacters. */
+  readonly maxCharacters?: number;
 }
 
 export interface PairPages {
@@ -117,6 +120,8 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
   const counts: Partial<Record<Side, number>> = {};
   const reads: Record<Side, PageRead[]> = { old: [], new: [] };
   const done: Record<Side, number> = { old: 0, new: 0 };
+  const characters: Record<Side, number> = { old: 0, new: 0 };
+  const cap = options.maxCharacters ?? LIMITS.pdfMaxTextCharacters;
   const next: Record<Side, number> = { old: 2, new: 2 };
   const opened = new Map<PagePort, Set<Side>>();
 
@@ -142,10 +147,18 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
     const read = await guard(side, port.read(side, page));
     if (stopped) throw abortError();
     reads[side][page - 1] = read;
+    // The text reader's character cap, over the file's pages read so far (in any order: the total is what counts).
+    for (const item of read.items) characters[side] += item.text.length;
+    if (characters[side] > cap) throw new PageRefusal(MESSAGES.unsafe, side);
     done[side]++;
     options.onProgress?.({ side, done: done[side], pages: counts[side]! });
   };
-  const add = () => { const port = options.createPort(); ports.push(port); return port; };
+  const add = () => {
+    if (stopped) throw abortError(); // never a port after the pool has stopped: nothing would terminate it
+    const port = options.createPort();
+    ports.push(port);
+    return port;
+  };
 
   try {
     // The sampled pages of each file first (first, middle, last), one file in each of two workers: they choose the
