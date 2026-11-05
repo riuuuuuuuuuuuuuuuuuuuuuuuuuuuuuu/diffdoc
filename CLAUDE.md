@@ -117,6 +117,9 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
 
 - npm workspaces, TypeScript 7 (strict, `exactOptionalPropertyTypes`),
   Node 22.18+ (runs `.ts` tests directly with `node --test`).
+- Node 22 is the reference runtime. The image box test in
+  `packages/engine/src/readers/pdf/pages.test.ts` allows 0.5 point, because
+  pdf.js stores image corners as Float16 where Float16Array exists (Chromium, Node 24+).
 - `apps/web`: Vite + React, built to static files. No server, no CDN: the
   production build sets a Content-Security-Policy allowing only our own origin.
 - The shared language lives in `packages/engine/src/model/`. Build every

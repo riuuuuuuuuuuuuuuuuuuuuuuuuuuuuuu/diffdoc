@@ -66,16 +66,28 @@ test('a changed image gets another hash; the same image gets the same hash, on a
 });
 
 test('each image has its box on the drawn page (points from the top left) and its decoded size', async () => {
+  // pdf.js stores image corners as Float16 where the runtime has Float16Array (Chromium, Node 24+), accurate to about 0.1 point.
+  type Box = { x: number; y: number; width: number; height: number; pixelWidth?: number; pixelHeight?: number };
+  const boxes = (name: string, got: readonly Box[], want: readonly Box[]) => {
+    assert.equal(got.length, want.length, `${name}: number of boxes`);
+    got.forEach((g, k) => {
+      const w = want[k]!;
+      for (const key of ['x', 'y', 'width', 'height'] as const) {
+        assert.ok(Math.abs(g[key] - w[key]) <= 0.5, `${name} box ${k} ${key}: got ${g[key]}, want ${w[key]} within 0.5 point`);
+      }
+      if (w.pixelWidth !== undefined) assert.deepEqual([g.pixelWidth, g.pixelHeight], [w.pixelWidth, w.pixelHeight], `${name} box ${k}: decoded size`);
+    });
+  };
   const [one] = await fast('one-image');
-  assert.deepEqual(one!.images.map(({ hash: _, ...rest }) => rest), [{ x: 72, y: 200, width: 256, height: 192, pixelWidth: 64, pixelHeight: 48 }]);
+  boxes('one-image', one!.images, [{ x: 72, y: 200, width: 256, height: 192, pixelWidth: 64, pixelHeight: 48 }]);
   const [two] = await fast('two-images');
-  assert.deepEqual(two!.images.map((i) => [i.x, i.y, i.width, i.height]), [[72, 200, 256, 192], [400, 576, 96, 96]]);
+  boxes('two-images', two!.images, [{ x: 72, y: 200, width: 256, height: 192 }, { x: 400, y: 576, width: 96, height: 96 }]);
   const [mask] = await fast('image-mask');
-  assert.deepEqual(mask!.images.map((i) => [i.x, i.y, i.width, i.height, i.pixelWidth, i.pixelHeight]), [[72, 264, 128, 128, 64, 64]]);
+  boxes('image-mask', mask!.images, [{ x: 72, y: 264, width: 128, height: 128, pixelWidth: 64, pixelHeight: 64 }]);
   const [inline] = await fast('inline-image');
   assert.deepEqual(inline!.images.map((i) => [i.pixelWidth, i.pixelHeight]), [[16, 16]]);
   const [scan] = await fast('grey-jpeg');
-  assert.deepEqual(scan!.images.map(({ hash: _, ...rest }) => rest), [{ x: 0, y: 0, width: 400, height: 300, pixelWidth: 400, pixelHeight: 300 }]);
+  boxes('grey-jpeg', scan!.images, [{ x: 0, y: 0, width: 400, height: 300, pixelWidth: 400, pixelHeight: 300 }]);
   assert.deepEqual([(await fast('text-only'))[0]!.images, (await fast('textless'))[0]!.images], [[], []]);
 });
 
