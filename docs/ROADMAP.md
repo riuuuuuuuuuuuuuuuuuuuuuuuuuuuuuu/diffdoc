@@ -347,6 +347,12 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - **Nested workers:** page workers are started from the comparison worker. Browsers without workers inside workers fall back to reading in that worker; this fallback was not checked in a browser.
 - **The fast hash:** image hashes are a fast 64-bit non-cryptographic hash (decision 143). A pair of images crafted on purpose could share a hash and hide a change; an accidental clash is about 1 in 10^19. A cryptographic hash costs about 18% more time.
 
+**PDF text, known misses (Stage 6 Part C2, 2026-11-05).**
+- A drop cap garbles the lines of its page (SPEC decisions 73 and 88; not the size rule of decision 76).
+- A footnote at the foot of a page stops a body paragraph from joining across the page break.
+- When PDF "Image moved" or "Image resized" is built, its position tolerance must be above 1 point, because Chromium gives image corners as Float16 (about 0.2 point per corner).
+- Polish: "Comparing your files…" shows for up to 1.2 s before the first "Reading page" label; consider a start label from MESSAGES.
+
 **Closed by decision 130 (Difference view removed).** The known issues that were only about the Difference view: its memory after the first open of a 12 MP pair, its faint pixels against the engine on a JPEG pair (`img-04`), its speckle on pictures of different sizes, and its slow first open (G2).
 
 **Engine weaknesses found in G2 (not fixed)** (Stage 5 Part G2, real-world pictures, `review-shots/g2.md`). Counts are areas (file-fact and move cards left out). "Node" is the G4 and G4b Node harness (`g4b/out-base.json` before G4b, `g4b/out-new.json` after); where both agree, one figure is given:
