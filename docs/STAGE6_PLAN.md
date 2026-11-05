@@ -509,6 +509,14 @@ scan pairs of Part C0 (grey and colour, every page changed, up to the cap
 of SPEC decision 141), in Chromium, and replace the 2-minute estimate of
 SPEC decision 145 with the measured figure.
 
+**Also in scope (owner decision, 2026-11-05, after Part D):**
+- Build SPEC decision 145's early page cards: Page added, Page removed and
+  Page moved are shown before the picture compares finish (SPEC 146 (i)).
+- Measure the Part D worst case with no redraw cap in Chromium (SPEC 146
+  (h)): 300 text pages with every picture re-encoded, the small chart and a
+  full-page picture on each page. If the total is over 3 minutes, bring the
+  owner options (a cap, or faster cut-out compares); do not choose one.
+
 **Done when:** `pdf-07` at 0 / 0; no PDF result shows the notice; all PDF
 pairs 0 / 0.
 
