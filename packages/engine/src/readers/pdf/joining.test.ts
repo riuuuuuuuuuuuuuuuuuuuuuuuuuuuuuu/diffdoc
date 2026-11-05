@@ -59,3 +59,42 @@ test('slides: an edited line and an inserted slide are one Text changed and one 
   assert.deepEqual(outcome.changes.map((c) => `${c.label} @ ${formatLocation(c.location)}: ${c.newValue}`),
     ['Page added @ Page 3: Support', 'Text changed @ Page 1: Fifteen tablets and two licences cost eleven thousand']);
 });
+
+// ---- Part C2 round 3, R2: what the size rule compares, case by case. Each page is written as a real content stream:
+// one text block, sizes changed with Tf and raised text with Ts, as PDF producers write them.
+
+const streamParagraphs = async (pages: string[]) =>
+  (await readPdf(buildPdf({ pages: pages.map((data) => ({ texts: [], rawContent: { data } })) }), 'x.pdf')).story.filter(isTextBlock).map((b) => `p${b.placement.page}: ${textOf(b)}`);
+const FULL_PAGE = `BT /F1 12 Tf 72 742 Td (${FULL}) Tj ET`;
+
+test('a superscript at the start of a continued line does not stop the join', async () => {
+  assert.deepEqual(await streamParagraphs([FULL_PAGE, 'BT /F1 7 Tf 72 742 Td 5 Ts (2) Tj /F1 12 Tf 0 Ts ( and later work confirms the reading of the deck.) Tj ET']),
+    [`p1: ${FULL} 2 and later work confirms the reading of the deck.`]);
+});
+
+test('a footnote marker ending the page does not stop the join', async () => {
+  assert.deepEqual(await streamParagraphs([`BT /F1 12 Tf 72 742 Td (${FULL}) Tj /F1 7 Tf 5 Ts (3) Tj ET`, 'BT /F1 12 Tf 72 742 Td (continues on the next page.) Tj ET']),
+    [`p1: ${FULL}3 continues on the next page.`]);
+});
+
+test('a bold run (fill and stroke) at the start of a continued line does not stop the join: same size', async () => {
+  assert.deepEqual(await streamParagraphs([FULL_PAGE, 'BT /F1 12 Tf 2 Tr 72 742 Td (Important:) Tj 0 Tr ( the rest of the sentence ends here.) Tj ET']),
+    [`p1: ${FULL} Important: the rest of the sentence ends here.`]);
+});
+
+test('footnote text at the foot of a page is never joined with the next page', async () => {
+  assert.deepEqual(await streamParagraphs([`${FULL_PAGE}\nBT /F1 8 Tf 72 60 Td (3 A footnote in small print at the foot of the page.) Tj ET`, 'BT /F1 12 Tf 72 742 Td (continues on the next page.) Tj ET']),
+    [`p1: ${FULL}`, 'p1: 3 A footnote in small print at the foot of the page.', 'p2: continues on the next page.']);
+});
+
+test('a heading at the bottom of a page is never joined with the body text on the next page', async () => {
+  assert.deepEqual(await streamParagraphs(['BT /F1 12 Tf 72 742 Td (The last paragraph of the first page.) Tj ET\nBT /F1 16 Tf 72 100 Td (Chapter two) Tj ET', 'BT /F1 12 Tf 72 742 Td (the bridge was opened in May.) Tj ET']),
+    ['p1: The last paragraph of the first page.', 'p1: Chapter two', 'p2: the bridge was opened in May.']);
+});
+
+test('a line mostly in smaller code still joins when it shares the body size: ending a page, or leading the next', async () => {
+  assert.deepEqual(await streamParagraphs(['BT /F1 12 Tf 72 742 Td (The build is started with) Tj /F1 10 Tf ( npm run build --production --verbose --watch) Tj ET', 'BT /F1 12 Tf 72 742 Td (and then the files are checked.) Tj ET']),
+    ['p1: The build is started with npm run build --production --verbose --watch and then the files are checked.']);
+  assert.deepEqual(await streamParagraphs([FULL_PAGE, 'BT /F1 10 Tf 72 742 Td (npm run build --production --verbose --watch) Tj /F1 12 Tf ( runs it.) Tj ET']),
+    [`p1: ${FULL} npm run build --production --verbose --watch runs it.`]);
+});

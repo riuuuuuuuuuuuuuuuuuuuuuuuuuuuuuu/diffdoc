@@ -213,10 +213,18 @@ export interface PdfParagraph {
   /** Its last line, and the widest line of the piece it is in: to tell whether it runs on. */
   lastWidth: number;
   pieceWidth: number;
-  /** The font sizes of its first and last lines: a paragraph never runs on into one of another size (decision 76). */
-  readonly firstSize: number;
-  lastSize: number;
+  /**
+   * The font sizes of its first and last lines, each as the line's main size and its largest size: a paragraph never
+   * runs on into one of another size (decision 76).
+   */
+  readonly firstSize: LineSize;
+  lastSize: LineSize;
 }
+
+/** A line's main size (most of its characters) and its largest size (decision 76). */
+export interface LineSize { readonly main: number; readonly largest: number }
+const lineSize = (line: PdfLine): LineSize => ({ main: line.fontSize, largest: line.largestSize ?? line.fontSize });
+const sizesDiffer = (a: number, b: number) => Math.abs(b - a) > SIZE_CHANGE * a;
 
 const endsSentence = (text: string) => /[.!?:;…"”’)\]]\s*$/.test(text);
 const startsLower = (text: string) => /^\p{Ll}/u.test(text);
@@ -247,11 +255,11 @@ export function paragraphsOf(piece: readonly PdfLine[], page: number, steps: Lin
     const resized = prev ? Math.abs(line.fontSize - prev.fontSize) > SIZE_CHANGE * prev.fontSize : false;
     const current = out.at(-1);
     if (!current || wide || indent || resized || line.bullet) {
-      out.push({ text: line.text, page, lastWidth: line.width, pieceWidth, firstSize: line.fontSize, lastSize: line.fontSize });
+      out.push({ text: line.text, page, lastWidth: line.width, pieceWidth, firstSize: lineSize(line), lastSize: lineSize(line) });
     } else {
       current.text = joinText(current.text, line.text);
       current.lastWidth = line.width;
-      current.lastSize = line.fontSize;
+      current.lastSize = lineSize(line);
     }
     prev = line;
   }
@@ -263,10 +271,13 @@ export function paragraphsOf(piece: readonly PdfLine[], page: number, steps: Lin
  * break (decision 76): the next starts in lowercase, or the paragraph ends
  * without a full stop or similar on a line that runs to the end of the line.
  * Never when the font size changes by more than SIZE_CHANGE (as inside a
- * piece, a heading stands alone) or the next starts with a list marker.
+ * piece, a heading stands alone) or the next starts with a list marker. The
+ * size changes when both the lines' main sizes and their largest sizes differ:
+ * a line mostly in smaller code still has text at the body size (Part C2 R2).
  */
 export function runsOn(before: PdfParagraph, after: PdfParagraph): boolean {
-  if (Math.abs(after.firstSize - before.lastSize) > SIZE_CHANGE * before.lastSize) return false;
+  const [a, b] = [before.lastSize, after.firstSize];
+  if (sizesDiffer(a.main, b.main) && sizesDiffer(a.largest, b.largest)) return false;
   if (startsListMarker(after.text)) return false;
   if (startsLower(after.text)) return true;
   return !endsSentence(before.text) && before.lastWidth >= FULL_LINE * before.pieceWidth;

@@ -32,6 +32,8 @@ export interface PdfLine {
   readonly width: number;
   /** Points. */
   readonly fontSize: number;
+  /** The largest size of any of its characters, in points; fontSize when absent (decision 76). */
+  readonly largestSize?: number;
   /** It started with a bullet, now dropped from its text (decision 88). */
   readonly bullet?: true;
 }
@@ -234,7 +236,8 @@ export function groupLines(items: readonly Item[], starts: LetterStarts = starti
       end = Math.max(end, item.x + item.width);
     }
     const first = line[0]!;
-    return { text, x: first.x, baseline: (main[0] ?? first).y, width: end - first.x, fontSize: size, ...(bullet ? { bullet: true as const } : {}) };
+    const largestSize = Math.max(size, ...line.filter((i) => i.text.trim()).map((i) => i.size));
+    return { text, x: first.x, baseline: (main[0] ?? first).y, width: end - first.x, fontSize: size, largestSize, ...(bullet ? { bullet: true as const } : {}) };
   }).sort((a, b) => b.baseline - a.baseline || a.x - b.x);
 }
 
