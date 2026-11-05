@@ -229,3 +229,21 @@ test('a removed page card goes after the page before it that kept its order, not
   // R sat after C (new page 5), so its card comes after Page added at page 3.
   assert.deepEqual(cards.map((c) => `${c.label} @ ${c.location.kind === 'page' ? c.location.page : ''}`), ['Page moved @ 1', 'Page added @ 3', 'Page removed @ 5']);
 });
+
+test('shared words ignore punctuation at either end of a word: "week." is "week" (Part C2 round 3)', () => {
+  assert.equal(sharedWords(['week.'], ['week']), 1);
+  assert.equal(sharedWords(['"Costs",', '(pilot)'], ['costs', 'pilot!']), 1);
+  // Inside a word it stays: "e.g" is not "eg"; a word of punctuation only is no word.
+  assert.equal(sharedWords(['e.g.'], ['eg']), 0);
+  assert.equal(sharedWords(['—', 'deck'], ['deck']), 1);
+});
+
+test('a short slide whose words differ only by punctuation at their ends pairs with its old self', () => {
+  // "Risks:", "battery,", "cold," and "devices." are "risks", "battery", "cold" and "devices": 0.8, where it was 0.
+  const before = 'Risks: battery, cold, devices.';
+  const after = 'Risks battery cold devices lost theft';
+  assert.ok(sharedWords(before.split(' '), after.split(' ')) >= SHARED_WORDS);
+  const s = summary(pages(SLIDES[0]!, before, SLIDES[2]!), pages(SLIDES[0]!, after, NEW_SLIDE, SLIDES[2]!));
+  assert.deepEqual([s.moved, s.added, s.removed], [[], [3], []]);
+  assert.ok(s.paired.includes('2-2'));
+});

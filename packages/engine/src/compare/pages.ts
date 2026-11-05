@@ -21,7 +21,7 @@
 //        shingles to trust, so a pair with a page of fewer than MIN_WORDS
 //        words (both with text) is scored by shared words instead: 2 x
 //        shared words / (words in A + words in B), each page's words counted
-//        once, lowercase; best first, after the containment pairs, at
+//        once, lowercase, without punctuation at either end; best first, after the containment pairs, at
 //        SHARED_WORDS or more. Pairs that cross another pair of the gap are
 //        dropped. A page still without a partner is Page added or Page
 //        removed, unless it has MIN_WORDS words or more and its text is
@@ -107,10 +107,14 @@ function inOrder(pairs: readonly (readonly [number, number])[]): Set<number> {
   return kept;
 }
 
-/** 2 x shared words / (words in A + words in B), each page's words counted once, lowercase; 0 when both have none. */
+/**
+ * 2 x shared words / (words in A + words in B), each page's words counted once, lowercase, without punctuation at
+ * either end ("week." is "week"; Part C2 round 3); 0 when both have none.
+ */
 export function sharedWords(a: readonly string[], b: readonly string[]): number {
-  const x = new Set(a.map((w) => w.toLowerCase()));
-  const y = new Set(b.map((w) => w.toLowerCase()));
+  const words = (list: readonly string[]) => new Set(list.map((w) => w.toLowerCase().replace(/^\p{P}+|\p{P}+$/gu, '')).filter(Boolean));
+  const x = words(a);
+  const y = words(b);
   if (!x.size && !y.size) return 0;
   let shared = 0;
   for (const w of x) if (y.has(w)) shared++;
