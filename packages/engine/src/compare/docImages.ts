@@ -184,7 +184,38 @@ function compareSize(picture: Raster, image: DocumentImage): Size {
 export interface DocImageOptions {
   readonly sensitivity?: number;
   readonly checkCancel?: () => void;
+  /**
+   * Progress of step 3 (decision 149 (o)): called with 0 and the number of picture pairs that must be decoded and
+   * compared, before the first, and after each one. Never called when there are none. Identical bytes, bytes-only
+   * pairs and a pair already compared in another band are not counted.
+   */
+  readonly onPair?: (done: number, pairs: number) => void;
 }
+
+/** A pair step 3 decodes: two pictures the Stage 5 readers can open. */
+type Pair = { readonly old: Pictured; readonly new: Pictured };
+const both = (f: Pair) => f.old.image.mediaType in DECODED_TYPES && f.new.image.mediaType in DECODED_TYPES;
+const decodes = (f: Found): f is Found & Pair => f.kind === 'suspect' && both(f);
+const pairKey = (f: Pair) => `${f.old.key}\u0001${f.new.key}`;
+
+/** Step 3 for a whole comparison: each decoded pair once, counted for the progress line. */
+function comparer(found: readonly Found[], options: DocImageOptions) {
+  const pairs = new Set(found.filter(decodes).map(pairKey)).size;
+  const known = new Map<string, boolean>();
+  let done = 0;
+  if (pairs > 0) options.onPair?.(0, pairs);
+  return async (f: Pair): Promise<boolean> => {
+    if (!both(f)) return looksSame(f.old.image, f.new.image, options); // bytes only: nothing decoded
+    const key = pairKey(f);
+    const seen = known.get(key);
+    if (seen !== undefined) return seen;
+    const same = await looksSame(f.old.image, f.new.image, options);
+    known.set(key, same);
+    options.onPair?.(++done, pairs);
+    return same;
+  };
+}
+type Compare = ReturnType<typeof comparer>;
 
 /** Step 3 for one pair: true when the two pictures look the same (no area at the sensitivity). */
 async function looksSame(o: DocumentImage, n: DocumentImage, options: DocImageOptions): Promise<boolean> {
@@ -226,7 +257,7 @@ const card = (label: 'Image added' | 'Image removed' | 'Image changed' | 'Image 
 
 /** The cards of a list of findings, in order; suspects decoded one pair at a time. */
 async function cardsFor(
-  found: readonly Found[], options: DocImageOptions, where: (x: Pictured) => ImageLocation, ref: (f: Found) => object,
+  found: readonly Found[], same: Compare, where: (x: Pictured) => ImageLocation, ref: (f: Found) => object,
 ): Promise<{ order: number; card: ChangeCard; found: Found }[]> {
   const out: { order: number; card: ChangeCard; found: Found }[] = [];
   const push = (f: Found, c: ChangeCard) => out.push({ order: f.order, card: withRef(c, ref(f)), found: f });
@@ -235,7 +266,7 @@ async function cardsFor(
     else if (f.kind === 'removed') push(f, card('Image removed', where(f.old)));
     else if (f.kind === 'resized') push(f, card('Image resized', where(f.new)));
     else if (f.kind === 'moved') push(f, card('Image moved', where(f.new), where(f.old)));
-    else if (!(await looksSame(f.old.image, f.new.image, options))) push(f, card('Image changed', where(f.new)));
+    else if (!(await same(f))) push(f, card('Image changed', where(f.new)));
     else if (resized(f.old.image, f.new.image)) push(f, card('Image resized', where(f.new)));
   }
   return out;
@@ -254,38 +285,44 @@ export async function compareDocImages(
 ): Promise<{ story: { order: number; card: ChangeCard }[]; bands: ChangeCard[] }> {
   if (!hasPictures(oldDoc) && !hasPictures(newDoc)) return { story: [], bands: [] };
   const settings: DocImageOptions = { ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}), ...extra };
+  // Everything is matched first, so the progress line knows how many pairs step 3 will compare.
   const found = matchStoryImages(items(oldDoc.story, options), items(newDoc.story, options));
-  const story = (await cardsFor(found, settings, (x) => storyLocation(x.image), (f) => ({
+  const headerBands = bandFound('header', oldDoc.headers, newDoc.headers);
+  const footerBands = bandFound('footer', oldDoc.footers, newDoc.footers);
+  const same = comparer([...found, ...[...headerBands, ...footerBands].flatMap((b) => b.found)], settings);
+  const story = (await cardsFor(found, same, (x) => storyLocation(x.image), (f) => ({
     ...('old' in f ? { oldImage: f.old.imageIndex } : {}), ...('new' in f ? { newImage: f.new.imageIndex } : {}),
   }))).map(({ order, card: c }) => ({ order, card: c }));
-  const bands = [
-    ...(await bandCards('header', oldDoc.headers, newDoc.headers, settings)),
-    ...(await bandCards('footer', oldDoc.footers, newDoc.footers, settings)),
-  ];
+  const bands = [...(await bandCards('header', headerBands, same)), ...(await bandCards('footer', footerBands, same))];
   return { story, bands };
 }
 
 const VARIANT_ORDER = { default: 0, first: 1, even: 2 } as const;
 const bandOrder = (h: HeaderFooter) => (h.section ?? h.page ?? 0) * 10 + VARIANT_ORDER[h.variant ?? 'default'];
 
-async function bandCards(
-  kind: 'header' | 'footer', olds: readonly HeaderFooter[], news: readonly HeaderFooter[], options: DocImageOptions,
-): Promise<ChangeCard[]> {
+interface BandFound { readonly slot: string; readonly location: ImageLocation; readonly found: Found[] }
+
+/** Steps 1, 2 and 4 and the suspects of each band, in band order. */
+function bandFound(kind: 'header' | 'footer', olds: readonly HeaderFooter[], news: readonly HeaderFooter[]): BandFound[] {
   const oldBySlot = new Map(olds.map((h) => [slot(h), h]));
   const newBySlot = new Map(news.map((h) => [slot(h), h]));
   const slots = [...new Set([...oldBySlot.keys(), ...newBySlot.keys()])]
     .sort((x, y) => bandOrder((newBySlot.get(x) ?? oldBySlot.get(x))!) - bandOrder((newBySlot.get(y) ?? oldBySlot.get(y))!));
-  const out: ChangeCard[] = [];
-  const reported = new Set<string>();
   const list = (h: HeaderFooter | undefined): Item[] =>
     (h?.images ?? []).map((image, k) => ({ key: hashKey(image.bytes), image, imageIndex: k, textBefore: k }));
-  for (const s of slots) {
+  return slots.map((s) => {
     const o = oldBySlot.get(s);
     const n = newBySlot.get(s);
     const at = (n ?? o)!;
-    const location = { kind, ...(at.page !== undefined ? { page: at.page } : {}) } as ImageLocation;
-    const found = matchStoryImages(list(o), list(n));
-    for (const { card: c, found: f } of await cardsFor(found, options, () => location, () => ({ band: `${kind} ${s}` }))) {
+    return { slot: s, location: { kind, ...(at.page !== undefined ? { page: at.page } : {}) } as ImageLocation, found: matchStoryImages(list(o), list(n)) };
+  });
+}
+
+async function bandCards(kind: 'header' | 'footer', bands: readonly BandFound[], same: Compare): Promise<ChangeCard[]> {
+  const out: ChangeCard[] = [];
+  const reported = new Set<string>();
+  for (const { slot: s, location, found } of bands) {
+    for (const { card: c, found: f } of await cardsFor(found, same, () => location, () => ({ band: `${kind} ${s}` }))) {
       // The same change in several sections is one card, at the first of them (decision 56).
       const same = `${c.label}\u0000${'old' in f ? f.old.key : ''}\u0000${'new' in f ? f.new.key : ''}`;
       if (reported.has(same)) continue;

@@ -221,6 +221,12 @@ try {
     }
     console.log(`while comparing (every 3 s): ${seen.map((x) => `${x.at} s "${x.label}" ${x.value}% bar ${x.width}, renderer ${x.renderer} MiB`).join(' | ')}`);
     check(!(await run.page.locator('main.results').count()), 'still comparing 18 s after Compare Files (the picture step)');
+    // Decision 149 (o): the line counts the picture pairs, and the count and the bar only go up.
+    const counted = seen.map((x) => /Comparing pictures: (\d+) of (\d+) done/.exec(x.label)).filter(Boolean).map((m) => [Number(m[1]), Number(m[2])]);
+    const bars = seen.map((x) => Number(x.value));
+    check(counted.length >= 4 && counted.every(([, n]) => n === 23), `the picture line shows "of 23" in ${counted.length} of ${seen.length} readings`);
+    check(counted.every(([d], k) => k === 0 || d >= counted[k - 1][0]) && counted.at(-1)[0] > counted[0][0], `the count goes up: ${counted.map(([d]) => d).join(', ')}`);
+    check(bars.every((b, k) => k === 0 || b >= bars[k - 1]) && bars.at(-1) > bars[0], `the bar goes up: ${bars.join(', ')}%`);
     const during = rendererMiB();
     await run.page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await run.page.waitForSelector('[role=alert]', { timeout: 30000 });

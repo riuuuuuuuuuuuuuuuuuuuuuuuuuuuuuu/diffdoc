@@ -3,7 +3,7 @@
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { MESSAGES, checkFiles, detectFormat, readFile, type InputFile, type PagesProgress, type Refusal } from '@diffdoc/engine';
 import { comparer, formatSize } from './comparer.ts';
-import { PAGE_SHARE, pagesFraction, type PagesSeen } from './pageProgress.ts';
+import { PAGE_SHARE, WORD_PICTURES_FROM, WORD_PICTURES_SHARE, pagesFraction, type PagesSeen } from './pageProgress.ts';
 import type { Shown } from './Result.tsx';
 import { CloseIcon, FileIcon, ImageIcon, PenIcon, ShieldIcon, SwapIcon, UploadIcon } from './icons.tsx';
 
@@ -43,7 +43,7 @@ export interface Stopped { readonly message: string; readonly file?: Side | 'bot
 type Phase =
   | { readonly kind: 'idle' }
   | { readonly kind: 'reading' }
-  /** `reading`: while a PDF pair's pages are read, MESSAGES.readingPage. */
+  /** `reading`: while a PDF pair's pages are read, MESSAGES.readingPage; during a Word pair's picture step, MESSAGES.comparingPictures. */
   | { readonly kind: 'comparing'; readonly fraction: number; readonly reading?: string }
   /** Every message shown here is an engine MESSAGES string, word for word. */
   | { readonly kind: 'stopped'; readonly message: string; readonly file?: Side | 'both' };
@@ -186,8 +186,15 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
     // Identical PDFs take the normal path: no page workers, nothing to read page by page (Part C2 round 3).
     const outcome = checked.old === 'pdf' && checked.new === 'pdf' && !sameBytes(oldFile.input.bytes, newFile.input.bytes)
       ? await comparePdf(oldFile, newFile, early)
-      : await comparer.compare(oldFile.input, newFile.input, {}, (fraction) =>
-        setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction } : p)));
+      : await comparer.compare(oldFile.input, newFile.input, {},
+        // The bar never goes back, and a picture line, once shown, stays until the comparison ends.
+        (fraction) => setPhase((p) => (p.kind === 'comparing' ? { ...p, fraction: Math.max(p.fraction, fraction) } : p)),
+        {
+          // A Word pair's picture step (decision 149 (o)): one step of the bar per pair, between 0.2 and 0.3.
+          onWordPictures: ({ done, pairs }) => setPhase((p) => (p.kind === 'comparing'
+            ? { kind: 'comparing', fraction: Math.max(p.fraction, Math.min(WORD_PICTURES_FROM + WORD_PICTURES_SHARE, WORD_PICTURES_FROM + (WORD_PICTURES_SHARE * done) / pairs)), reading: MESSAGES.comparingPictures(done, pairs) }
+            : p)),
+        });
     if (early.current) {
       // The result so far is on screen (Part E): the whole result replaces it. Cancelled means the user left it.
       if (outcome.kind === 'result') onResult(outcome, early.current);

@@ -155,6 +155,7 @@ export async function handleRequest(
   releaseKept();
   let lastSent = -Infinity;
   let lastPictures = -Infinity;
+  let lastWordPictures = -Infinity;
   let docs: [DocumentModel, DocumentModel] | undefined;
   let pictures: PictureInfo | undefined;
   let pageMap: PdfPageMap | undefined;
@@ -199,6 +200,13 @@ export async function handleRequest(
         onEarlyResult: (early, pairs) => {
           const view = docs && buildWordView(docs[0], docs[1], early.changes, request.options);
           post({ type: 'early', id, outcome: early, ...(view ? { view } : {}), ...(pageMap ? { pdfPages: pageMap } : {}), pairs });
+        },
+        // Decision 149 (o): the first and last counts always go; the ones between at most every PROGRESS_INTERVAL_MS.
+        onWordPictures: (done, pairs) => {
+          const now = Date.now();
+          if (done > 0 && done < pairs && now - lastWordPictures < PROGRESS_INTERVAL_MS) return;
+          lastWordPictures = now;
+          post({ type: 'word-pictures-progress', id, done, pairs });
         },
         onPagePictures: (done, pairs) => {
           const now = Date.now();

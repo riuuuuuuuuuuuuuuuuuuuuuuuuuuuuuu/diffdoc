@@ -229,3 +229,47 @@ test('the Word view shows each picture as a row at its place, marked, and its ca
   ]);
   assert.equal(view.targets[0], 'new-i0');
 });
+
+test('progress of the picture step: only pairs that are decoded count, and the numbers only go up (decision 149 (o))', async () => {
+  const [a, b, c, d, e, f] = await Promise.all([shape(10), shape(70), shape(30), shape(50), png(10), png(200)]);
+  const emf = (k: number) => ({ id: `rE`, name: 'e.emf', data: Uint8Array.from([1, 0, 0, 0, 108, 0, 0, 0, k]) });
+  const same = await png(90);
+  const oldParts: DocxParts = {
+    body: para('x') + drawing('r1') + para('y') + drawing('r2') + para('z') + drawing('r3') + para('w') + drawing('rE') + para('v') + drawing('rS'),
+    images: [img('r1', a), img('r2', c), img('r3', e), emf(1), img('rS', same)],
+  };
+  const newParts: DocxParts = { ...oldParts, images: [img('r1', b), img('r2', d), img('r3', f), emf(2), img('rS', same)] };
+  const calls: [number, number][] = [];
+  const fractions: number[] = [];
+  const outcome = result(await compareFiles(docx(oldParts), docx(newParts), {}, {
+    onWordPictures: (done, pairs) => calls.push([done, pairs]),
+    onProgress: (fraction) => fractions.push(fraction),
+  }));
+  // Three PNG pairs differ; the EMF pair is bytes only and the same picture is never decoded: neither counts.
+  assert.deepEqual(calls, [[0, 3], [1, 3], [2, 3], [3, 3]]);
+  assert.equal(outcome.changes.filter((card) => card.label === 'Image changed').length, 4);
+  for (let k = 1; k < fractions.length; k++) assert.ok(fractions[k]! >= fractions[k - 1]!, `progress went back: ${fractions.join(', ')}`);
+  const step = fractions.filter((x) => x > 0.2 && x < 0.3);
+  assert.deepEqual(step.map((x) => Math.round(x * 1000) / 1000), [0.233, 0.267]);
+});
+
+test('no progress line when no picture pair needs comparing: same bytes, bytes only, or no pictures', async () => {
+  const a = await png(10);
+  const emf = (k: number) => ({ id: 'rE', name: 'e.emf', data: Uint8Array.from([1, 0, 0, 0, 108, 0, 0, 0, k]) });
+  const calls: [number, number][] = [];
+  const hooks = { onWordPictures: (done: number, pairs: number) => calls.push([done, pairs]) };
+  await compareFiles(docx({ body: para('x') + drawing('rA'), images: [img('rA', a)] }), docx({ body: para('y') + drawing('rA'), images: [img('rA', a)] }), {}, hooks);
+  await compareFiles(docx({ body: para('x') + drawing('rE'), images: [emf(1)] }), docx({ body: para('x') + drawing('rE'), images: [emf(2)] }), {}, hooks);
+  await compareFiles(docx({ body: para('x') }), docx({ body: para('y') }), {}, hooks);
+  assert.deepEqual(calls, []);
+});
+
+test('one header part in two sections is decoded and counted once', async () => {
+  const [a, b] = [await shape(10), await shape(70)];
+  const sections = para('One') + '<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="h1"/></w:sectPr></w:pPr></w:p>'
+    + para('Two') + '<w:sectPr><w:headerReference w:type="default" r:id="h1"/></w:sectPr>';
+  const withLogo = (data: Uint8Array) => ({ body: sections, headers: [{ id: 'h1', kind: 'header' as const, body: drawing('rH'), images: [img('rH', data)] }] });
+  const calls: [number, number][] = [];
+  await compareFiles(docx(withLogo(a)), docx(withLogo(b)), {}, { onWordPictures: (done, pairs) => calls.push([done, pairs]) });
+  assert.deepEqual(calls, [[0, 1], [1, 1]]);
+});

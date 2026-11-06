@@ -19,3 +19,10 @@ export function pagesFraction(seen: PagesSeen, previous: number): number {
   const fraction = PAGE_SHARE * ((old.page + neu.page) / Math.max(1, old.pages + neu.pages));
   return Math.max(previous, Math.min(PAGE_SHARE, fraction));
 }
+
+/**
+ * A Word pair's picture step (decision 149 (o)): the engine reports 0.2 before it and 0.3 after it, so the bar moves
+ * from WORD_PICTURES_FROM by WORD_PICTURES_SHARE over the pairs, one step per pair.
+ */
+export const WORD_PICTURES_FROM = 0.2;
+export const WORD_PICTURES_SHARE = 0.1;

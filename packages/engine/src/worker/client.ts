@@ -62,12 +62,21 @@ export interface PdfPagesOptions {
   readonly onPictures?: (progress: PicturesProgress) => void;
 }
 
+/** A Word pair's picture step (decision 149 (o)): picture pairs compared so far, of how many. */
+export interface WordPicturesProgress { readonly done: number; readonly pairs: number }
+
+/** For a comparison of files given as bytes: the Word picture step's progress (MESSAGES.comparingPictures). */
+export interface CompareProgressOptions {
+  readonly onWordPictures?: (progress: WordPicturesProgress) => void;
+}
+
 type Running =
   | {
     readonly kind: 'compare'; readonly id: number; readonly finish: (outcome: RunOutcome) => void; readonly onProgress: (fraction: number) => void;
     readonly onPages?: ((progress: PagesProgress) => void) | undefined;
     readonly onEarly?: ((early: EarlyResult, progress: PicturesProgress) => void) | undefined;
     readonly onPictures?: ((progress: PicturesProgress) => void) | undefined;
+    readonly onWordPictures?: ((progress: WordPicturesProgress) => void) | undefined;
   }
   | { readonly kind: 'pages'; readonly id: number; readonly finish: (outcome: PagesRun) => void; readonly onProgress: (progress: PagesProgress) => void };
 
@@ -98,12 +107,13 @@ export class ComparisonWorker {
    * `pdf.onPages`), then the worker reads the bytes once for the text comparison. Blobs come only as a pair and
    * only with `pdf` (Part C2 round 3): the worker has no other way to read them.
    */
-  compare(oldFile: InputFile, newFile: InputFile, options?: CompareOptions, onProgress?: (fraction: number) => void): Promise<RunOutcome>;
+  compare(oldFile: InputFile, newFile: InputFile, options?: CompareOptions, onProgress?: (fraction: number) => void, more?: CompareProgressOptions): Promise<RunOutcome>;
   compare(oldFile: BlobFile, newFile: BlobFile, options: CompareOptions, onProgress: (fraction: number) => void, pdf: PdfPagesOptions): Promise<RunOutcome>;
   compare(
     oldFile: InputFile | BlobFile, newFile: InputFile | BlobFile, options: CompareOptions = {}, onProgress: (fraction: number) => void = () => {},
-    pdf?: PdfPagesOptions,
+    pdf?: PdfPagesOptions | CompareProgressOptions,
   ): Promise<RunOutcome> {
+    const pages = pdf && 'assetBase' in pdf ? pdf : undefined;
     this.cancel();
     this.dropRegrouping();
     this.dropDrawing();
@@ -123,16 +133,17 @@ export class ComparisonWorker {
         kind: 'compare',
         id,
         onProgress,
-        onPages: pdf?.onPages,
-        onEarly: pdf?.onEarly,
-        onPictures: pdf?.onPictures,
+        onPages: pages?.onPages,
+        onEarly: pages?.onEarly,
+        onPictures: pages?.onPictures,
+        onWordPictures: pdf && 'onWordPictures' in pdf ? pdf.onWordPictures : undefined,
         finish: (outcome) => {
           this.running = undefined;
           resolve(outcome);
         },
       };
       const request: ToWorker = {
-        type: 'compare', id, options, old: sent(oldFile), new: sent(newFile), ...(pdf ? { assetBase: pdf.assetBase } : {}),
+        type: 'compare', id, options, old: sent(oldFile), new: sent(newFile), ...(pages ? { assetBase: pages.assetBase } : {}),
       };
       worker.postMessage(request, transfer);
     });
@@ -269,6 +280,7 @@ export class ComparisonWorker {
       else if (message.type === 'early') {
         running.onEarly?.({ ...message.outcome, ...(message.view ? { view: message.view } : {}), ...(message.pdfPages ? { pdfPages: message.pdfPages } : {}) }, { done: 0, pairs: message.pairs });
       } else if (message.type === 'pictures-progress') running.onPictures?.({ done: message.done, pairs: message.pairs });
+      else if (message.type === 'word-pictures-progress') running.onWordPictures?.({ done: message.done, pairs: message.pairs });
       else if (message.type === 'done') {
         const { outcome, view, pictures, pdfPages } = message;
         this.holdsPictures = outcome.kind === 'result' && !view && (RASTER_FORMATS as readonly string[]).includes(outcome.fileDetails.old.format);

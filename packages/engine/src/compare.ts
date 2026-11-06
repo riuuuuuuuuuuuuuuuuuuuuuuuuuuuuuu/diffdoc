@@ -69,6 +69,12 @@ export interface CompareHooks {
    * (no boxes) before the result so far, and again with the boxes indexed by the whole result's changes.
    */
   readonly onPdfPages?: (map: PdfPageMap) => void;
+  /**
+   * A Word pair's picture step (Stage 6 Part G, decision 149 (o)): called with 0 and the number of picture pairs to
+   * decode and compare, then after each. Not called when there are none. The progress fraction goes from 0.2 to 0.3
+   * over the step, one step per pair.
+   */
+  readonly onWordPictures?: (done: number, pairs: number) => void;
 }
 
 /** Without a page environment, pdf.js finds no standard fonts: text is read the same, drawings use its fallback font. */
@@ -245,7 +251,13 @@ async function run(
   // Word pictures (Stage 6 Part G, decision 149): the same bytes are never decoded, so identical files cost nothing.
   let wordPictures: Awaited<ReturnType<typeof compareDocImages>> = { story: [], bands: [] };
   try {
-    wordPictures = await compareDocImages(oldDoc, newDoc, options, { checkCancel: () => hooks.signal?.throwIfAborted() });
+    wordPictures = await compareDocImages(oldDoc, newDoc, options, {
+      checkCancel: () => hooks.signal?.throwIfAborted(),
+      onPair: (done, pairs) => {
+        progress((2 * pairs + done) / (10 * pairs)); // 0.2 to 0.3, exactly 0.3 at the end
+        hooks.onWordPictures?.(done, pairs);
+      },
+    });
   } catch (error) {
     if (error instanceof PictureRefusal) return { kind: 'refused', file: error.side, message: error.refusal };
     throw error;

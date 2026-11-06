@@ -60,3 +60,45 @@ test('cancel during the read of a large Word file stops the work at once', async
     client.dispose();
   }
 });
+
+test('cancel in the middle of a Word pair\'s picture step ends the worker; the picture counts sent only go up (decision 149 (o))', async () => {
+  const { default: sharp } = await import('sharp');
+  const noise = async (seed: number) => new Uint8Array(await sharp({ create: { width: 900, height: 600, channels: 3 as const, background: { r: 0, g: 0, b: 0 }, noise: { type: 'gaussian' as const, mean: 100 + seed, sigma: 40 } } }).png().toBuffer());
+  const pictures = 12;
+  const drawing = (id: string) => '<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="5486400" cy="3657600"/>'
+    + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:blipFill><a:blip r:embed="${id}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  const body = Array.from({ length: pictures }, (_, k) => `<w:p><w:r><w:t>Photo ${k}</w:t></w:r></w:p>${drawing(`r${k}`)}`).join('');
+  const side = async (offset: number) => buildDocx({ body, images: await Promise.all(Array.from({ length: pictures }, async (_, k) => ({ id: `r${k}`, name: `p${k}.png`, data: await noise(k * 2 + offset) }))) });
+  const [a, b] = [await side(0), await side(1)];
+  const sent: FromWorker[] = [];
+  let terminated = false;
+  let onStarted!: () => void;
+  const started = new Promise<void>((resolve) => { onStarted = resolve; });
+  const client = new ComparisonWorker(() => {
+    const w = threadWorker(sent, onStarted);
+    const end = w.terminate.bind(w);
+    w.terminate = () => { terminated = true; end(); };
+    return w;
+  });
+  try {
+    const counts: [number, number][] = [];
+    let second!: () => void;
+    const midStep = new Promise<void>((resolve) => { second = resolve; });
+    const pending = client.compare({ name: 'a.docx', bytes: a }, { name: 'b.docx', bytes: b }, {}, () => {}, {
+      onWordPictures: ({ done, pairs }) => { counts.push([done, pairs]); if (done >= 2) second(); },
+    });
+    await started;
+    await midStep;
+    client.cancel();
+    assert.deepEqual(await pending, { kind: 'cancelled' });
+    assert.ok(terminated, 'the worker was ended');
+    assert.equal(counts[0]![1], pictures);
+    for (let k = 1; k < counts.length; k++) assert.ok(counts[k]![0] > counts[k - 1]![0] && counts[k]![1] === pictures, JSON.stringify(counts));
+    assert.ok(counts.at(-1)![0] < pictures, 'cancelled before the step ended');
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.ok(!sent.some((m) => m.type === 'done' || m.type === 'failed'), 'the worker never finished the comparison');
+  } finally {
+    client.dispose();
+  }
+});

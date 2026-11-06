@@ -1,7 +1,7 @@
 // Home's choice of path for a PDF pair (Stage 6 Part C2 round 3): the Files go to the page workers, except when
 // the two files are byte-identical, where nothing needs reading page by page. The worker client is mocked.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MESSAGES, formatSize } from '@diffdoc/engine';
 import { Home, readChosen, type Chosen } from './Home.tsx';
 
@@ -33,7 +33,8 @@ describe('Home: which path a PDF pair takes', () => {
     expect(oldFile).toHaveProperty('bytes');
     expect(newFile).toHaveProperty('bytes');
     expect(oldFile).not.toHaveProperty('blob');
-    expect(pdf).toBeUndefined();
+    // No pdf.js folder, so no page workers; only the Word picture progress (decision 149 (o)) may be asked for.
+    expect(pdf).not.toHaveProperty('assetBase');
   });
 
   it('different PDFs go to the page workers as Files, with the pdf.js folder', async () => {
@@ -97,5 +98,60 @@ describe('Home: a PDF pair whose pages are drawn as pictures (Stage 6 Part E, de
     const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
     render(<Home files={files} setFiles={() => {}} onResult={() => {}} stopped={{ message: MESSAGES.unsafe }} />);
     expect(screen.getByRole('alert').textContent).toBe(MESSAGES.unsafe);
+  });
+});
+
+describe('Home: the progress line of a Word pair\'s picture step (decision 149 (o))', () => {
+  const txt = async (name: string, text: string): Promise<Chosen> => {
+    const read = await readChosen(new File([text], name, { type: 'text/plain' }), name.startsWith('old') ? 'old' : 'new');
+    if ('kind' in read) throw new Error(read.message);
+    return read;
+  };
+  /** Starts a comparison whose engine is driven by hand: `progress` and `pictures` are what the worker would send. */
+  async function start() {
+    let finish!: (outcome: { kind: 'cancelled' }) => void;
+    compare.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const files = { old: await txt('old.txt', 'One.'), new: await txt('new.txt', 'Two.') };
+    render(<Home files={files} setFiles={() => {}} onResult={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
+    const [, , , progress, more] = compare.mock.calls[0]! as [unknown, unknown, unknown, (f: number) => void, { onWordPictures: (p: { done: number; pairs: number }) => void }];
+    return { progress, pictures: more.onWordPictures, finish: () => act(() => finish({ kind: 'cancelled' })) };
+  }
+  const bar = () => Number(screen.getByRole('progressbar').getAttribute('aria-valuenow'));
+
+  it('shows "Comparing pictures: N of M done" and moves the bar one step per pair, never back', async () => {
+    const run = await start();
+    act(() => run.progress(0.2));
+    expect(screen.queryByText(/Comparing pictures/)).toBeNull();
+    const seen: number[] = [];
+    for (let done = 0; done <= 4; done++) {
+      act(() => run.pictures({ done, pairs: 4 }));
+      expect(screen.getByText(`Comparing pictures: ${done} of 4 done`)).toBeTruthy();
+      seen.push(bar());
+      // A late, lower progress message from the worker never moves the bar back.
+      act(() => run.progress(0.2));
+      expect(bar()).toBe(seen.at(-1));
+    }
+    expect(seen).toEqual([20, 23, 25, 28, 30]);
+    act(() => run.progress(0.6));
+    expect(bar()).toBe(60);
+    run.finish();
+  });
+
+  it('shows no picture line when no pair needs comparing', async () => {
+    const run = await start();
+    for (const f of [0.05, 0.2, 0.3, 0.9]) act(() => run.progress(f));
+    expect(screen.getByText('Comparing your files…')).toBeTruthy();
+    expect(screen.queryByText(/Comparing pictures/)).toBeNull();
+    run.finish();
+  });
+
+  it('Cancel stays there during the picture step', async () => {
+    const run = await start();
+    act(() => run.pictures({ done: 1, pairs: 3 }));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    run.finish();
+    await waitFor(() => expect(screen.getByText(MESSAGES.cancelled)).toBeTruthy());
   });
 });

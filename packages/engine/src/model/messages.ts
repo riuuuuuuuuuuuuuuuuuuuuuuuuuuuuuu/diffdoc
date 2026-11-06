@@ -62,6 +62,8 @@ export const MESSAGES = {
   fileUnreadable: "DiffDoc couldn't read a file. It may have been changed or moved. Please choose it again.",
   /** Stage 6 decision 145: the progress line while a PDF pair's pages are read. Not a refusal. */
   readingPage: (page: number, pages: number, file: 'old' | 'new') => `Reading page ${page} of ${pages} (${file} file)` as const,
+  /** Decision 149 (o): the progress line while a Word pair's pictures are compared. Shown only when a pair needs comparing. */
+  comparingPictures: (done: number, pairs: number) => `Comparing pictures: ${done} of ${pairs} done` as const,
   /**
    * Stage 6 Part E, decisions 145 and 147: the progress line on the result screen while a PDF pair's pages are drawn
    * and compared as pictures, after the page cards are shown. Not a refusal; gone when the result is complete.

@@ -109,6 +109,8 @@ export type FromWorker =
    */
   | { readonly type: 'early'; readonly id: number; readonly outcome: ComparisonResult; readonly view?: DocumentView | WordView; readonly pdfPages?: PdfPageMap; readonly pairs: number }
   | { readonly type: 'drawn'; readonly id: number; readonly outcome: DrawnOutcome }
+  /** A Word pair's picture pairs compared so far (MESSAGES.comparingPictures, decision 149 (o)). */
+  | { readonly type: 'word-pictures-progress'; readonly id: number; readonly done: number; readonly pairs: number }
   /** Page pairs drawn and compared so far, after `early` (MESSAGES.checkingPictures). */
   | { readonly type: 'pictures-progress'; readonly id: number; readonly done: number; readonly pairs: number }
   /** Something broke inside the engine. Not a section 8 message; the page decides what to show. */
