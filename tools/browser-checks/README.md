@@ -192,7 +192,11 @@ checks the three cards and their locations, the four picture placeholder rows
 in Side by Side, that a card selects its row in Side by Side and Redline, and
 that there is no console or page error, no policy violation and no request
 outside our origin; then the same at 390 px (no sideways scroll), in dark mode
-and in both. It needs `sharp` (a repo dev dependency) and imports the engine's
+and in both. Last, it compares a 23-picture pair of about 2 MB pictures,
+reads the progress line every 3 s, takes a screenshot in the middle of the
+picture step, clicks Cancel at about 18 s, and checks that the start screen is
+back with "Comparison cancelled. Nothing was uploaded.", that every worker
+ended, that there is no error, and that renderer memory falls back. It needs `sharp` (a repo dev dependency) and imports the engine's
 test fixture `buildDocx`. Screenshots go to `--out` (default `review-shots/s6g`).
 
     npm run build
@@ -201,4 +205,7 @@ test fixture `buildDocx`. Screenshots go to `--out` (default `review-shots/s6g`)
 
 `--measure` builds Word pairs of many JPEG pictures, every picture changed,
 and prints the time from Compare Files to the result and the renderer peak
-(summed VmRSS, sampled every 200 ms). It exits with code 1 if a check fails.
+(summed VmRSS, sampled every 200 ms); `--only <text>` runs only the pairs
+whose name contains it. The generated files (hundreds of MB) go to the
+system temporary folder and are removed at the end. It exits with code 1 if a
+check fails.

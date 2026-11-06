@@ -17,7 +17,7 @@
 //   node tools/browser-checks/word-pictures.mjs --measure --out review-shots/s6g
 // Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md). Exits 1 when a check fails.
 import { createServer as createNetServer } from 'node:net';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -101,17 +101,25 @@ async function mixedPair() {
 /** A JPEG of about `bytes` bytes, different for each seed: soft noise with a shape whose place depends on the seed. */
 async function photo(seed, width, height, sigma) {
   const noise = await sharp({ create: { width, height, channels: 3, noise: { type: 'gaussian', mean: 120 + (seed % 7) * 5, sigma } } }).png().toBuffer();
-  const mark = await sharp({ create: { width: 200, height: 200, channels: 3, background: { r: 230, g: 40, b: 40 } } }).png().toBuffer();
-  return new Uint8Array(await sharp(noise).blur(0.6).composite([{ input: mark, left: (seed * 97) % (width - 200), top: (seed * 53) % (height - 200) }]).jpeg({ quality: 90 }).toBuffer());
+  const side = Math.min(200, Math.floor(width / 6));
+  const mark = await sharp({ create: { width: side, height: side, channels: 3, background: { r: 230, g: 40, b: 40 } } }).png().toBuffer();
+  return new Uint8Array(await sharp(noise).blur(0.6).composite([{ input: mark, left: (seed * 97) % (width - side), top: (seed * 53) % (height - side) }]).jpeg({ quality: 90 }).toBuffer());
 }
 
-async function heavyPair(name, count, width, height, sigma) {
+/**
+ * A pair of `count` JPEG pictures; the first `changed` differ between the files, the rest are the same bytes. When
+ * none changed, one paragraph is edited so the files still differ.
+ */
+async function heavyPair(name, count, width, height, sigma, changed = count, shown = [432, 288]) {
+  const same = new Map();
   const doc = async (offset) => {
-    let body = heading('Photos');
+    let body = heading('Photos') + para(offset && changed === 0 ? 'Photos of the site, second visit.' : 'Photos of the site.');
     const images = [];
     for (let k = 0; k < count; k++) {
-      body += para(`Photo ${k + 1} of the site.`) + drawing(`r${k}`, 432, 288);
-      images.push({ id: `r${k}`, name: `p${k}.jpg`, data: await photo(k * 2 + offset, width, height, sigma) });
+      body += para(`Photo ${k + 1} of the site.`) + drawing(`r${k}`, shown[0], shown[1]);
+      const data = k < changed ? await photo(k * 2 + offset, width, height, sigma)
+        : same.get(k) ?? same.set(k, await photo(k * 2, width, height, sigma)).get(k);
+      images.push({ id: `r${k}`, name: `p${k}.jpg`, data });
     }
     return { body, images };
   };
@@ -122,10 +130,13 @@ async function heavyPair(name, count, width, height, sigma) {
   return dir;
 }
 
-async function open(browser, dir, { phone = false, dark = false, sample = false } = {}) {
+async function open(browser, dir, { phone = false, dark = false, sample = false, wait = true } = {}) {
   const context = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1400, height: 1000 }, colorScheme: dark ? 'dark' : 'light' });
   const page = await context.newPage();
   const errors = [], outside = [];
+  // Every worker the page starts, and whether it ended.
+  const workers = [];
+  page.on('worker', (w) => { const entry = { url: w.url(), closed: false }; workers.push(entry); w.on('close', () => { entry.closed = true; }); });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('request', (r) => { const u = r.url(); if (!u.startsWith(origin) && !u.startsWith('blob:') && !u.startsWith('data:')) outside.push(u); });
@@ -143,8 +154,10 @@ async function open(browser, dir, { phone = false, dark = false, sample = false 
     const said = (await page.locator('main').innerText()).split('\n').filter((l) => /MB|compare|can't|couldn't/i.test(l));
     return { context, page, errors, outside, seconds: 0, peak, refusedBeforeComparing: said };
   }
+  const idle = rendererMiB(); // the page open, the files chosen, nothing compared yet
   const started = Date.now();
   await button.click();
+  if (!wait) return { context, page, errors, outside, workers, started, idle };
   await page.waitForSelector('main.results, .message, [role=alert]', { timeout: 900000 });
   const seconds = (Date.now() - started) / 1000;
   if (timer) clearInterval(timer);
@@ -190,19 +203,55 @@ try {
       await run.page.screenshot({ path: join(out, `word-${tag}.png`), fullPage: true });
       await run.context.close();
     }
+
+    // Cancel in the middle of the picture step of the 23-picture pair (IN-9, PRV-6), with what the user sees then.
+    const heavy = await heavyPair('cancel-23', 23, 2200, 1600, 55);
+    const run = await open(browser, heavy, { wait: false });
+    const before = run.idle;
+    const progress = async () => run.page.evaluate(() => ({
+      label: document.querySelector('#progress-label')?.textContent ?? '',
+      value: document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') ?? '',
+      width: document.querySelector('.progress__fill')?.style.width ?? '',
+    }));
+    const seen = [];
+    for (let k = 0; k < 6; k++) {
+      await run.page.waitForTimeout(3000);
+      seen.push({ at: ((Date.now() - run.started) / 1000).toFixed(0), ...(await progress()), renderer: rendererMiB() });
+      if (k === 3) await run.page.screenshot({ path: join(out, 'word-mid-picture-step.png'), fullPage: true });
+    }
+    console.log(`while comparing (every 3 s): ${seen.map((x) => `${x.at} s "${x.label}" ${x.value}% bar ${x.width}, renderer ${x.renderer} MiB`).join(' | ')}`);
+    check(!(await run.page.locator('main.results').count()), 'still comparing 18 s after Compare Files (the picture step)');
+    const during = rendererMiB();
+    await run.page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await run.page.waitForSelector('[role=alert]', { timeout: 30000 });
+    await run.page.waitForTimeout(3000);
+    const after = rendererMiB();
+    const message = (await run.page.locator('[role=alert]').allTextContents()).join(' ');
+    check(/Comparison cancelled/.test(message), `after Cancel the page says: ${message}`);
+    check(await run.page.getByRole('button', { name: 'Compare Files' }).count() === 1 && !(await run.page.locator('main.results').count()), 'after Cancel the start screen is back, with Compare Files and no result');
+    check(run.workers.length > 0 && run.workers.every((w) => w.closed), `every worker ended: ${run.workers.map((w) => `${w.url.split('/').pop()} ${w.closed ? 'ended' : 'RUNNING'}`).join(', ')}`);
+    check(!run.errors.length, `Cancel: console and page errors: ${run.errors.length ? run.errors.join(' | ') : 'none'}`);
+    check(!(await run.page.evaluate(() => window.__v)).length && !run.outside.length, 'Cancel: no policy violations, no outside requests');
+    check(after <= during - 100 && after - before <= 150, `memory falls back: ${before} MiB with the files chosen, ${during} MiB just before Cancel, ${after} MiB 3 s after`);
+    await run.page.screenshot({ path: join(out, 'word-cancelled.png'), fullPage: true });
+    await run.context.close();
   } else {
     const jobs = [
       ['50 x 2 MB', 50, 2200, 1600, 55],
       ['23 x 2 MB', 23, 2200, 1600, 55],
       ['50 x 0.9 MB', 50, 1500, 1150, 50],
+      ['200 x 50 KB, 100 changed', 200, 360, 270, 45, 100, [144, 108]],
+      ['50 identical x 0.9 MB', 50, 1500, 1150, 50, 0],
     ];
-    for (const [name, count, w, h, sigma] of jobs) {
-      const dir = await heavyPair(name.replace(/\W+/g, '-'), count, w, h, sigma);
+    const only = option('--only', undefined);
+    for (const [name, count, w, h, sigma, changed, shown] of jobs.filter(([n]) => !only || n.includes(only))) {
+      const dir = await heavyPair(name.replace(/\W+/g, '-'), count, w, h, sigma, changed, shown);
       const run = await open(browser, dir, { sample: true });
       const refusal = await run.page.locator('.message, [role=alert]').allTextContents();
       const cards = await cardsText(run.page);
       const labels = {};
       for (const c of cards) { const l = /Image \w+|Text \w+|Paragraph \w+/.exec(c)?.[0] ?? c.slice(0, 30); labels[l] = (labels[l] ?? 0) + 1; }
+      if (!cards.length) labels.none = (await run.page.locator('main').innerText()).includes('No differences found') ? 'No differences found' : 0;
       if (run.refusedBeforeComparing) {
         console.log(`${name}: not compared, Compare Files stays off; the page says: ${run.refusedBeforeComparing.join(' | ')}`);
         await run.page.screenshot({ path: join(out, `measure-${name.replace(/\W+/g, '-')}.png`) });
@@ -218,5 +267,7 @@ try {
 } finally {
   await browser.close();
   await new Promise((r) => server.httpServer.close(r));
+  // The generated Word files (hundreds of MB for --measure) are removed.
+  rmSync(work, { recursive: true, force: true });
 }
 process.exitCode = failed ? 1 : 0;

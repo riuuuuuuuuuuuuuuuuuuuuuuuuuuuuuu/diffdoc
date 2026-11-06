@@ -389,6 +389,11 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - A changed picture is compared at its display size at 150 dpi: a change smaller than one display pixel at 150 dpi is missed.
 - The same weaknesses as the picture engine on flat graphics re-encoded (G2): a lossless chart re-encoded as JPEG can give a false Image changed.
 - Firefox, Safari and phones: checked in Chromium only (390 px emulated).
+- Pictures left over in one gap are paired in order, so a picture inserted before a changed one can pair with the wrong one (the count is right, the location is wrong).
+- When a header or footer's text changed, its band shows the word diff but not its picture placeholder rows; the card still jumps to the band.
+- Progress looks frozen during the picture step: the bar says "Comparing your files…" at 20% from the start of the step to its end (37 to 41 s on the 23-picture pair), because the picture step sends no progress (SPEC decision 149 (o)). Cancel works throughout. A progress line was not added without the owner's answer.
+- Real Word files were not checked: LibreOffice is not installed on the development machine (WSL), and every fixture is hand-built.
+- To do, PDF image step (decision 146): give it the same rule as Word 149 (c), a content move the alignment accepts counts as Image changed; needs a pair and a re-check of pdf-19 and the other scored PDF pairs.
 
 **Slow web test (flaky-test risk, found 2026-11-05).** The web test "picture views ..." (the older picture-view test in `apps/web`) ran 23 to 29 s against its 60 s limit and timed out once under load (84 s on a slow machine). It is a flaky-test risk like the 5 s timing test before it (`compare/pages.property.test.ts`). The limit is not changed yet.
 
