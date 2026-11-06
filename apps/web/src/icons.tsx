@@ -127,3 +127,8 @@ export const PauseIcon = () => (
 export const PlayIcon = () => (
   <Icon size={16}><path d="M7 4l13 8-13 8z" /></Icon>
 );
+
+/** Two pages, for the Pages tab of a PDF result (Stage 6 Part F). */
+export const PagesIcon = () => (
+  <Icon size={18}><rect x="7" y="3" width="13" height="16" rx="2" /><path d="M4 7v12a2 2 0 0 0 2 2h10" /></Icon>
+);

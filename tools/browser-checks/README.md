@@ -162,3 +162,23 @@ locked file, a 301-page file, a page with no text, and a 2 MB, 300-page file
 for the Cancel check. They are built the same way every time and are
 git-ignored, so no large file is committed. Screenshots go under
 `docs/screenshots/`, which is git-ignored too.
+
+## PDF page views
+
+`page-views.mjs` (Stage 6 Part F, SPEC Stage 6 decision 148) serves the built
+site with `vite preview` (the policy as a header) and compares `pdf-06`. It
+opens page 2 in each of the five page views (Pages, Overlay, Slider, Fade,
+Flicker) and checks that both pages are drawn (two canvases of page 2 with
+non-white pixels) with the Image changed box, that the card opens Pages at its
+box from a text view, and that there is no console or page error, no policy
+violation and no request outside our origin; then the same at 390 px (no
+sideways scroll, every tab 44 px tall) and in dark mode. Screenshots go to
+`--out` (default `review-shots/s6f`).
+
+    npm run build
+    node tools/browser-checks/page-views.mjs --out review-shots/s6f
+    node tools/browser-checks/page-views.mjs --memory <dir with old.pdf and new.pdf>
+
+`--memory` shows 20 different pages in turn and prints the renderer memory
+(summed VmRSS of Chromium's renderer processes, MiB) after each; the 20th
+must be within 100 MiB of the first. It exits with code 1 if a check fails.

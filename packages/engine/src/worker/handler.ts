@@ -6,7 +6,10 @@ import { buildDocumentView } from '../view/document.ts';
 import { buildWordView } from '../view/word.ts';
 import { pictureInfo, uprightPictures } from './pictures.ts';
 import { PageRefusal, readBlob, readPairPages, type PagePort, type PairPages, type Side } from '../readers/pdf/pagePool.ts';
-import { browserEnvironment } from '../readers/pdf/pages.ts';
+import { browserEnvironment, openPageReader, type PageEnvironment } from '../readers/pdf/pages.ts';
+import { REDRAW_SCALE } from '../compare/pageImages.ts';
+import type { PdfPageMap } from '../compare/pages.ts';
+import type { Raster } from '../model/file.ts';
 import { ReadRefusal } from '../readers/refusal.ts';
 import type { InputFile } from '../intake/intake.ts';
 import type { DocumentModel } from '../model/document.ts';
@@ -90,11 +93,50 @@ async function handlePages(
   }
 }
 
-export async function handleRequest(
-  request: ToWorker, post: (message: FromWorker, transfer?: Transferable[]) => void, compare: typeof compareFiles = compareFiles,
-  pagePorts?: PagePorts,
+/**
+ * One page of each file, drawn at 150 dpi for the page views (Stage 6 Part F, SPEC decision 148). Each file is read,
+ * opened, drawn and closed before the other is opened, so at most one file's bytes are held at a time, and nothing
+ * is kept afterwards: the pixels are transferred to the page.
+ */
+async function handleDraw(
+  request: Extract<ToWorker, { type: 'draw' }>, post: (message: FromWorker, transfer?: Transferable[]) => void,
+  environment: (assetBase: string) => PageEnvironment,
 ): Promise<void> {
   const { id } = request;
+  const drawn: { old?: Raster; new?: Raster } = {};
+  try {
+    for (const side of ['old', 'new'] as const) {
+      const wanted = request[side];
+      if (!wanted) continue;
+      const bytes = await bytesOf(wanted.blob, side);
+      let reader;
+      try {
+        reader = await openPageReader(bytes, environment(request.assetBase), { take: true });
+      } catch (error) {
+        throw error instanceof ReadRefusal ? new PageRefusal(error.refusal, side) : error;
+      }
+      try {
+        drawn[side] = await reader.draw(wanted.page, REDRAW_SCALE);
+      } finally {
+        await reader.close();
+      }
+    }
+    post({ type: 'drawn', id, outcome: { kind: 'drawn', ...drawn } }, [drawn.old, drawn.new].flatMap((r) => (r ? [r.data.buffer as ArrayBuffer] : [])));
+  } catch (error) {
+    if (error instanceof PageRefusal) post({ type: 'drawn', id, outcome: { kind: 'refused', file: error.side, message: error.refusal } });
+    else post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+export async function handleRequest(
+  request: ToWorker, post: (message: FromWorker, transfer?: Transferable[]) => void, compare: typeof compareFiles = compareFiles,
+  pagePorts?: PagePorts, environment: (assetBase: string) => PageEnvironment = browserEnvironment,
+): Promise<void> {
+  const { id } = request;
+  if (request.type === 'draw') {
+    await handleDraw(request, post, environment);
+    return;
+  }
   if (request.type === 'pages') {
     releaseKept();
     await handlePages(request, post, pagePorts);
@@ -115,6 +157,7 @@ export async function handleRequest(
   let lastPictures = -Infinity;
   let docs: [DocumentModel, DocumentModel] | undefined;
   let pictures: PictureInfo | undefined;
+  let pageMap: PdfPageMap | undefined;
   try {
     let oldFile: InputFile;
     let newFile: InputFile;
@@ -143,7 +186,7 @@ export async function handleRequest(
       {
         ...(pdfPages ? { pdfPages } : {}),
         // A PDF page with an image to compare is drawn again here, in this worker (Stage 6 Part D, decision 131).
-        ...(pdfPages && request.assetBase !== undefined ? { pageEnvironment: browserEnvironment(request.assetBase) } : {}),
+        ...(pdfPages && request.assetBase !== undefined ? { pageEnvironment: environment(request.assetBase) } : {}),
         onProgress: (fraction) => {
           const now = Date.now();
           if (fraction < 1 && now - lastSent < PROGRESS_INTERVAL_MS) return;
@@ -151,10 +194,11 @@ export async function handleRequest(
           post({ type: 'progress', id, fraction });
         },
         onDocuments: (oldDoc, newDoc) => { docs = [oldDoc, newDoc]; },
+        onPdfPages: (map) => { pageMap = map; },
         // Decision 145 (Part E): the page cards before the pages are drawn, laid out as the whole result will be.
         onEarlyResult: (early, pairs) => {
           const view = docs && buildWordView(docs[0], docs[1], early.changes, request.options);
-          post({ type: 'early', id, outcome: early, ...(view ? { view } : {}), pairs });
+          post({ type: 'early', id, outcome: early, ...(view ? { view } : {}), ...(pageMap ? { pdfPages: pageMap } : {}), pairs });
         },
         onPagePictures: (done, pairs) => {
           const now = Date.now();
@@ -175,7 +219,7 @@ export async function handleRequest(
       const view = oldDoc.format === 'docx' || oldDoc.format === 'pdf'
         ? buildWordView(oldDoc, newDoc, outcome.changes, request.options)
         : buildDocumentView(oldDoc, newDoc, outcome.changes, request.options);
-      post({ type: 'done', id, outcome, view });
+      post({ type: 'done', id, outcome, view, ...(pageMap ? { pdfPages: pageMap } : {}) });
     } else {
       post({ type: 'done', id, outcome, ...(pictures ? { pictures } : {}) }, [...cropBuffers(outcome), ...uprightBuffers(pictures)]);
     }

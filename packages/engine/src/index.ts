@@ -16,7 +16,7 @@ export { detectFormat, extensionOf, type Detection } from './intake/detect.ts';
 export { normalizeText, type CompareOptions } from './compare/options.ts';
 export { SENSITIVITY, SENSITIVITY_MIN, SENSITIVITY_MAX } from './compare/pictures/settings.ts';
 export { changedWords } from './compare/words.ts';
-export { ComparisonWorker, type RunOutcome, type WorkerLike, type PagesRun, type PagesProgress, type BlobFile, type PdfPagesOptions, type EarlyResult, type PicturesProgress } from './worker/client.ts';
+export { ComparisonWorker, type RunOutcome, type WorkerLike, type PagesRun, type PagesProgress, type BlobFile, type PdfPagesOptions, type EarlyResult, type PicturesProgress, type DrawnRun } from './worker/client.ts';
 export type * from './worker/protocol.ts';
 export { cardWhere } from './view/where.ts';
 export { fileDetailRows, formatSize, type DetailRow } from './view/details.ts';
@@ -24,6 +24,7 @@ export {
   buildDocumentView, type DocumentView, type ViewRow, type ViewParagraph, type ParagraphMark,
   type WordView, type ViewTable, type ViewBand, type ViewTableRow, type ViewTableRowPair, type ViewCell,
 } from './view/document.ts';
+export type { PageRow, PdfPageMap } from './compare/pages.ts';
 
 import type { DocumentModel } from './model/document.ts';
 import type { ImageModel, SvgModel } from './model/picture.ts';

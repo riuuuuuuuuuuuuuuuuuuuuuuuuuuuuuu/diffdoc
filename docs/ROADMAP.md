@@ -352,7 +352,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - A footnote at the foot of a page stops a body paragraph from joining across the page break.
 - Done in Part D (SPEC decision 146): the position tolerance of PDF Image moved and Image resized is 2 pt, above 1 point, because Chromium gives image corners as Float16 (up to 0.3 pt in place, 0.4 pt in size).
 - Polish: "Comparing your files…" shows for up to 1.2 s before the first "Reading page" label; consider a start label from MESSAGES.
-- Memory: the real-app peak at 300 pages with 2 workers is about 1000 MiB. The first fix is to stop the page keeping the PDF bytes it read when the files were chosen (`readChosen` and `Chosen.input.bytes`): expected peak about 890 MiB, no time cost. The identical-files check then compares sizes first and reads in 1 MB chunks only when the sizes are equal.
+- Memory: the real-app peak at 300 pages with 2 workers is about 1000 MiB. The first fix is to stop the page keeping the PDF bytes it read when the files were chosen (`readChosen` and `Chosen.input.bytes`): expected peak about 890 MiB, no time cost. Part F (SPEC decision 148) adds no new holder: the page views keep only the Files and the worker reads them for each page shown, so this fix is not blocked. The identical-files check then compares sizes first and reads in 1 MB chunks only when the sizes are equal.
 - A real two-PDF page-card check with the owner's own Word or LibreOffice reports was not done.
 - Same-page memory: the peak rose 1003, 1013 and 1020 MiB over 3 runs in one page, and 10 full runs of the colour scan pair in one page (2026-11-05) peaked at 1003, 1041, 1021, 993, 1005, 1015, 1044, 1016, 1016 and 1016 MiB, a straight-line slope of +0.48 MiB per run (r = 0.09), with 710 to 733 MiB 15 s after each result; no leak, the run-to-run spread is about 50 MiB.
 
@@ -372,7 +372,15 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - A layout change inside a masked strip (beside a header or footer line across the page, or under an image box) is not seen; a page size change of 2 pt or less is not reported.
 - A page with a story card on it gets no layout card, even if a paragraph also moved.
 - Memory against the plan's 1 GB line (Stage 6 plan, Part B; renderer peak in Chromium, MiB, SPEC decision 147 (g) and (n)): 300 text pages each with a re-encoded full-page picture 1045 to 1046, over it; the colour scan pair C300 1018 (about 1000 since Part C2), at it; 300 text pages each with a re-encoded chart 731 to 732; the same with one page inserted 783 to 784 (the 110 MiB more is the 300-page Side by Side view on screen while the pages are drawn); with a "Page N of 300" footer and the charts unchanged 654; nothing to draw 574 to 577; grey scan pair A300 798. The first insert-pair figure, 1373 MiB, was the measuring harness's full-page screenshot of a 110,824 px result page, not the app.
-- The Page layout changed and image cards jump nowhere until Part F's page views.
+- Done in Part F (SPEC decision 148): the Page layout changed and image cards jump to their page in the page views, an image card to its box.
+
+**PDF page views, known misses (Stage 6 Part F, 2026-11-06; SPEC decision 148).**
+- Memory: on the colour scan pair C300 one of 20 readings while pages were shown reached 1016 MiB (the others 868 to 950), at the plan's 1 GB line; the page views add the two 150 dpi pages shown (about 17 MB of pixels) on top of the result.
+- Speed: a scan page takes 0.4 to 0.9 s to appear in Chromium (C300), because each entry reads, opens and closes both Files (owner decision: no bytes kept). A text page takes 0.1 to 0.25 s.
+- An Image moved card's box is on the new page; the old page shows the same place dashed, not the image's old place.
+- A text card selects its page but no box: text has no boxes on the drawn page.
+- SPEC decision 141's cap is still not built: Part F draws one page pair at a time on request, so it needed none.
+- Firefox, Safari and phones: the page views were checked in Chromium only (390 px emulated).
 
 **Slow web test (flaky-test risk, found 2026-11-05).** The web test "picture views ..." (the older picture-view test in `apps/web`) ran 23 to 29 s against its 60 s limit and timed out once under load (84 s on a slow machine). It is a flaky-test risk like the 5 s timing test before it (`compare/pages.property.test.ts`). The limit is not changed yet.
 

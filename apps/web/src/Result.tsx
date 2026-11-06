@@ -11,7 +11,9 @@ import {
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
 import { canvasRatioMove } from './pictureGeometry.ts';
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, RedlineIcon, ShieldIcon, SliderIcon } from './icons.tsx';
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, PagesIcon, RedlineIcon, ShieldIcon, SliderIcon } from './icons.tsx';
+import { PagePicker } from './PagePicker.tsx';
+import { PAGE_NOT_DRAWN, cardPage, changesPerRow, firstChangedRow, isPageOnly, rowBoxes, rowOf, usePageDrawing } from './pdfPages.ts';
 
 /**
  * A result on screen. `pending`: a PDF's result so far, while its pages are still drawn and compared as pictures
@@ -22,7 +24,8 @@ export type Shown = Extract<RunOutcome, { kind: 'result' }> & { readonly pending
 /** The two files as pictures, from blob URLs of the user's own files (Part F1). Made by the page's owner, which also releases them (PRV-6). */
 export interface PictureSources { readonly old: PictureSource; readonly new: PictureSource }
 
-type Tab = 'redline' | PictureMode;
+/** `pages`: a PDF page's Side by Side picture view (Stage 6 Part F); `side` there is the text's Side by Side. */
+type Tab = 'redline' | 'pages' | PictureMode;
 type TabEntry = { id: Tab; name: string; icon: ReactNode };
 const SIDE_TAB: TabEntry = { id: 'side', name: 'Side by Side', icon: <ColumnsIcon /> };
 /** A document: Side by Side and Redline. */
@@ -32,6 +35,14 @@ const PICTURE_TABS: TabEntry[] = [SIDE_TAB, { id: 'overlay', name: 'Overlay', ic
   { id: 'slider', name: 'Slider', icon: <SliderIcon /> },
   { id: 'fade', name: 'Fade', icon: <FadeIcon /> },
   { id: 'flicker', name: 'Flicker', icon: <FlickerIcon /> }];
+/**
+ * A PDF (VIEW-13, SPEC decision 148): one row, as the mockup sets Overlay beside the text tabs. The text views first,
+ * then the five picture views of one page; Pages is the two pages side by side.
+ */
+const PDF_TABS: TabEntry[] = [...DOCUMENT_TABS, { id: 'pages', name: 'Pages', icon: <PagesIcon /> }, ...PICTURE_TABS.slice(1)];
+const PAGE_TABS: ReadonlySet<Tab> = new Set(['pages', 'overlay', 'slider', 'fade', 'flicker']);
+/** The picture of a page that is the same in every view: the two pages drawn at one scale, top left on top left. */
+const NO_MOVE = { a: 1, b: 0, tx: 0, ty: 0 } as const;
 
 /** SPEC section 2: the type as a symbol as well as a colour. */
 const SYMBOL: Record<ChangeCard['type'], string> = { Added: '+', Removed: '−', Modified: '~' };
@@ -468,8 +479,10 @@ function pictureBoxes(changes: readonly ChangeCard[]): PictureBox[] {
  * `pictures`: the two files as pictures, for an image result (undefined for documents, and until the page
  * has made them).
  */
-export function Result({ shown: given, onBack, pictures, regroup }: {
+export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
   shown: Shown; onBack: () => void; pictures?: PictureSources | undefined;
+  /** A PDF pair: the Files the user chose, from which the page views draw a page when it is shown (Part F). */
+  pdfFiles?: { readonly old: File; readonly new: File } | undefined;
   /** Images: the same result at another cut-off, from what the worker kept (IMG-7). Undefined when stale or nothing is kept. */
   regroup?: ((sensitivity: number) => Promise<Shown | undefined>) | undefined;
 }) {
@@ -493,8 +506,21 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
   // Pictures only: documents keep the list as it was (Part F1, step 1).
   const isPicture = (RASTER_FORMATS as readonly string[]).includes(given.fileDetails.old.format);
   const slider = hasSlider && <SensitivitySlider position={position} onChange={moveSlider} />;
-  const tabs = isPicture ? PICTURE_TABS : DOCUMENT_TABS;
-  const [tab, setTab] = useState<Tab>('side');
+  const isPdf = given.fileDetails.old.format === 'pdf' && given.pdfPages !== undefined && given.pdfPages.rows.length > 0;
+  // A PDF with nothing changed shows no text views (RES-5), but still opens its pages, as a picture pair does (decision 126(a)).
+  const pdfNothing = isPdf && given.changes.length === 0;
+  const tabs = isPicture ? PICTURE_TABS : pdfNothing ? PDF_TABS.slice(2) : isPdf ? PDF_TABS : DOCUMENT_TABS;
+  const [chosenTab, setTab] = useState<Tab>('side');
+  // A tab the row does not have (Side by Side of a PDF with nothing changed) is the row's first.
+  const tab = tabs.some((t) => t.id === chosenTab) ? chosenTab : tabs[0]!.id;
+  // The page views (Part F): the page list, its changes, the page chosen (the first changed page until the user picks one).
+  const pageTab = isPdf && PAGE_TABS.has(tab);
+  const pageRowsList = shown.pdfPages?.rows ?? [];
+  const counts = isPdf ? changesPerRow(shown) : [];
+  const [chosenRow, setChosenRow] = useState<number | undefined>(undefined);
+  const rowIndex = Math.min(pageRowsList.length - 1, Math.max(0, chosenRow ?? firstChangedRow(counts)));
+  const pageRow = isPdf ? pageRowsList[rowIndex] : undefined;
+  const drawing = usePageDrawing(shown, pdfFiles, pageRow, pageTab && !shown.pending);
   const [current, setCurrent] = useState<number | undefined>(undefined);
   const list = useRef<HTMLOListElement>(null);
   const viewer = useRef<HTMLElement>(null);
@@ -523,6 +549,18 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
   const previous = () => go(current === undefined ? 0 : current - 1);
   const next = () => go(current === undefined ? 0 : current + 1);
 
+  // NAV-1 for a PDF's page views (decision 148): a card takes them to its page. A card only a page can show (an image,
+  // a page's layout) opens the Pages view from a text view.
+  useEffect(() => {
+    if (!isPdf || current === undefined) return;
+    const card = changes[current];
+    const at = card && cardPage(card, current, shown);
+    const row = at ? rowOf(pageRowsList, at) : -1;
+    if (row < 0) return;
+    if (pageTab) setChosenRow(row);
+    else if (card && isPageOnly(card)) { setChosenRow(row); setTab('pages'); }
+  }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // NAV-1: jump to the change in whichever view is open.
   useEffect(() => {
     if (current === undefined) return;
@@ -530,7 +568,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
     const id = card && targetId(card, current, shown);
     const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (id) document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
-    if (isPicture && window.matchMedia('(max-width: 1023px)').matches) {
+    if ((isPicture || pageTab) && window.matchMedia('(max-width: 1023px)').matches) {
       // One column: the pictures are above the list, and the list is not a box of its own. Keep the Previous and Next
       // bar and the pictures in view (a screen that already shows them stays where it is).
       const box = viewer.current?.getBoundingClientRect(), panes = viewer.current?.querySelector('.pv__panes')?.getBoundingClientRect();
@@ -565,12 +603,31 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
   };
 
   const pictureView = isPicture && pictures && (
-    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' ? 'side' : tab}
+    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' || tab === 'pages' ? 'side' : tab}
       move={given.pictures?.toNew ?? canvasRatioMove(pictures.old.size, pictures.new.size)} />
   );
 
+  // One page of a PDF in the five picture views (Part F). A page only one file has shows that page alone.
+  const pageSize = drawing?.kind === 'drawn' ? (drawing.new ?? drawing.old)?.size : undefined;
+  const pageBoxes = rowBoxes(shown, pageRow, drawing?.kind === 'drawn' ? drawing.new?.size : undefined);
+  const pageWait = (text: string, role: 'status' | 'alert' = 'status') => <p className="page-wait" role={role}>{text}</p>;
+  const pageView = pageTab && pageRow && (
+    <div className="page-views">
+      <PagePicker rows={pageRowsList} counts={counts} at={rowIndex} onPick={(k) => setChosenRow(Math.max(0, Math.min(pageRowsList.length - 1, k)))} />
+      {shown.pending ? pageWait('The pages can be viewed when the pictures and page layout are checked.')
+        : !drawing || drawing.kind === 'drawing' ? pageWait('Drawing the page…')
+        : drawing.kind === 'error' ? pageWait(drawing.message, 'alert')
+        : pageSize && (drawing.old || drawing.new) ? (
+          <PictureViewer key={rowIndex} old={drawing.old ?? drawing.new!} current={drawing.new ?? drawing.old!} boxes={pageBoxes} selected={current}
+            details={shown.fileDetails} mode={tab === 'pages' ? 'side' : tab as PictureMode} move={NO_MOVE}
+            missing={!drawing.old ? { side: 'old', pane: 'No old page: this page was added.', note: 'This page is only in the new file.' }
+              : !drawing.new ? { side: 'new', pane: 'No new page: this page was removed.', note: 'This page is only in the old file.' } : undefined} />
+        ) : pageWait(PAGE_NOT_DRAWN, 'alert')}
+    </div>
+  );
+
   const tabRow = (
-    <div className={`tabs${isPicture ? ' tabs--pictures' : ''}`} role="tablist" aria-label="Views">
+    <div className={`tabs${isPicture ? ' tabs--pictures' : isPdf ? ' tabs--pdf' : ''}`} role="tablist" aria-label="Views">
       {tabs.map((t) => (
         <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} type="button" role="tab"
           id={`tab-${t.id}`} aria-controls="view-panel" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1}
@@ -618,7 +675,7 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
           {infoLines}
           {slider}
           {/* A picture pair with nothing changed still opens every view. */}
-          {pictureView && <>{tabRow}<div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">{pictureView}</div></>}
+          {(pictureView || pageView) && <>{tabRow}<div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">{pictureView || pageView}</div></>}
           <FileDetailsPanel shown={shown} />
         </section>
       ) : (
@@ -655,9 +712,9 @@ export function Result({ shown: given, onBack, pictures, regroup }: {
             </div>
 
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
-              {shown.view ? (tab === 'side'
+              {pageView || (shown.view ? (tab === 'side'
                 ? <SideBySide rows={shown.view.rows} current={current} shown={shown} />
-                : <Redline rows={shown.view.rows} current={current} />) : pictureView}
+                : <Redline rows={shown.view.rows} current={current} />) : pictureView)}
             </div>
           </section>
         </div>

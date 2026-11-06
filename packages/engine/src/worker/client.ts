@@ -10,7 +10,8 @@ import type { InputFile } from '../intake/intake.ts';
 import { RASTER_FORMATS } from '../model/file.ts';
 import type { ComparisonResult, Refusal } from '../model/result.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
-import type { FromWorker, PagesOutcome, PictureInfo, ToWorker } from './protocol.ts';
+import type { DrawnOutcome, DrawRequest, FromWorker, PagesOutcome, PictureInfo, ToWorker } from './protocol.ts';
+import type { PdfPageMap } from '../compare/pages.ts';
 
 /** The parts of a browser Worker this client uses. */
 export interface WorkerLike {
@@ -23,7 +24,7 @@ export interface WorkerLike {
 export type RunOutcome =
   | Refusal
   /** `view` is what the document views draw: TXT and Markdown, or Word. `pictures`: what the picture views draw with (images). */
-  | (ComparisonResult & { readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo })
+  | (ComparisonResult & { readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo; readonly pdfPages?: PdfPageMap })
   /** The user cancelled. Show MESSAGES.cancelled. */
   | { readonly kind: 'cancelled' }
   /** The engine broke. Not a section 8 situation. */
@@ -39,7 +40,10 @@ export interface PagesProgress { readonly file: 'old' | 'new'; readonly page: nu
 export interface BlobFile { readonly name: string; readonly blob: Blob }
 
 /** A PDF pair's result before its pages are drawn and compared as pictures (Stage 6 Part E, decision 145). */
-export type EarlyResult = ComparisonResult & { readonly view?: DocumentView | WordView };
+export type EarlyResult = ComparisonResult & { readonly view?: DocumentView | WordView; readonly pdfPages?: PdfPageMap };
+
+/** What a `drawPages` call resolves with. `dropped`: a newer call, a new comparison or a release replaced it. */
+export type DrawnRun = DrawnOutcome | { readonly kind: 'dropped' } | { readonly kind: 'failed'; readonly error: string };
 
 /** Page pairs drawn and compared as pictures so far, of `pairs` (MESSAGES.checkingPictures). */
 export interface PicturesProgress { readonly done: number; readonly pairs: number }
@@ -77,6 +81,8 @@ export class ComparisonWorker {
   private running: Running | undefined;
   /** The slider's request in flight, if any. A newer one replaces it. */
   private regrouping: Regrouping | undefined;
+  /** The page views' drawing in flight, if any (Stage 6 Part F). A newer one replaces it. */
+  private drawing: { readonly id: number; readonly finish: (outcome: DrawnRun) => void } | undefined;
   /** The worker holds an image comparison's pictures and difference map for the slider (PRV-6). */
   private holdsPictures = false;
   private nextId = 1;
@@ -100,6 +106,7 @@ export class ComparisonWorker {
   ): Promise<RunOutcome> {
     this.cancel();
     this.dropRegrouping();
+    this.dropDrawing();
     this.holdsPictures = false;
     const id = this.nextId++;
     const worker = this.ensureWorker();
@@ -142,6 +149,7 @@ export class ComparisonWorker {
   ): Promise<PagesRun> {
     this.cancel();
     this.dropRegrouping();
+    this.dropDrawing();
     this.holdsPictures = false;
     const id = this.nextId++;
     const worker = this.ensureWorker();
@@ -168,12 +176,37 @@ export class ComparisonWorker {
   }
 
   /**
+   * One page of each PDF drawn at 150 dpi for the page views (Stage 6 Part F, SPEC decision 148). The files are the
+   * Files the user chose: the worker reads, opens, draws and closes them each time and keeps nothing. Only between
+   * comparisons: while one runs, this resolves `dropped`. A newer call replaces this one (it resolves `dropped`).
+   */
+  drawPages(pages: { readonly old?: DrawRequest; readonly new?: DrawRequest }, assetBase: string): Promise<DrawnRun> {
+    this.dropDrawing();
+    if (this.running) return Promise.resolve({ kind: 'dropped' });
+    const id = this.nextId++;
+    const worker = this.ensureWorker();
+    return new Promise<DrawnRun>((resolve) => {
+      this.drawing = { id, finish: (outcome) => { this.drawing = undefined; resolve(outcome); } };
+      worker.postMessage({ type: 'draw', id, assetBase, ...(pages.old ? { old: pages.old } : {}), ...(pages.new ? { new: pages.new } : {}) }, []);
+    });
+  }
+
+  /**
    * The result was closed: let go of what the slider kept (PRV-6). The worker is ended, which is the only
    * release a browser guarantees; the next comparison makes a fresh one. Documents keep nothing, so their
    * worker stays.
    */
   release(): void {
     this.dropRegrouping();
+    // A page still being drawn for the page views is stopped: its pixels are not wanted any more.
+    const drawing = this.drawing !== undefined;
+    this.dropDrawing();
+    if (drawing && !this.running) {
+      this.worker?.terminate();
+      this.worker = undefined;
+      this.holdsPictures = false;
+      return;
+    }
     if (!this.holdsPictures || this.running) return;
     this.holdsPictures = false;
     this.worker?.terminate();
@@ -183,6 +216,7 @@ export class ComparisonWorker {
   /** Stop the running comparison, if any. Its promise resolves with { kind: 'cancelled' }. */
   cancel(): void {
     this.dropRegrouping();
+    this.dropDrawing();
     if (!this.running) return;
     this.holdsPictures = false;
     this.worker?.terminate();
@@ -202,6 +236,10 @@ export class ComparisonWorker {
     this.regrouping?.finish(undefined);
   }
 
+  private dropDrawing(): void {
+    this.drawing?.finish({ kind: 'dropped' });
+  }
+
   private ensureWorker(): WorkerLike {
     if (this.worker) return this.worker;
     const worker = this.createWorker();
@@ -210,6 +248,12 @@ export class ComparisonWorker {
       const regrouping = this.regrouping;
       if (regrouping && message.id === regrouping.id) {
         regrouping.finish(message.type === 'done' && message.outcome.kind === 'result' ? message.outcome : undefined);
+        return;
+      }
+      const drawing = this.drawing;
+      if (drawing && message.id === drawing.id) {
+        if (message.type === 'drawn') drawing.finish(message.outcome);
+        else if (message.type === 'failed') drawing.finish({ kind: 'failed', error: message.error });
         return;
       }
       const running = this.running;
@@ -223,17 +267,19 @@ export class ComparisonWorker {
       if (message.type === 'progress') running.onProgress(message.fraction);
       else if (message.type === 'pages-progress') running.onPages?.({ file: message.file, page: message.page, pages: message.pages });
       else if (message.type === 'early') {
-        running.onEarly?.(message.view ? { ...message.outcome, view: message.view } : message.outcome, { done: 0, pairs: message.pairs });
+        running.onEarly?.({ ...message.outcome, ...(message.view ? { view: message.view } : {}), ...(message.pdfPages ? { pdfPages: message.pdfPages } : {}) }, { done: 0, pairs: message.pairs });
       } else if (message.type === 'pictures-progress') running.onPictures?.({ done: message.done, pairs: message.pairs });
       else if (message.type === 'done') {
-        const { outcome, view, pictures } = message;
+        const { outcome, view, pictures, pdfPages } = message;
         this.holdsPictures = outcome.kind === 'result' && !view && (RASTER_FORMATS as readonly string[]).includes(outcome.fileDetails.old.format);
-        running.finish(outcome.kind === 'result' && (view || pictures) ? { ...outcome, ...(view ? { view } : {}), ...(pictures ? { pictures } : {}) } : outcome);
+        running.finish(outcome.kind === 'result' && (view || pictures || pdfPages)
+          ? { ...outcome, ...(view ? { view } : {}), ...(pictures ? { pictures } : {}), ...(pdfPages ? { pdfPages } : {}) } : outcome);
       }
       else if (message.type === 'failed') running.finish({ kind: 'failed', error: message.error });
     };
     worker.onerror = (event) => {
       this.dropRegrouping();
+      this.drawing?.finish({ kind: 'failed', error: event.message });
       this.holdsPictures = false;
       this.worker?.terminate();
       this.worker = undefined;

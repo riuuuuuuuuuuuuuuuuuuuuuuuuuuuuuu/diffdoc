@@ -701,3 +701,26 @@ kbd {
 .pv__controls-value--left { text-align: left; }
 
 .tabs--pictures .tab svg { flex: none; }
+
+/* Stage 6 Part F (SPEC decision 148): a PDF result's tab row, the text views then the five page views, in one row as
+   the mockup sets Overlay beside the text tabs. Four, then three, until there is room for seven. */
+.tabs--pdf { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tabs--pdf .tab { min-height: 44px; padding: 6px 8px; white-space: nowrap; }
+.tabs--pdf .tab svg { flex: none; }
+@media (min-width: 1440px) { .tabs--pdf { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .tabs--pdf .tab { gap: 4px; padding: 6px 2px; font-size: 0.8rem; } .tabs--pdf .tab svg { display: none; } }
+
+/* The page picker, above the zoom bar of the page views. */
+.page-views { display: flex; flex-direction: column; }
+.page-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.page-picker .pill { gap: 6px; min-height: 44px; padding: 0 12px; }
+.page-picker__label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 14rem; font-weight: 600; }
+.page-picker select { min-width: 0; flex: 1; max-width: 100%; min-height: 44px; padding: 0 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; }
+.page-picker select:focus-visible { outline: none; box-shadow: var(--focus); }
+.page-picker__of { color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 480px) { .page-picker__label { flex-basis: 100%; order: -1; } .page-picker .pill { flex: 1; justify-content: center; } }
+.page-wait { margin: 0; padding: 48px 16px; text-align: center; color: var(--muted); }
+/* A page only one file has (decision 148): the other pane says so, in words. */
+.pv__pane--missing { display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: var(--muted); cursor: default; }
+.pv__pane--missing p { margin: 0; max-width: 18em; }
+.pv__note { margin: 0; color: var(--muted); }

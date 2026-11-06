@@ -130,6 +130,11 @@ export interface PagePictureOptions extends PageImageOptions {
   readonly onPlan?: (pairs: number) => void;
   /** Called after each drawn pair is compared, with how many of them are done. */
   readonly onPair?: (done: number, pairs: number) => void;
+  /**
+   * The image box (in points, on the 72 dpi page) of each image card, and the side whose page it is on: the old page
+   * for Image removed, else the new page (Part F, SPEC decision 148: the page views select it). Never part of the card.
+   */
+  readonly onBox?: (card: ChangeCard, side: 'old' | 'new', box: Box) => void;
 }
 
 /** The pages a card is on: its own page, and the old page of a removed or moved one. */
@@ -156,7 +161,10 @@ export async function pagePictureCards(
   let opened: Promise<PageDrawer> | undefined;
   const found: { order: number; top: number; left: number; card: ChangeCard }[] = [];
   const at = (page: number) => ({ kind: 'page', page }) as const;
-  const add = (order: number, box: Box, card: ChangeCard) => found.push({ order, top: box.y, left: box.x, card });
+  const add = (order: number, box: Box, card: ChangeCard) => {
+    found.push({ order, top: box.y, left: box.x, card });
+    if (card.contentType === 'Image') options.onBox?.(card, card.type === 'Removed' ? 'old' : 'new', box);
+  };
   const taken = pagesWithCards(options.otherCards ?? []);
 
   // What each pair needs, before anything is drawn, so the number of pairs to draw is known.

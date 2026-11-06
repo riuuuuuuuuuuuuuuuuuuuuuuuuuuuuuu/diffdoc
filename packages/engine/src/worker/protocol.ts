@@ -6,6 +6,7 @@ import type { ComparisonOutcome, ComparisonResult } from '../model/result.ts';
 import type { RefusalMessage } from '../model/messages.ts';
 import type { PageFingerprint } from '../readers/pdf/pages.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
+import type { PdfPageMap } from '../compare/pages.ts';
 
 /**
  * A move of the plane: the point (x, y) goes to (a x - b y + tx, b x + a y + ty). Shift, scale and rotation
@@ -66,7 +67,27 @@ export type ToWorker =
     readonly assetBase: string;
     /** For checks: this many page workers, whatever decision 144's rule says. */
     readonly workers?: number;
+  }
+  /**
+   * One page of each file drawn for the page views (Stage 6 Part F, SPEC decision 148), at 150 dpi. Each file is the
+   * File the user chose: read, opened, drawn and closed here, one file after the other, so this worker keeps nothing.
+   * A side with no page (a page only the other file has) is left out. Answered with `drawn` or `failed`.
+   */
+  | {
+    readonly type: 'draw';
+    readonly id: number;
+    readonly old?: DrawRequest;
+    readonly new?: DrawRequest;
+    readonly assetBase: string;
   };
+
+/** One page of one file to draw. `page` counts from 1. */
+export interface DrawRequest { readonly blob: Blob; readonly page: number }
+
+/** The answer to a `draw` request: the pages drawn (their pixels transferred), or the refusal of a file that cannot be read any more. */
+export type DrawnOutcome =
+  | { readonly kind: 'drawn'; readonly old?: Raster; readonly new?: Raster }
+  | { readonly kind: 'refused'; readonly file: 'old' | 'new'; readonly message: RefusalMessage };
 
 /** The answer to a `pages` request. */
 export type PagesOutcome =
@@ -76,7 +97,8 @@ export type PagesOutcome =
 export type FromWorker =
   | { readonly type: 'progress'; readonly id: number; readonly fraction: number }
   /** `view` is what the document views draw: TXT and Markdown (DocumentView) or Word (WordView). `pictures` is what the picture views draw with: images only. */
-  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo }
+  /** `pdfPages`: a PDF result's page list and image boxes, for the page views (Part F). */
+  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo; readonly pdfPages?: PdfPageMap }
   /** Pages of one file read so far ("Reading page N of M", MESSAGES.readingPage): a `pages` request, or a `compare` request with PDF Blobs. */
   | { readonly type: 'pages-progress'; readonly id: number; readonly file: 'old' | 'new'; readonly page: number; readonly pages: number }
   | { readonly type: 'pages'; readonly id: number; readonly outcome: PagesOutcome }
@@ -85,7 +107,8 @@ export type FromWorker =
    * the page cards and everything else, no image or Page layout changed card yet. `pairs`: how many page pairs will
    * be drawn. `done` follows with the whole result.
    */
-  | { readonly type: 'early'; readonly id: number; readonly outcome: ComparisonResult; readonly view?: DocumentView | WordView; readonly pairs: number }
+  | { readonly type: 'early'; readonly id: number; readonly outcome: ComparisonResult; readonly view?: DocumentView | WordView; readonly pdfPages?: PdfPageMap; readonly pairs: number }
+  | { readonly type: 'drawn'; readonly id: number; readonly outcome: DrawnOutcome }
   /** Page pairs drawn and compared so far, after `early` (MESSAGES.checkingPictures). */
   | { readonly type: 'pictures-progress'; readonly id: number; readonly done: number; readonly pairs: number }
   /** Something broke inside the engine. Not a section 8 message; the page decides what to show. */

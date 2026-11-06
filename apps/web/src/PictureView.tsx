@@ -32,7 +32,11 @@ function RasterCanvas({ raster, size, label }: { raster: Raster; size: Size; lab
 }
 
 /** A numbered box on one side. `id` is the index of its change card. */
-export interface PictureBox { readonly id: number; readonly number: number; readonly type: 'Added' | 'Removed' | 'Modified'; readonly side: Side; readonly box: Box }
+export interface PictureBox {
+  readonly id: number; readonly number: number; readonly type: 'Added' | 'Removed' | 'Modified'; readonly side: Side; readonly box: Box;
+  /** What a screen reader calls it (a PDF page's card: "Change 2, Image changed"); an area otherwise. */
+  readonly name?: string;
+}
 
 /** SPEC section 2: the type as a symbol as well as a colour. */
 const SYMBOL = { Added: '+', Removed: '−', Modified: '~' } as const;
@@ -87,7 +91,7 @@ function Stage({ size, side, view, move, boxes = [], current, ghost, children }:
       {children}
       {[...boxes, ...(ghost ? [ghost] : [])].map((b) => (
         <div key={b === ghost ? `ghost-${b.id}` : b.id} className={`pic-box pic-box--${b.type.toLowerCase()}${current === b.id ? ' pic-box--current' : ''}${b === ghost ? ' pic-box--ghost' : ''}`}
-          style={{ left: b.box.x, top: b.box.y, width: b.box.width, height: b.box.height }} aria-label={`Area ${b.number}, ${b.type.toLowerCase()}`} />
+          style={{ left: b.box.x, top: b.box.y, width: b.box.width, height: b.box.height }} aria-label={b.name ?? `Area ${b.number}, ${b.type.toLowerCase()}`} />
       ))}
     </div>
   );
@@ -302,10 +306,16 @@ function layerStyles(mode: PictureMode, divider: number, fade: number, showNew: 
 /** The five views of a picture result (VIEW-5 to VIEW-9); documents keep Side by Side and Redline. */
 export type PictureMode = 'side' | 'overlay' | 'slider' | 'fade' | 'flicker';
 
-export function PictureViewer({ old, current: newer, move, boxes, details, selected, mode = 'side' }: {
+export function PictureViewer({ old, current: newer, move, boxes, details, selected, mode = 'side', missing }: {
   old: PictureSource; current: PictureSource; move: PictureMove; boxes: readonly PictureBox[];
   details: { readonly old: FileDetails; readonly new: FileDetails }; selected: number | undefined;
   mode?: PictureMode;
+  /**
+   * A side with no picture (Stage 6 Part F, SPEC decision 148: a PDF page only one file has). Its source is the other
+   * side's, for the geometry only: Side by Side shows `pane` in its place, the one-pane views show only the other
+   * picture with `note` above it.
+   */
+  missing?: { readonly side: Side; readonly pane: string; readonly note: string } | undefined;
 }) {
   const single = mode !== 'side';
   const oldPane = useRef<HTMLDivElement>(null), newPane = useRef<HTMLDivElement>(null);
@@ -317,7 +327,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
   const fit = fitView(scene, { width: pane.width, height });
   const [divider, setDivider] = useState(DIVIDER_START);
   const [fade, setFade] = useState(FADE_START);
-  const flicker = useFlicker(mode === 'flicker');
+  const flicker = useFlicker(mode === 'flicker' && !missing);
   // One view for every tab: switching tabs changes what is drawn, never where it is drawn.
   const shared = useSharedView(fit, { width: pane.width, height });
   const { view, custom, setCustom, zoomBy, change } = shared;
@@ -335,7 +345,9 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What each layer of a single-picture view shows. Only opacity, visibility and clipping change: the pictures stay where they are.
-  const layers = layerStyles(mode, divider, fade, flicker.showNew);
+  const styles = layerStyles(mode, divider, fade, flicker.showNew);
+  // One picture only: it is shown as it is in every view, and the missing one is not drawn at all.
+  const layers: LayerStyles = missing ? { old: missing.side === 'old' ? { display: 'none' } : undefined, new: missing.side === 'new' ? { display: 'none' } : undefined } : styles;
   // A single-picture view has one stage for both pictures, so every box is drawn on it in the new picture's pixels.
   const onNew = boxes.map((b): PictureBox => (b.side === 'new' ? b : { ...b, side: 'new', box: movedBounds(move, b.box) }));
   return (
@@ -346,7 +358,8 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
         <button type="button" className="pill" onClick={() => zoomBy(ZOOM_STEP)} aria-label="Zoom in"><PlusIcon /></button>
         <button type="button" className="pill" onClick={() => setCustom(undefined)} disabled={custom === undefined}><ResetIcon /> Reset to fit</button>
       </div>
-      {mode === 'fade' && (
+      {missing && single && <p className="pv__controls pv__note" role="note">{missing.note}</p>}
+      {mode === 'fade' && !missing && (
         <div className="pv__controls">
           <label htmlFor="pv-fade" className="pv__controls-title">Fade from old to new</label>
           <span className="pv__controls-end" aria-hidden="true">Old</span>
@@ -359,7 +372,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
           <span className="pv__controls-value">{fade}% new</span>
         </div>
       )}
-      {mode === 'flicker' && (
+      {mode === 'flicker' && !missing && (
         <div className="pv__controls">
           <button type="button" className="pill" onClick={flicker.toggle} aria-pressed={!flicker.playing}>
             {flicker.playing ? <><PauseIcon /> Pause</> : <><PlayIcon /> Play</>}
@@ -385,13 +398,14 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
             <Layer id="new" style={layers.new}><Stage size={newer.size} side="new" view={view} move={move} current={selected}><Picture source={newer} side="new" /></Stage></Layer>
             <Layer id="boxes"><Stage size={newer.size} side="new" view={view} move={move} boxes={onNew} current={selected} /></Layer>
             <Labels side="new" view={view} move={move} boxes={onNew} current={selected} ghost={undefined} size={{ width: pane.width, height }} />
-            {mode === 'slider' && <Divider value={divider} onChange={setDivider} />}
+            {mode === 'slider' && !missing && <Divider value={divider} onChange={setDivider} />}
           </ZoomPane>
         </div>
       ) : (
         <div className="sbs__row pv__panes" style={{ height }}>
           {([['old', old, oldPane], ['new', newer, newPane]] as const).map(([side, source, ref]) => {
             const mine = boxes.filter((b) => b.side === side), mirror = ghost?.side === side ? ghost : undefined;
+            if (missing?.side === side) return <div key={side} ref={ref} className="pv__pane pv__pane--missing"><p>{missing.pane}</p></div>;
             return (
               <ZoomPane key={side} name={`${side === 'old' ? 'Old' : 'New'} picture`} shared={shared} paneRef={ref} single={false}>
                 <Stage size={source.size} side={side} view={view} move={move} boxes={mine} current={selected} ghost={mirror}><Picture source={source} side={side} /></Stage>

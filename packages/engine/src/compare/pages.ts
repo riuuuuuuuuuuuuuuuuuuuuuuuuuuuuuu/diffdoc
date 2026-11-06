@@ -38,6 +38,7 @@ import { hash64 } from '../readers/pdf/hash.ts';
 import { align } from './align.ts';
 import { normalizeText, type CompareOptions } from './options.ts';
 import { isTextBlock, textOf } from './text.ts';
+import type { Box } from '../model/file.ts';
 
 /**
  * Containment at which a page's text counts as found (decision 133). Measured on 30-page pairs: reflowed pages 0.984
@@ -224,4 +225,45 @@ export function pageCards(pairing: PagePairing, oldStory: readonly Block[], newS
     found.push({ order: before + 0.5, card: { type: 'Removed', label: 'Page removed', contentType: 'Page', significance: 'Major', location: { kind: 'page', page }, ...oldValue(page) } });
   }
   return found.sort((x, y) => x.order - y.order).map((f) => f.card);
+}
+
+/**
+ * What the page views of a PDF result need beside the cards (Part F, SPEC decision 148): the page list, and the box of
+ * each image card, by its index in the result's changes, in pixels of the page drawn at 150 dpi. Never part of a card.
+ */
+export interface PdfPageMap {
+  readonly rows: readonly PageRow[];
+  readonly boxes: readonly { readonly card: number; readonly side: 'old' | 'new'; readonly page: number; readonly box: Box }[];
+}
+
+/** One entry of the page views' page list (Stage 6 Part F, SPEC decision 148): a page of each file, or of one only. */
+export interface PageRow {
+  readonly old?: number;
+  readonly new?: number;
+  /** Paired out of order: a Page moved card. */
+  readonly moved?: boolean;
+}
+
+/**
+ * The page list of the page views: every new page in order with the old page paired with it, and every old page with
+ * no partner where it was, by the rule of the Page removed card (after the new page paired with the old page before it).
+ * Without a pairing (identical files) the pages are paired in order.
+ */
+export function pageRows(pairing: PagePairing | undefined, oldCount: number, newCount: number): PageRow[] {
+  if (!pairing) return Array.from({ length: Math.max(oldCount, newCount) }, (_, k) => ({ ...(k < oldCount ? { old: k + 1 } : {}), ...(k < newCount ? { new: k + 1 } : {}) }));
+  const byNew = new Map(pairing.pairs.map((p) => [p.new, p]));
+  const found: { order: number; row: PageRow }[] = [];
+  for (let page = 1; page <= newCount; page++) {
+    const pair = byNew.get(page);
+    found.push({ order: page, row: pair ? { old: pair.old, new: page, ...(pair.moved ? { moved: true } : {}) } : { new: page } });
+  }
+  const paired = new Set(pairing.pairs.map((p) => p.old));
+  const newOf = new Map(pairing.pairs.filter((p) => !p.moved).map((p) => [p.old, p.new]));
+  for (let page = 1; page <= oldCount; page++) {
+    if (paired.has(page)) continue;
+    let before = 0;
+    for (let k = page - 1; k >= 1 && !before; k--) before = newOf.get(k) ?? 0;
+    found.push({ order: before + 0.5 + page / (oldCount + 1) / 2, row: { old: page } });
+  }
+  return found.sort((x, y) => x.order - y.order).map((f) => f.row);
 }

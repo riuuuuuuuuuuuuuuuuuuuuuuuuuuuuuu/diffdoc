@@ -15,7 +15,7 @@ import type { OpenedPicture } from './readers/raster/picture.ts';
 import { ReadRefusal } from './readers/refusal.ts';
 import type { DocumentModel } from './model/document.ts';
 import { compareText } from './compare/text.ts';
-import { pageCards, pairPages, type PagePairing } from './compare/pages.ts';
+import { pageCards, pageRows, pairPages, type PagePairing, type PdfPageMap } from './compare/pages.ts';
 import { openPageReader, readPdfPages, type PageEnvironment, type PageFingerprint, type PageReader } from './readers/pdf/pages.ts';
 import { pagePictureCards, REDRAW_SCALE, type PageDrawer } from './compare/pageImages.ts';
 import { compareProperties } from './compare/properties.ts';
@@ -26,7 +26,7 @@ import type { PictureComparison } from './compare/pictures/compare.ts';
 import type { CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
 import type { ComparisonOutcome, ComparisonResult, Refusal } from './model/result.ts';
-import { RASTER_FORMATS, type FileDetails, type FileFormat, type RasterFormat } from './model/file.ts';
+import { RASTER_FORMATS, type Box, type FileDetails, type FileFormat, type RasterFormat } from './model/file.ts';
 import type { ImageModel } from './model/picture.ts';
 import type { ChangeCard } from './model/change.ts';
 
@@ -63,6 +63,11 @@ export interface CompareHooks {
   readonly onEarlyResult?: (result: ComparisonResult, pairsToDraw: number) => void;
   /** After each page pair is drawn and compared (Part E): how many of them are done. */
   readonly onPagePictures?: (done: number, pairs: number) => void;
+  /**
+   * A PDF pair's page list and image boxes, for the page views (Part F, SPEC decision 148): called with the page list
+   * (no boxes) before the result so far, and again with the boxes indexed by the whole result's changes.
+   */
+  readonly onPdfPages?: (map: PdfPageMap) => void;
 }
 
 /** Without a page environment, pdf.js finds no standard fonts: text is read the same, drawings use its fallback font. */
@@ -102,6 +107,7 @@ async function pdfPagePairing(
 async function pdfPictureCards(
   oldFile: InputFile, newFile: InputFile, paired: { pairing: PagePairing; pages: PdfPages }, story: readonly ChangeCard[],
   options: CompareOptions, hooks: CompareHooks, onPlan: (pairs: number) => void,
+  onBox?: (card: ChangeCard, side: 'old' | 'new', box: Box) => void,
 ): Promise<ChangeCard[] | Refusal> {
   const env = hooks.pageEnvironment ?? NO_ASSETS;
   const readers: Partial<Record<'old' | 'new', Promise<PageReader>>> = {};
@@ -114,6 +120,7 @@ async function pdfPictureCards(
       checkCancel: () => hooks.signal?.throwIfAborted(),
       otherCards: story,
       onPlan,
+      ...(onBox ? { onBox } : {}),
       ...(hooks.onPagePictures ? { onPair: hooks.onPagePictures } : {}),
     });
   } catch (error) {
@@ -263,10 +270,29 @@ async function run(
   };
   // Decision 145: the page cards (and everything else found so far) are shown before the pages are drawn.
   const early = (pairs: number) => { if (pairs > 0) hooks.onEarlyResult?.(resultFor([...before, ...story], false), pairs); };
-  const pictures = paired ? await pdfPictureCards(oldFile, newFile, paired, story, options, hooks, early) : [];
+  const isPdf = oldDoc.format === 'pdf' && newDoc.format === 'pdf';
+  const rows = isPdf ? pageRows(pairing, oldDoc.details.pageCount ?? 0, newDoc.details.pageCount ?? 0) : [];
+  if (isPdf) hooks.onPdfPages?.({ rows, boxes: [] });
+  const boxes = new Map<ChangeCard, { side: 'old' | 'new'; box: Box }>();
+  const pictures = paired
+    ? await pdfPictureCards(oldFile, newFile, paired, story, options, hooks, early, (card, side, box) => boxes.set(card, { side, box }))
+    : [];
   if ('kind' in pictures) return pictures;
   progress(1);
-  return resultFor([...before, ...byPage(story, pictures)], true);
+  const changes = [...before, ...byPage(story, pictures)];
+  if (isPdf) {
+    const s = REDRAW_SCALE;
+    hooks.onPdfPages?.({
+      rows,
+      boxes: changes.flatMap((card, index) => {
+        const found = boxes.get(card);
+        if (!found || card.location.kind !== 'page') return [];
+        const b = found.box;
+        return [{ card: index, side: found.side, page: card.location.page, box: { x: b.x * s, y: b.y * s, width: b.width * s, height: b.height * s } }];
+      }),
+    });
+  }
+  return resultFor(changes, true);
 }
 
 /**

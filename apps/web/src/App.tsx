@@ -1,5 +1,5 @@
 // The two screens from docs/mockup.jpg: home and results.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Home, type ChosenFiles, type Stopped } from './Home.tsx';
 import { Result, type Shown } from './Result.tsx';
 import { usePictureSources } from './pictureSources.ts';
@@ -48,6 +48,8 @@ export function App() {
   const shownNow = useRef(result);
   shownNow.current = result;
   const pictures = usePictureSources(result, files);
+  // A PDF pair: the Files themselves (not their bytes), from which the page views draw the page shown (Part F, decision 148).
+  const pdfFiles = useMemo(() => (files.old && files.new && files.old.type === 'PDF' && files.new.type === 'PDF' ? { old: files.old.file, new: files.new.file } : undefined), [files]);
 
   // PRV-6: closing the result lets go of what the image slider kept in the worker. A PDF whose pages are still
   // drawn (Stage 6 Part E) is stopped: the user left its result.
@@ -106,7 +108,7 @@ export function App() {
         <button type="button" className="pill pill--icon" onClick={newComparison}><RefreshIcon /> New Comparison</button>
       </Topbar>
       {/* Back keeps the two files chosen; Home and New Comparison start again. */}
-      <Result shown={result} onBack={() => setResult(undefined)} pictures={pictures}
+      <Result shown={result} onBack={() => setResult(undefined)} pictures={pictures} pdfFiles={pdfFiles}
         regroup={(sensitivity) => comparer.regroup(sensitivity)} />
     </>
   );
