@@ -55,6 +55,8 @@ export interface Placement {
   readonly box?: Box;
   /** The text came from reading a picture of the page (3.10). */
   readonly readFromScan?: boolean;
+  /** Word: a picture inside a table cell, located "Table N, row M" (SPEC Stage 6 decision 149). Counted from 1. */
+  readonly tableRow?: { readonly table: number; readonly row: number };
 }
 
 export interface Heading { readonly kind: 'heading'; readonly level: number; readonly inlines: readonly Inline[]; readonly placement: Placement }
@@ -76,9 +78,15 @@ export interface TableRow {
 export interface Table { readonly kind: 'table'; readonly rows: readonly TableRow[]; readonly placement: Placement }
 export interface DocumentImage {
   readonly kind: 'image';
-  /** The picture's file bytes as stored in the document. */
+  /**
+   * The picture's file bytes as stored in the document. Word, a linked picture (decision 149): the link's text,
+   * never fetched.
+   */
   readonly bytes: Uint8Array;
+  /** "image/png", "image/jpeg", "image/webp" (decoded and compared as pictures), else bytes only (decision 136). */
   readonly mediaType: string;
+  /** Word: a short name of the stored format for the views ("PNG", "EMF", "link"). */
+  readonly formatName?: string;
   /** Size on the page, in points (Image resized, 3.4). */
   readonly displaySize: Size;
   readonly placement: Placement;
@@ -88,11 +96,12 @@ export type Block = Heading | Paragraph | ListItem | Table | DocumentImage;
 
 /**
  * What a document has that DiffDoc does not compare (decisions 64 and 77).
- * Word: "pictures" (until Stage 6), "notes" (never). PDF: "pdfPagesWithoutText"
- * (a page with no readable text, maybe a scan, until Stage 7). PDF's
- * "pdfPicturesAndLayout" was removed in Stage 6 Part E (decisions 77, 83, 147).
+ * Word: "notes" (never). PDF: "pdfPagesWithoutText" (a page with no readable
+ * text, maybe a scan, until Stage 7). PDF's "pdfPicturesAndLayout" was removed
+ * in Stage 6 Part E (decisions 77, 83, 147), Word's "pictures" in Part G
+ * (decisions 64, 149).
  */
-export type NotCompared = 'pictures' | 'notes' | 'pdfPagesWithoutText';
+export type NotCompared = 'notes' | 'pdfPagesWithoutText';
 
 /** A header or footer, kept apart from the main text (DOC-8). */
 export interface HeaderFooter {
@@ -104,6 +113,8 @@ export interface HeaderFooter {
   /** Word: which pages of the section it is for. "default" runs throughout the section. */
   readonly variant?: 'default' | 'first' | 'even';
   readonly inlines: readonly Inline[];
+  /** Word: the pictures in it, in order (Stage 6 Part G, decision 149). */
+  readonly images?: readonly DocumentImage[];
 }
 
 export interface PageInfo {
@@ -132,9 +143,8 @@ export interface DocumentModel {
   /** PDF pages. Empty for formats without fixed pages. */
   readonly pages: readonly PageInfo[];
   /**
-   * Word: content the file has that DiffDoc does not compare, so the result
-   * says so (decision 64). "pictures" is TEMPORARY until Stage 6 compares
-   * pictures inside Word; "notes" (footnotes, endnotes, comments, text boxes) is
+   * Content the file has that DiffDoc does not compare, so the result says so
+   * (decision 64). Word: "notes" (footnotes, endnotes, comments, text boxes),
    * permanent (decision 52).
    */
   readonly notCompared?: readonly NotCompared[];

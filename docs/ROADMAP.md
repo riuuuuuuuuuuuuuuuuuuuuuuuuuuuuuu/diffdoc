@@ -182,7 +182,7 @@ Now we add translators. The comparer and result page from Stage 3 stay the same.
 - **headers and footers**, kept separate from the main text
 - page and section breaks
 
-Word text, formatting, tables, headers, footers and sections are compared. Word pictures show only a notice until Stage 6 (answer-key pair docx-05).
+Word text, formatting, tables, headers, footers and sections are compared. Word pictures showed only a notice until Stage 6 (answer-key pair docx-05); they are compared since Stage 6 Part G (SPEC decision 149).
 
 **PDF.** The hardest. A PDF only knows "these letters sit at this spot on the page", so DiffDoc has to rebuild sentences, paragraphs, reading order and columns. It also has to work out which repeated lines are headers and footers. We compare the whole document as one continuous story, so text that simply flowed onto the next page isn't reported as a change. Every change still remembers its page number.
 
@@ -231,7 +231,7 @@ With the eyes built, we connect them to the other formats.
 
 All five image views (side by side, overlay, slider, fade, flicker; SPEC decision 130 removed difference) work page by page too.
 
-**Word images and layout.** Compare images inside Word files, plus structural layout (breaks, page orientation, tables), and remove the picture notice when Word pictures are compared (decision 64). Exact Word page layout needs the file turned into pages, which a browser can't do faithfully. That goes to the optional server helper in Stage 10.
+**Word images and layout.** Compare images inside Word files, plus structural layout (breaks, page orientation, tables), and remove the picture notice when Word pictures are compared (decision 64). Pictures: built in Part G (SPEC decision 149, `review-shots/s6g.md`): Image added, removed, changed, moved and resized, in the body, table cells, headers and footers; the notice is removed. Structural layout is Part H. Exact Word page layout needs the file turned into pages, which a browser can't do faithfully. That goes to the optional server helper in Stage 10.
 
 **SVG, both ways.** Before anything else, we clean the SVG, because SVG files can hide harmful code.
 - **Inside the file:** which elements, attributes, styles, positions and text changed.
@@ -382,6 +382,14 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - SPEC decision 141's cap is still not built: Part F draws one page pair at a time on request, so it needed none.
 - Firefox, Safari and phones: the page views were checked in Chromium only (390 px emulated).
 
+**Word pictures, known misses (Stage 6 Part G, 2026-11-06; SPEC decision 149).**
+- Speed: every picture changed, measured in Chromium on the built site: 23 JPEG pictures of about 2 MB each (45.7 MB files) took 37 to 41 s, 50 of about 0.9 MB each (46.1 MB files) 58 to 84 s; renderer peak 521 to 569 MiB. Where the time goes (decode, reduce, compare) was not measured. Make it faster, for example by decoding at reduced size.
+- 50 pictures of about 2 MB each cannot be compared at all: the Word file is about 99 MB, over the 50 MB file limit (locked decision 5).
+- Not compared: crop and recolour settings; charts, SmartArt and drawn shapes; pictures in text boxes, footnotes, endnotes and comments; the SVG part of an SVG picture (only its PNG copy); a floating picture's position offset; a picture in a drawing group gets the group's size.
+- A changed picture is compared at its display size at 150 dpi: a change smaller than one display pixel at 150 dpi is missed.
+- The same weaknesses as the picture engine on flat graphics re-encoded (G2): a lossless chart re-encoded as JPEG can give a false Image changed.
+- Firefox, Safari and phones: checked in Chromium only (390 px emulated).
+
 **Slow web test (flaky-test risk, found 2026-11-05).** The web test "picture views ..." (the older picture-view test in `apps/web`) ran 23 to 29 s against its 60 s limit and timed out once under load (84 s on a slow machine). It is a flaky-test risk like the 5 s timing test before it (`compare/pages.property.test.ts`). The limit is not changed yet.
 
 **Closed by decision 130 (Difference view removed).** The known issues that were only about the Difference view: its memory after the first open of a 12 MP pair, its faint pixels against the engine on a JPEG pair (`img-04`), its speckle on pictures of different sizes, and its slow first open (G2).
@@ -420,7 +428,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
   - Lead the launch message with the privacy promise and the all-in-one angle.
 - **Preview link, deploy and CI:** every change gets a preview link and is checked in CI. Needs a GitHub remote; until then the local pre-commit hook does the check.
 - **The security header (SPEC decision 140):** the host must send the Content-Security-Policy as an HTTP header on every response, from `apps/web/public/_headers` (copied into `dist/`). A meta tag alone does not reach the comparison worker. A host that cannot send the header is not allowed.
-- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture), 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened), 111 (after a move, a few tiny extra changed areas may appear; a very sparse picture can be read as a turn), 117 (an edit over a smooth area, such as clear sky, may be shown as Area added or Area removed instead of Area changed), 124 (on pictures of different sizes, a blur or sharpening of one region is not reported, and a sharper picture that was also moved can still show many tiny areas), 123(c) (an animated WebP shows one still frame) and 129 (on pictures of different sizes, an edit lying wholly within 4 pixels of the edge is not reported)). No new result-screen notices.
+- **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture), 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened), 111 (after a move, a few tiny extra changed areas may appear; a very sparse picture can be read as a turn), 117 (an edit over a smooth area, such as clear sky, may be shown as Area added or Area removed instead of Area changed), 124 (on pictures of different sizes, a blur or sharpening of one region is not reported, and a sharper picture that was also moved can still show many tiny areas), 123(c) (an animated WebP shows one still frame), 129 (on pictures of different sizes, an edit lying wholly within 4 pixels of the edge is not reported) and 149(k) (in Word: only the PNG copy of an SVG picture is compared, so a change to the SVG part alone is not seen; crop and recolour settings are not compared; charts, SmartArt, drawn shapes, and pictures in text boxes, footnotes, endnotes and comments are not compared)). No new result-screen notices.
 
 **Known issues, pictures (Stage 5 Parts F and G).** (a) At some fractional ratios between the two pictures' sizes, 1 to 2 stray tiles appear; not traced. (b) iOS long-press on a picture pane may open the system callout (`-webkit-touch-callout`); check on a real phone. (c) Phone polish: a TXT result on a phone has a scroll box inside the scrolling page (nested scroll).
 

@@ -1,0 +1,38 @@
+{
+  "id": "docx-14-image-resized",
+  "category": "Word",
+  "specRow": "Image resized",
+  "tests": "Images",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 3615
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3615
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Image resized",
+      "contentType": "Image",
+      "location": "Under \"Site photos\""
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The same picture bytes, shown at 150% (300 x 187.5 pt to 450 x 281.25 pt). One Image resized, not an Image changed (SPEC Stage 6 decision 149)."
+  ],
+  "decisions": []
+}

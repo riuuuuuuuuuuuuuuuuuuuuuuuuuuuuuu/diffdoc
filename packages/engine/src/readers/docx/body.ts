@@ -14,6 +14,14 @@
 //   w:noBreakHyphen is "-", a w:softHyphen is nothing.
 // - Text boxes (w:txbxContent) are not read (decision 52).
 //
+// Pictures (Stage 6 Part G, SPEC decision 149): every a:blip of a w:drawing
+// (r:embed, else r:link) and every VML v:imagedata (r:id or o:relid) outside a
+// text box and outside mc:Fallback is a picture, with its display size: the
+// drawing's wp:extent, or the width and height in the VML shape's style. Its
+// bytes are fetched from the package by `finish`'s resolver (read.ts), never
+// here. A picture follows the text of its paragraph in the story; a picture in
+// a table cell follows its table and is located at its row.
+//
 // Tables (decision 54): a top-level w:tbl is one Table block, w:tr its rows,
 // w:tc its cells. A cell's text is its paragraphs joined by line breaks. A
 // row marked deleted (w:trPr > w:del) is dropped and a row marked inserted
@@ -32,7 +40,8 @@
 // left in document order: visible content, hard breaks, page-break-before,
 // section ends and Word's last-laid-out page markers. See resolvePages.
 
-import type { Block, Inline, Placement, RunFormat, TableCell, TableRow } from '../../model/document.ts';
+import type { Block, DocumentImage, Inline, Placement, RunFormat, TableCell, TableRow } from '../../model/document.ts';
+import type { Size } from '../../model/file.ts';
 import type { Tag, XmlHandlers } from './xml.ts';
 import { MC, isW, toggle, wAttr } from './names.ts';
 import { ParagraphPropsReader, headingLevel, paragraphProp, type Styles } from './styles.ts';
@@ -85,8 +94,22 @@ interface ShownField { readonly kind: 'field'; readonly field: 'page' | 'pageCou
 
 interface Field { instr: string; phase: 'instr' | 'result'; shown?: ShownField }
 
+/** A picture found while reading, before its bytes are fetched. */
+interface PictureStub {
+  /** The relationship id that holds its bytes, or its link (r:link). */
+  readonly id: string;
+  /** Display size in points; 0 by 0 when the file does not say. */
+  readonly size: Size;
+  /** Index in marks of the drawing it belongs to, for its page. */
+  readonly mark: number;
+}
+
+/** What a picture's relationship gives: its bytes and media type (read.ts). Undefined drops the picture. */
+export type PictureResolver = (id: string) => Pick<DocumentImage, 'bytes' | 'mediaType' | 'formatName'> | undefined;
+
 interface ParagraphBuilder {
   readonly depth: number;
+  images: PictureStub[];
   inlines: Inline[];
   props: ParagraphPropsReader;
   styleId?: string;
@@ -108,17 +131,40 @@ export interface BodyResult {
   readonly sections: readonly Section[];
   /** The page each section starts on, when pages are known. */
   readonly sectionFirstPage: readonly number[];
-  /** A picture (DrawingML or legacy VML), which is not compared yet (decision 64). */
-  readonly hasPicture: boolean;
   /** A text box with text in it, which is never compared (decisions 52 and 64). */
   readonly hasTextBox: boolean;
 }
 
-const PICTURE_NAMESPACES: Readonly<Record<string, string>> = {
-  'http://schemas.openxmlformats.org/drawingml/2006/picture': 'pic',
-  'http://schemas.openxmlformats.org/drawingml/2006/main': 'blip',
-  'urn:schemas-microsoft-com:vml': 'imagedata',
-};
+const DRAWINGML = new Set(['http://schemas.openxmlformats.org/drawingml/2006/main', 'http://purl.oclc.org/ooxml/drawingml/main']);
+const WORD_DRAWING = new Set([
+  'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing',
+  'http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing',
+]);
+const VML = 'urn:schemas-microsoft-com:vml';
+const OFFICE = 'urn:schemas-microsoft-com:office:office';
+/** English Metric Units per point (DrawingML sizes). */
+const EMU_PER_POINT = 12700;
+
+/** A relationship attribute's value (r:embed, r:link, r:id). */
+const relAttr = (tag: Tag, local: string) => Object.values(tag.attributes).find((a) => a.local === local && RELATIONSHIPS.has(a.uri))?.value;
+
+/** Points per unit of a VML style length. */
+const VML_UNITS: Readonly<Record<string, number>> = { pt: 1, in: 72, cm: 72 / 2.54, mm: 72 / 25.4, pc: 12, px: 0.75, '': 0.75 };
+
+/** The width and height in a VML style ("width:225pt;height:140.25pt"), in points. */
+export function vmlSize(style: string | undefined): Size | undefined {
+  if (!style) return undefined;
+  const get = (name: string) => {
+    const m = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([0-9.]+)\\s*([a-z]*)`, 'i').exec(style);
+    const unit = m && VML_UNITS[m[2]!.toLowerCase()];
+    return m && unit !== undefined && unit !== null ? Number(m[1]) * unit : undefined;
+  };
+  const width = get('width');
+  const height = get('height');
+  return width !== undefined && height !== undefined && Number.isFinite(width) && Number.isFinite(height) ? { width, height } : undefined;
+}
+
+const NO_SIZE: Size = { width: 0, height: 0 };
 
 type Kind =
   | { readonly kind: 'paragraph' }
@@ -129,10 +175,12 @@ const PLAIN: RunFormat = { bold: false, italic: false, underline: false };
 const LINE_BREAK: Inline = { kind: 'text', text: '\n', format: PLAIN };
 
 interface CellBuilder { paragraphs: Inline[][]; continuation: boolean }
-interface RowBuilder { cells: TableCell[]; deleted: boolean }
+interface RowBuilder { cells: TableCell[]; deleted: boolean; images: PictureStub[] }
 interface TableBuilder {
   readonly depth: number;
   rows: TableRow[];
+  /** Pictures in the cells, with the row they are in (counted from 1). */
+  images: { stub: PictureStub; row: number }[];
   /** Tables nested in a cell of this one, open right now. */
   nested: number;
   row?: RowBuilder;
@@ -141,10 +189,11 @@ interface TableBuilder {
 
 type Pending =
   | { kind: Kind; inlines: Inline[]; firstContent: number | undefined; underHeading?: string }
-  | { kind: { readonly kind: 'table' }; rows: TableRow[]; firstContent: number | undefined; underHeading?: string };
+  | { kind: { readonly kind: 'table' }; rows: TableRow[]; firstContent: number | undefined; underHeading?: string }
+  | { kind: { readonly kind: 'image' }; stub: PictureStub; tableRow?: { table: number; row: number }; underHeading?: string };
 
 /** Reads w:body. Hand `handlers` to parsePart, then call `finish`. */
-export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFonts = {}): { handlers: XmlHandlers; finish(): BodyResult } {
+export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFonts = {}): { handlers: XmlHandlers; finish(resolve?: PictureResolver): BodyResult } {
   const marks: (Mark | undefined)[] = [];
   const blocks: Pending[] = [];
   let table: (TableBuilder & { firstContent?: number; underHeading?: string }) | undefined;
@@ -157,8 +206,17 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
   let lastHeading: string | undefined;
 
   let skip = 0;
-  let hasPicture = false;
   let hasTextBox = false;
+  /** Tables pushed so far: a picture in a cell is in "Table N". */
+  let tableCount = 0;
+  /** The open drawing's display size (wp:extent) and the open VML shape's (its style). */
+  let drawingSize: Size | undefined;
+  let vmlShapeSize: Size | undefined;
+  let drawingMark = -1;
+  const addPicture = (id: string | undefined, size: Size | undefined) => {
+    if (!id || !paragraph) return;
+    paragraph.images.push({ id, size: size ?? NO_SIZE, mark: drawingMark >= 0 ? drawingMark : marks.length - 1 });
+  };
   /** Depth of the text box being skipped, and whether its w:t is open: only to notice that it has text. */
   let textBox = 0;
   let inBoxText = false;
@@ -204,7 +262,6 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
 
   const handlers: XmlHandlers = {
     open(tag: Tag, depth: number) {
-      if (PICTURE_NAMESPACES[tag.uri] === tag.local && !textBox) hasPicture = true;
       if (skip) {
         skip++;
         if (textBox && isW(tag) && tag.local === 't') inBoxText = true;
@@ -217,6 +274,24 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
           if (!top || top.taken) skip = 1;
           else top.taken = true;
         } else if (tag.local === 'Fallback') skip = 1;
+        return;
+      }
+      // Pictures (decision 149): never inside a text box or mc:Fallback, which are skipped above.
+      if (WORD_DRAWING.has(tag.uri) && tag.local === 'extent') {
+        const plain = (local: string) => Number(Object.values(tag.attributes).find((a) => a.local === local && a.uri === '')?.value);
+        const cx = plain('cx');
+        const cy = plain('cy');
+        if (Number.isFinite(cx) && Number.isFinite(cy) && cx >= 0 && cy >= 0) drawingSize = { width: cx / EMU_PER_POINT, height: cy / EMU_PER_POINT };
+        return;
+      }
+      if (DRAWINGML.has(tag.uri) && tag.local === 'blip') { addPicture(relAttr(tag, 'embed') ?? relAttr(tag, 'link'), drawingSize); return; }
+      if (tag.uri === VML) {
+        if (tag.local === 'imagedata') {
+          addPicture(relAttr(tag, 'id') ?? Object.values(tag.attributes).find((a) => a.local === 'relid' && a.uri === OFFICE)?.value, vmlShapeSize);
+        } else {
+          const size = vmlSize(Object.values(tag.attributes).find((a) => a.local === 'style' && a.uri === '')?.value);
+          if (size) vmlShapeSize = size;
+        }
         return;
       }
       if (!isW(tag)) return;
@@ -241,11 +316,11 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
       // Tables: only the top level has rows and cells; a nested table's text joins the open cell.
       if (name === 'tbl') {
         if (table) table.nested++;
-        else table = { depth, rows: [], nested: 0, ...(lastHeading !== undefined ? { underHeading: lastHeading } : {}) };
+        else table = { depth, rows: [], images: [], nested: 0, ...(lastHeading !== undefined ? { underHeading: lastHeading } : {}) };
         return;
       }
       if (table && table.nested === 0) {
-        if (name === 'tr') { table.row = { cells: [], deleted: false }; return; }
+        if (name === 'tr') { table.row = { cells: [], deleted: false, images: [] }; return; }
         if (name === 'trPr' && table.row) { inTrPr = depth; return; }
         if (name === 'tc' && table.row) { table.cell = { paragraphs: [], continuation: false }; return; }
         if (name === 'tcPr' && table.cell) { inTcPr = depth; return; }
@@ -267,7 +342,7 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
       }
 
       if (name === 'p') {
-        paragraph = { depth, inlines: [], props: new ParagraphPropsReader(), endsSection: false, beforeAt: marks.length };
+        paragraph = { depth, images: [], inlines: [], props: new ParagraphPropsReader(), endsSection: false, beforeAt: marks.length };
         marks.push(undefined); // page-break-before, set at the paragraph's end
         return;
       }
@@ -305,7 +380,12 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
           break;
         }
         case 'lastRenderedPageBreak': marks.push({ kind: 'rendered' }); break;
-        case 'drawing': case 'pict': case 'object': content(); break;
+        case 'drawing': case 'pict': case 'object':
+          content();
+          drawingMark = marks.length - 1;
+          drawingSize = undefined;
+          vmlShapeSize = undefined;
+          break;
         case 'fldSimple': {
           const f: Field = { instr: wAttr(tag, 'instr') ?? '', phase: 'instr' };
           fields.push(f);
@@ -342,7 +422,11 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
         const t = table;
         table = undefined;
         if (t.rows.length) {
+          tableCount++;
           blocks.push({ kind: { kind: 'table' }, rows: t.rows, firstContent: t.firstContent, ...(t.underHeading !== undefined ? { underHeading: t.underHeading } : {}) });
+          for (const { stub, row } of t.images) {
+            blocks.push({ kind: { kind: 'image' }, stub, tableRow: { table: tableCount, row }, ...(t.underHeading !== undefined ? { underHeading: t.underHeading } : {}) });
+          }
         }
         return;
       }
@@ -357,7 +441,10 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
         if (name === 'tr' && table.row) {
           const r = table.row;
           delete table.row;
-          if (!r.deleted) table.rows.push({ cells: r.cells });
+          if (!r.deleted) {
+            table.rows.push({ cells: r.cells });
+            for (const stub of r.images) table.images.push({ stub, row: table.rows.length });
+          }
           return;
         }
       }
@@ -374,6 +461,7 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
       if (inRPr === depth) { inRPr = 0; format = undefined; return; }
       if (inRPr) return;
       if (name === 'r') { run = undefined; format = undefined; return; }
+      if (name === 'drawing' || name === 'pict' || name === 'object') { drawingMark = -1; drawingSize = undefined; vmlShapeSize = undefined; return; }
       if (name === 't' && inText) { inText = false; addText(text); return; }
       if (name === 'instrText') { inInstr = false; return; }
       if (name === 'fldSimple') { fields.pop(); return; }
@@ -385,12 +473,15 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
         marks.push({ kind: 'paragraphEnd' });
         if (p.endsSection) marks.push({ kind: 'sectionEnd', section: sectionTypes.length - 1 });
         const words = p.inlines.map((i) => (i.kind === 'text' ? i.text : i.shown)).join('');
-        if (words.trim() === '') return;
+        const under = lastHeading !== undefined ? { underHeading: lastHeading } : {};
+        const pictures = () => { for (const stub of p.images) blocks.push({ kind: { kind: 'image' }, stub, ...under }); };
         if (table) {
           // A cell's paragraph, at any depth of nesting, joins the open top-level cell.
-          table.cell?.paragraphs.push(p.inlines);
+          table.row?.images.push(...p.images);
+          if (words.trim() !== '') table.cell?.paragraphs.push(p.inlines);
           return;
         }
+        if (words.trim() === '') { pictures(); return; }
         const level = headingLevel(styles, own, p.styleId);
         const numId = paragraphProp(styles, own, p.styleId, 'numId');
         const listLevel = paragraphProp(styles, own, p.styleId, 'listLevel') ?? 0;
@@ -403,6 +494,7 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
           firstContent: p.firstContent,
           ...(lastHeading !== undefined ? { underHeading: lastHeading } : {}),
         });
+        pictures();
         if (level !== undefined) lastHeading = words.trim();
       }
     },
@@ -416,15 +508,22 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
 
   return {
     handlers,
-    finish() {
+    /** `resolve` fetches each picture's bytes; without it, pictures are left out. */
+    finish(resolve?: PictureResolver) {
       const pages = resolvePages(marks, sectionTypes);
-      const story: Block[] = blocks.map((b) => {
+      const story: Block[] = blocks.flatMap((b): Block[] => {
+        const first = 'stub' in b ? b.stub.mark : b.firstContent;
         const placement: Placement = pages.known
-          ? { page: b.firstContent === undefined ? 1 : pages.pageAt[b.firstContent]! }
+          ? { page: first === undefined || first < 0 ? 1 : pages.pageAt[first] ?? 1 }
           : b.underHeading !== undefined ? { underHeading: b.underHeading } : {};
-        return 'rows' in b ? { kind: 'table', rows: b.rows, placement } : { ...b.kind, inlines: b.inlines, placement };
+        if ('stub' in b) {
+          const found = resolve?.(b.stub.id);
+          if (!found) return [];
+          return [{ kind: 'image', ...found, displaySize: b.stub.size, placement: { ...placement, ...(b.tableRow ? { tableRow: b.tableRow } : {}) } }];
+        }
+        return ['rows' in b ? { kind: 'table', rows: b.rows, placement } : { ...b.kind, inlines: b.inlines, placement }];
       });
-      return { story, pagesKnown: pages.known, pageCount: pages.count, sections, sectionFirstPage: pages.sectionFirstPage, hasPicture, hasTextBox };
+      return { story, pagesKnown: pages.known, pageCount: pages.count, sections, sectionFirstPage: pages.sectionFirstPage, hasTextBox };
     },
   };
 }

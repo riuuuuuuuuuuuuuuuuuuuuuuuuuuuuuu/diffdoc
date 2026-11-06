@@ -85,7 +85,9 @@ export interface DocxParts {
   /** Major and minor Latin typefaces for a theme part. */
   readonly theme?: { readonly major: string; readonly minor: string };
   /** Header and footer parts: word/<id>.xml, related by Id "<id>"; `body` is the inside of w:hdr or w:ftr. */
-  readonly headers?: readonly { readonly id: string; readonly kind: 'header' | 'footer'; readonly body: string }[];
+  readonly headers?: readonly { readonly id: string; readonly kind: 'header' | 'footer'; readonly body: string; readonly images?: readonly FixtureImage[] }[];
+  /** Pictures related to the main document: word/media/<name>, by Id `id`; or a link outside the file. */
+  readonly images?: readonly FixtureImage[];
   /** A settings part with w:evenAndOddHeaders. */
   readonly evenAndOddHeaders?: boolean;
   /** The inside of cp:coreProperties (docProps/core.xml). */
@@ -95,6 +97,16 @@ export interface DocxParts {
   /** More parts related to the main document: word/<name>, with a relationship of `type` (the last part of the type URI). */
   readonly related?: readonly { readonly name: string; readonly type: string; readonly xml: string }[];
 }
+
+/** A picture part (word/media/<name>), or a link outside the file (TargetMode External) when `link` is given. */
+export interface FixtureImage { readonly id: string; readonly name?: string; readonly data?: Uint8Array; readonly link?: string }
+
+const IMAGE_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+const imageRels = (images: readonly FixtureImage[], prefix: string) => images.map((i) => (i.link !== undefined
+  ? `<Relationship Id="${i.id}" Type="${IMAGE_TYPE}" Target="${i.link}" TargetMode="External"/>`
+  : `<Relationship Id="${i.id}" Type="${IMAGE_TYPE}" Target="${prefix}${i.name}"/>`)).join('');
+const imageParts = (images: readonly FixtureImage[]): FixtureEntry[] =>
+  images.filter((i) => i.link === undefined && i.data).map((i) => ({ name: `word/media/${i.name}`, data: i.data!, method: 0 as const }));
 
 /** A small, valid Word file. */
 export function buildDocx(parts: DocxParts): Uint8Array {
@@ -106,7 +118,11 @@ export function buildDocx(parts: DocxParts): Uint8Array {
     ...(parts.headers ?? []).map((h) => `<Relationship Id="${h.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${h.kind}" Target="${h.id}.xml"/>`),
     parts.evenAndOddHeaders ? '<Relationship Id="rSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' : '',
     ...(parts.related ?? []).map((r, k) => `<Relationship Id="rRel${k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${r.type}" Target="${r.name}"/>`),
+    imageRels(parts.images ?? [], 'media/'),
   ].join('');
+  // Pictures with the same part name in several places are one part.
+  const media = new Map<string, FixtureEntry>();
+  for (const e of imageParts([...(parts.images ?? []), ...(parts.headers ?? []).flatMap((h) => h.images ?? [])])) media.set(e.name, e);
   return buildZip([
     { name: '[Content_Types].xml', data: '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
       + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -130,6 +146,11 @@ export function buildDocx(parts: DocxParts): Uint8Array {
     ...(parts.headers ?? []).map((h) => ({ name: `word/${h.id}.xml`, data: `<?xml version="1.0"?><w:${h.kind === 'header' ? 'hdr' : 'ftr'} ${NAMESPACES}>${h.body}</w:${h.kind === 'header' ? 'hdr' : 'ftr'}>` })),
     ...(parts.evenAndOddHeaders ? [{ name: 'word/settings.xml', data: `<?xml version="1.0"?><w:settings ${NAMESPACES}><w:evenAndOddHeaders/></w:settings>` }] : []),
     ...(parts.related ?? []).map((r) => ({ name: `word/${r.name}`, data: `<?xml version="1.0"?>${r.xml.replace('NAMESPACES', NAMESPACES)}` })),
+    ...(parts.headers ?? []).filter((h) => h.images?.length).map((h) => ({
+      name: `word/_rels/${h.id}.xml.rels`,
+      data: `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${imageRels(h.images!, 'media/')}</Relationships>`,
+    })),
+    ...media.values(),
     ...(parts.extra ?? []),
   ]);
 }

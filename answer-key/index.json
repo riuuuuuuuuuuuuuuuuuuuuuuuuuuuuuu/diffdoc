@@ -1,9 +1,9 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 89,
+  "pairCount": 93,
   "kinds": {
-    "find-it": 65,
-    "leave-alone": 15,
+    "find-it": 68,
+    "leave-alone": 16,
     "safety": 9
   },
   "pairs": [
@@ -895,6 +895,46 @@
       "old": "pairs/img-28-downscaled-soft/old.jpg",
       "new": "pairs/img-28-downscaled-soft/new.jpg",
       "expected": "pairs/img-28-downscaled-soft/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-11-image-added",
+      "category": "Word",
+      "specRow": "Image added",
+      "kind": "find-it",
+      "old": "pairs/docx-11-image-added/old.docx",
+      "new": "pairs/docx-11-image-added/new.docx",
+      "expected": "pairs/docx-11-image-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-12-image-removed",
+      "category": "Word",
+      "specRow": "Image removed",
+      "kind": "find-it",
+      "old": "pairs/docx-12-image-removed/old.docx",
+      "new": "pairs/docx-12-image-removed/new.docx",
+      "expected": "pairs/docx-12-image-removed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-13-image-same-bytes-new-name",
+      "category": "Word",
+      "specRow": "Same picture, new part name",
+      "kind": "leave-alone",
+      "old": "pairs/docx-13-image-same-bytes-new-name/old.docx",
+      "new": "pairs/docx-13-image-same-bytes-new-name/new.docx",
+      "expected": "pairs/docx-13-image-same-bytes-new-name/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "docx-14-image-resized",
+      "category": "Word",
+      "specRow": "Image resized",
+      "kind": "find-it",
+      "old": "pairs/docx-14-image-resized/old.docx",
+      "new": "pairs/docx-14-image-resized/new.docx",
+      "expected": "pairs/docx-14-image-resized/expected.json",
       "changeCount": 1
     }
   ]

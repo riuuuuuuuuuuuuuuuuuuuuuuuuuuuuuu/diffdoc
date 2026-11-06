@@ -45,6 +45,8 @@ export interface ViewParagraph {
   readonly id?: string;
   readonly page?: number;
   readonly otherPlace?: string;
+  /** Word: a picture's row (Stage 6 Part G, decision 149): `text` is its placeholder, "Picture · 300 × 188 pt". */
+  readonly picture?: boolean;
 }
 
 /** Word: one cell of a table row, with its exact words when the row changed. */

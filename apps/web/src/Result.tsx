@@ -120,7 +120,7 @@ function Crops({ card }: { card: AreaCard }) {
 
 /** Notices that say what is not compared (decisions 64 and 83): shown as quiet information, apart from the other messages. */
 const INFO_NOTICES: ReadonlySet<string> = new Set([
-  MESSAGES.wordPicturesNotCompared, MESSAGES.wordNotesNotCompared,
+  MESSAGES.wordNotesNotCompared,
   MESSAGES.pdfPagesWithoutText, // decision 83
 ]);
 
@@ -219,7 +219,11 @@ function Paragraph({ p, side, current, oldLine = false }: {
   switch (p.mark) {
     case 'removed': body = <del className="del">{p.text}</del>; break;
     case 'added': body = <ins className="ins">{p.text}</ins>; break;
-    case 'changed': body = <Words words={p.words ?? []} side={side} />; break;
+    case 'changed':
+      // A Word picture (decision 149) has no words: its old placeholder is struck through, its new one highlighted.
+      body = p.picture ? (side === 'old' ? <del className="del">{p.text}</del> : <ins className="ins">{p.text}</ins>)
+        : <Words words={p.words ?? []} side={side} />;
+      break;
     case 'movedFrom':
       tag = `Moved to ${otherPlace(p)}`;
       body = <del className="del del--moved">{p.words ? <Words words={p.words} side="old" /> : p.text}</del>;
@@ -232,7 +236,7 @@ function Paragraph({ p, side, current, oldLine = false }: {
   }
   const isCurrent = current !== undefined && p.changes.includes(current);
   return (
-    <div id={elementId(p, side)} className={`para${isCurrent ? ' para--current' : ''}`}>
+    <div id={elementId(p, side)} className={`para${p.picture ? ' para--picture' : ''}${isCurrent ? ' para--current' : ''}`}>
       <LineNumber p={p} old={oldLine} />
       <div className="para__text">
         {tag && <span className="para__tag">{tag}</span>}
@@ -244,7 +248,7 @@ function Paragraph({ p, side, current, oldLine = false }: {
 
 /** Redline: a Text changed paragraph drawn once, with every word in place. */
 function RedlineParagraph({ p, current }: { p: ViewParagraph; current: number | undefined }) {
-  if (p.mark !== 'changed') return <Paragraph p={p} side="new" current={current} />;
+  if (p.mark !== 'changed' || p.picture) return <Paragraph p={p} side="new" current={current} />;
   const isCurrent = current !== undefined && p.changes.includes(current);
   return (
     <div id={elementId(p, 'new')} className={`para${isCurrent ? ' para--current' : ''}`}>
@@ -334,7 +338,7 @@ function SideBySide({ rows, current, shown }: { rows: readonly Row[]; current: n
           ];
         }
         return (
-          <div key={`${row.kind === 'new' ? '' : row.old.line}-${row.kind === 'old' ? '' : row.new.line}`} className="sbs__row">
+          <div key={`${row.kind === 'new' ? '' : elementId(row.old, 'old')}-${row.kind === 'old' ? '' : elementId(row.new, 'new')}`} className="sbs__row">
             <div className="sbs__cell">{row.kind === 'new' ? null : <Paragraph p={row.old} side="old" current={current} />}</div>
             <div className="sbs__cell">{row.kind === 'old' ? null : <Paragraph p={row.new} side="new" current={current} />}</div>
           </div>
@@ -376,8 +380,11 @@ function Redline({ rows, current }: { rows: readonly Row[]; current: number | un
           );
         }
         return row.kind === 'old'
-          ? <Paragraph key={`o${row.old.line}`} p={row.old} side="old" current={current} oldLine />
-          : <RedlineParagraph key={`n${row.new.line}`} p={row.new} current={current} />;
+          ? <Paragraph key={`o${elementId(row.old, 'old')}`} p={row.old} side="old" current={current} oldLine />
+          : row.kind === 'pair' && row.new.picture && row.new.mark === 'changed'
+            // A changed Word picture: the old placeholder struck through, then the new one (decision 149).
+            ? <div key={`p${elementId(row.new, 'new')}`}><Paragraph p={row.old} side="old" current={current} oldLine /><Paragraph p={row.new} side="new" current={current} /></div>
+            : <RedlineParagraph key={`n${elementId(row.new, 'new')}`} p={row.new} current={current} />;
       })}
     </div>
   );

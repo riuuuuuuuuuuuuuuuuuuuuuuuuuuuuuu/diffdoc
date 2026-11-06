@@ -1,4 +1,5 @@
 // Honest notices on Word results (decision 64): what a Word file has that is not compared.
+// The picture notice was removed in Stage 6 Part G (decision 149): pictures are compared (docImages.test.ts).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,10 +26,10 @@ const comments = (body: string) => ({ name: 'comments.xml', type: 'comments', xm
 
 const flags = (parts: DocxParts) => readDocx(buildDocx(parts), 'a.docx').notCompared ?? [];
 
-test('pictures: in the body, only in a header, and legacy pictures', () => {
-  assert.deepEqual(flags({ body: para('Text') + drawing() }), ['pictures']);
-  assert.deepEqual(flags({ body: para('Text') + '<w:sectPr><w:headerReference w:type="default" r:id="h1"/></w:sectPr>', headers: [{ id: 'h1', kind: 'header', body: drawing() }] }), ['pictures']);
-  assert.deepEqual(flags({ body: para('Text') + legacy }), ['pictures']);
+test('pictures give no notice since Stage 6 Part G: in the body, only in a header, and legacy pictures', () => {
+  assert.deepEqual(flags({ body: para('Text') + drawing() }), []);
+  assert.deepEqual(flags({ body: para('Text') + '<w:sectPr><w:headerReference w:type="default" r:id="h1"/></w:sectPr>', headers: [{ id: 'h1', kind: 'header', body: drawing() }] }), []);
+  assert.deepEqual(flags({ body: para('Text') + legacy }), []);
 });
 
 test('notes, comments and text boxes: a footnote or endnote with text, a comment, a text box with text', () => {
@@ -36,7 +37,7 @@ test('notes, comments and text boxes: a footnote or endnote with text, a comment
   assert.deepEqual(flags({ body: para('Text'), related: [notes('endnote', `<w:endnote w:id="1">${para('An end note.')}</w:endnote>`)] }), ['notes']);
   assert.deepEqual(flags({ body: para('Text'), related: [comments(`<w:comment w:id="0" w:author="Ann">${para('Check this')}</w:comment>`)] }), ['notes']);
   assert.deepEqual(flags({ body: para('Text') + textBox('Boxed words') }), ['notes']);
-  assert.deepEqual(flags({ body: drawing() + textBox('Boxed') }), ['pictures', 'notes']);
+  assert.deepEqual(flags({ body: drawing() + textBox('Boxed') }), ['notes']);
 });
 
 test('none of these: no notice, even with empty separators, an empty comments part or an empty text box', () => {
@@ -47,27 +48,22 @@ test('none of these: no notice, even with empty separators, an empty comments pa
 
 const compare = (a: DocxParts, b: DocxParts) => compareFiles({ name: 'a.docx', bytes: buildDocx(a) }, { name: 'b.docx', bytes: buildDocx(b) });
 
-test('a pair that differs only in a picture says so, with "No differences found"', async () => {
-  const outcome = await compare({ body: para('Chart') + drawing('rIdA') }, { body: para('Chart') + drawing('rIdB') });
-  assert.equal(outcome.kind, 'result');
-  if (outcome.kind !== 'result') return;
-  assert.deepEqual(outcome.changes, []);
-  assert.deepEqual(outcome.notices, [MESSAGES.noDifferences, MESSAGES.wordPicturesNotCompared]);
-});
-
 test('the notices never change the count, show both lines when both apply, and never on identical files', async () => {
   const outcome = await compare({ body: para('The cat sat') + drawing() }, { body: para('The cat ran') + textBox('Note') });
   if (outcome.kind !== 'result') return assert.fail();
   assert.deepEqual(summarize(outcome.changes), { total: 1, added: 0, removed: 0, modified: 1 });
-  assert.deepEqual(outcome.notices, [MESSAGES.wordPicturesNotCompared, MESSAGES.wordNotesNotCompared]);
+  assert.deepEqual(outcome.notices, [MESSAGES.wordNotesNotCompared]);
   const same = buildDocx({ body: para('One') + drawing() });
   const identical = await compareFiles({ name: 'a.docx', bytes: same }, { name: 'b.docx', bytes: same });
   assert.deepEqual(identical.kind === 'result' && identical.notices, [MESSAGES.identical]);
 });
 
-test('the answer-key picture pair (docx-05) shows the picture notice', async () => {
+test('the answer-key picture pair (docx-05) has no notice: its picture is one Image changed', async () => {
   const pairs = new URL('../../../../../answer-key/pairs/docx-05-image-swapped/', import.meta.url);
   const file = (side: string) => ({ name: `${side}.docx`, bytes: new Uint8Array(readFileSync(new URL(`${side}.docx`, pairs))) });
   const outcome = await compareFiles(file('old'), file('new'));
-  assert.deepEqual(outcome.kind === 'result' && outcome.notices, [MESSAGES.noDifferences, MESSAGES.wordPicturesNotCompared]);
+  assert.equal(outcome.kind, 'result');
+  if (outcome.kind !== 'result') return;
+  assert.deepEqual(outcome.notices, []);
+  assert.deepEqual(outcome.changes.map((c) => c.label), ['Image changed']);
 });

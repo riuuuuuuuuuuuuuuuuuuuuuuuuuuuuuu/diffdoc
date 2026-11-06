@@ -23,6 +23,7 @@ import { readTheme } from './theme.ts';
 import { evenAndOddHeaders, readHeadersAndFooters } from './headers.ts';
 import { claimedPages, readCoreProperties } from './properties.ts';
 import { hasNotesOrComments } from './notes.ts';
+import { pictureResolver } from './pictures.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { ReadRefusal } from '../refusal.ts';
@@ -41,17 +42,19 @@ export function readDocx(bytes: Uint8Array, name: string): DocumentModel {
   const theme = readTheme(pkg, related.find((r) => r.type === `${RELATIONSHIP}/theme`)?.part);
   const body = bodyReader(styles, numbering, theme);
   parsePart(pkg, main, body.handlers);
-  const { story, sections, pagesKnown, sectionFirstPage, pageCount, hasPicture, hasTextBox } = body.finish();
-  const pages = Math.max(claimed ?? 0, pagesKnown ? pageCount : 0);
+  // The page limit is checked from the text's boundaries before any picture is unpacked.
+  const counted = body.finish();
+  const pages = Math.max(claimed ?? 0, counted.pagesKnown ? counted.pageCount : 0);
   if (pages > LIMITS.documentPages) throw tooMany(pages);
+  // Pictures (Stage 6 Part G, decision 149): their bytes, through the main document's relationships.
+  const { story, sections, pagesKnown, sectionFirstPage, hasTextBox } = body.finish(pictureResolver(pkg, main));
   const evenPages = evenAndOddHeaders(pkg, related.find((r) => r.type === `${RELATIONSHIP}/settings`)?.part);
-  const { headers, footers, hasPicture: headerPicture, hasTextBox: headerTextBox } = readHeadersAndFooters(
+  const { headers, footers, hasTextBox: headerTextBox } = readHeadersAndFooters(
     { pkg, related, styles, numbering, theme, evenPages }, sections, pagesKnown ? sectionFirstPage : undefined);
   const details: FileDetails = { name, sizeBytes: bytes.length, format: 'docx', ...(pages > 0 ? { pageCount: pages } : {}) };
   const properties = readCoreProperties(pkg, packageRels);
-  // Decision 64: say what the file has that is not compared.
-  const notCompared: ('pictures' | 'notes')[] = [];
-  if (hasPicture || headerPicture) notCompared.push('pictures');
+  // Decision 64: say what the file has that is not compared. Pictures are compared since Stage 6 Part G (decision 149).
+  const notCompared: 'notes'[] = [];
   if (hasTextBox || headerTextBox || hasNotesOrComments(pkg, related)) notCompared.push('notes');
   return {
     kind: 'document', format: 'docx', details, properties, story, headers, footers, pages: [],

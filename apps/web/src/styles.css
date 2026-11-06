@@ -509,6 +509,10 @@ kbd {
   text-align: center;
 }
 .para__text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+/* A Word picture's placeholder row (Stage 6 Part G, decision 149): framed, so it never reads as body text. */
+.para--picture .para__text > :is(span, del, ins):last-child,
+.para--picture .para__text:not(:has(> *)) { font-style: italic; }
+.para--picture .para__text { border: 1px dashed var(--border); border-radius: 4px; padding: 2px 8px; }
 .para--current { box-shadow: 0 0 0 2px var(--primary); background: var(--blue-bg); }
 .para__tag {
   display: inline-block;

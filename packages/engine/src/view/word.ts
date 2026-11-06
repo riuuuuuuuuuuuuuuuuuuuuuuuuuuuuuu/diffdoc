@@ -18,9 +18,13 @@
 //   those variants.
 // - Every card says which element it jumps to (targets): the old side for
 //   removed things, the new side otherwise. Whole-file cards jump nowhere.
+// - A picture (Stage 6 Part G, decision 149) is a row of its own at its place
+//   in the story, lined up as compare/docImages.ts lines it up, with a
+//   placeholder ("Picture · 300 × 188 pt"); a header or footer's pictures are
+//   placeholder lines in its band. No picture bytes reach the page.
 
 import type { ChangeCard, WordPart } from '../model/change.ts';
-import type { Block, DocumentModel, HeaderFooter, Table, TableRow } from '../model/document.ts';
+import type { Block, DocumentImage, DocumentModel, HeaderFooter, Table, TableRow } from '../model/document.ts';
 import { formatLocation } from '../model/location.ts';
 import { normalizeText, type CompareOptions } from '../compare/options.ts';
 import { align } from '../compare/align.ts';
@@ -29,9 +33,10 @@ import { cellText, tableText } from '../compare/tables.ts';
 import { comparedText, runsThroughout, shownText, slot } from '../compare/headers.ts';
 import { diffWords } from '../compare/words.ts';
 import { refOf } from '../compare/refs.ts';
+import { hashKey } from '../compare/docImages.ts';
 import { longestOrdered, type ParagraphMark, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type ViewTableRowPair, type WordView } from './document.ts';
 
-type Item = TextBlock | Table;
+type Item = TextBlock | Table | DocumentImage;
 type Side = 'old' | 'new';
 
 interface Work {
@@ -49,7 +54,15 @@ interface Work {
 
 interface RowWork { row: TableRow; number: number; key: string; mark: ParagraphMark; changes: number[]; otherNumber?: number; cells?: { text: string; words?: readonly WordPart[] }[] }
 
-const isItem = (b: Block): b is Item => isTextBlock(b) || b.kind === 'table';
+const isItem = (b: Block): b is Item => isTextBlock(b) || b.kind === 'table' || b.kind === 'image';
+const IMAGE_MOVED = 'Image moved';
+
+/** A picture's placeholder: "Picture · 300 × 188 pt", with its format when it is compared by bytes only. */
+export function picturePlaceholder(image: DocumentImage): string {
+  const kind = image.formatName && !['PNG', 'JPEG', 'WebP'].includes(image.formatName) ? ` (${image.formatName})` : '';
+  const { width, height } = image.displaySize;
+  return `Picture${kind}${width > 0 && height > 0 ? ` · ${Math.round(width)} × ${Math.round(height)} pt` : ''}`;
+}
 const CHANGED = new Set(['Text changed', 'Heading changed', 'List item changed']);
 const MOVED = new Set(['Paragraph moved', 'Heading moved', 'List item moved']);
 const REMOVED = new Set(['Paragraph removed', 'Heading removed', 'List item removed']);
@@ -57,7 +70,12 @@ const ADDED = new Set(['Paragraph added', 'Heading added', 'List item added']);
 
 function items(doc: DocumentModel, options: CompareOptions): Work[] {
   let tables = 0;
-  return doc.story.filter(isItem).map((item, index) => {
+  let blocks = 0;
+  let images = 0;
+  return doc.story.filter(isItem).map((item) => {
+    // Pictures are counted apart, so a text block's index is the one the comparer's refs use.
+    if (item.kind === 'image') return { item, index: images++, key: hashKey(item.bytes), mark: 'same', changes: [] };
+    const index = blocks++;
     if (item.kind === 'table') {
       const rows = item.rows.map((row, k) => ({ row, number: k + 1, key: row.cells.map((c) => normalizeText(cellText(c), options)).join('\u0000'), mark: 'same' as ParagraphMark, changes: [] }));
       return { item, index, key: `\u0000table\u0000${normalizeText(tableText(item), options)}`, mark: 'same', changes: [], tableNumber: ++tables, rows };
@@ -99,19 +117,40 @@ function lineUp<T extends { key: string }>(a: readonly T[], b: readonly T[], pai
 export function buildWordView(oldDoc: DocumentModel, newDoc: DocumentModel, changes: readonly ChangeCard[], options: CompareOptions = {}): WordView {
   const a = items(oldDoc, options);
   const b = items(newDoc, options);
+  const blocksOf = (list: Work[]) => list.filter((w) => w.item.kind !== 'image');
+  const imagesOf = (list: Work[]) => list.filter((w) => w.item.kind === 'image');
+  const [aBlocks, bBlocks, aImages, bImages] = [blocksOf(a), blocksOf(b), imagesOf(a), imagesOf(b)];
   const partner = new Map<Work, Work>();
   const rowPartner = new Map<RowWork, RowWork>();
   const targets: (string | undefined)[] = [];
-  const blockId = (side: Side, w: Work) => `${side}-b${w.index}`;
+  const blockId = (side: Side, w: Work) => `${side}-${w.item.kind === 'image' ? 'i' : 'b'}${w.index}`;
   const rowId = (side: Side, w: Work, r: RowWork) => `${side}-b${w.index}-r${r.number}`;
-  const bandMarks = new Map<string, { card: ChangeCard; index: number }>();
+  const bandMarks = new Map<string, { card: ChangeCard; index: number }[]>();
 
   changes.forEach((card, i) => {
     const ref = refOf(card);
     if (!ref) { targets.push(undefined); return; }
-    if (ref.band) { bandMarks.set(ref.band, { card, index: i }); targets.push(`band-${ref.band.replace(/\s+/g, '-')}`); return; }
-    const from = ref.old !== undefined ? a[ref.old] : undefined;
-    const to = ref.new !== undefined ? b[ref.new] : undefined;
+    if (ref.band) {
+      bandMarks.set(ref.band, [...(bandMarks.get(ref.band) ?? []), { card, index: i }]);
+      targets.push(`band-${ref.band.replace(/\s+/g, '-')}`);
+      return;
+    }
+    if (ref.oldImage !== undefined || ref.newImage !== undefined) {
+      const from = ref.oldImage !== undefined ? aImages[ref.oldImage] : undefined;
+      const to = ref.newImage !== undefined ? bImages[ref.newImage] : undefined;
+      if (from && to) partner.set(from, to);
+      for (const w of [from, to]) w?.changes.push(i);
+      if (card.label === 'Image removed' && from) from.mark = 'removed';
+      else if (card.label === 'Image added' && to) to.mark = 'added';
+      else if (card.label === IMAGE_MOVED && from && to) {
+        Object.assign(from, { mark: 'movedFrom', otherPlace: formatLocation(card.location) });
+        Object.assign(to, { mark: 'movedTo', ...(card.oldLocation ? { otherPlace: formatLocation(card.oldLocation) } : {}) });
+      } else if (from && to) { from.mark = 'changed'; to.mark = 'changed'; }
+      targets.push(card.type === 'Removed' ? (from ? blockId('old', from) : undefined) : to ? blockId('new', to) : undefined);
+      return;
+    }
+    const from = ref.old !== undefined ? aBlocks[ref.old] : undefined;
+    const to = ref.new !== undefined ? bBlocks[ref.new] : undefined;
     if (from && to) partner.set(from, to);
     // Table rows.
     if (ref.oldRow !== undefined || ref.newRow !== undefined) {
@@ -156,9 +195,10 @@ export function buildWordView(oldDoc: DocumentModel, newDoc: DocumentModel, chan
   });
 
   const paragraph = (side: Side, w: Work): ViewParagraph => {
-    const block = w.item as TextBlock;
+    const block = w.item as TextBlock | DocumentImage;
     return {
-      line: w.index + 1, id: blockId(side, w), text: textOf(block), mark: w.mark, changes: w.changes,
+      line: w.index + 1, id: blockId(side, w), text: block.kind === 'image' ? picturePlaceholder(block) : textOf(block), mark: w.mark, changes: w.changes,
+      ...(block.kind === 'image' ? { picture: true } : {}),
       ...(block.placement.page !== undefined ? { page: block.placement.page } : {}),
       ...(w.words ? { words: w.words } : {}),
       ...(w.otherPlace ? { otherPlace: w.otherPlace } : {}),
@@ -209,7 +249,7 @@ const VARIANT_WORDS = { default: '', first: ' (first page)', even: ' (even pages
 
 function bandRows(
   kind: 'header' | 'footer', olds: readonly HeaderFooter[], news: readonly HeaderFooter[],
-  marks: ReadonlyMap<string, { card: ChangeCard; index: number }>,
+  marks: ReadonlyMap<string, readonly { card: ChangeCard; index: number }[]>,
 ): ViewBand[] {
   const oldBy = new Map(olds.map((h) => [slot(h), h]));
   const newBy = new Map(news.map((h) => [slot(h), h]));
@@ -231,16 +271,20 @@ function bandRows(
     const o = oldBy.get(s);
     const n = newBy.get(s);
     const at = n ?? o!;
-    const mark = marks.get(`${kind} ${s}`);
+    // A band's text card leads; a picture card (contentType Image) marks the band only when it has no text card.
+    const all = marks.get(`${kind} ${s}`) ?? [];
+    const mark = all.find((m) => m.card.contentType !== 'Image') ?? all[0];
     const location = mark ? formatLocation(mark.card.location) : formatLocation({ kind, ...(at.page !== undefined ? { page: at.page } : {}) });
     const label = `${location}${sectioned && at.section !== undefined ? ` (section ${at.section})` : ''}${VARIANT_WORDS[at.variant ?? 'default']}${runsThroughout(at) ? ' (runs throughout)' : ''}`;
     const id = `band-${kind}-${s.replace(/\s+/g, '-')}`;
     const words = mark && mark.card.label.endsWith('changed') && 'detail' in mark.card && mark.card.detail && 'words' in mark.card.detail
       ? mark.card.detail.words : undefined;
     const para = (side: Side, h: HeaderFooter): ViewParagraph => ({
-      line: 0, id: side === 'new' || !n ? id : `${id}-old`, text: shownText(h.inlines),
-      mark: !mark ? 'same' : mark.card.type === 'Added' ? 'added' : mark.card.type === 'Removed' ? 'removed' : 'changed',
-      changes: mark ? [mark.index] : [],
+      line: 0, id: side === 'new' || !n ? id : `${id}-old`,
+      text: [shownText(h.inlines), ...(h.images ?? []).map(picturePlaceholder)].filter((t) => t !== '').join('\n'),
+      mark: !mark ? 'same' : mark.card.type === 'Added' && (mark.card.contentType !== 'Image' || !o) ? 'added'
+        : mark.card.type === 'Removed' && (mark.card.contentType !== 'Image' || !n) ? 'removed' : 'changed',
+      changes: all.map((m) => m.index),
       ...(words ? { words } : {}),
     });
     return { kind: 'band', band: kind, label, ...(o ? { old: para('old', o) } : {}), ...(n ? { new: para('new', n) } : {}) };

@@ -81,9 +81,12 @@ function compareKind(kind: 'header' | 'footer', olds: readonly HeaderFooter[], n
   return cards;
 }
 
+/** A Word header with pictures and no text is compared by its pictures only (docImages.ts, decision 149). */
+const withText = (list: readonly HeaderFooter[]) => list.filter((h) => h.inlines.length > 0);
+
 export function compareHeadersFooters(oldDoc: DocumentModel, newDoc: DocumentModel, options: CompareOptions = {}): ChangeCard[] {
   return [
-    ...compareKind('header', oldDoc.headers, newDoc.headers, options),
-    ...compareKind('footer', oldDoc.footers, newDoc.footers, options),
+    ...compareKind('header', withText(oldDoc.headers), withText(newDoc.headers), options),
+    ...compareKind('footer', withText(oldDoc.footers), withText(newDoc.footers), options),
   ];
 }

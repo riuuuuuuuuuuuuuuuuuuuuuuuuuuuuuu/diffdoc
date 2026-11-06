@@ -1,0 +1,222 @@
+// Pictures inside Word files (Stage 6 Part G, SPEC decision 149), on the built site served by `vite preview`, which
+// sends the Content-Security-Policy as a header (Part B2). Two modes:
+//
+// Default: builds a Word pair (synthetic pictures, no people) with one Image changed, one Image added and one Image
+// removed, compares it, and checks that the three cards are listed with their locations, that the picture rows are in
+// Side by Side and Redline, that a card click selects its row, with no page error, no console error, no policy
+// violation and no request outside our origin. Then the same at 390 px (no sideways scroll) and in dark mode.
+// Screenshots go to the folder given with --out.
+//
+// --measure: Word pairs with many large JPEG pictures, every picture changed, and reads the time from Compare Files to
+// the whole result and the renderer peak (summed VmRSS of Chromium's renderer processes, from /proc, MiB, sampled every
+// 200 ms). Pairs: 50 pictures of about 2 MB (over the 50 MB file limit, so refused before comparing), 23 pictures of
+// about 2 MB, and 50 pictures of about 0.9 MB, each file under 50 MB.
+//
+// Usage:
+//   npm run build && node tools/browser-checks/word-pictures.mjs --out review-shots/s6g
+//   node tools/browser-checks/word-pictures.mjs --measure --out review-shots/s6g
+// Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md). Exits 1 when a check fails.
+import { createServer as createNetServer } from 'node:net';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { preview } from 'vite';
+import sharp from 'sharp';
+import { buildDocx } from '../../packages/engine/src/readers/docx/fixture.ts';
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const [v] = args.splice(i, 2).slice(1); return v; };
+const flag = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
+const dist = resolve(option('--dist', 'apps/web/dist'));
+const out = resolve(option('--out', 'review-shots/s6g'));
+const measure = flag('--measure');
+if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
+const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
+mkdirSync(out, { recursive: true });
+const work = join(tmpdir(), `diffdoc-word-pictures-${process.pid}`);
+mkdirSync(work, { recursive: true });
+
+const freePort = () => new Promise((r) => { const s = createNetServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const port = await freePort();
+const server = await preview({ root: WEB, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: { outDir: dist }, preview: { host: '127.0.0.1', port, strictPort: true, open: false } });
+const origin = `http://127.0.0.1:${port}`;
+
+let failed = false;
+const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); if (!ok) failed = true; };
+
+function rendererMiB() {
+  let kb = 0;
+  for (const pid of readdirSync('/proc')) {
+    if (!/^\d+$/.test(pid)) continue;
+    try {
+      const cmd = readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+      if (!cmd.includes('--type=renderer') || !cmd.includes('playwright')) continue;
+      const rss = /VmRSS:\s+(\d+) kB/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'));
+      if (rss) kb += Number(rss[1]);
+    } catch { /* gone */ }
+  }
+  return Math.round(kb / 1024);
+}
+
+// --- Word files -------------------------------------------------------------------------------------------------
+const EMU = 12700;
+const para = (t) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
+const heading = (t) => `<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>${t}</w:t></w:r></w:p>`;
+const drawing = (id, w, h) => '<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">'
+  + `<wp:extent cx="${Math.round(w * EMU)}" cy="${Math.round(h * EMU)}"/>`
+  + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+  + `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:blipFill><a:blip r:embed="${id}"/></pic:blipFill></pic:pic>`
+  + '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+
+/** A bar chart as PNG: `bars` heights, in `colour`. */
+async function chart(colour, bars) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="250"><rect width="400" height="250" fill="white"/>`
+    + `<path d="M30 220H380M30 20V220" stroke="black" stroke-width="2"/>`
+    + bars.map((v, i) => `<rect x="${50 + i * 55}" y="${220 - v}" width="35" height="${v}" fill="${colour}"/>`).join('') + '</svg>';
+  return new Uint8Array(await sharp(Buffer.from(svg)).png().toBuffer());
+}
+
+async function writePair(dir, oldParts, newParts) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'old.docx'), buildDocx(oldParts));
+  writeFileSync(join(dir, 'new.docx'), buildDocx(newParts));
+  return dir;
+}
+
+async function mixedPair() {
+  const [a, b, c, d] = await Promise.all([
+    chart('#1e6fd9', [60, 120, 90, 160, 140, 180]), chart('#e07b00', [170, 80, 150, 60, 110, 40]),
+    chart('#2e8b57', [40, 60, 80, 100, 120, 140]), chart('#8a2be2', [140, 120, 100, 80, 60, 40]),
+  ]);
+  const img = (id, data) => ({ id, name: `${id}.png`, data });
+  const oldBody = heading('Site photos') + para('The chart shows visitors per month.') + drawing('rA', 300, 187.5)
+    + heading('Plans') + para('The plan for next year is below.') + drawing('rC', 300, 187.5);
+  const newBody = heading('Site photos') + para('The chart shows visitors per month.') + drawing('rB', 300, 187.5) + drawing('rD', 240, 150)
+    + heading('Plans') + para('The plan for next year is below.');
+  return writePair(join(work, 'mixed'), { body: oldBody, images: [img('rA', a), img('rC', c)] }, { body: newBody, images: [img('rB', b), img('rD', d)] });
+}
+
+/** A JPEG of about `bytes` bytes, different for each seed: soft noise with a shape whose place depends on the seed. */
+async function photo(seed, width, height, sigma) {
+  const noise = await sharp({ create: { width, height, channels: 3, noise: { type: 'gaussian', mean: 120 + (seed % 7) * 5, sigma } } }).png().toBuffer();
+  const mark = await sharp({ create: { width: 200, height: 200, channels: 3, background: { r: 230, g: 40, b: 40 } } }).png().toBuffer();
+  return new Uint8Array(await sharp(noise).blur(0.6).composite([{ input: mark, left: (seed * 97) % (width - 200), top: (seed * 53) % (height - 200) }]).jpeg({ quality: 90 }).toBuffer());
+}
+
+async function heavyPair(name, count, width, height, sigma) {
+  const doc = async (offset) => {
+    let body = heading('Photos');
+    const images = [];
+    for (let k = 0; k < count; k++) {
+      body += para(`Photo ${k + 1} of the site.`) + drawing(`r${k}`, 432, 288);
+      images.push({ id: `r${k}`, name: `p${k}.jpg`, data: await photo(k * 2 + offset, width, height, sigma) });
+    }
+    return { body, images };
+  };
+  const dir = await writePair(join(work, name), await doc(0), await doc(1));
+  const size = (side) => readFileSync(join(dir, `${side}.docx`)).length;
+  const one = (await photo(0, width, height, sigma)).length;
+  console.log(`${name}: ${count} pictures of ${width} x ${height} px, about ${(one / 1e6).toFixed(2)} MB each; files ${(size('old') / 1e6).toFixed(1)} MB and ${(size('new') / 1e6).toFixed(1)} MB`);
+  return dir;
+}
+
+async function open(browser, dir, { phone = false, dark = false, sample = false } = {}) {
+  const context = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1400, height: 1000 }, colorScheme: dark ? 'dark' : 'light' });
+  const page = await context.newPage();
+  const errors = [], outside = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('request', (r) => { const u = r.url(); if (!u.startsWith(origin) && !u.startsWith('blob:') && !u.startsWith('data:')) outside.push(u); });
+  await page.addInitScript(() => { window.__v = []; document.addEventListener('securitypolicyviolation', (e) => window.__v.push(`${e.violatedDirective} ${e.blockedURI}`)); });
+  await page.goto(origin + '/');
+  await page.locator('input[type=file]').nth(0).setInputFiles(join(dir, 'old.docx'));
+  await page.locator('input[type=file]').nth(1).setInputFiles(join(dir, 'new.docx'));
+  let peak = rendererMiB();
+  const timer = sample ? setInterval(() => { peak = Math.max(peak, rendererMiB()); }, 200) : undefined;
+  const button = page.getByRole('button', { name: 'Compare Files' });
+  for (let t = 0; t < 120 && !(await button.isEnabled()) && !(await page.getByText(/DiffDoc compares files up to/).count()); t++) await page.waitForTimeout(500);
+  if (!(await button.isEnabled())) {
+    // The front desk refused a file before comparing (a limit, IN-5): what the upload box says.
+    if (timer) clearInterval(timer);
+    const said = (await page.locator('main').innerText()).split('\n').filter((l) => /MB|compare|can't|couldn't/i.test(l));
+    return { context, page, errors, outside, seconds: 0, peak, refusedBeforeComparing: said };
+  }
+  const started = Date.now();
+  await button.click();
+  await page.waitForSelector('main.results, .message, [role=alert]', { timeout: 900000 });
+  const seconds = (Date.now() - started) / 1000;
+  if (timer) clearInterval(timer);
+  return { context, page, errors, outside, seconds, peak: Math.max(peak, rendererMiB()) };
+}
+
+const cardsText = (page) => page.locator('.change').evaluateAll((cards) => cards.map((c) => c.textContent.replace(/\s+/g, ' ').trim()));
+
+const browser = await chromium.launch();
+try {
+  if (!measure) {
+    const dir = await mixedPair();
+    const { context, page, errors, outside } = await open(browser, dir);
+    const cards = await cardsText(page);
+    console.log(`cards: ${cards.join(' | ')}`);
+    for (const [label, heading] of [['Image changed', 'Site photos'], ['Image added', 'Site photos'], ['Image removed', 'Plans']]) {
+      check(cards.some((c) => c.includes(label) && c.includes(`Under "${heading}"`)), `${label} listed Under "${heading}"`);
+    }
+    check(cards.length === 3, `three cards (${cards.length})`);
+    check(!(await page.getByText(/Pictures inside Word files/).count()), 'no picture notice');
+    const tabs = await page.getByRole('tab').allTextContents();
+    check(tabs.map((t) => t.trim()).join(',') === 'Side by Side,Redline', `tabs: ${tabs.map((t) => t.trim()).join(', ')} (VIEW-14)`);
+    const rows = await page.locator('.para--picture').allTextContents();
+    console.log(`picture rows (Side by Side): ${rows.join(' | ')}`);
+    check(rows.length === 4, `four picture rows in Side by Side: old and new of the change, the added, the removed (${rows.length})`);
+    await page.screenshot({ path: join(out, 'word-side-by-side.png'), fullPage: true });
+    await page.getByRole('button', { name: /Image removed/ }).click();
+    check(await page.locator('.para--picture.para--current').count() === 1, 'the Image removed card selects its picture row');
+    await page.getByRole('tab', { name: 'Redline', exact: true }).click();
+    await page.getByRole('button', { name: /Image changed/ }).click();
+    check(await page.locator('.para--picture.para--current').count() >= 1, 'in Redline, the Image changed card selects its picture row');
+    await page.screenshot({ path: join(out, 'word-redline.png'), fullPage: true });
+    check(!errors.length, `console and page errors: ${errors.length ? errors.join(' | ') : 'none'}`);
+    check(!(await page.evaluate(() => window.__v)).length, `policy violations: ${JSON.stringify(await page.evaluate(() => window.__v))}`);
+    check(!outside.length, `requests outside our origin: ${outside.length ? outside.join(', ') : 0}`);
+    await context.close();
+    for (const [tag, opts] of [['phone', { phone: true }], ['dark', { dark: true }], ['phone-dark', { phone: true, dark: true }]]) {
+      const run = await open(browser, dir, opts);
+      const width = await run.page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+      check(width[0] <= width[1], `${tag}: no sideways page scroll (${width[0]} <= ${width[1]})`);
+      check(await run.page.locator('.para--picture').count() === 4, `${tag}: four picture rows`);
+      check(!run.errors.length && !(await run.page.evaluate(() => window.__v)).length && !run.outside.length, `${tag}: no errors, no policy violations, no outside requests`);
+      await run.page.screenshot({ path: join(out, `word-${tag}.png`), fullPage: true });
+      await run.context.close();
+    }
+  } else {
+    const jobs = [
+      ['50 x 2 MB', 50, 2200, 1600, 55],
+      ['23 x 2 MB', 23, 2200, 1600, 55],
+      ['50 x 0.9 MB', 50, 1500, 1150, 50],
+    ];
+    for (const [name, count, w, h, sigma] of jobs) {
+      const dir = await heavyPair(name.replace(/\W+/g, '-'), count, w, h, sigma);
+      const run = await open(browser, dir, { sample: true });
+      const refusal = await run.page.locator('.message, [role=alert]').allTextContents();
+      const cards = await cardsText(run.page);
+      const labels = {};
+      for (const c of cards) { const l = /Image \w+|Text \w+|Paragraph \w+/.exec(c)?.[0] ?? c.slice(0, 30); labels[l] = (labels[l] ?? 0) + 1; }
+      if (run.refusedBeforeComparing) {
+        console.log(`${name}: not compared, Compare Files stays off; the page says: ${run.refusedBeforeComparing.join(' | ')}`);
+        await run.page.screenshot({ path: join(out, `measure-${name.replace(/\W+/g, '-')}.png`) });
+        await run.context.close();
+        continue;
+      }
+      console.log(`${name}: ${run.seconds.toFixed(1)} s to the result, renderer peak ${run.peak} MiB; cards ${JSON.stringify(labels)}${refusal.length ? `; message: ${refusal.join(' | ')}` : ''}`);
+      check(!run.errors.length, `${name}: console and page errors: ${run.errors.length ? run.errors.join(' | ') : 'none'}`);
+      await run.page.screenshot({ path: join(out, `measure-${name.replace(/\W+/g, '-')}.png`) });
+      await run.context.close();
+    }
+  }
+} finally {
+  await browser.close();
+  await new Promise((r) => server.httpServer.close(r));
+}
+process.exitCode = failed ? 1 : 0;

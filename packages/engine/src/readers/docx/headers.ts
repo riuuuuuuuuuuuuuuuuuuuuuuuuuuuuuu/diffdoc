@@ -9,9 +9,11 @@
 //   previous section's. That is resolved here, before comparing, so an
 //   inherited header is never "added".
 // Each part is read like the body (decision 46), and its blocks become one
-// line of text per paragraph.
+// line of text per paragraph. Its pictures (Stage 6 Part G, decision 149)
+// are kept beside the text, in order, with their bytes from the part's own
+// relationships.
 
-import type { HeaderFooter, Inline, RunFormat } from '../../model/document.ts';
+import type { DocumentImage, HeaderFooter, Inline, RunFormat } from '../../model/document.ts';
 import type { Package } from './package.ts';
 import type { Relationship } from './opc.ts';
 import { RELATIONSHIP } from './opc.ts';
@@ -23,6 +25,7 @@ import type { Numbering } from './numbering.ts';
 import type { ThemeFonts } from './theme.ts';
 import { tableText } from '../../compare/tables.ts';
 import { isTextBlock } from '../../compare/text.ts';
+import { pictureResolver } from './pictures.ts';
 
 const PLAIN: RunFormat = { bold: false, italic: false, underline: false };
 const VARIANTS = ['default', 'first', 'even'] as const;
@@ -53,25 +56,26 @@ export interface HeaderContext {
 
 export function readHeadersAndFooters(
   context: HeaderContext, sections: readonly Section[], firstPage: readonly number[] | undefined,
-): { headers: HeaderFooter[]; footers: HeaderFooter[]; hasPicture: boolean; hasTextBox: boolean } {
-  const cache = new Map<string, Inline[]>();
-  let hasPicture = false;
+): { headers: HeaderFooter[]; footers: HeaderFooter[]; hasTextBox: boolean } {
+  const cache = new Map<string, { inlines: Inline[]; images: DocumentImage[] }>();
   let hasTextBox = false;
-  const read = (part: string): Inline[] => {
+  const read = (part: string): { inlines: Inline[]; images: DocumentImage[] } => {
     const known = cache.get(part);
     if (known) return known;
     const body = bodyReader(context.styles, context.numbering, context.theme);
     parsePart(context.pkg, part, body.handlers);
-    const result = body.finish();
-    hasPicture ||= result.hasPicture;
+    const result = body.finish(pictureResolver(context.pkg, part));
     hasTextBox ||= result.hasTextBox;
+    // A header picture is located by its band, never by a page or table row of the header part.
+    const images = result.story.flatMap((b): DocumentImage[] => (b.kind === 'image' ? [{ ...b, placement: {} }] : []));
     const lines = result.story.flatMap((b): Inline[][] => {
       if (b.kind === 'table') return [[{ kind: 'text', text: tableText(b), format: PLAIN }]];
       return isTextBlock(b) ? [[...b.inlines]] : [];
     });
     const inlines = lines.flatMap((line, k) => (k === 0 ? line : [{ kind: 'text', text: '\n', format: PLAIN } as Inline, ...line]));
-    cache.set(part, inlines);
-    return inlines;
+    const read = { inlines, images };
+    cache.set(part, read);
+    return read;
   };
   const partOf = (id: string) => context.related.find((r) => r.id === id && (r.type === `${RELATIONSHIP}/header` || r.type === `${RELATIONSHIP}/footer`))?.part;
 
@@ -87,12 +91,14 @@ export function readHeadersAndFooters(
         const id = inherited.get(`${kind} ${variant}`);
         const part = id === undefined ? undefined : partOf(id);
         if (!part || !context.pkg.has(part)) continue;
-        const inlines = read(part);
-        if (inlines.length === 0) continue;
+        const { inlines, images } = read(part);
+        if (inlines.length === 0 && images.length === 0) continue;
         const page = firstPage?.[k];
-        (kind === 'header' ? headers : footers).push({ kind, section: k + 1, variant, inlines, ...(page !== undefined ? { page } : {}) });
+        (kind === 'header' ? headers : footers).push({
+          kind, section: k + 1, variant, inlines, ...(images.length ? { images } : {}), ...(page !== undefined ? { page } : {}),
+        });
       }
     }
   });
-  return { headers, footers, hasPicture, hasTextBox };
+  return { headers, footers, hasTextBox };
 }

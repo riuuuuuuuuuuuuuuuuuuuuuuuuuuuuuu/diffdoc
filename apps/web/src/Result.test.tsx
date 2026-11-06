@@ -66,12 +66,68 @@ describe('notices (decisions 64 and 83)', () => {
     }
   });
 
-  it('a Word result with a picture shows the Word picture notice; one without does not', async () => {
-    const withPicture = show(await asFormat('docx', [MESSAGES.wordPicturesNotCompared], [1, 1]));
-    expect(screen.getByText("Pictures inside Word files aren't compared yet, so a changed picture will not appear in this list.")).toBeTruthy();
-    withPicture.unmount();
+  it('a Word result never shows a picture notice any more (Stage 6 Part G, decision 149)', async () => {
     show(await asFormat('docx', [], [1, 1]));
-    expect(screen.queryByText(MESSAGES.wordPicturesNotCompared)).toBeNull();
+    expect(screen.queryByText(/Pictures inside Word files/)).toBeNull();
+    expect(Object.values(MESSAGES).some((m) => typeof m === 'string' && m.includes('Pictures inside Word files'))).toBe(false);
+  });
+});
+
+describe('Word pictures (Stage 6 Part G, decision 149)', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+  const under = { kind: 'underHeading', heading: 'Site photos' } as const;
+  const changes: ChangeCard[] = [
+    { type: 'Added', label: 'Image added', contentType: 'Image', significance: 'Major', location: under },
+    { type: 'Removed', label: 'Image removed', contentType: 'Image', significance: 'Major', location: under },
+    { type: 'Modified', label: 'Image changed', contentType: 'Image', significance: 'Major', location: { kind: 'tableRow', table: 1, row: 2 } },
+  ];
+  const pic = (id: string, line: number, text: string, mark: 'same' | 'added' | 'removed' | 'changed', change: number[]) =>
+    ({ id, line, text, mark, changes: change, picture: true });
+  const word = (): Shown => ({
+    kind: 'result', changes, notices: [],
+    fileDetails: {
+      old: { name: 'old.docx', sizeBytes: 120_000, format: 'docx' }, new: { name: 'new.docx', sizeBytes: 130_000, format: 'docx' },
+    },
+    view: {
+      kind: 'word',
+      rows: [
+        { kind: 'pair', old: { id: 'old-b0', line: 1, text: 'Site photos', mark: 'same', changes: [] }, new: { id: 'new-b0', line: 1, text: 'Site photos', mark: 'same', changes: [] } },
+        { kind: 'new', new: pic('new-i0', 1, 'Picture · 300 × 188 pt', 'added', [0]) },
+        { kind: 'old', old: pic('old-i0', 1, 'Picture · 120 × 80 pt', 'removed', [1]) },
+        { kind: 'pair', old: pic('old-i1', 2, 'Picture (EMF) · 90 × 60 pt', 'changed', [2]), new: pic('new-i1', 2, 'Picture (EMF) · 90 × 60 pt', 'changed', [2]) },
+      ],
+      targets: ['new-i0', 'old-i0', 'new-i1'],
+    },
+  } as Shown);
+
+  it('lists Image added, Image removed and Image changed with their locations, and no picture views (VIEW-14)', () => {
+    show(word());
+    for (const label of ['Image added', 'Image removed', 'Image changed']) expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Under "Site photos"').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Table 1, row 2').length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side', 'Redline']);
+  });
+
+  it('draws each picture as a framed placeholder row: added highlighted, removed and the old side of a change struck through', () => {
+    const { container } = show(word());
+    const rows = Array.from(container.querySelectorAll('.para--picture'));
+    expect(rows.map((r) => r.id)).toEqual(['new-i0', 'old-i0', 'old-i1', 'new-i1']);
+    expect(container.querySelector('#new-i0 ins')?.textContent).toBe('Picture · 300 × 188 pt');
+    expect(container.querySelector('#old-i0 del')?.textContent).toBe('Picture · 120 × 80 pt');
+    expect(container.querySelector('#old-i1 del')?.textContent).toBe('Picture (EMF) · 90 × 60 pt');
+    expect(container.querySelector('#new-i1 ins')?.textContent).toBe('Picture (EMF) · 90 × 60 pt');
+  });
+
+  it('a card click jumps to its picture row, in Side by Side and in Redline (NAV-1)', () => {
+    const { container } = show(word());
+    fireEvent.click(screen.getAllByText('Image removed')[0]!);
+    expect(container.querySelector('#old-i0')!.className).toContain('para--current');
+    fireEvent.click(screen.getByRole('tab', { name: 'Redline' }));
+    fireEvent.click(screen.getAllByText('Image changed')[0]!);
+    expect(container.querySelector('#new-i1')!.className).toContain('para--current');
+    // Redline shows a changed picture's old placeholder struck through, then the new one.
+    expect(container.querySelector('#old-i1 del')).toBeTruthy();
   });
 });
 

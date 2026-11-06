@@ -94,6 +94,14 @@ function countWords(key: string): { words: Map<string, number>; wordCount: numbe
   return { words, wordCount };
 }
 
+/** The key a text block or table is lined up by: the same key is the same block (step 1). */
+export function blockKey(block: TextBlock | Table, options: CompareOptions): string {
+  // The prefix keeps a table from ever matching a paragraph with the same words.
+  if (block.kind === 'table') return `\u0000table\u0000${normalizeText(tableText(block), options)}`;
+  // A page field is compared as a field, never by the number it shows (decision 56).
+  return normalizeText(comparedText(block.inlines), options);
+}
+
 function paragraphs(story: readonly Block[], options: CompareOptions): Para[] {
   let tables = 0;
   return story
@@ -101,13 +109,11 @@ function paragraphs(story: readonly Block[], options: CompareOptions): Para[] {
     .map((block, index) => {
       if (block.kind === 'table') {
         const text = tableText(block);
-        // The prefix keeps a table from ever matching a paragraph with the same words.
-        const key = `\u0000table\u0000${normalizeText(text, options)}`;
+        const key = blockKey(block, options);
         return { block, tableNumber: ++tables, index, text, key, line: block.placement.line ?? 0, words: new Map(), wordCount: 0, ranks: new Int32Array(0) };
       }
       const text = textOf(block);
-      // A page field is compared as a field, never by the number it shows (decision 56).
-      const key = normalizeText(comparedText(block.inlines), options);
+      const key = blockKey(block, options);
       return { block, index, text, key, line: block.placement.line ?? 0, ...countWords(key), ranks: new Int32Array(0) };
     });
 }
@@ -463,6 +469,8 @@ function onPairedPages(a: Para[], b: Para[], pages: PagePairing): [Para[], Para[
 export function compareText(
   oldDoc: DocumentModel, newDoc: DocumentModel, options: CompareOptions = {}, progress: Progress = () => {},
   algorithms: Algorithms = FAST, pages?: PagePairing,
+  /** Cards found elsewhere (Word pictures, docImages.ts), each with its place among the text blocks: sorted in. */
+  extra: readonly { readonly order: number; readonly card: ChangeCard }[] = [],
 ): ChangeCard[] {
   let a = paragraphs(oldDoc.story, options);
   let b = paragraphs(newDoc.story, options);
@@ -577,6 +585,7 @@ export function compareText(
         undefined, p);
     }
   }
+  found.push(...extra);
   progress(1);
   return found.sort((x, y) => x.order - y.order).map((f) => f.card);
 }

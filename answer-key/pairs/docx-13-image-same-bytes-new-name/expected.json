@@ -1,0 +1,31 @@
+{
+  "id": "docx-13-image-same-bytes-new-name",
+  "category": "Word",
+  "specRow": "Same picture, new part name",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 3615
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3622
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same picture bytes, stored under another media part name and relationship id. The same bytes are the same picture, so nothing changed (SPEC Stage 6 decision 149)."
+  ],
+  "decisions": []
+}

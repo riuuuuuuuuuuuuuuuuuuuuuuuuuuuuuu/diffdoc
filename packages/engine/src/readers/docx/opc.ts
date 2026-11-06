@@ -24,6 +24,8 @@ export interface Relationship {
   readonly type: string;
   /** The part it points to, resolved to a name inside the zip. Undefined for links outside the file. */
   readonly part?: string;
+  /** A link outside the file (TargetMode External): its target as written. Never fetched or opened. */
+  readonly external?: string;
 }
 
 const directoryOf = (part: string) => part.slice(0, part.lastIndexOf('/') + 1);
@@ -53,7 +55,7 @@ export function relationships(pkg: Package, part: string): Relationship[] {
       const target = get('Target');
       if (target === undefined) return;
       const external = get('TargetMode') === 'External';
-      out.push(external ? { id, type } : { id, type, part: resolve(part, target) });
+      out.push(external ? { id, type, external: target } : { id, type, part: resolve(part, target) });
     },
   });
   return out;

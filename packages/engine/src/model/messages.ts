@@ -41,11 +41,6 @@ export const MESSAGES = {
   unsafe: "This file couldn't be opened safely, so DiffDoc stopped.",
   identical: 'These two files are identical.',
   noDifferences: 'No differences found.',
-  /**
-   * Decision 64: shown on Word results that hold pictures. TEMPORARY: removed in
-   * Stage 6, when pictures inside Word files are compared.
-   */
-  wordPicturesNotCompared: "Pictures inside Word files aren't compared yet, so a changed picture will not appear in this list.",
   /** Decision 83: shown when a page of either PDF has no text. TEMPORARY: removed in Stage 7, when scans are read. */
   pdfPagesWithoutText: 'Some pages in these files have no text to read, so they may be scans. Those pages aren\'t compared yet.',
   /** Decision 64: shown on Word results with notes, comments or text boxes, which are never compared (decision 52). */
@@ -102,4 +97,4 @@ export type RefusalMessage = MessageText<
 >;
 
 /** Shown alongside a result. */
-export type NoticeMessage = MessageText<'identical' | 'noDifferences' | 'reducedSize' | 'animatedFirstFrame' | 'scanned' | 'wordPicturesNotCompared' | 'wordNotesNotCompared' | 'pdfPagesWithoutText'>;
+export type NoticeMessage = MessageText<'identical' | 'noDifferences' | 'reducedSize' | 'animatedFirstFrame' | 'scanned' | 'wordNotesNotCompared' | 'pdfPagesWithoutText'>;

@@ -658,6 +658,50 @@ def gen_word():
          decisions=["Stage 4 decision 41"])
 
 
+def gen_word_pictures():
+    """Stage 6 Part G (SPEC Stage 6 decision 149): pictures inside Word files."""
+    cat = "Word"
+    h = lambda t: w_para(t, style="Heading1")
+    intro = "The photos below were taken at the north entrance during the site visit."
+    later = "The next visit is planned for the end of the month."
+    cx, cy = 3810000, 2381250  # 300 x 187.5 pt
+
+    def site(pictures, rid="rIdImg1", name="chart.png", size=(cx, cy)):
+        body = [h("Site photos"), w_para(intro)]
+        images = {}
+        for k, img in enumerate(pictures):
+            r = rid if k == 0 else f"rIdImg{k + 1}"
+            n = name if k == 0 else f"chart{k + 1}.png"
+            body.append(w_image(r, n, size[0], size[1], k + 1))
+            images[r] = (n, png_bytes(img))
+        body += [h("Next steps"), w_para(later)]
+        return build_docx(body, "Site visit", images=images)
+
+    emit("docx-11-image-added", cat, "Image added", "Images", "find-it",
+         ("old.docx", site([CHART_A])), ("new.docx", site([CHART_A, CHART_B])),
+         {"changes": [change("Image added", "Image", 'Under "Site photos"')]},
+         notes=["The new file has a second picture right after the first, under the same heading. "
+                "The text is the same."])
+    emit("docx-12-image-removed", cat, "Image removed", "Images", "find-it",
+         ("old.docx", site([CHART_A, CHART_B])), ("new.docx", site([CHART_A])),
+         {"changes": [change("Image removed", "Image", 'Under "Site photos"')]},
+         notes=["The old file's second picture is gone. A removed picture is located in the old file "
+                "(Stage 4 decision 58)."])
+    emit("docx-13-image-same-bytes-new-name", cat, "Same picture, new part name", "Leave it alone",
+         "leave-alone",
+         ("old.docx", site([CHART_A])),
+         ("new.docx", site([CHART_A], rid="rIdPhoto7", name="image1.png")),
+         {},
+         notes=["The same picture bytes, stored under another media part name and relationship id. "
+                "The same bytes are the same picture, so nothing changed (SPEC Stage 6 decision 149)."])
+    emit("docx-14-image-resized", cat, "Image resized", "Images", "find-it",
+         ("old.docx", site([CHART_A])),
+         ("new.docx", site([CHART_A], size=(cx * 3 // 2, cy * 3 // 2))),
+         {"changes": [change("Image resized", "Image", 'Under "Site photos"')]},
+         notes=["The same picture bytes, shown at 150% (300 x 187.5 pt to 450 x 281.25 pt). "
+                "One Image resized, not an Image changed (SPEC Stage 6 decision 149)."])
+
+
 # --------------------------------------------------------------------------
 # PDF writer
 # --------------------------------------------------------------------------
@@ -2220,7 +2264,8 @@ def main():
     gen_images_part_c()
     gen_images_part_d()
     gen_images_real()
-    assert len(INDEX) == 89, len(INDEX)
+    gen_word_pictures()
+    assert len(INDEX) == 93, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

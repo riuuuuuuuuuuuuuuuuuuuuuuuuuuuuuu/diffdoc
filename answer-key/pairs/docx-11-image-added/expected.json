@@ -1,0 +1,38 @@
+{
+  "id": "docx-11-image-added",
+  "category": "Word",
+  "specRow": "Image added",
+  "tests": "Images",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 3615
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 4044
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Image added",
+      "contentType": "Image",
+      "location": "Under \"Site photos\""
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The new file has a second picture right after the first, under the same heading. The text is the same."
+  ],
+  "decisions": []
+}

@@ -28,6 +28,11 @@ interface LabelSpec {
 
 /** Where a block in a document sits: PDF page, Word page, heading or start of document, text line. */
 const IN_DOCUMENT = ['page', 'underHeading', 'startOfDocument', 'line'] as const;
+/**
+ * Where a picture inside a document sits (SPEC Stage 6 decision 149): as a block, or, in Word, in a table cell
+ * ("Table N, row M") or in a header or footer ("Header, page N", "Header").
+ */
+const IMAGE_IN_DOCUMENT = [...IN_DOCUMENT, 'tableRow', 'header', 'footer'] as const;
 
 export const CATALOGUE = {
   // 3.1 Text in documents. Text changed is also the SVG text label (3.9).
@@ -57,11 +62,11 @@ export const CATALOGUE = {
   'Table row moved': { type: 'Modified', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] },
 
   // 3.4 Images inside documents
-  'Image added': { type: 'Added', section: '3.4', contentTypes: ['Image'], locations: IN_DOCUMENT },
-  'Image removed': { type: 'Removed', section: '3.4', contentTypes: ['Image'], locations: IN_DOCUMENT },
-  'Image changed': { type: 'Modified', section: '3.4', contentTypes: ['Image'], locations: IN_DOCUMENT },
-  'Image moved': { type: 'Modified', section: '3.4', contentTypes: ['Image'], locations: IN_DOCUMENT },
-  'Image resized': { type: 'Modified', section: '3.4', contentTypes: ['Image'], locations: IN_DOCUMENT },
+  'Image added': { type: 'Added', section: '3.4', contentTypes: ['Image'], locations: IMAGE_IN_DOCUMENT },
+  'Image removed': { type: 'Removed', section: '3.4', contentTypes: ['Image'], locations: IMAGE_IN_DOCUMENT },
+  'Image changed': { type: 'Modified', section: '3.4', contentTypes: ['Image'], locations: IMAGE_IN_DOCUMENT },
+  'Image moved': { type: 'Modified', section: '3.4', contentTypes: ['Image'], locations: IMAGE_IN_DOCUMENT },
+  'Image resized': { type: 'Modified', section: '3.4', contentTypes: ['Image'], locations: IMAGE_IN_DOCUMENT },
 
   // 3.5 Pages and layout. Page count is a file detail (3.11), not a label.
   'Page added': { type: 'Added', section: '3.5', contentTypes: ['Page'], locations: ['page'] },

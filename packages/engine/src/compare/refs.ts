@@ -11,6 +11,9 @@ export interface CardRef {
   /** Table rows, counted from 0, in the old and new table. */
   readonly oldRow?: number;
   readonly newRow?: number;
+  /** A Word picture card (decision 149): the picture's index among the pictures of the story, in order. */
+  readonly oldImage?: number;
+  readonly newImage?: number;
   /** A header or footer card: which band. */
   readonly band?: string;
 }

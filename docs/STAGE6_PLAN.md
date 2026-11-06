@@ -1,6 +1,6 @@
 # Stage 6 plan: reuse the eyes (PDF pages, Word pictures and layout, SVG)
 
-**State (2026-11-06): Part F is merged to master (549ff0c). Part G (Word pictures) in progress on branch `claude/s6-part-g`. Before: Part F built on branch `claude/s6-part-f` (`review-shots/s6f.md`, SPEC decision 148): the five picture views for one PDF page at a time beside Side by Side and Redline, one tab row, a page picker, pages drawn at 150 dpi in the comparison worker from the Files on request, cards that jump to their page and box; the owner chose all six design options on 2026-11-06. Part G not started. Before (2026-11-05): Part E built on branch `claude/s6-part-e` (`review-shots/s6e.md`, SPEC decision 147): PDF Page layout changed, the pictures-and-layout notice removed, early page cards, the Chromium measurements; `pdf-07` and the new `pdf-20` scored. Before: Part D built on branch `claude/s6-part-d` (`review-shots/s6d.md`, SPEC decision 146): PDF Image added, removed, changed, moved and resized; `pdf-06` scored. Earlier state (2026-11-02): Part C1 signed off; Part C2 started (`review-shots/s6c2.md`): Step 0 done (the page reading takes Blobs, the large-image rule samples three pages, the measurements of SPEC decisions 144 and 145 replaced), the pairing module built and unit-tested, its wiring into the comparison waiting for the owner (two open points in the report). Part B and B2 done. Plan written in Stage 6 Part A (`review-shots/s6a.md`). The owner approved the 8 decisions of section 6 on 2026-10-29, with the amendments recorded there. The Part B spike (`review-shots/s6b.md`) confirmed decision 1; Part B2 (`review-shots/s6b2.md`) made the host send the security policy as an HTTP header and recorded SPEC Stage 6 decisions 131 to 141. Part C0 (`review-shots/s6c0.md`, measurement only) found where the time goes on scanned PDFs; its results are SPEC Stage 6 decisions 142 to 145 (2026-10-31). Part C is split: C1 is the page-reading service, C2 the pairing and the page cards.**
+**State (2026-11-06): Part F is merged to master (549ff0c). Part G (Word pictures) built on branch `claude/s6-part-g`, waiting for sign-off (`review-shots/s6g.md`, SPEC decision 149). Part H not started. Before: Part F built on branch `claude/s6-part-f` (`review-shots/s6f.md`, SPEC decision 148): the five picture views for one PDF page at a time beside Side by Side and Redline, one tab row, a page picker, pages drawn at 150 dpi in the comparison worker from the Files on request, cards that jump to their page and box; the owner chose all six design options on 2026-11-06. Part G not started. Before (2026-11-05): Part E built on branch `claude/s6-part-e` (`review-shots/s6e.md`, SPEC decision 147): PDF Page layout changed, the pictures-and-layout notice removed, early page cards, the Chromium measurements; `pdf-07` and the new `pdf-20` scored. Before: Part D built on branch `claude/s6-part-d` (`review-shots/s6d.md`, SPEC decision 146): PDF Image added, removed, changed, moved and resized; `pdf-06` scored. Earlier state (2026-11-02): Part C1 signed off; Part C2 started (`review-shots/s6c2.md`): Step 0 done (the page reading takes Blobs, the large-image rule samples three pages, the measurements of SPEC decisions 144 and 145 replaced), the pairing module built and unit-tested, its wiring into the comparison waiting for the owner (two open points in the report). Part B and B2 done. Plan written in Stage 6 Part A (`review-shots/s6a.md`). The owner approved the 8 decisions of section 6 on 2026-10-29, with the amendments recorded there. The Part B spike (`review-shots/s6b.md`) confirmed decision 1; Part B2 (`review-shots/s6b2.md`) made the host send the security policy as an HTTP header and recorded SPEC Stage 6 decisions 131 to 141. Part C0 (`review-shots/s6c0.md`, measurement only) found where the time goes on scanned PDFs; its results are SPEC Stage 6 decisions 142 to 145 (2026-10-31). Part C is split: C1 is the page-reading service, C2 the pairing and the page cards.**
 
 This plan follows `docs/ROADMAP.md` Stage 6 and the SPEC. It changes no SPEC
 decision. Where it needs one, the question is in section 6. Anything I think
@@ -567,6 +567,17 @@ readable: decision 6); identical bytes are equal without decoding;
 **Done when:** `docx-05` at 0 / 0 and every other docx pair (`docx-01` to
 `docx-10`, `unsafe-03`, `unsafe-06`, `unsafe-07`) unchanged.
 
+**Built (2026-11-06, SPEC decision 149):** with decision 5's Image moved and
+Image resized. The owner chose the four design options and approved ten
+defaults on 2026-11-06 (decision 149). Changes from the plan: the reader
+fetches picture bytes in a new `readers/docx/pictures.ts`, not `opc.ts`
+(which only keeps a link's target now); the text comparer takes the picture
+cards through a new `extra` argument instead of lining images up itself;
+`view/word.ts` shows each picture as a placeholder row; the catalogue lets
+the Image labels use the table-row, header and footer forms. `docx-05` and
+the new `docx-11` to `docx-14` scored. Browser check
+`tools/browser-checks/word-pictures.mjs`.
+
 **Model: Opus.**
 
 ### Part H: Word structural layout
@@ -642,7 +653,7 @@ formats on the production site, browser check passes.
 
 ## 5. New answer-key pairs needed
 
-Listed: 25 pairs. Created in Part C2 (2026-11-04) and scored: `pdf-12`, `pdf-13`, `pdf-14`, `pdf-15`, `pdf-21` and `pdf-23`; added in Part C2 round 2 and scored from round 3 (decision 76 joining, 2026-11-05): `pdf-24` and `pdf-25`; created in Part D (2026-11-05) and scored: `pdf-16`, `pdf-17`, `pdf-18`, `pdf-19` and `pdf-22` (SPEC decision 146); the others are not created yet. Synthetic (generated by
+Listed: 25 pairs. Created in Part C2 (2026-11-04) and scored: `pdf-12`, `pdf-13`, `pdf-14`, `pdf-15`, `pdf-21` and `pdf-23`; added in Part C2 round 2 and scored from round 3 (decision 76 joining, 2026-11-05): `pdf-24` and `pdf-25`; created in Part D (2026-11-05) and scored: `pdf-16`, `pdf-17`, `pdf-18`, `pdf-19` and `pdf-22` (SPEC decision 146); created in Part E: `pdf-20`; created in Part G (2026-11-06) and scored: `docx-11` to `docx-14` (SPEC decision 149); the others are not created yet. Synthetic (generated by
 `tools/answer-key/generate.py`) or CC0; no people. Each is counted in
 `index.json` and the pair-count wording updated when it is made.
 
@@ -808,6 +819,11 @@ and 83 when it removes the PDF notice, Part G decision 64.
   needs the server helper (ROADMAP Stage 10).
 - Word: pictures DiffDoc cannot open (EMF, WMF, TIFF) are compared by their
   bytes only (decision 6).
+- Word: only the PNG copy of an SVG picture is compared, so a change to the
+  SVG part alone is not seen (SPEC decision 149).
+- Word: crop and recolour settings on a picture are not compared (decision 149).
+- Word: charts, SmartArt, drawn shapes, and pictures in text boxes,
+  footnotes, endnotes and comments are not compared (decision 149).
 - SVG: drawn by the browser, so text uses the browser's fonts, and filters
   and blend modes can differ slightly between browsers.
 - SVG: scripts, animation, outside images, outside fonts and embedded HTML

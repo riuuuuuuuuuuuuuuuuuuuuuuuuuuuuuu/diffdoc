@@ -182,3 +182,23 @@ sideways scroll, every tab 44 px tall) and in dark mode. Screenshots go to
 `--memory` shows 20 different pages in turn and prints the renderer memory
 (summed VmRSS of Chromium's renderer processes, MiB) after each; the 20th
 must be within 100 MiB of the first. It exits with code 1 if a check fails.
+
+## Word pictures
+
+`word-pictures.mjs` (Stage 6 Part G, SPEC Stage 6 decision 149) serves the
+built site with `vite preview` (the policy as a header), builds a synthetic
+Word pair with one Image changed, one Image added and one Image removed, and
+checks the three cards and their locations, the four picture placeholder rows
+in Side by Side, that a card selects its row in Side by Side and Redline, and
+that there is no console or page error, no policy violation and no request
+outside our origin; then the same at 390 px (no sideways scroll), in dark mode
+and in both. It needs `sharp` (a repo dev dependency) and imports the engine's
+test fixture `buildDocx`. Screenshots go to `--out` (default `review-shots/s6g`).
+
+    npm run build
+    node tools/browser-checks/word-pictures.mjs --out review-shots/s6g
+    node tools/browser-checks/word-pictures.mjs --measure --out review-shots/s6g
+
+`--measure` builds Word pairs of many JPEG pictures, every picture changed,
+and prints the time from Compare Files to the result and the renderer peak
+(summed VmRSS, sampled every 200 ms). It exits with code 1 if a check fails.

@@ -20,6 +20,7 @@ import { openPageReader, readPdfPages, type PageEnvironment, type PageFingerprin
 import { pagePictureCards, REDRAW_SCALE, type PageDrawer } from './compare/pageImages.ts';
 import { compareProperties } from './compare/properties.ts';
 import { compareHeadersFooters } from './compare/headers.ts';
+import { compareDocImages, PictureRefusal } from './compare/docImages.ts';
 import { comparePictureFacts } from './compare/picture.ts';
 import { compareImagePixels, regroupImagePixels } from './compare/image.ts';
 import type { PictureComparison } from './compare/pictures/compare.ts';
@@ -241,12 +242,24 @@ async function run(
   hooks.onDocuments?.(oldDoc, newDoc);
   progress(0.2);
 
-  // Whole-file property changes come first, then headers and footers, then pages, then the story in reading order,
-  // with a PDF's image and Page layout changed cards among it by page (Stage 6 Parts D and E).
-  const story = compareText(oldDoc, newDoc, options, (f) => progress(0.2 + 0.7 * f), undefined, pairing);
+  // Word pictures (Stage 6 Part G, decision 149): the same bytes are never decoded, so identical files cost nothing.
+  let wordPictures: Awaited<ReturnType<typeof compareDocImages>> = { story: [], bands: [] };
+  try {
+    wordPictures = await compareDocImages(oldDoc, newDoc, options, { checkCancel: () => hooks.signal?.throwIfAborted() });
+  } catch (error) {
+    if (error instanceof PictureRefusal) return { kind: 'refused', file: error.side, message: error.refusal };
+    throw error;
+  }
+  progress(0.3);
+
+  // Whole-file property changes come first, then headers and footers (their pictures after their text), then pages,
+  // then the story in reading order, with a PDF's image and Page layout changed cards among it by page (Stage 6
+  // Parts D and E) and a Word file's picture cards in story order (Part G).
+  const story = compareText(oldDoc, newDoc, options, (f) => progress(0.3 + 0.6 * f), undefined, pairing, wordPictures.story);
   const before = [
     ...compareProperties(oldDoc, newDoc),
     ...compareHeadersFooters(oldDoc, newDoc, options),
+    ...wordPictures.bands,
     ...(pairing ? pageCards(pairing, oldDoc.story, newDoc.story) : []),
   ];
   // Decisions 64 and 77: what either file has that is not compared. Never a change, never counted.
@@ -259,7 +272,6 @@ async function run(
     if (identical) notices.push(MESSAGES.identical);
     else {
       if (changes.length === 0 && checked) notices.push(MESSAGES.noDifferences);
-      if (notCompared.has('pictures')) notices.push(MESSAGES.wordPicturesNotCompared);
       if (notCompared.has('notes')) notices.push(MESSAGES.wordNotesNotCompared);
       if (notCompared.has('pdfPagesWithoutText')) notices.push(MESSAGES.pdfPagesWithoutText);
     }
