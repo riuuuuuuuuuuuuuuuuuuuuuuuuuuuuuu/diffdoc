@@ -377,7 +377,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 **PDF page views, known misses (Stage 6 Part F, 2026-11-06; SPEC decision 148).**
 - Memory: on the colour scan pair C300 one of 20 readings while pages were shown reached 1016 MiB (the others 868 to 950), at the plan's 1 GB line; the page views add the two 150 dpi pages shown (about 17 MB of pixels) on top of the result.
 - Speed: a scan page takes 0.4 to 0.9 s to appear in Chromium (C300), because each entry reads, opens and closes both Files (owner decision: no bytes kept). A text page takes 0.1 to 0.25 s.
-- No cap on the size of a drawn page (checked 2026-11-06): the 150 dpi drawing of the page views, and the redraws of SPEC decisions 146 and 147, make a canvas of the whole page. An A0 page (2384 x 3370 pt) would be 4967 x 7022 px, 34.9 MP, about 140 MB of pixels a side; a much larger page could fail to draw. Not measured. Add a cap on the longer side (owner choice for Part F: 150 dpi with a cap on the longer side, not built).
+- No cap on the size of a drawn page (checked 2026-11-06): the 150 dpi drawing of the page views, and the redraws of SPEC decisions 146 and 147, make a canvas of the whole page. An A0 page (2384 x 3370 pt) would be 4967 x 7022 px, 34.9 MP, about 140 MB of pixels a side; a much larger page could fail to draw. Not measured. A cap on the longer side was not chosen or built in Part F; decide it in Stage 10.
 - A text card selects its page but no box: text has no boxes on the drawn page.
 - SPEC decision 141's cap is still not built: Part F draws one page pair at a time on request, so it needed none.
 - Firefox, Safari and phones: the page views were checked in Chromium only (390 px emulated).
