@@ -92,3 +92,20 @@ test('a text-only result has no page list', async () => {
   const outcome = await client.compare({ name: 'a.txt', bytes: new TextEncoder().encode('one\n') }, { name: 'b.txt', bytes: new TextEncoder().encode('two\n') });
   assert.equal(outcome.kind === 'result' ? outcome.pdfPages : 'x', undefined);
 });
+
+for (const [name, label] of [['pdf-17-image-moved', 'Image moved'], ['pdf-18-image-resized', 'Image resized']] as const) {
+  test(`${name}: the ${label} card has its old box on the old page and its new box on the new page`, async () => {
+    const client = new ComparisonWorker(worker);
+    const outcome = await client.compare(answerFile(name, 'old'), answerFile(name, 'new'), {}, () => {}, PDF_OPTIONS);
+    assert.equal(outcome.kind, 'result');
+    if (outcome.kind !== 'result') return;
+    const index = outcome.changes.findIndex((c) => c.label === label);
+    assert.ok(index >= 0, `no ${label} card`);
+    const boxes = (outcome.pdfPages?.boxes ?? []).filter((b) => b.card === index);
+    assert.deepEqual(boxes.map((b) => [b.side, b.page]), [['old', 1], ['new', 1]]);
+    const [o, n] = [boxes[0]!.box, boxes[1]!.box];
+    assert.notDeepEqual(o, n);
+    if (label === 'Image moved') assert.ok(Math.abs(n.y - o.y - 100 * 150 / 72) < 3, `moved ${n.y - o.y} px`);
+    else assert.ok(Math.abs(n.width - o.width) > 10, `resized ${o.width} -> ${n.width}`);
+  });
+}

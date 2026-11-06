@@ -131,10 +131,11 @@ export interface PagePictureOptions extends PageImageOptions {
   /** Called after each drawn pair is compared, with how many of them are done. */
   readonly onPair?: (done: number, pairs: number) => void;
   /**
-   * The image box (in points, on the 72 dpi page) of each image card, and the side whose page it is on: the old page
-   * for Image removed, else the new page (Part F, SPEC decision 148: the page views select it). Never part of the card.
+   * The image box (in points, on the 72 dpi page) of each image card, with the side and page it is on: the old page
+   * for Image removed, else the new page; Image moved and Image resized are called twice, with the old box on the old
+   * page and the new box on the new page (Part F, SPEC decision 148: the page views show them). Never part of the card.
    */
-  readonly onBox?: (card: ChangeCard, side: 'old' | 'new', box: Box) => void;
+  readonly onBox?: (card: ChangeCard, side: 'old' | 'new', page: number, box: Box) => void;
 }
 
 /** The pages a card is on: its own page, and the old page of a removed or moved one. */
@@ -161,9 +162,11 @@ export async function pagePictureCards(
   let opened: Promise<PageDrawer> | undefined;
   const found: { order: number; top: number; left: number; card: ChangeCard }[] = [];
   const at = (page: number) => ({ kind: 'page', page }) as const;
-  const add = (order: number, box: Box, card: ChangeCard) => {
+  const add = (order: number, box: Box, card: ChangeCard, oldBox?: { page: number; box: Box }) => {
     found.push({ order, top: box.y, left: box.x, card });
-    if (card.contentType === 'Image') options.onBox?.(card, card.type === 'Removed' ? 'old' : 'new', box);
+    if (card.contentType !== 'Image' || card.location.kind !== 'page') return;
+    if (oldBox) options.onBox?.(card, 'old', oldBox.page, oldBox.box);
+    options.onBox?.(card, card.type === 'Removed' ? 'old' : 'new', card.location.page, box);
   };
   const taken = pagesWithCards(options.otherCards ?? []);
 
@@ -218,9 +221,9 @@ export async function pagePictureCards(
       });
     }
     for (const [o, n] of moved) {
-      add(pair.new, n, { type: 'Modified', label: 'Image moved', contentType: 'Image', significance: 'Major', location: at(pair.new), oldLocation: at(pair.old) });
+      add(pair.new, n, { type: 'Modified', label: 'Image moved', contentType: 'Image', significance: 'Major', location: at(pair.new), oldLocation: at(pair.old) }, { page: pair.old, box: o });
     }
-    for (const [, n] of resized) add(pair.new, n, { type: 'Modified', label: 'Image resized', contentType: 'Image', significance: 'Major', location: at(pair.new) });
+    for (const [o, n] of resized) add(pair.new, n, { type: 'Modified', label: 'Image resized', contentType: 'Image', significance: 'Major', location: at(pair.new) }, { page: pair.old, box: o });
     for (const n of match.added) add(pair.new, n, { type: 'Added', label: 'Image added', contentType: 'Image', significance: 'Major', location: at(pair.new) });
     // A removed image is located at its old page, and listed with the other cards of that page's pair.
     for (const o of match.removed) add(pair.new, o, { type: 'Removed', label: 'Image removed', contentType: 'Image', significance: 'Major', location: at(pair.old) });

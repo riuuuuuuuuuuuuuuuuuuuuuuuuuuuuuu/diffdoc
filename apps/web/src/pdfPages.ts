@@ -2,7 +2,7 @@
 // list with its changes, and the drawing of the page being shown. A page is drawn when it is shown and let go when
 // another is shown or the result closes (PRV-6).
 import { useEffect, useState } from 'react';
-import { type ChangeCard, type PageRow, type Raster, type ViewParagraph } from '@diffdoc/engine';
+import { MESSAGES, type ChangeCard, type PageRow, type Raster, type ViewParagraph } from '@diffdoc/engine';
 import { comparer } from './comparer.ts';
 import type { PictureBox, PictureSource } from './PictureView.tsx';
 import type { Shown } from './Result.tsx';
@@ -33,7 +33,9 @@ function paragraphOf(shown: Shown, id: string): { side: 'old' | 'new'; p: ViewPa
  * Undefined for a card with no page (properties).
  */
 export function cardPage(card: ChangeCard, index: number, shown: Shown): PageTarget | undefined {
-  const box = shown.pdfPages?.boxes.find((b) => b.card === index);
+  // Image moved and resized have a box on each page: the card goes to its new one.
+  const mine = shown.pdfPages?.boxes.filter((b) => b.card === index) ?? [];
+  const box = mine.find((b) => b.side === 'new') ?? mine[0];
   if (box) return { side: box.side, page: box.page };
   const where = card.location;
   if (where.kind === 'page') return { side: card.type === 'Removed' ? 'old' : 'new', page: where.page };
@@ -98,8 +100,6 @@ export type PageDrawing =
 /** The site's folder of pdf.js files (SPEC Stage 6 decision 131). */
 const PDFJS_ASSETS = typeof location === 'undefined' ? 'pdfjs/' : new URL(`${import.meta.env.BASE_URL}pdfjs/`, location.href).href;
 
-/** Couldn't draw a page for a reason that is not the file's (a section 8 message would blame the file). */
-export const PAGE_NOT_DRAWN = 'This page couldn’t be drawn.';
 
 const source = (name: string, page: number, raster: Raster): PictureSource => ({ name: `${name}, page ${page}`, size: { width: raster.width, height: raster.height }, raster });
 
@@ -121,7 +121,7 @@ export function usePageDrawing(shown: Shown, files: { readonly old: File; readon
     }, PDFJS_ASSETS).then((outcome) => {
       if (!live || outcome.kind === 'dropped') return;
       if (outcome.kind === 'refused') { setDrawing({ kind: 'error', message: outcome.message }); return; }
-      if (outcome.kind === 'failed') { setDrawing({ kind: 'error', message: PAGE_NOT_DRAWN }); return; }
+      if (outcome.kind === 'failed') { setDrawing({ kind: 'error', message: MESSAGES.pageNotDrawn }); return; }
       const { old: o, new: n } = shown.fileDetails;
       setDrawing({
         kind: 'drawn',

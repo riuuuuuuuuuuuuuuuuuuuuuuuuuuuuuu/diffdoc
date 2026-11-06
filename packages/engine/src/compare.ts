@@ -107,7 +107,7 @@ async function pdfPagePairing(
 async function pdfPictureCards(
   oldFile: InputFile, newFile: InputFile, paired: { pairing: PagePairing; pages: PdfPages }, story: readonly ChangeCard[],
   options: CompareOptions, hooks: CompareHooks, onPlan: (pairs: number) => void,
-  onBox?: (card: ChangeCard, side: 'old' | 'new', box: Box) => void,
+  onBox?: (card: ChangeCard, side: 'old' | 'new', page: number, box: Box) => void,
 ): Promise<ChangeCard[] | Refusal> {
   const env = hooks.pageEnvironment ?? NO_ASSETS;
   const readers: Partial<Record<'old' | 'new', Promise<PageReader>>> = {};
@@ -273,9 +273,9 @@ async function run(
   const isPdf = oldDoc.format === 'pdf' && newDoc.format === 'pdf';
   const rows = isPdf ? pageRows(pairing, oldDoc.details.pageCount ?? 0, newDoc.details.pageCount ?? 0) : [];
   if (isPdf) hooks.onPdfPages?.({ rows, boxes: [] });
-  const boxes = new Map<ChangeCard, { side: 'old' | 'new'; box: Box }>();
+  const boxes = new Map<ChangeCard, { side: 'old' | 'new'; page: number; box: Box }[]>();
   const pictures = paired
-    ? await pdfPictureCards(oldFile, newFile, paired, story, options, hooks, early, (card, side, box) => boxes.set(card, { side, box }))
+    ? await pdfPictureCards(oldFile, newFile, paired, story, options, hooks, early, (card, side, page, box) => boxes.set(card, [...(boxes.get(card) ?? []), { side, page, box }]))
     : [];
   if ('kind' in pictures) return pictures;
   progress(1);
@@ -285,10 +285,7 @@ async function run(
     hooks.onPdfPages?.({
       rows,
       boxes: changes.flatMap((card, index) => {
-        const found = boxes.get(card);
-        if (!found || card.location.kind !== 'page') return [];
-        const b = found.box;
-        return [{ card: index, side: found.side, page: card.location.page, box: { x: b.x * s, y: b.y * s, width: b.width * s, height: b.height * s } }];
+        return (boxes.get(card) ?? []).map(({ side, page, box: b }) => ({ card: index, side, page, box: { x: b.x * s, y: b.y * s, width: b.width * s, height: b.height * s } }));
       }),
     });
   }

@@ -72,6 +72,17 @@ export const MESSAGES = {
    * and compared as pictures, after the page cards are shown. Not a refusal; gone when the result is complete.
    */
   checkingPictures: (done: number, pages: number) => `Checking pictures and page layout: ${done} of ${pages} ${pages === 1 ? 'page' : 'pages'} done` as const,
+  /** Stage 6 Part F, decision 148: the page views of a PDF result while its pictures and layout are still checked. Not a refusal. */
+  pagesWaiting: 'The pages can be viewed when the pictures and page layout are checked.',
+  /** Decision 148: while the page shown is drawn. */
+  drawingPage: 'Drawing the page…',
+  /** Decision 148, section 8: a page could not be drawn for a reason that is not the file's (a file that cannot be read any more says fileUnreadable). */
+  pageNotDrawn: 'This page couldn’t be drawn.',
+  /** Decision 148: a page only one file has. The pane of the missing side in Pages, and the note above the one-pane views. */
+  noOldPage: 'No old page: this page was added.',
+  noNewPage: 'No new page: this page was removed.',
+  onlyInNewFile: 'This page is only in the new file.',
+  onlyInOldFile: 'This page is only in the old file.',
   /**
    * TEMPORARY, not a section 8 message (SPEC "Stage 3 decisions"). Shown for a
    * pair the front desk accepts but no stage reads yet. Delete it with the last

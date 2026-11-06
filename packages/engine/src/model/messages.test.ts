@@ -9,6 +9,14 @@ test('messages show the section 8 wording at the V1 limits', () => {
     'This image is larger than 50 megapixels, so it was compared at reduced size. Very small changes may not show.');
 });
 
+test('the page views of a PDF result keep their wording (Stage 6 decision 148)', () => {
+  assert.equal(MESSAGES.pageNotDrawn, 'This page couldn’t be drawn.');
+  assert.equal(MESSAGES.pagesWaiting, 'The pages can be viewed when the pictures and page layout are checked.');
+  assert.equal(MESSAGES.drawingPage, 'Drawing the page…');
+  assert.deepEqual([MESSAGES.noOldPage, MESSAGES.noNewPage, MESSAGES.onlyInNewFile, MESSAGES.onlyInOldFile],
+    ['No old page: this page was added.', 'No new page: this page was removed.', 'This page is only in the new file.', 'This page is only in the old file.']);
+});
+
 test('the animated-image notice is the section 8 wording', () => {
   assert.equal(MESSAGES.animatedFirstFrame, 'Only the first frame of an animated image is compared.');
 });

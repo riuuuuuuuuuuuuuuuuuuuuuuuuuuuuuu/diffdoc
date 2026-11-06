@@ -368,7 +368,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 **PDF page layout, known misses (Stage 6 Part E, 2026-11-05; SPEC decision 147).**
 - A font or size change with the same words is Page layout changed on that page (owner decision, 2026-11-05: kept, it is a visible change nothing else reports); decision 74 still reports no Formatting changed. Limit: a document re-saved by another PDF maker can draw its text differently and give cards.
 - SPEC decision 141's cap is not built: after Part E nothing redraws a text-changed page. Part F revisits it.
-- An edited header or footer, or changed "Page N of M" totals, can make many pages pages to draw at 150 dpi (103 of 300 in the measured case) (no card, but up to about 50 to 85 s on 300 pages); a cheaper pre-check that leaves out the band cells of the thumbnail was not built.
+- An edited header or footer, or changed "Page N of M" totals, can make many pages need drawing at 150 dpi (103 of 300 in the measured case) (no card, but up to about 50 to 85 s on 300 pages); a cheaper pre-check that leaves out the band cells of the thumbnail was not built.
 - A layout change inside a masked strip (beside a header or footer line across the page, or under an image box) is not seen; a page size change of 2 pt or less is not reported.
 - A page with a story card on it gets no layout card, even if a paragraph also moved.
 - Memory against the plan's 1 GB line (Stage 6 plan, Part B; renderer peak in Chromium, MiB, SPEC decision 147 (g) and (n)): 300 text pages each with a re-encoded full-page picture 1045 to 1046, over it; the colour scan pair C300 1018 (about 1000 since Part C2), at it; 300 text pages each with a re-encoded chart 731 to 732; the same with one page inserted 783 to 784 (the 110 MiB more is the 300-page Side by Side view on screen while the pages are drawn); with a "Page N of 300" footer and the charts unchanged 654; nothing to draw 574 to 577; grey scan pair A300 798. The first insert-pair figure, 1373 MiB, was the measuring harness's full-page screenshot of a 110,824 px result page, not the app.
@@ -377,7 +377,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 **PDF page views, known misses (Stage 6 Part F, 2026-11-06; SPEC decision 148).**
 - Memory: on the colour scan pair C300 one of 20 readings while pages were shown reached 1016 MiB (the others 868 to 950), at the plan's 1 GB line; the page views add the two 150 dpi pages shown (about 17 MB of pixels) on top of the result.
 - Speed: a scan page takes 0.4 to 0.9 s to appear in Chromium (C300), because each entry reads, opens and closes both Files (owner decision: no bytes kept). A text page takes 0.1 to 0.25 s.
-- An Image moved card's box is on the new page; the old page shows the same place dashed, not the image's old place.
+- No cap on the size of a drawn page (checked 2026-11-06): the 150 dpi drawing of the page views, and the redraws of SPEC decisions 146 and 147, make a canvas of the whole page. An A0 page (2384 x 3370 pt) would be 4967 x 7022 px, 34.9 MP, about 140 MB of pixels a side; a much larger page could fail to draw. Not measured. Add a cap on the longer side (owner choice for Part F: 150 dpi with a cap on the longer side, not built).
 - A text card selects its page but no box: text has no boxes on the drawn page.
 - SPEC decision 141's cap is still not built: Part F draws one page pair at a time on request, so it needed none.
 - Firefox, Safari and phones: the page views were checked in Chromium only (390 px emulated).

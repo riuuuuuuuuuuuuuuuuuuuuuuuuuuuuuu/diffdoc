@@ -89,8 +89,8 @@ function Stage({ size, side, view, move, boxes = [], current, ghost, children }:
   return (
     <div className="pv__stage" style={style}>
       {children}
-      {[...boxes, ...(ghost ? [ghost] : [])].map((b) => (
-        <div key={b === ghost ? `ghost-${b.id}` : b.id} className={`pic-box pic-box--${b.type.toLowerCase()}${current === b.id ? ' pic-box--current' : ''}${b === ghost ? ' pic-box--ghost' : ''}`}
+      {[...boxes, ...(ghost ? [ghost] : [])].map((b, k) => (
+        <div key={b === ghost ? `ghost-${b.id}` : `${k}-${b.id}`} className={`pic-box pic-box--${b.type.toLowerCase()}${current === b.id ? ' pic-box--current' : ''}${b === ghost ? ' pic-box--ghost' : ''}`}
           style={{ left: b.box.x, top: b.box.y, width: b.box.width, height: b.box.height }} aria-label={b.name ?? `Area ${b.number}, ${b.type.toLowerCase()}`} />
       ))}
     </div>
@@ -112,11 +112,12 @@ function Labels({ side, view, move, boxes, current, ghost, size }: {
 }) {
   const all = [...boxes, ...(ghost ? [ghost] : [])];
   const text = (b: PictureBox) => `${b.number} ${SYMBOL[b.type]}`;
-  const places = placeLabels(all.map((b) => ({ id: b === ghost ? `ghost-${b.id}` : String(b.id), rect: paneRect(view, side, move, b.box), text: text(b), selected: current === b.id })), size);
+  const key = (b: PictureBox, k: number) => (b === ghost ? `ghost-${b.id}` : `${k}-${b.id}`);
+  const places = placeLabels(all.map((b, k) => ({ id: key(b, k), rect: paneRect(view, side, move, b.box), text: text(b), selected: current === b.id })), size);
   return (
     <div className="pv__labels" aria-hidden="true">
-      {all.flatMap((b) => {
-        const id = b === ghost ? `ghost-${b.id}` : String(b.id), at = places.get(id);
+      {all.flatMap((b, k) => {
+        const id = key(b, k), at = places.get(id);
         return at ? [<span key={id} className={`pic-label pic-label--${b.type.toLowerCase()}${current === b.id ? ' pic-label--current' : ''}${b === ghost ? ' pic-label--ghost' : ''}`}
           style={{ left: at.x, top: at.y, width: at.width, height: LABEL_HEIGHT }}>{text(b)}</span>] : [];
       })}
@@ -333,8 +334,11 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
   const { view, custom, setCustom, zoomBy, change } = shared;
 
   // The selected change: its box on both sides, and in sight (NAV-1).
-  const chosen = selected === undefined ? undefined : boxes.find((b) => b.id === selected);
-  const ghost: PictureBox | undefined = chosen && { ...chosen, side: chosen.side === 'old' ? 'new' : 'old', box: counterpart(chosen.box, chosen.side, move) };
+  // A change with a box on each side (a PDF image moved or resized, decision 148): the new one is selected, and the old
+  // one is the dashed box, at its own place. Otherwise the dashed box is the selected one's place on the other side.
+  const chosen = selected === undefined ? undefined : boxes.find((b) => b.id === selected && b.side === 'new') ?? boxes.find((b) => b.id === selected);
+  const partner = chosen && boxes.find((b) => b.id === selected && b !== chosen);
+  const ghost: PictureBox | undefined = partner ?? (chosen && { ...chosen, side: chosen.side === 'old' ? 'new' : 'old', box: counterpart(chosen.box, chosen.side, move) });
   const latest = useRef({ chosen, move, pane: { width: pane.width, height } });
   latest.current = { chosen, move, pane: { width: pane.width, height } };
   useEffect(() => {
@@ -349,7 +353,9 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
   // One picture only: it is shown as it is in every view, and the missing one is not drawn at all.
   const layers: LayerStyles = missing ? { old: missing.side === 'old' ? { display: 'none' } : undefined, new: missing.side === 'new' ? { display: 'none' } : undefined } : styles;
   // A single-picture view has one stage for both pictures, so every box is drawn on it in the new picture's pixels.
-  const onNew = boxes.map((b): PictureBox => (b.side === 'new' ? b : { ...b, side: 'new', box: movedBounds(move, b.box) }));
+  const toNew = (b: PictureBox): PictureBox => (b.side === 'new' ? b : { ...b, side: 'new', box: movedBounds(move, b.box) });
+  const onNew = boxes.filter((b) => b !== partner).map(toNew);
+  const singleGhost = partner && toNew(partner);
   return (
     <div className="pv">
       <div className="pv__bar" role="toolbar" aria-label="Zoom both pictures">
@@ -396,15 +402,15 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
           <ZoomPane name="Old and new picture" shared={shared} paneRef={oldPane} single>
             <Layer id="old" style={layers.old}><Stage size={old.size} side="old" view={view} move={move} current={selected}><Picture source={old} side="old" /></Stage></Layer>
             <Layer id="new" style={layers.new}><Stage size={newer.size} side="new" view={view} move={move} current={selected}><Picture source={newer} side="new" /></Stage></Layer>
-            <Layer id="boxes"><Stage size={newer.size} side="new" view={view} move={move} boxes={onNew} current={selected} /></Layer>
-            <Labels side="new" view={view} move={move} boxes={onNew} current={selected} ghost={undefined} size={{ width: pane.width, height }} />
+            <Layer id="boxes"><Stage size={newer.size} side="new" view={view} move={move} boxes={onNew} current={selected} ghost={singleGhost} /></Layer>
+            <Labels side="new" view={view} move={move} boxes={onNew} current={selected} ghost={singleGhost} size={{ width: pane.width, height }} />
             {mode === 'slider' && !missing && <Divider value={divider} onChange={setDivider} />}
           </ZoomPane>
         </div>
       ) : (
         <div className="sbs__row pv__panes" style={{ height }}>
           {([['old', old, oldPane], ['new', newer, newPane]] as const).map(([side, source, ref]) => {
-            const mine = boxes.filter((b) => b.side === side), mirror = ghost?.side === side ? ghost : undefined;
+            const mine = boxes.filter((b) => b.side === side && b !== partner), mirror = ghost?.side === side ? ghost : undefined;
             if (missing?.side === side) return <div key={side} ref={ref} className="pv__pane pv__pane--missing"><p>{missing.pane}</p></div>;
             return (
               <ZoomPane key={side} name={`${side === 'old' ? 'Old' : 'New'} picture`} shared={shared} paneRef={ref} single={false}>

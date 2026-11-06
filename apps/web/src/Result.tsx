@@ -13,7 +13,7 @@ import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } 
 import { canvasRatioMove } from './pictureGeometry.ts';
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, PagesIcon, RedlineIcon, ShieldIcon, SliderIcon } from './icons.tsx';
 import { PagePicker } from './PagePicker.tsx';
-import { PAGE_NOT_DRAWN, cardPage, changesPerRow, firstChangedRow, isPageOnly, rowBoxes, rowOf, usePageDrawing } from './pdfPages.ts';
+import { cardPage, changesPerRow, firstChangedRow, isPageOnly, rowBoxes, rowOf, usePageDrawing } from './pdfPages.ts';
 
 /**
  * A result on screen. `pending`: a PDF's result so far, while its pages are still drawn and compared as pictures
@@ -614,15 +614,15 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
   const pageView = pageTab && pageRow && (
     <div className="page-views">
       <PagePicker rows={pageRowsList} counts={counts} at={rowIndex} onPick={(k) => setChosenRow(Math.max(0, Math.min(pageRowsList.length - 1, k)))} />
-      {shown.pending ? pageWait('The pages can be viewed when the pictures and page layout are checked.')
-        : !drawing || drawing.kind === 'drawing' ? pageWait('Drawing the page…')
+      {shown.pending ? pageWait(MESSAGES.pagesWaiting)
+        : !drawing || drawing.kind === 'drawing' ? pageWait(MESSAGES.drawingPage)
         : drawing.kind === 'error' ? pageWait(drawing.message, 'alert')
         : pageSize && (drawing.old || drawing.new) ? (
           <PictureViewer key={rowIndex} old={drawing.old ?? drawing.new!} current={drawing.new ?? drawing.old!} boxes={pageBoxes} selected={current}
             details={shown.fileDetails} mode={tab === 'pages' ? 'side' : tab as PictureMode} move={NO_MOVE}
-            missing={!drawing.old ? { side: 'old', pane: 'No old page: this page was added.', note: 'This page is only in the new file.' }
-              : !drawing.new ? { side: 'new', pane: 'No new page: this page was removed.', note: 'This page is only in the old file.' } : undefined} />
-        ) : pageWait(PAGE_NOT_DRAWN, 'alert')}
+            missing={!drawing.old ? { side: 'old', pane: MESSAGES.noOldPage, note: MESSAGES.onlyInNewFile }
+              : !drawing.new ? { side: 'new', pane: MESSAGES.noNewPage, note: MESSAGES.onlyInOldFile } : undefined} />
+        ) : pageWait(MESSAGES.pageNotDrawn, 'alert')}
     </div>
   );
 

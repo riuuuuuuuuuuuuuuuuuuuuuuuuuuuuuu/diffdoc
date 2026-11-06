@@ -194,3 +194,50 @@ describe('a card takes the page views to its page (NAV-1, decision 148)', () => 
     expect(screen.queryByRole('img')).toBeNull();
   });
 });
+
+describe('an Image moved card has a box on each page (decision 148 (d))', () => {
+  const moved: Shown = pdf({
+    changes: [{ type: 'Modified', label: 'Image moved', contentType: 'Image', significance: 'Major', location: at(1), oldLocation: at(1) }],
+    view: { kind: 'word', rows: [], targets: [undefined] },
+    pdfPages: {
+      rows: [{ old: 1, new: 1 }],
+      boxes: [
+        { card: 0, side: 'old', page: 1, box: { x: 150, y: 875, width: 625, height: 390 } },
+        { card: 0, side: 'new', page: 1, box: { x: 150, y: 1083, width: 625, height: 390 } },
+      ],
+    },
+  } as Partial<Shown>);
+  const place = (el: Element | null) => { const s = (el as HTMLElement).style; return [s.left, s.top, s.width, s.height]; };
+
+  it('unselected: the old place on the old page, the new place on the new page, one number each', async () => {
+    const { container } = show(moved);
+    fireEvent.click(screen.getByRole('tab', { name: 'Pages' }));
+    await screen.findByRole('img', { name: 'New version: new.pdf, page 1' });
+    const panes = container.querySelectorAll('.pv__pane');
+    expect(place(panes[0]!.querySelector('.pic-box'))).toEqual(['150px', '875px', '625px', '390px']);
+    expect(place(panes[1]!.querySelector('.pic-box'))).toEqual(['150px', '1083px', '625px', '390px']);
+  });
+
+  it('selected: thick on the new page at its new place, dashed with the same number on the old page at its old place', async () => {
+    const { container } = show(moved);
+    fireEvent.click(screen.getByRole('tab', { name: 'Pages' }));
+    await screen.findByRole('img', { name: 'New version: new.pdf, page 1' });
+    fireEvent.click(screen.getByRole('button', { name: /Image moved/ }));
+    const panes = container.querySelectorAll('.pv__pane');
+    await waitFor(() => expect(panes[1]!.querySelector('.pic-box--current:not(.pic-box--ghost)')).not.toBeNull());
+    expect(place(panes[1]!.querySelector('.pic-box--current:not(.pic-box--ghost)'))).toEqual(['150px', '1083px', '625px', '390px']);
+    expect(place(panes[0]!.querySelector('.pic-box--ghost'))).toEqual(['150px', '875px', '625px', '390px']);
+    expect(panes[0]!.querySelectorAll('.pic-box').length).toBe(1);
+    expect(panes[0]!.querySelector('.pic-label--ghost')?.textContent).toBe('1 ~');
+  });
+
+  it('in a one-pane view both places are on the one page: the new one thick, the old one dashed', async () => {
+    const { container } = show(moved);
+    fireEvent.click(screen.getByRole('tab', { name: 'Overlay' }));
+    await screen.findByRole('img', { name: 'New version: new.pdf, page 1' });
+    fireEvent.click(screen.getByRole('button', { name: /Image moved/ }));
+    await waitFor(() => expect(container.querySelector('.pic-box--ghost')).not.toBeNull());
+    expect(place(container.querySelector('.pic-box--ghost'))).toEqual(['150px', '875px', '625px', '390px']);
+    expect(place(container.querySelector('.pic-box--current:not(.pic-box--ghost)'))).toEqual(['150px', '1083px', '625px', '390px']);
+  });
+});
