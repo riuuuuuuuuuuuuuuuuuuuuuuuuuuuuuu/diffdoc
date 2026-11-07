@@ -32,10 +32,12 @@ export interface TableRowLocation { readonly kind: 'tableRow'; readonly table: n
 export interface AreaLocation { readonly kind: 'area'; readonly area: number; readonly position: AreaPosition }
 export interface SvgElementLocation { readonly kind: 'svgElement'; readonly path: readonly [SvgPathStep, ...SvgPathStep[]] }
 export interface WholeFileLocation { readonly kind: 'wholeFile' }
+/** A Word section, counted from 1 (Stage 6 Part H, SPEC decision 150). */
+export interface SectionLocation { readonly kind: 'section'; readonly section: number }
 
 export type Location =
   | PageLocation | LineLocation | UnderHeadingLocation | StartOfDocumentLocation | HeaderLocation | FooterLocation
-  | TableRowLocation | AreaLocation | SvgElementLocation | WholeFileLocation;
+  | TableRowLocation | AreaLocation | SvgElementLocation | WholeFileLocation | SectionLocation;
 
 /** The location shape for one kind. */
 export type LocationOfKind<K extends LocationKind> = Extract<Location, { kind: K }>;
@@ -64,5 +66,6 @@ export function formatLocation(location: Location): string {
     case 'area': return `Area ${location.area} · ${location.position}`;
     case 'svgElement': return location.path.map(svgStep).join(' › ');
     case 'wholeFile': return 'Whole file';
+    case 'section': return `Section ${location.section}`;
   }
 }

@@ -40,7 +40,7 @@
 // left in document order: visible content, hard breaks, page-break-before,
 // section ends and Word's last-laid-out page markers. See resolvePages.
 
-import type { Block, DocumentImage, Inline, Placement, RunFormat, TableCell, TableRow } from '../../model/document.ts';
+import type { Block, DocumentImage, Inline, Placement, RunFormat, SectionLayout, TableCell, TableRow } from '../../model/document.ts';
 import type { Size } from '../../model/file.ts';
 import type { Tag, XmlHandlers } from './xml.ts';
 import { MC, isW, toggle, wAttr } from './names.ts';
@@ -60,6 +60,15 @@ const SKIPPED = new Set([
 const PAGE_FIELDS: Readonly<Record<string, 'page' | 'pageCount'>> = { PAGE: 'page', NUMPAGES: 'pageCount', SECTIONPAGES: 'pageCount' };
 const pageField = (instr: string) => PAGE_FIELDS[instr.trim().split(/\s+/)[0]?.toUpperCase() ?? ''];
 
+/** Beyond any real page (22 in is 31,680 twips), so an absurd value is rejected, not kept (Stage 4 safety). */
+const MAX_TWIPS = 1_000_000;
+/** A bounded Word twip measurement: missing, non-numeric, negative or absurd values become undefined, never a crash. */
+function boundedTwips(raw: string | undefined, min = 0): number | undefined {
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && Number.isInteger(n) && n >= min && n <= MAX_TWIPS ? n : undefined;
+}
+
 const RELATIONSHIPS = new Set([
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
   'http://purl.oclc.org/ooxml/officeDocument/relationships',
@@ -77,6 +86,8 @@ export interface Section {
   readonly references: readonly HeaderReference[];
   /** w:titlePg: the first page has its own header and footer. */
   readonly titlePage: boolean;
+  /** Page setup from w:pgSz and w:pgMar (Stage 6 Part H, decision 150). */
+  readonly layout: SectionLayout;
 }
 
 type Mark =
@@ -226,6 +237,13 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
   let inPPr = 0;
   let inSectPr = 0;
   let sectionType: string | undefined;
+  let sectWidth: number | undefined;
+  let sectHeight: number | undefined;
+  let sectOrient: 'portrait' | 'landscape' | undefined;
+  let marginTop: number | undefined;
+  let marginRight: number | undefined;
+  let marginBottom: number | undefined;
+  let marginLeft: number | undefined;
   let run: RunPropsReader | undefined;
   let inRPr = 0;
   let format: RunFormat | undefined;
@@ -327,7 +345,12 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
       }
 
       // Section properties: in a paragraph's properties (that paragraph ends a section) or at the end of the body.
-      if (name === 'sectPr') { inSectPr = depth; sectionType = undefined; references = []; titlePage = false; return; }
+      if (name === 'sectPr') {
+        inSectPr = depth; sectionType = undefined; references = []; titlePage = false;
+        sectWidth = undefined; sectHeight = undefined; sectOrient = undefined;
+        marginTop = undefined; marginRight = undefined; marginBottom = undefined; marginLeft = undefined;
+        return;
+      }
       if (inSectPr) {
         if (name === 'type') sectionType = wAttr(tag, 'val');
         else if (name === 'titlePg') titlePage = toggle(tag);
@@ -337,6 +360,16 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
           if (id && (type === 'default' || type === 'first' || type === 'even')) {
             references.push({ kind: name === 'headerReference' ? 'header' : 'footer', variant: type, id });
           }
+        } else if (name === 'pgSz') {
+          sectWidth = boundedTwips(wAttr(tag, 'w'), 1);
+          sectHeight = boundedTwips(wAttr(tag, 'h'), 1);
+          const orient = wAttr(tag, 'orient');
+          sectOrient = orient === 'portrait' || orient === 'landscape' ? orient : undefined;
+        } else if (name === 'pgMar') {
+          marginTop = boundedTwips(wAttr(tag, 'top'));
+          marginRight = boundedTwips(wAttr(tag, 'right'));
+          marginBottom = boundedTwips(wAttr(tag, 'bottom'));
+          marginLeft = boundedTwips(wAttr(tag, 'left'));
         }
         return;
       }
@@ -451,7 +484,10 @@ export function bodyReader(styles: Styles, numbering: Numbering, theme: ThemeFon
       if (inSectPr === depth && name === 'sectPr') {
         inSectPr = 0;
         sectionTypes.push(sectionType ?? 'nextPage');
-        sections.push({ references, titlePage });
+        sections.push({ references, titlePage, layout: {
+          width: sectWidth, height: sectHeight, orient: sectOrient,
+          marginTop, marginRight, marginBottom, marginLeft,
+        } });
         if (paragraph && inPPr) paragraph.endsSection = true;
         return;
       }

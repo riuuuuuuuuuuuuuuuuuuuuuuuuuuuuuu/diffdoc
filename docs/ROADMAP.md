@@ -231,7 +231,7 @@ With the eyes built, we connect them to the other formats.
 
 All five image views (side by side, overlay, slider, fade, flicker; SPEC decision 130 removed difference) work page by page too.
 
-**Word images and layout.** Compare images inside Word files, plus structural layout (breaks, page orientation, tables), and remove the picture notice when Word pictures are compared (decision 64). Pictures: built in Part G (SPEC decision 149, `review-shots/s6g.md`): Image added, removed, changed, moved and resized, in the body, table cells, headers and footers; the notice is removed. Structural layout is Part H. Exact Word page layout needs the file turned into pages, which a browser can't do faithfully. That goes to the optional server helper in Stage 10.
+**Word images and layout.** Compare images inside Word files, plus structural layout (breaks, page orientation, tables), and remove the picture notice when Word pictures are compared (decision 64). Pictures: built in Part G (SPEC decision 149, `review-shots/s6g.md`): Image added, removed, changed, moved and resized, in the body, table cells, headers and footers; the notice is removed. Structural layout: built in Part H (SPEC decision 150, `review-shots/s6h.md`): a section's page orientation and size, as Page layout changed at "Section N" with the old and new values; breaks, margins, columns and tables are covered or out of scope as decision 150 records. Exact Word page layout (where lines and pages fall) needs the file turned into pages, which a browser can't do faithfully; that goes to the optional server helper in Stage 10.
 
 **SVG, both ways.** Before anything else, we clean the SVG, because SVG files can hide harmful code.
 - **Inside the file:** which elements, attributes, styles, positions and text changed.
@@ -314,7 +314,7 @@ All created on the user's device.
 Add a visible "Processed on your device" message and a plain-language privacy page: no upload, no account, no tracking.
 
 **Optional server helper (locked decision 7).** V1 launches fully browser-based. The helper is added afterwards, only for the few cases a browser genuinely can't handle:
-- exact Word page layout
+- exact Word page layout: Stage 6 Part H (SPEC decision 150) compares only structural layout (a section's orientation and size) in the browser; where lines and pages fall still needs the helper
 - files above the V1 limits
 - heavy OCR on slow phones
 
@@ -394,6 +394,8 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - Progress during the picture step (done in the Part G follow-up, SPEC decision 149 (o)): the line "Comparing pictures: N of M done" and a bar that moves one step per compared pair from 20% to 30%; before, it looked frozen at 20% for 37 to 41 s on the 23-picture pair. Cancel works throughout.
 - Real Word files were not checked: LibreOffice is not installed on the development machine (WSL), and every fixture is hand-built.
 - To do, PDF image step (decision 146): give it the same rule as Word 149 (c), a content move the alignment accepts counts as Image changed; needs a pair and a re-check of pdf-19 and the other scored PDF pairs.
+
+**Word structural layout, known misses (Stage 6 Part H, 2026-11-06; SPEC decision 150).** Only a section's page orientation and size are compared; margins and columns are read but not compared, breaks produce no new card (Stage 4 covers them), and exact page layout stays with the optional server helper. (a) Orientation is derived from `w:pgSz`'s width and height, so a `w:orient` that contradicts the dimensions (for example "landscape" with portrait dimensions) is read as portrait; a known limit. (b) A section with a missing, negative or absurd `w:pgSz` is silently skipped, so an edit to such a section is a silent miss rather than a crash. (c) Pages are compared as exact integer twips, so a re-save that writes the same paper at slightly different twips is a real change. (d) Only hand-built Word files were checked: LibreOffice is not installed on the development machine (WSL), as in Part G. Firefox, Safari and real phones were not checked (Chromium at 390 px emulated).
 
 **Slow web test (flaky-test risk, found 2026-11-05).** The web test "picture views ..." (the older picture-view test in `apps/web`) ran 23 to 29 s against its 60 s limit and timed out once under load (84 s on a slow machine). It is a flaky-test risk like the 5 s timing test before it (`compare/pages.property.test.ts`). The limit is not changed yet.
 

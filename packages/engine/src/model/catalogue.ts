@@ -17,7 +17,7 @@ export type ContentType = (typeof CONTENT_TYPES)[number];
 /** Location forms from SPEC section 5. The shapes live in location.ts. */
 export type LocationKind =
   | 'page' | 'line' | 'underHeading' | 'startOfDocument' | 'header' | 'footer'
-  | 'tableRow' | 'area' | 'svgElement' | 'wholeFile';
+  | 'tableRow' | 'area' | 'svgElement' | 'wholeFile' | 'section';
 
 interface LabelSpec {
   readonly type: ChangeType;
@@ -72,7 +72,7 @@ export const CATALOGUE = {
   'Page added': { type: 'Added', section: '3.5', contentTypes: ['Page'], locations: ['page'] },
   'Page removed': { type: 'Removed', section: '3.5', contentTypes: ['Page'], locations: ['page'] },
   'Page moved': { type: 'Modified', section: '3.5', contentTypes: ['Page'], locations: ['page'] },
-  'Page layout changed': { type: 'Modified', section: '3.5', contentTypes: ['Page'], locations: ['page'] },
+  'Page layout changed': { type: 'Modified', section: '3.5', contentTypes: ['Page'], locations: ['page', 'section'] },
 
   // 3.6 Headers and footers
   'Header added': { type: 'Added', section: '3.6', contentTypes: ['Text'], locations: ['header'] },

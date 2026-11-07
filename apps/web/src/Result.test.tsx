@@ -131,6 +131,49 @@ describe('Word pictures (Stage 6 Part G, decision 149)', () => {
   });
 });
 
+describe('Word section layout (Stage 6 Part H, decision 150)', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+  const section = (oldValue: string, newValue: string): ChangeCard => ({
+    type: 'Modified', label: 'Page layout changed', contentType: 'Page', significance: 'Major',
+    location: { kind: 'section', section: 1 }, oldValue, newValue,
+  } as ChangeCard);
+  // The view has no ref for this card, so its target is undefined: no mark, no jump (decision 150).
+  const word = (card: ChangeCard): Shown => ({
+    kind: 'result', changes: [card], notices: [],
+    fileDetails: {
+      old: { name: 'old.docx', sizeBytes: 120_000, format: 'docx' }, new: { name: 'new.docx', sizeBytes: 130_000, format: 'docx' },
+    },
+    view: {
+      kind: 'word',
+      rows: [{ kind: 'pair',
+        old: { id: 'old-b0', line: 1, text: 'The visitor centre opens in the spring.', mark: 'same', changes: [] },
+        new: { id: 'new-b0', line: 1, text: 'The visitor centre opens in the spring.', mark: 'same', changes: [] } }],
+      targets: [undefined],
+    },
+  } as Shown);
+  const list = () => within(screen.getByRole('complementary', { name: 'Changes' }).querySelector('ol')!).getAllByRole('button');
+  const line = (c: HTMLElement) => [c.querySelector('.change__label')?.textContent, c.querySelector('.change__where')?.textContent, c.querySelector('.change__detail')?.textContent];
+
+  it('a portrait to landscape card shows its label, Section 1 and the old to new values', () => {
+    show(word(section('Portrait', 'Landscape')));
+    expect(list().map(line)).toEqual([['Page layout changed', 'Section 1', 'Portrait → Landscape']]);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side', 'Redline']);
+  });
+
+  it('an A4 to US Letter card shows the paper names', () => {
+    show(word(section('A4', 'US Letter')));
+    expect(list().map(line)).toEqual([['Page layout changed', 'Section 1', 'A4 → US Letter']]);
+  });
+
+  it('the card draws no mark in the document (NAV-1: it jumps nowhere)', () => {
+    const { container } = show(word(section('Portrait', 'Landscape')));
+    fireEvent.click(list()[0]!);
+    expect(container.querySelectorAll('.para--current')).toHaveLength(0);
+    expect(container.querySelectorAll('.change--current').length).toBe(1);
+  });
+});
+
 describe('File details panel (decision 84)', () => {
   const rowsOf = () => within(panel()!).getAllByRole('row').slice(1).map((r) => Array.from(r.children, (c) => c.textContent));
 

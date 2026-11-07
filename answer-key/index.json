@@ -1,9 +1,9 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 93,
+  "pairCount": 97,
   "kinds": {
-    "find-it": 68,
-    "leave-alone": 16,
+    "find-it": 70,
+    "leave-alone": 18,
     "safety": 9
   },
   "pairs": [
@@ -936,6 +936,46 @@
       "new": "pairs/docx-14-image-resized/new.docx",
       "expected": "pairs/docx-14-image-resized/expected.json",
       "changeCount": 1
+    },
+    {
+      "id": "docx-15-orientation",
+      "category": "Word",
+      "specRow": "Page layout changed",
+      "kind": "find-it",
+      "old": "pairs/docx-15-orientation/old.docx",
+      "new": "pairs/docx-15-orientation/new.docx",
+      "expected": "pairs/docx-15-orientation/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-16-page-size",
+      "category": "Word",
+      "specRow": "Page layout changed",
+      "kind": "find-it",
+      "old": "pairs/docx-16-page-size/old.docx",
+      "new": "pairs/docx-16-page-size/new.docx",
+      "expected": "pairs/docx-16-page-size/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "docx-17-layout-reordered",
+      "category": "Word",
+      "specRow": "Page layout changed",
+      "kind": "leave-alone",
+      "old": "pairs/docx-17-layout-reordered/old.docx",
+      "new": "pairs/docx-17-layout-reordered/new.docx",
+      "expected": "pairs/docx-17-layout-reordered/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "docx-18-layout-invalid",
+      "category": "Word",
+      "specRow": "Page layout changed",
+      "kind": "leave-alone",
+      "old": "pairs/docx-18-layout-invalid/old.docx",
+      "new": "pairs/docx-18-layout-invalid/new.docx",
+      "expected": "pairs/docx-18-layout-invalid/expected.json",
+      "changeCount": 0
     }
   ]
 }

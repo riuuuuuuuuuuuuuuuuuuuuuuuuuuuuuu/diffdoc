@@ -126,6 +126,26 @@ export interface PageInfo {
   readonly scanned: boolean;
 }
 
+/**
+ * One Word section's page setup, read from w:sectPr (Stage 6 Part H, SPEC
+ * decision 150), in twips (1/1440 inch). Every number is bounded: a missing,
+ * non-numeric, negative or absurd value is undefined, never a crash. Margins
+ * are read but not compared (decision 150); they are only checked for safety.
+ */
+export interface SectionLayout {
+  /** w:pgSz w:w. Undefined when missing or invalid. */
+  readonly width: number | undefined;
+  /** w:pgSz w:h. Undefined when missing or invalid. */
+  readonly height: number | undefined;
+  /** w:orient, when it is one of the two Word values. Read, not used by the comparer. */
+  readonly orient: 'portrait' | 'landscape' | undefined;
+  /** w:pgMar, bounded. Read for safety, never compared (decision 150). */
+  readonly marginTop: number | undefined;
+  readonly marginRight: number | undefined;
+  readonly marginBottom: number | undefined;
+  readonly marginLeft: number | undefined;
+}
+
 export interface DocumentModel {
   readonly kind: 'document';
   readonly format: DocumentFormat;
@@ -142,6 +162,8 @@ export interface DocumentModel {
   readonly footers: readonly HeaderFooter[];
   /** PDF pages. Empty for formats without fixed pages. */
   readonly pages: readonly PageInfo[];
+  /** Word: each section's page setup, in document order (Stage 6 Part H, decision 150). Absent for other formats. */
+  readonly sections?: readonly SectionLayout[];
   /**
    * Content the file has that DiffDoc does not compare, so the result says so
    * (decision 64). Word: "notes" (footnotes, endnotes, comments, text boxes),

@@ -209,3 +209,20 @@ and prints the time from Compare Files to the result and the renderer peak
 whose name contains it. The generated files (hundreds of MB) go to the
 system temporary folder and are removed at the end. It exits with code 1 if a
 check fails.
+
+## Word structural layout
+
+`word-layout.mjs` (Stage 6 Part H, SPEC decision 150) serves the built site
+with `vite preview` (the policy as an HTTP header) and compares a hand-built
+Word pair with one section changed from A4 portrait to A4 landscape. It checks
+that the single Page layout changed card at "Section 1" with "Portrait →
+Landscape" is shown, that Word keeps the Side by Side and Redline tabs only
+(VIEW-14), and that there is no console or page error, no policy violation and
+no request outside our origin, with the worker script carrying the header.
+It then checks the same at 390 px (no sideways scroll) and in dark mode.
+Screenshots go to `--out` (default `review-shots/s6h`).
+
+    npm run build
+    node tools/browser-checks/word-layout.mjs --out review-shots/s6h
+
+It exits with code 1 if a check fails.

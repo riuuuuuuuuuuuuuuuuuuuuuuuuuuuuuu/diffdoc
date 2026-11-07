@@ -58,6 +58,7 @@ export function readDocx(bytes: Uint8Array, name: string): DocumentModel {
   if (hasTextBox || headerTextBox || hasNotesOrComments(pkg, related)) notCompared.push('notes');
   return {
     kind: 'document', format: 'docx', details, properties, story, headers, footers, pages: [],
+    sections: sections.map((s) => s.layout),
     ...(notCompared.length ? { notCompared } : {}),
   };
 }

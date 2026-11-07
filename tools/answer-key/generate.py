@@ -381,11 +381,13 @@ def zip_write(z, name, data):
 
 
 def build_docx(body, title, header=None, footer=None, images=None, huge_document_bytes=0,
-               author="DiffDoc answer key", core_extra="", app_pages=None):
+               author="DiffDoc answer key", core_extra="", app_pages=None, page_setup=None):
     """body: list of XML fragments. header/footer: inner paragraph XML.
     images: {rid: (filename, png_bytes)}. huge_document_bytes pads document.xml.
     author: dc:creator. core_extra: more core.xml elements (cp:lastModifiedBy,
-    cp:revision...). app_pages: the page count app.xml claims, or none."""
+    cp:revision...). app_pages: the page count app.xml claims, or none.
+    page_setup: raw XML for w:pgSz and w:pgMar inside the final w:sectPr; defaults
+    to A4 portrait (Stage 6 Part H overrides it for the layout pairs)."""
     images = images or {}
     ct = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -422,8 +424,10 @@ def build_docx(body, title, header=None, footer=None, images=None, huge_document
     for rid, (fname, _) in images.items():
         doc_rels += f'<Relationship Id="{rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/{fname}"/>'
     doc_rels += "</Relationships>"
-    sect += ('<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" '
-             'w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>')
+    if page_setup is None:
+        page_setup = ('<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" '
+                      'w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>')
+    sect += page_setup
 
     head = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document {W_NS}>'
     tail = "<w:body>" + "".join(body) + f"<w:sectPr>{sect}</w:sectPr></w:body></w:document>"
@@ -2248,6 +2252,58 @@ def gen_images_part_d():
          decisions=["Stage 5 decision 92"])
 
 
+def gen_word_layout():
+    """Stage 6 Part H: Word section page layout (SPEC decision 150). Synthetic, no people."""
+    cat = "Word"
+    body = [w_para("The visitor centre opens in the spring.")]
+    margins = ('<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" '
+               'w:header="708" w:footer="708" w:gutter="0"/>')
+    a4_portrait = f'<w:pgSz w:w="11906" w:h="16838"/>{margins}'
+    a4_landscape = f'<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>{margins}'
+    us_letter = f'<w:pgSz w:w="12240" w:h="15840"/>{margins}'
+
+    def pair(old_setup, new_setup):
+        return (build_docx(body, "Visitor centre", page_setup=old_setup),
+                build_docx(body, "Visitor centre", page_setup=new_setup))
+
+    old, new = pair(a4_portrait, a4_landscape)
+    emit("docx-15-orientation", cat, "Page layout changed", "Pages and layout", "find-it",
+         ("old.docx", old), ("new.docx", new),
+         {"changes": [change("Page layout changed", "Page", "Section 1",
+                             oldValue="Portrait", newValue="Landscape")]},
+         notes=["One section rotated from A4 portrait to A4 landscape (Stage 6 Part H, "
+                "SPEC decision 150). Located by its section, with the old and new values."],
+         decisions=["Stage 6 decision 150"])
+
+    old, new = pair(a4_portrait, us_letter)
+    emit("docx-16-page-size", cat, "Page layout changed", "Pages and layout", "find-it",
+         ("old.docx", old), ("new.docx", new),
+         {"changes": [change("Page layout changed", "Page", "Section 1",
+                             oldValue="A4", newValue="US Letter")]},
+         notes=["One section's paper size changed from A4 to US Letter, same orientation."],
+         decisions=["Stage 6 decision 150"])
+
+    # The same layout written two ways (element and attribute order, and w:orient
+    # present on one side only) is no change at all.
+    two_ways = (f'<w:pgMar w:left="1440" w:bottom="1440" w:right="1440" w:top="1440"/>'
+                f'<w:pgSz w:h="11906" w:w="16838" w:orient="landscape"/>')
+    old, new = pair(f'<w:pgSz w:w="16838" w:h="11906"/>{margins}', two_ways)
+    emit("docx-17-layout-reordered", cat, "Page layout changed", "Leave it alone", "leave-alone",
+         ("old.docx", old), ("new.docx", new), {"changes": []},
+         notes=["The same A4 landscape section, written with a different element and "
+                "attribute order and with w:orient on one side only, is no change."],
+         decisions=["Stage 6 decision 150"])
+
+    # Missing, negative and absurd values are read safely and never give a false card.
+    invalid = '<w:pgSz w:w="-5" w:h="999999999"/><w:pgMar w:top="-1" w:right="999999999"/>'
+    old, new = pair(a4_portrait, invalid)
+    emit("docx-18-layout-invalid", cat, "Page layout changed", "Leave it alone", "leave-alone",
+         ("old.docx", old), ("new.docx", new), {"changes": []},
+         notes=["A section whose w:pgSz has a negative width and an absurd height, and whose "
+                "w:pgMar has absurd margins, is skipped safely: no crash, no false card."],
+         decisions=["Stage 6 decision 150"])
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -2265,7 +2321,8 @@ def main():
     gen_images_part_d()
     gen_images_real()
     gen_word_pictures()
-    assert len(INDEX) == 93, len(INDEX)
+    gen_word_layout()
+    assert len(INDEX) == 97, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

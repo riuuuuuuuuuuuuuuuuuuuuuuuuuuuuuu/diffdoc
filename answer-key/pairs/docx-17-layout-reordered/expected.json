@@ -1,0 +1,33 @@
+{
+  "id": "docx-17-layout-reordered",
+  "category": "Word",
+  "specRow": "Page layout changed",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 2820
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 2813
+    }
+  },
+  "options": {},
+  "changes": [],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same A4 landscape section, written with a different element and attribute order and with w:orient on one side only, is no change."
+  ],
+  "decisions": [
+    "Stage 6 decision 150"
+  ]
+}

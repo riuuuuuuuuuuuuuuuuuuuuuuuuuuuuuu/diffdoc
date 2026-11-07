@@ -19,6 +19,7 @@ import { pageCards, pageRows, pairPages, type PagePairing, type PdfPageMap } fro
 import { openPageReader, readPdfPages, type PageEnvironment, type PageFingerprint, type PageReader } from './readers/pdf/pages.ts';
 import { pagePictureCards, REDRAW_SCALE, type PageDrawer } from './compare/pageImages.ts';
 import { compareProperties } from './compare/properties.ts';
+import { compareSectionLayout } from './compare/sectionLayout.ts';
 import { compareHeadersFooters } from './compare/headers.ts';
 import { compareDocImages, PictureRefusal } from './compare/docImages.ts';
 import { comparePictureFacts } from './compare/picture.ts';
@@ -270,6 +271,7 @@ async function run(
   const story = compareText(oldDoc, newDoc, options, (f) => progress(0.3 + 0.6 * f), undefined, pairing, wordPictures.story);
   const before = [
     ...compareProperties(oldDoc, newDoc),
+    ...compareSectionLayout(oldDoc, newDoc),
     ...compareHeadersFooters(oldDoc, newDoc, options),
     ...wordPictures.bands,
     ...(pairing ? pageCards(pairing, oldDoc.story, newDoc.story) : []),

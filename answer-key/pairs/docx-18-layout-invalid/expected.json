@@ -1,0 +1,33 @@
+{
+  "id": "docx-18-layout-invalid",
+  "category": "Word",
+  "specRow": "Page layout changed",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 2819
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 2785
+    }
+  },
+  "options": {},
+  "changes": [],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "A section whose w:pgSz has a negative width and an absurd height, and whose w:pgMar has absurd margins, is skipped safely: no crash, no false card."
+  ],
+  "decisions": [
+    "Stage 6 decision 150"
+  ]
+}

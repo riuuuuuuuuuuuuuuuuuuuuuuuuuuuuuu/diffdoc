@@ -1,0 +1,42 @@
+{
+  "id": "docx-15-orientation",
+  "category": "Word",
+  "specRow": "Page layout changed",
+  "tests": "Pages and layout",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 2819
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 2830
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Page layout changed",
+      "contentType": "Page",
+      "location": "Section 1",
+      "oldValue": "Portrait",
+      "newValue": "Landscape"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "One section rotated from A4 portrait to A4 landscape (Stage 6 Part H, SPEC decision 150). Located by its section, with the old and new values."
+  ],
+  "decisions": [
+    "Stage 6 decision 150"
+  ]
+}
