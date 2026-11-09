@@ -178,3 +178,10 @@ test('the answer key file with a script in it has no script and no handler left 
   assert.equal(model.root.tag, 'svg');
   assert.equal(model.root.children.length, 3);
 });
+
+test('the cleaned text is an SVG our own reader can read again, and cleaning it again changes nothing', () => {
+  const first = cleanSvg(svg('<g id="a"><rect style="fill:red;stroke:url(#b)" fill="blue"/></g><style>.x{fill:red}</style>'));
+  const second = cleanSvg(first.text);
+  assert.equal(second.text, first.text);
+  assert.deepEqual(second.root, first.root);
+});
