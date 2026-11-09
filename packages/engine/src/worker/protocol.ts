@@ -1,6 +1,7 @@
 // Messages between the page and the comparison worker (IN-9, PERF-1).
 
 import type { Raster } from '../model/file.ts';
+import type { AreaCard } from '../model/change.ts';
 import type { CompareOptions } from '../compare/options.ts';
 import type { ComparisonOutcome, ComparisonResult } from '../model/result.ts';
 import type { RefusalMessage } from '../model/messages.ts';
@@ -79,7 +80,13 @@ export type ToWorker =
     readonly old?: DrawRequest;
     readonly new?: DrawRequest;
     readonly assetBase: string;
-  };
+  }
+  /**
+   * The two drawn SVGs (Stage 6 Part K, decision 153): the page drew the cleaned text of each side
+   * (decision 137) and sends the pixels here, so this worker can compare them as pictures (SVG-3).
+   * Answered with `svg-areas` or `failed`.
+   */
+  | { readonly type: 'svg-pictures'; readonly id: number; readonly old: Raster; readonly new: Raster };
 
 /** One page of one file to draw. `page` counts from 1. */
 export interface DrawRequest { readonly blob: Blob; readonly page: number }
@@ -93,6 +100,16 @@ export type DrawnOutcome =
 export type PagesOutcome =
   | { readonly kind: 'pages'; readonly old: PageFingerprint[]; readonly new: PageFingerprint[]; readonly workers: number }
   | { readonly kind: 'refused'; readonly file: 'old' | 'new'; readonly message: RefusalMessage };
+
+/**
+ * The answer to an `svg-pictures` request: the areas of the two drawings and the plain-words line that
+ * says what the picture shows (SPEC 3.9). The areas are a view onto the source changes, never counted.
+ */
+export type SvgAreasOutcome = {
+  readonly kind: 'areas';
+  readonly areas: readonly AreaCard[];
+  readonly note: string;
+};
 
 export type FromWorker =
   | { readonly type: 'progress'; readonly id: number; readonly fraction: number }
@@ -109,6 +126,8 @@ export type FromWorker =
    */
   | { readonly type: 'early'; readonly id: number; readonly outcome: ComparisonResult; readonly view?: DocumentView | WordView; readonly pdfPages?: PdfPageMap; readonly pairs: number }
   | { readonly type: 'drawn'; readonly id: number; readonly outcome: DrawnOutcome }
+  /** The areas of two drawn SVGs, and the plain-words line (SPEC 3.9). */
+  | { readonly type: 'svg-areas'; readonly id: number; readonly outcome: SvgAreasOutcome }
   /** A Word pair's picture pairs compared so far (MESSAGES.comparingPictures, decision 149 (o)). */
   | { readonly type: 'word-pictures-progress'; readonly id: number; readonly done: number; readonly pairs: number }
   /** Page pairs drawn and compared so far, after `early` (MESSAGES.checkingPictures). */

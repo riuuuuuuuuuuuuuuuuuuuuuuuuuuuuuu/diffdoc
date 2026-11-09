@@ -4,13 +4,23 @@ import type { AreaCard, ChangeCard } from './change.ts';
 import type { FileDetails } from './file.ts';
 import type { NotCompared } from './document.ts';
 import type { NoticeMessage, RefusalMessage } from './messages.ts';
+import type { PictureDraw } from './picture.ts';
 
 export interface ComparisonResult {
   readonly kind: 'result';
   /** Every change, in document or reading order. These and only these are counted (RES-1). */
   readonly changes: readonly ChangeCard[];
-  /** SVG only: the areas the picture view draws. A view onto the source changes, never counted (3.9). */
-  readonly pictureView?: { readonly areas: readonly AreaCard[] };
+  /**
+   * SVG only: the areas the picture view draws. A view onto the source changes, never counted (3.9).
+   * `note` is the plain-words line ("These look identical." or "3 areas look different."); `failed` says the
+   * picture could not be drawn, so there are no areas and no line.
+   */
+  readonly pictureView?: { readonly areas: readonly AreaCard[]; readonly note?: string; readonly failed?: string };
+  /**
+   * SVG only: what the page has to draw for the picture comparison (Stage 6 Part K, decision 137): the cleaned
+   * text of each side, at the size decision 8 sets. The page draws it and sends the pixels back (decision 153).
+   */
+  readonly pictureDraw?: PictureDraw;
   /** SPEC 3.11, old and new side by side. */
   readonly fileDetails: { readonly old: FileDetails; readonly new: FileDetails };
   readonly notices: readonly NoticeMessage[];

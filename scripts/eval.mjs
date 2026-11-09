@@ -23,6 +23,8 @@ import { checkFiles } from '../packages/engine/src/index.ts';
 import { score } from './eval-score.mjs';
 // Reads formats still being built too (Stage 4 decision 51); the site uses compareFiles.
 import { compareWithUnfinishedReaders } from '../packages/engine/src/compare.ts';
+import { compareSvgDrawings } from '../packages/engine/src/compare/svgPictures.ts';
+import { drawSvgNode } from '../packages/engine/src/readers/svg/draw-node.ts';
 import { useDecoder } from '../packages/engine/src/readers/raster/browser.ts';
 import { sharpDecoder } from '../packages/engine/src/readers/raster/sharp-decoder.node.ts';
 
@@ -140,8 +142,6 @@ for (const id of scored.pairs) {
  */
 const FOR_LATER = {
   'pdf-09-': 'Stage 7', 'pdf-10-': 'Stage 7', 'pdf-11-': 'Stage 7', // scanned pages (OCR)
-  'unsafe-10-': 'Stage 6', // SVG drawn and checked for network requests (Part K)
-  'unsafe-12-': 'Stage 6', // the picture drawn at the capped size (Part K)
 };
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
 const READ = ['txt', 'md', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg'];
@@ -166,6 +166,18 @@ for (const pair of index.pairs) {
   if (intake.kind === 'refused') outcome = intake;
   else if (READ.includes(intake.old) && READ.includes(intake.new) && !stageFor(pair.id)) {
     outcome = await compareWithUnfinishedReaders(oldFile, newFile, exp.options);
+    // An SVG pair: the drawing the page would make (Stage 6 Part K, decision 137). The answer key runs in
+    // Node, where there is no <img>, so sharp draws it (decision 153). The areas are a view onto the
+    // source changes and are never counted (SPEC 3.9).
+    if (outcome.kind === 'result' && outcome.pictureDraw) {
+      const draw = outcome.pictureDraw;
+      const [oldRaster, newRaster] = await Promise.all([
+        drawSvgNode(draw.old, draw.size),
+        drawSvgNode(draw.new, draw.size),
+      ]);
+      const compared = compareSvgDrawings(oldRaster, newRaster, { old: draw.oldMapping, new: draw.newMapping }, exp.options);
+      outcome = { ...outcome, pictureView: { areas: compared.areas, note: compared.note } };
+    }
   }
   else {
     const stage = stageFor(pair.id);

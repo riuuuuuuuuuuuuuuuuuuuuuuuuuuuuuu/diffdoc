@@ -2,6 +2,7 @@
 // can be tested without a browser.
 
 import { compareFiles } from '../compare.ts';
+import { compareSvgDrawings } from '../compare/svgPictures.ts';
 import { buildDocumentView } from '../view/document.ts';
 import { buildWordView } from '../view/word.ts';
 import { pictureInfo, uprightPictures } from './pictures.ts';
@@ -10,11 +11,13 @@ import { browserEnvironment, openPageReader, type PageEnvironment } from '../rea
 import { REDRAW_SCALE } from '../compare/pageImages.ts';
 import type { PdfPageMap } from '../compare/pages.ts';
 import type { Raster } from '../model/file.ts';
+import type { AreaCard } from '../model/change.ts';
+import type { SvgMapping } from '../model/picture.ts';
 import { ReadRefusal } from '../readers/refusal.ts';
 import type { InputFile } from '../intake/intake.ts';
 import type { DocumentModel } from '../model/document.ts';
 import type { ComparisonOutcome, ComparisonResult } from '../model/result.ts';
-import type { FromWorker, PictureInfo, ToWorker } from './protocol.ts';
+import type { FromWorker, PictureInfo, SvgAreasOutcome, ToWorker } from './protocol.ts';
 
 /** Progress is sent at most this often, so messages never flood the page. */
 const PROGRESS_INTERVAL_MS = 100;
@@ -31,6 +34,11 @@ function uprightBuffers(pictures: PictureInfo | undefined): ArrayBuffer[] {
   return [pictures?.upright?.old, pictures?.upright?.new].flatMap((r) => (r ? [r.data.buffer as ArrayBuffer] : []));
 }
 
+/** The crop buffers of the SVG picture areas, moved to the page like the image crops. */
+function areaBuffers(areas: readonly AreaCard[]): ArrayBuffer[] {
+  return areas.flatMap((a) => [a.detail.crops.old.data.buffer as ArrayBuffer, a.detail.crops.new.data.buffer as ArrayBuffer]);
+}
+
 /**
  * The last image comparison, kept for the slider (plan 3.12) and nothing else: it holds both decoded
  * pictures and the difference map. Dropped when a new comparison starts, and by `releaseKept`; the page
@@ -41,6 +49,13 @@ let kept: ((sensitivity: number) => ComparisonResult) | undefined;
 export function releaseKept(): void {
   kept = undefined;
 }
+
+/**
+ * The mapping of the last SVG comparison (Stage 6 Part K, decision 153): how the pixels of the two
+ * drawings map back to the files' own units, so an area's box is in the file's units. Kept between
+ * the comparison and the `svg-pictures` request that carries the drawn pixels.
+ */
+let svgMapping: { readonly old: SvgMapping; readonly new: SvgMapping } | undefined;
 
 /**
  * `compare` is compareFiles on the site. The tests hand in compareWithUnfinishedReaders, which also
@@ -137,6 +152,17 @@ export async function handleRequest(
     await handleDraw(request, post, environment);
     return;
   }
+  if (request.type === 'svg-pictures') {
+    try {
+      if (!svgMapping) throw new Error('no SVG drawing to compare');
+      const compared = compareSvgDrawings(request.old, request.new, svgMapping);
+      const outcome: SvgAreasOutcome = { kind: 'areas', areas: compared.areas, note: compared.note };
+      post({ type: 'svg-areas', id, outcome }, areaBuffers(compared.areas));
+    } catch (error) {
+      post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
   if (request.type === 'pages') {
     releaseKept();
     await handlePages(request, post, pagePorts);
@@ -153,6 +179,7 @@ export async function handleRequest(
     return;
   }
   releaseKept();
+  svgMapping = undefined;
   let lastSent = -Infinity;
   let lastPictures = -Infinity;
   let lastWordPictures = -Infinity;
@@ -221,6 +248,10 @@ export async function handleRequest(
         onRegroup: (regroup) => { kept = regroup; },
       },
     );
+    if (outcome.kind === 'result' && outcome.pictureDraw) {
+      // The drawing the page has to make (decision 137); its mapping is kept for the pixels it sends back.
+      svgMapping = { old: outcome.pictureDraw.oldMapping, new: outcome.pictureDraw.newMapping };
+    }
     if (outcome.kind === 'result' && docs) {
       // Laid out here too, so the page never parses a file (PERF-1).
       const [oldDoc, newDoc] = docs;

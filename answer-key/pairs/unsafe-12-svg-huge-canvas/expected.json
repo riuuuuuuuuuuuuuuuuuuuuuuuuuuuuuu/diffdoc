@@ -16,18 +16,39 @@
   },
   "options": {},
   "outcome": "compare",
-  "changes": [],
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Element changed",
+      "contentType": "SVG element",
+      "location": "svg",
+      "attribute": "width, height",
+      "oldValue": "400",
+      "newValue": "100000"
+    },
+    {
+      "type": "Modified",
+      "label": "Element changed",
+      "contentType": "SVG element",
+      "location": "rect#background",
+      "attribute": "width, height",
+      "oldValue": "400",
+      "newValue": "100000"
+    }
+  ],
+  "pictureAreas": [],
   "mustRender": true,
   "unscored": [],
   "summary": {
-    "total": 0,
+    "total": 2,
     "added": 0,
     "removed": 0,
-    "modified": 0
+    "modified": 2
   },
   "notes": [
-    "new.svg says its canvas is 100000 by 100000 pixels. The picture is drawn at the size decision 8 sets: the longer side at most 4,000 pixels, so the file cannot ask for a canvas no machine could hold.",
-    "Scored in Stage 6 Part K, where the picture is drawn."
+    "new.svg says its canvas is 100000 by 100000 pixels. That is a change in the file: the root's size and the background rectangle's size (SPEC Stage 6 decision 152 (h)), so the source comparison reports two Element changed cards.",
+    "The picture is drawn at the size decision 8 sets, both sides at the old file's canvas (512 by 384 pixels), so the file cannot ask for a canvas no machine could hold and the two drawings are the same picture.",
+    "Scored in Stage 6 Part K, where the picture is drawn (decision 153)."
   ],
   "decisions": []
 }

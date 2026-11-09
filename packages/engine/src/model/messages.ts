@@ -81,6 +81,15 @@ export const MESSAGES = {
   onlyInNewFile: 'This page is only in the new file.',
   onlyInOldFile: 'This page is only in the old file.',
   /**
+   * Stage 6 Part K, decision 153: the plain-words line of the SVG picture view (SPEC 3.9). It says what the
+   * picture shows, which may disagree with the source comparison: "These look identical." when the two
+   * drawings have no area between them, and the number of areas when they have.
+   */
+  svgLooksIdentical: 'These look identical.',
+  svgAreasDiffer: (count: number) => `${count} ${count === 1 ? 'area looks' : 'areas look'} different.`,
+  /** Decision 153: a side of an SVG pair could not be drawn, so the picture view has nothing to show. */
+  svgNotDrawn: "This picture couldn't be drawn.",
+  /**
    * TEMPORARY, not a section 8 message (SPEC "Stage 3 decisions"). Shown for a
    * pair the front desk accepts but no stage reads yet. Delete it with the last
    * entry of NOT_BUILT_YET in compare.ts (Stage 6).

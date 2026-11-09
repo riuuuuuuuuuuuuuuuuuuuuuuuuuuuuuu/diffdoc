@@ -7,10 +7,10 @@
 
 import type { CompareOptions } from '../compare/options.ts';
 import type { InputFile } from '../intake/intake.ts';
-import { RASTER_FORMATS } from '../model/file.ts';
+import { RASTER_FORMATS, type Raster } from '../model/file.ts';
 import type { ComparisonResult, Refusal } from '../model/result.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
-import type { DrawnOutcome, DrawRequest, FromWorker, PagesOutcome, PictureInfo, ToWorker } from './protocol.ts';
+import type { DrawnOutcome, DrawRequest, FromWorker, PagesOutcome, PictureInfo, SvgAreasOutcome, ToWorker } from './protocol.ts';
 import type { PdfPageMap } from '../compare/pages.ts';
 
 /** The parts of a browser Worker this client uses. */
@@ -44,6 +44,9 @@ export type EarlyResult = ComparisonResult & { readonly view?: DocumentView | Wo
 
 /** What a `drawPages` call resolves with. `dropped`: a newer call, a new comparison or a release replaced it. */
 export type DrawnRun = DrawnOutcome | { readonly kind: 'dropped' } | { readonly kind: 'failed'; readonly error: string };
+
+/** What a `compareSvgPictures` call resolves with. `dropped`: a newer call, a new comparison or a release replaced it. */
+export type SvgAreasRun = SvgAreasOutcome | { readonly kind: 'dropped' } | { readonly kind: 'failed'; readonly error: string };
 
 /** Page pairs drawn and compared as pictures so far, of `pairs` (MESSAGES.checkingPictures). */
 export interface PicturesProgress { readonly done: number; readonly pairs: number }
@@ -92,6 +95,8 @@ export class ComparisonWorker {
   private regrouping: Regrouping | undefined;
   /** The page views' drawing in flight, if any (Stage 6 Part F). A newer one replaces it. */
   private drawing: { readonly id: number; readonly finish: (outcome: DrawnRun) => void } | undefined;
+  /** The two drawn SVGs on their way to the worker, if any (Stage 6 Part K). A newer one replaces it. */
+  private svgPictures: { readonly id: number; readonly finish: (outcome: SvgAreasRun) => void } | undefined;
   /** The worker holds an image comparison's pictures and difference map for the slider (PRV-6). */
   private holdsPictures = false;
   private nextId = 1;
@@ -117,6 +122,7 @@ export class ComparisonWorker {
     this.cancel();
     this.dropRegrouping();
     this.dropDrawing();
+    this.dropSvgPictures();
     this.holdsPictures = false;
     const id = this.nextId++;
     const worker = this.ensureWorker();
@@ -161,6 +167,7 @@ export class ComparisonWorker {
     this.cancel();
     this.dropRegrouping();
     this.dropDrawing();
+    this.dropSvgPictures();
     this.holdsPictures = false;
     const id = this.nextId++;
     const worker = this.ensureWorker();
@@ -203,12 +210,30 @@ export class ComparisonWorker {
   }
 
   /**
+   * The two drawn SVGs, compared as pictures (Stage 6 Part K, decision 153). The page drew the cleaned text
+   * of each side (decision 137) and sends the pixels here; the worker compares them and answers with the
+   * areas, which are a view onto the source changes and are never counted (SPEC 3.9). The pixels are copied,
+   * not transferred, so the page keeps its own copy for the picture views.
+   */
+  compareSvgPictures(oldPicture: Raster, newPicture: Raster): Promise<SvgAreasRun> {
+    this.dropSvgPictures();
+    if (this.running) return Promise.resolve({ kind: 'dropped' });
+    const id = this.nextId++;
+    const worker = this.ensureWorker();
+    return new Promise<SvgAreasRun>((resolve) => {
+      this.svgPictures = { id, finish: (outcome) => { this.svgPictures = undefined; resolve(outcome); } };
+      worker.postMessage({ type: 'svg-pictures', id, old: oldPicture, new: newPicture }, []);
+    });
+  }
+
+  /**
    * The result was closed: let go of what the slider kept (PRV-6). The worker is ended, which is the only
    * release a browser guarantees; the next comparison makes a fresh one. Documents keep nothing, so their
    * worker stays.
    */
   release(): void {
     this.dropRegrouping();
+    this.dropSvgPictures();
     // A page still being drawn for the page views is stopped: its pixels are not wanted any more.
     const drawing = this.drawing !== undefined;
     this.dropDrawing();
@@ -228,6 +253,7 @@ export class ComparisonWorker {
   cancel(): void {
     this.dropRegrouping();
     this.dropDrawing();
+    this.dropSvgPictures();
     if (!this.running) return;
     this.holdsPictures = false;
     this.worker?.terminate();
@@ -251,6 +277,10 @@ export class ComparisonWorker {
     this.drawing?.finish({ kind: 'dropped' });
   }
 
+  private dropSvgPictures(): void {
+    this.svgPictures?.finish({ kind: 'dropped' });
+  }
+
   private ensureWorker(): WorkerLike {
     if (this.worker) return this.worker;
     const worker = this.createWorker();
@@ -265,6 +295,12 @@ export class ComparisonWorker {
       if (drawing && message.id === drawing.id) {
         if (message.type === 'drawn') drawing.finish(message.outcome);
         else if (message.type === 'failed') drawing.finish({ kind: 'failed', error: message.error });
+        return;
+      }
+      const svgPictures = this.svgPictures;
+      if (svgPictures && message.id === svgPictures.id) {
+        if (message.type === 'svg-areas') svgPictures.finish(message.outcome);
+        else if (message.type === 'failed') svgPictures.finish({ kind: 'failed', error: message.error });
         return;
       }
       const running = this.running;

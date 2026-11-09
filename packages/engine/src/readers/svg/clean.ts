@@ -11,8 +11,10 @@
 // - An attribute that is not on the list is dropped, and so is every "on..."
 //   attribute whatever it is called.
 // - A href or xlink:href that is not a reference to something in the same
-//   file and not an allowed data: image is dropped; the element stays, so the
-//   file still draws what it drew.
+//   file and not an allowed data: image is dropped. An element that can only
+//   draw what it references (image, use, feImage) is dropped whole, because
+//   it draws nothing without its reference; any other element stays, so the
+//   file still draws what it drew (decision 153).
 // - A style attribute and a <style> element keep their CSS, except for the
 //   declarations that point outside the file or run code.
 // - Comments, processing instructions and <metadata> are dropped. <title> and
@@ -62,6 +64,13 @@ const KEPT_ELEMENTS = new Set([
   'feOffset', 'fePointLight', 'feSpecularLighting', 'feSpotLight', 'feTile',
   'feTurbulence',
 ]);
+
+/**
+ * The elements that can only draw what they reference: without their reference they
+ * draw nothing, so an element whose reference points outside the file is dropped whole
+ * (decision 153).
+ */
+const REFERENCE_ELEMENTS = new Set(['image', 'use', 'feImage']);
 
 /**
  * The attributes that may stay, by their canonical name (the name as it is
@@ -270,7 +279,7 @@ export interface CleanedSvg {
 interface Frame {
   readonly name: string;
   /** Whether the element is kept. A dropped element takes its children with it. */
-  readonly kept: boolean;
+  kept: boolean;
   /** The attributes as the tree holds them. */
   readonly attributes: Record<string, string>;
   /** The attributes as they are written in the cleaned text. */
@@ -317,6 +326,7 @@ export function cleanSvg(source: string): CleanedSvg {
     };
     if (stack.length === 0 && (tag.local !== 'svg' || !inSvg)) throw damaged();
     if (kept) {
+      let outsideReference = false;
       for (const attribute of Object.values(tag.attributes)) {
         const key = attributeKey(attribute);
         // A namespace declaration is always kept: it binds the prefixes the
@@ -332,20 +342,27 @@ export function cleanSvg(source: string): CleanedSvg {
           if (!value) continue;
         } else {
           if (!safeValue(value)) continue;
-          if ((key === 'href' || key === 'xlink:href') && !safeHref(value)) continue;
+          if ((key === 'href' || key === 'xlink:href') && !safeHref(value)) { outsideReference = true; continue; }
         }
         frame.attributes[key] = value;
         frame.written.push({ name: attribute.name, value });
       }
-      frame.preserve = frame.attributes['xml:space'] === 'preserve';
-      if (stack.length === 0) {
-        // The root: the SVG namespace is written when the file does not name
-        // it, so the text is an SVG the browser draws.
-        if (frame.attributes['xmlns'] === undefined) {
-          frame.written.unshift({ name: 'xmlns', value: SVG_NAMESPACE });
-        }
+      // An element that can only draw what it references is dropped whole when that
+      // reference points outside the file: nothing is fetched, and the drawing is the
+      // same as without the element (decision 153).
+      if (outsideReference && REFERENCE_ELEMENTS.has(tag.local)) {
+        frame.kept = false;
       } else {
-        body.push(startTag(frame));
+        frame.preserve = frame.attributes['xml:space'] === 'preserve';
+        if (stack.length === 0) {
+          // The root: the SVG namespace is written when the file does not name
+          // it, so the text is an SVG the browser draws.
+          if (frame.attributes['xmlns'] === undefined) {
+            frame.written.unshift({ name: 'xmlns', value: SVG_NAMESPACE });
+          }
+        } else {
+          body.push(startTag(frame));
+        }
       }
     }
     stack.push(frame);

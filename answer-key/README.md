@@ -27,11 +27,13 @@ follow-up, and `unsafe-10-svg-external-reference`, `unsafe-11-svg-entity-bomb`,
 `unsafe-12-svg-huge-canvas` and `unsafe-13-svg-foreign-object`, added in
 Stage 6 Part I (SPEC decision 151), and `svg-06-reformatted` and
 `svg-07-style-vs-attribute`, added in Stage 6 Part J (SPEC decision 152).
+`unsafe-10-svg-external-reference` and `unsafe-12-svg-huge-canvas` are scored
+in Stage 6 Part K1 (SPEC decision 153), when the SVG is drawn.
 `npm run eval` runs them all and reports missed changes and
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 98 of the 104 (2026-11-09). It only grows; the
+- `scored.json` lists the pairs `npm run eval` must score: 100 of the 104 (2026-11-09). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
 - `scored-slow.json` lists pairs too slow for every commit (`img-22`, two
@@ -131,7 +133,7 @@ Top-level fields:
 | `message` | For `refuse`: the exact user message from SPEC section 8. MB means 1,000,000 bytes (SPEC section 7) |
 | `notices` | Section 8 messages shown alongside a result (for example the scan notice) |
 | `changes` | Every change DiffDoc must report. Anything else it reports is a false alarm |
-| `pictureAreas` | SVG pairs only: the area boxes the picture view must draw. A view onto the source edit, never counted in the summary (SPEC 3.9). `[]` means the picture view says the two look identical |
+| `pictureAreas` | SVG pairs only: the areas the picture view must draw. A view onto the source edit, never counted in the summary (SPEC 3.9). `[]` means the picture view says the two look identical. The eval checks them like changes: the label, the place on the grid, and the box, which has to **overlap** the expected box (the answer-key rule for areas) |
 | `ordered` | `true` when changes must appear in this order (reading order, area numbering) |
 | `unscored` | Parts the eval skips, by an approved decision below |
 | `summary` | For `compare`: the summary counts with default filters and switches (plus any in `options`). It counts individual changes in `changes`; grouping never changes it (SPEC section 4), and `pictureAreas` never add to it (SPEC 3.9) |

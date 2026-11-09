@@ -25,13 +25,14 @@ import { compareHeadersFooters } from './compare/headers.ts';
 import { compareDocImages, PictureRefusal } from './compare/docImages.ts';
 import { comparePictureFacts } from './compare/picture.ts';
 import { compareSvg } from './compare/svg.ts';
+import { svgCanvasSize, svgDrawingSize, svgDrawingText, svgMapping } from './compare/svgPictures.ts';
 import { compareImagePixels, regroupImagePixels } from './compare/image.ts';
 import type { PictureComparison } from './compare/pictures/compare.ts';
 import type { CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
 import type { ComparisonOutcome, ComparisonResult, Refusal } from './model/result.ts';
 import { RASTER_FORMATS, type Box, type FileDetails, type FileFormat, type RasterFormat } from './model/file.ts';
-import type { ImageModel, SvgModel } from './model/picture.ts';
+import type { ImageModel, PictureDraw, SvgModel } from './model/picture.ts';
 import type { ChangeCard } from './model/change.ts';
 
 export interface CompareHooks {
@@ -351,8 +352,9 @@ function byPage(story: readonly ChangeCard[], images: readonly ChangeCard[]): Ch
  * An SVG pair (Stage 6 Part J): both files are read and cleaned, and the
  * insides of the two files are compared (SVG-2, decision 152): Element added,
  * removed, changed and moved, and Text changed. Part K compares the pictures
- * (SVG-3); until then the result carries the source changes only. A file that
- * cannot be opened safely is refused with its message.
+ * (SVG-3): the result carries the drawing the page has to make (decision 137),
+ * and the areas come back in a second step. A file that cannot be opened safely
+ * is refused with its message.
  */
 function runSvg(oldFile: InputFile, newFile: InputFile, options: CompareOptions, hooks: CompareHooks): ComparisonOutcome {
   const read = (file: InputFile, side: 'old' | 'new'): SvgModel | Refusal => {
@@ -372,10 +374,21 @@ function runSvg(oldFile: InputFile, newFile: InputFile, options: CompareOptions,
   const notices: NoticeMessage[] = [];
   if (identical) notices.push(MESSAGES.identical);
   else if (changes.length === 0) notices.push(MESSAGES.noDifferences);
+  // The drawing (Stage 6 Part K, decision 137): both sides at the size decision 8 sets, the old file's
+  // canvas, so the two pictures are the same size and the comparison is a plain pixel comparison.
+  const size = svgDrawingSize(svgCanvasSize(oldSvg.root));
+  const pictureDraw: PictureDraw = {
+    old: svgDrawingText(oldSvg.cleaned, size),
+    new: svgDrawingText(newSvg.cleaned, size),
+    size,
+    oldMapping: svgMapping(oldSvg.root, size),
+    newMapping: svgMapping(newSvg.root, size),
+  };
   return {
     kind: 'result', changes,
     fileDetails: { old: oldSvg.details, new: newSvg.details },
     notices,
+    ...(identical ? {} : { pictureDraw }),
   };
 }
 

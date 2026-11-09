@@ -736,6 +736,27 @@ browser check: no network request while an SVG is shown.
 **Done when:** all eleven Stage 6 pairs at 0 / 0 in `npm run eval`, all 8
 formats on the production site, browser check passes.
 
+**Built (K1, 2026-11-09, SPEC decision 153):** the owner split Part K into K1
+(the engine and the drawing) and K2 (the views, the source view, and SVG on the
+site), and answered the eight design questions in one go. K1 is built: the
+drawing rules and the picture comparison of two drawings
+(`packages/engine/src/compare/svgPictures.ts`), the drawing request in the
+result (`pictureDraw`), the `svg-pictures` request in the worker, the page's
+drawing (`apps/web/src/svgDrawing.ts`), and the Node drawing the answer key
+uses (`readers/svg/draw-node.ts`, sharp). The size is decision 8 with the
+owner's reading: the **longer side at most 4,000 px and at least 512 px**, so
+400 x 300 is drawn at 512 x 384, and both sides are drawn at the **old file's**
+canvas. The areas are in the file's own units, never counted, and the
+plain-words line ("These look identical." / "N areas look different.") is a
+MESSAGES entry in the engine. The cleaner now drops an element that can only
+draw what it references (`image`, `use`, `feImage`) whole when its reference
+points outside the file, which changes decision 151 (a). The picture areas of
+`svg-01` to `svg-04` are scored, `svg-05`'s picture side stays unscored
+(OQ-14), and `unsafe-10` and `unsafe-12` are scored (`unsafe-12`'s
+expected.json is the one that changed: the canvas size is a change in the
+file). SVG stays in `NOT_BUILT_YET`, so the site does not offer it and **no
+browser check of the site was run**; that is K2's.
+
 **Model: Opus.**
 
 ---
@@ -773,9 +794,9 @@ Listed: 31 pairs. Created in Part C2 (2026-11-04) and scored: `pdf-12`, `pdf-13`
 | `docx-19-page-size-not-set` | Only one file sets w:pgSz | Page layout changed, Section 1, "A4 Portrait → not set" | H |
 | `svg-06-reformatted` | Whitespace, attribute order, quotes changed | Nothing in the source, `pictureAreas: []` (leave-alone). Made and scored in Part J | J |
 | `svg-07-style-vs-attribute` | `fill="red"` becomes `style="fill:red"` | Per decision 8 (recommended: nothing). Made and scored in Part J | J |
-| `unsafe-10-svg-external-reference` | `<image href="https://...">` and `<use href="other.svg#a">` | Stripped, drawn, no network request, no change | I (drawn in K) |
+| `unsafe-10-svg-external-reference` | `<image href="https://...">` and `<use href="other.svg#a">` | Stripped whole, drawn, no network request, no change | I (drawn and scored in K1) |
 | `unsafe-11-svg-entity-bomb` | A DOCTYPE with nested entities | "This file couldn't be opened safely, so DiffDoc stopped." | I (scored) |
-| `unsafe-12-svg-huge-canvas` | `width="100000" height="100000"` | Drawn at the capped size of decision 8 | I (drawn in K) |
+| `unsafe-12-svg-huge-canvas` | `width="100000" height="100000"` | The canvas size is a change in the file; drawn at the size decision 8 sets | I (drawn and scored in K1) |
 | `unsafe-13-svg-foreign-object` | `<foreignObject>` with HTML and a `javascript:` link | Stripped, no change | I (scored) |
 
 ---
@@ -935,4 +956,9 @@ and 83 when it removes the PDF notice, Part G decision 64.
   before the file is read, so it is never compared (SPEC decision 151).
 - SVG: an outside `href` or `xlink:href` is removed before the file is read,
   so a link that changes from one outside address to another is not seen: both
-  sides end up with no `href` at all (SPEC decision 151).
+  sides end up with no `href` at all, and an `image`, a `use` or an `feImage`
+  that pointed outside the file is gone altogether (SPEC decisions 151 and
+  153).
+- SVG: the picture is drawn by the browser, so its text uses the browser's
+  fonts; the answer key draws with librsvg in Node, so an area's box can move
+  a little between the two (SPEC decision 153).

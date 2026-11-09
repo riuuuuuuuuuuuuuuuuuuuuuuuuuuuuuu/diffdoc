@@ -655,7 +655,7 @@
       "old": "pairs/unsafe-12-svg-huge-canvas/old.svg",
       "new": "pairs/unsafe-12-svg-huge-canvas/new.svg",
       "expected": "pairs/unsafe-12-svg-huge-canvas/expected.json",
-      "changeCount": 0
+      "changeCount": 2
     },
     {
       "id": "unsafe-13-svg-foreign-object",

@@ -71,12 +71,32 @@ test('every "on..." attribute is dropped, whatever it is called', () => {
 
 // ---- The references that are stripped ----
 
-test('a href outside the file is dropped, and the element stays', () => {
+test('a href outside the file is dropped', () => {
   const text = cleaned('<image href="https://example.com/x.png"/><use href="other.svg#a"/>');
   hasNot(text, 'example.com');
   hasNot(text, 'other.svg');
-  has(text, '<image>');
-  has(text, '<use>');
+});
+
+test('an element that can only draw what it references is dropped whole (decision 153)', () => {
+  // Without its reference an image, a use and a filter's image draw nothing, so the
+  // element goes and the drawing is the same as without it.
+  const text = cleaned('<image href="https://example.com/x.png"/><use href="other.svg#a"/><feImage href="https://example.com/y.png"/>');
+  hasNot(text, '<image');
+  hasNot(text, '<use');
+  hasNot(text, '<feImage');
+});
+
+test('an element that holds other elements keeps them when its reference points outside the file', () => {
+  const text = cleaned('<a href="https://example.com/"><rect id="r"/></a>');
+  hasNot(text, 'example.com');
+  has(text, '<a>');
+  has(text, '<rect id="r">');
+});
+
+test('a file with an outside reference draws the same as the file without it', () => {
+  const withReference = cleaned('<image href="https://example.com/x.png" width="40" height="40"/><rect id="r"/>');
+  const without = cleaned('<rect id="r"/>');
+  assert.equal(withReference.replace(/\s+/g, ' '), without.replace(/\s+/g, ' '));
 });
 
 test('an xlink:href outside the file is dropped', () => {

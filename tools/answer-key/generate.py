@@ -1629,11 +1629,23 @@ def gen_svg_safety():
     huge = base.replace('width="400" height="300"', 'width="100000" height="100000"')
     emit("unsafe-12-svg-huge-canvas", cat, "SVG with a huge canvas", "Safety", "safety",
          ("old.svg", svg()), ("new.svg", huge.encode()),
-         {"outcome": "compare", "changes": [], "mustRender": True},
-         notes=["new.svg says its canvas is 100000 by 100000 pixels. The picture is drawn at "
-                "the size decision 8 sets: the longer side at most 4,000 pixels, so the file "
-                "cannot ask for a canvas no machine could hold.",
-                "Scored in Stage 6 Part K, where the picture is drawn."])
+         {"outcome": "compare",
+          "changes": [
+              change("Element changed", "SVG element", "svg",
+                     attribute="width, height", oldValue="400", newValue="100000"),
+              change("Element changed", "SVG element", "rect#background",
+                     attribute="width, height", oldValue="400", newValue="100000"),
+          ],
+          "pictureAreas": [],
+          "mustRender": True},
+         notes=["new.svg says its canvas is 100000 by 100000 pixels. That is a change in the "
+                "file: the root's size and the background rectangle's size (SPEC Stage 6 "
+                "decision 152 (h)), so the source comparison reports two Element changed "
+                "cards.",
+                "The picture is drawn at the size decision 8 sets, both sides at the old "
+                "file's canvas (512 by 384 pixels), so the file cannot ask for a canvas no "
+                "machine could hold and the two drawings are the same picture.",
+                "Scored in Stage 6 Part K, where the picture is drawn (decision 153)."])
 
     # HTML inside the file, with a link that runs code.
     html = ('  <foreignObject width="120" height="40">\n'

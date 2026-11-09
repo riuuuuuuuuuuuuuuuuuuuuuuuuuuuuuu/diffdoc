@@ -47,7 +47,39 @@ export function score(exp, outcome) {
   if (exp.ordered && order.some((k, i) => i > 0 && k < order[i - 1])) notes.push('ORDER: changes not in the expected order');
   const s = summarize(outcome.changes);
   if (JSON.stringify(s) !== JSON.stringify(exp.summary)) notes.push(`SUMMARY: got ${JSON.stringify(s)}`);
-  return { missed: missed + missingNotices.length + (notes.some((n) => n.startsWith('ORDER')) ? 1 : 0), falseAlarms: unmatched.size, notes };
+  const areas = scorePictureAreas(exp, outcome);
+  return {
+    missed: missed + missingNotices.length + (notes.some((n) => n.startsWith('ORDER')) ? 1 : 0) + areas.missed,
+    falseAlarms: unmatched.size + areas.falseAlarms,
+    notes: [...notes, ...areas.notes],
+  };
+}
+
+/**
+ * The picture areas of an SVG pair (SPEC 3.9): a view onto the source changes, checked like
+ * changes but never counted. A pair whose expected.json leaves the picture side out (or marks
+ * it unscored) is not checked here.
+ */
+export function scorePictureAreas(exp, outcome) {
+  const notes = [];
+  let missed = 0;
+  if (exp.pictureAreas === undefined || (exp.unscored ?? []).includes('pictureAreas')) return { missed, falseAlarms: 0, notes };
+  const actual = (outcome.pictureView?.areas ?? []).map(describe);
+  const unmatched = new Set(actual.keys());
+  for (const want of exp.pictureAreas) {
+    const candidates = [...unmatched].filter((k) => actual[k].label === want.label && actual[k].location === want.location);
+    if (!candidates.length) { missed++; notes.push(`MISSED PICTURE ${want.label} @ ${want.location}`); continue; }
+    const k = candidates.find((c) => differences(want, actual[c]).length === 0) ?? candidates[0];
+    unmatched.delete(k);
+    const wrong = differences(want, actual[k]);
+    if (wrong.length) {
+      missed++;
+      unmatched.add(k);
+      notes.push(`WRONG PICTURE ${want.label} @ ${want.location}: ${wrong.join('; ')}`);
+    }
+  }
+  for (const k of unmatched) notes.push(`FALSE ALARM PICTURE ${actual[k].label} @ ${actual[k].location}`);
+  return { missed, falseAlarms: unmatched.size, notes };
 }
 
 /** A change card in expected.json terms. */
