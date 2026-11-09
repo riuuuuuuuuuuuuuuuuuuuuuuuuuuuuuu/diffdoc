@@ -25,15 +25,37 @@ export interface XmlHandlers {
   text?(text: string): void;
 }
 
+export interface XmlOptions {
+  /**
+   * What to do with a DOCTYPE.
+   *
+   * - `refuse` (the default): any DOCTYPE is refused as unsafe. This is what
+   *   the Word reader does: Word never writes one, and it is how entity bombs
+   *   and external entities get in (Stage 4 decision 48).
+   * - `ignore-plain`: a DOCTYPE that has **no internal subset** (no `[ ... ]`)
+   *   is ignored, and one that has an internal subset is refused as unsafe,
+   *   because that is where entities are defined. Nothing is ever fetched: a
+   *   DOCTYPE that names an outside DTD is read as text and dropped. This is
+   *   what the SVG reader does (Stage 6 decision 151): a real SVG file often
+   *   names the SVG 1.1 DTD, and that names nothing that is fetched.
+   */
+  readonly doctype?: 'refuse' | 'ignore-plain';
+}
+
 /**
  * A parser with our safety rules. The caller writes the document to it and
  * closes it; a write that is not well-formed XML is damaged, and a DOCTYPE or
  * nesting deeper than the limit is unsafe.
  */
-export function xmlParser(handlers: XmlHandlers): SaxesParser {
+export function xmlParser(handlers: XmlHandlers, options: XmlOptions = {}): SaxesParser {
   const parser = new SaxesParser({ xmlns: true, position: false });
   let depth = 0;
-  parser.on('doctype', () => { throw unsafe(); });
+  parser.on('doctype', (doctype: string) => {
+    // saxes gives the DOCTYPE's contents: the internal subset, if there is
+    // one, is part of it.
+    if (options.doctype === 'ignore-plain' && !doctype.includes('[')) return;
+    throw unsafe();
+  });
   parser.on('opentag', (tag) => {
     depth++;
     if (depth > LIMITS.xmlMaxDepth) throw unsafe();

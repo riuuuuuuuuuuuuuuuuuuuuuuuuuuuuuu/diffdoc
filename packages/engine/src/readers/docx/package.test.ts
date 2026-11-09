@@ -68,6 +68,8 @@ test('two entries with the same name among the parts read are unsafe; elsewhere 
 });
 
 test('a DOCTYPE in any part read is unsafe (decision 48)', () => {
+  // Word refuses every DOCTYPE, plain or not. Only the SVG reader ignores a
+  // DOCTYPE that has no internal subset (Stage 6 decision 151).
   const withDoctype = buildZip([
     { name: '[Content_Types].xml', data: '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>' },
   ]);

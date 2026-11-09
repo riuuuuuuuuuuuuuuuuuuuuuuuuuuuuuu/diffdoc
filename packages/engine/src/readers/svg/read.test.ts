@@ -102,9 +102,38 @@ test('the same bytes are the same file', async () => {
 
 test('a file that cannot be opened safely stops the comparison', async () => {
   const oldFile = { name: 'old.svg', bytes: file(svg('<rect/>')) };
-  const newFile = { name: 'new.svg', bytes: file('<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>') };
+  const newFile = { name: 'new.svg', bytes: file('<!DOCTYPE svg [<!ENTITY a "aa">]>\n<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>') };
   const outcome = await compareWithUnfinishedReaders(oldFile, newFile);
   assert.deepEqual(outcome, { kind: 'refused', file: 'new', message: MESSAGES.unsafe });
+});
+
+// ---- The DOCTYPE (SPEC Stage 6 decision 151) ----
+
+test('a DOCTYPE with a public id opens, and is not in the cleaned text', () => {
+  const source = '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" '
+    + '"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n' + svg('<rect id="r"/>');
+  const model = readSvg(file(source), 'a.svg');
+  assert.equal(model.root.children.length, 1);
+  assert.ok(!model.cleaned.includes('DOCTYPE'));
+  assert.ok(!model.cleaned.includes('svg11.dtd'));
+});
+
+test('a DOCTYPE with a system id opens, and is not in the cleaned text', () => {
+  const source = '<!DOCTYPE svg SYSTEM "other.dtd">\n' + svg('<rect id="r"/>');
+  const model = readSvg(file(source), 'a.svg');
+  assert.equal(model.root.children.length, 1);
+  assert.ok(!model.cleaned.includes('DOCTYPE'));
+  assert.ok(!model.cleaned.includes('other.dtd'));
+});
+
+test('a DOCTYPE with an internal subset is refused as unsafe', () => {
+  const source = '<!DOCTYPE svg [<!ENTITY a "aa">]>\n' + svg('<text>&a;</text>');
+  assert.throws(() => readSvg(file(source), 'a.svg'), /couldn't be opened safely/);
+});
+
+test('the answer key entity bomb is still refused as unsafe (unsafe-11)', () => {
+  const file2 = new URL('../../../../../answer-key/pairs/unsafe-11-svg-entity-bomb/new.svg', import.meta.url);
+  assert.throws(() => readSvg(new Uint8Array(readFileSync(file2)), 'new.svg'), /couldn't be opened safely/);
 });
 
 // ---- The answer key file ----

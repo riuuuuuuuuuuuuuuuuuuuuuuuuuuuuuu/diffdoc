@@ -291,8 +291,11 @@ function startTag(frame: Frame): string {
 
 /**
  * Parse an SVG file's text and clean it. Throws a ReadRefusal: unsafe for a
- * DOCTYPE, an entity, nesting deeper than the limit or more elements than the
- * limit; damaged for XML that is not well-formed or a file that is not an SVG.
+ * DOCTYPE with an internal subset (where entities are defined), nesting deeper
+ * than the limit or more elements than the limit; damaged for XML that is not
+ * well-formed or a file that is not an SVG. A DOCTYPE with no internal subset
+ * is ignored: nothing is ever fetched, and the DOCTYPE is not in the cleaned
+ * text (decision 151).
  */
 export function cleanSvg(source: string): CleanedSvg {
   const body: string[] = [];
@@ -387,7 +390,7 @@ export function cleanSvg(source: string): CleanedSvg {
     if (!frame.isStyle) body.push(escapeText(piece));
   };
 
-  const parser = xmlParser({ open, close, text });
+  const parser = xmlParser({ open, close, text }, { doctype: 'ignore-plain' });
   writeXml(parser, source);
   closeXml(parser);
   if (root === undefined) throw damaged();

@@ -316,7 +316,13 @@ bands decision 75 finds) are left out of the picture comparison (decision 4).
 - **Where:** in the comparison worker, as a plain allow-list over our own
   XML parser (decision 7). `readers/docx/xml.ts` already enforces decision
   48: no DOCTYPE (so no entities, no billion laughs), depth at most 256
-  (`LIMITS.xmlMaxDepth`).
+  (`LIMITS.xmlMaxDepth`). The rules live in `readers/xml.ts`, which the Word
+  reader and the SVG reader share. **Changed in Part I (SPEC decision 151),
+  for SVG files only:** a DOCTYPE with no internal subset (no `[ ... ]`) is
+  accepted and ignored, because a real SVG file often names the SVG 1.1 DTD
+  and nothing is ever fetched; a DOCTYPE with an internal subset is still
+  refused as unsafe. The Word reader is unchanged: any DOCTYPE in a Word part
+  is still unsafe.
 - **What is stripped, before anything else:** every element not on the SVG
   allow-list (`script`, `foreignObject`, `iframe`, `object`, `embed`, `audio`,
   `video`, `animate*`, `set`, `handler`, `listener`); every `on*` attribute;
@@ -639,7 +645,11 @@ script and no handler; the new safety pairs of section 5.
 design answers (all the recommended options, 2026-11-09). The XML rules are
 now shared in a new `readers/xml.ts` (no DOCTYPE, depth at most 256, damaged
 XML), which `readers/docx/xml.ts` uses as it did; the SVG reader is
-`readers/svg/read.ts` with the cleaner in `readers/svg/clean.ts`. The cleaner
+`readers/svg/read.ts` with the cleaner in `readers/svg/clean.ts`. A DOCTYPE
+with no internal subset is accepted and ignored for SVG files only (nothing
+is fetched, and the cleaned file has no DOCTYPE in it); a DOCTYPE with an
+internal subset is still refused as unsafe, and the Word reader is exactly as
+it was (any DOCTYPE in a Word part is unsafe). The cleaner
 is an allow-list of elements and attributes: an element that is not on the
 list is dropped with its children, an attribute that is not on the list is
 dropped, every `on...` attribute is dropped, a `href` outside the file is
@@ -648,8 +658,8 @@ their CSS without the declarations that point outside the file or run code,
 and comments, processing instructions and `<metadata>` are dropped while
 `<title>` and `<desc>` stay. New limit: at most 100,000 elements in a file
 (`LIMITS.svgMaxElements`), more is refused as unsafe. A file that is not
-well-formed XML is damaged; a DOCTYPE, an entity, too deep a nesting or too
-many elements are unsafe. `SvgModel` keeps its element tree as it was and
+well-formed XML is damaged; a DOCTYPE with an internal subset, too deep a
+nesting or too many elements are unsafe. `SvgModel` keeps its element tree as it was and
 gains `cleaned` (the text Part K draws) and `size` (the SVG's own size);
 `picture` is optional until Part K. `compare.ts` gets an SVG branch that
 reads and cleans both files and returns no cards (Part J compares them);
@@ -886,3 +896,6 @@ and 83 when it removes the PDF notice, Part G decision 64.
   (SPEC 3.9).
 - SVG: an element or an attribute the cleaner does not know is removed
   before the file is read, so it is never compared (SPEC decision 151).
+- SVG: an outside `href` or `xlink:href` is removed before the file is read,
+  so a link that changes from one outside address to another is not seen: both
+  sides end up with no `href` at all (SPEC decision 151).
