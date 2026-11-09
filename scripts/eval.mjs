@@ -140,7 +140,6 @@ for (const id of scored.pairs) {
  */
 const FOR_LATER = {
   'pdf-09-': 'Stage 7', 'pdf-10-': 'Stage 7', 'pdf-11-': 'Stage 7', // scanned pages (OCR)
-  'svg-': 'Stage 6',
   'unsafe-10-': 'Stage 6', // SVG drawn and checked for network requests (Part K)
   'unsafe-12-': 'Stage 6', // the picture drawn at the capped size (Part K)
 };

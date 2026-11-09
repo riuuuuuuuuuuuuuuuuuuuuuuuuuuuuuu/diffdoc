@@ -1,0 +1,34 @@
+{
+  "id": "svg-07-style-vs-attribute",
+  "category": "SVG",
+  "specRow": "Style against attribute",
+  "tests": "Styles",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 563
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 569
+    }
+  },
+  "options": {},
+  "changes": [],
+  "pictureAreas": [],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "rect#badge draws itself with fill=\"red\" in the old file and with style=\"fill:red\" in the new one. A style property equal to the attribute it replaces is not a change (decision 138)."
+  ],
+  "decisions": [
+    "Stage 6 decision 138"
+  ]
+}

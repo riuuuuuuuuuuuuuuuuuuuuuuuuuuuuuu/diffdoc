@@ -91,6 +91,13 @@
     "pdf-20-page-size-changed",
     "unsafe-04-svg-with-script",
     "unsafe-11-svg-entity-bomb",
-    "unsafe-13-svg-foreign-object"
+    "unsafe-13-svg-foreign-object",
+    "svg-01-colour-changed",
+    "svg-02-shape-added",
+    "svg-03-source-reordered",
+    "svg-04-text-edited",
+    "svg-05-shape-moved",
+    "svg-06-reformatted",
+    "svg-07-style-vs-attribute"
   ]
 }

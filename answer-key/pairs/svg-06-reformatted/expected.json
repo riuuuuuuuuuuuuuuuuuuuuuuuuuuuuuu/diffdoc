@@ -1,0 +1,34 @@
+{
+  "id": "svg-06-reformatted",
+  "category": "SVG",
+  "specRow": "Reformatted, same drawing",
+  "tests": "Written differently",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 551
+    }
+  },
+  "options": {},
+  "changes": [],
+  "pictureAreas": [],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same drawing written another way: the attributes in another order, single quotes, another indentation. Nothing changed inside the file, and the picture says the same (SPEC 3.9)."
+  ],
+  "decisions": [
+    "Stage 6 decision 152"
+  ]
+}

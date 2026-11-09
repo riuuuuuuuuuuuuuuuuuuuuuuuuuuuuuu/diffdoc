@@ -160,7 +160,7 @@ function safeDeclaration(declaration: string): boolean {
  * that end them. A semicolon inside quotes or brackets (a data: URL, for
  * one) does not end a declaration.
  */
-function splitDeclarations(text: string): string[] {
+export function splitDeclarations(text: string): string[] {
   const out: string[] = [];
   let start = 0;
   let depth = 0;

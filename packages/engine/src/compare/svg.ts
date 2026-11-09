@@ -1,0 +1,565 @@
+// The SVG comparer (Stage 6 Part J, SPEC 3.9, SVG-2, decision 152).
+//
+// The two cleaned element trees are compared element by element. What the
+// cleaner removed is never compared (decision 151), so this compares the
+// drawing the files hold, not the words they were written with.
+//
+// 1. Elements are matched: by id first, then by their exact content, then by
+//    their place in the file, and last by how alike they are. The order
+//    matters: with the place first, an element inserted before an unchanged
+//    sibling would be reported as a changed element plus a wrongly named added
+//    one; with the exact content first, the unchanged sibling is recognised
+//    and only the new element is added. An id is matched by its order of
+//    appearance, so a file that uses the same id twice still pairs its copies
+//    up (the later copy is the one reported).
+// 2. A matched pair whose properties differ is one Element changed, and the
+//    card names every property that differs. The properties of an element are
+//    its attributes and its style declarations read as one list, the style
+//    over the attributes, so a style property equal to the attribute it
+//    replaces is not a change (decision 138). The order the attributes are
+//    written in is not a change.
+// 3. A matched pair whose place on the canvas changed is one Element moved,
+//    and a matched pair that broke the order of the file is one Element moved
+//    as well. They are separate cards that share a group, as a paragraph that
+//    moved and was edited is in the document comparer.
+// 4. An element only one file has is one Element added or one Element removed.
+//    A whole group is one card: its children are not listed again, so nothing
+//    is counted twice.
+// 5. The text of a text element, of a title, a desc and a style element is
+//    compared as text: one Text changed card.
+//
+// The work grows with the number of elements and never with its square: the
+// children are lined up with hash maps, the order is found with a longest
+// increasing run, and only a small gap of unmatched children is paired by how
+// alike they are. The cancel signal is checked between every element and
+// every level.
+
+import type { ChangeCard, ElementPropertyChange, GroupId } from '../model/change.ts';
+import type { LocationOfKind, SvgPathStep } from '../model/location.ts';
+import type { SvgElement, SvgModel } from '../model/picture.ts';
+import { splitDeclarations } from '../readers/svg/clean.ts';
+import { normalizeText, onlyMinorDifferences, type CompareOptions } from './options.ts';
+import { diffWords } from './words.ts';
+
+/** The elements whose text is compared (decision 152). */
+const TEXT_TAGS = new Set(['text', 'tspan', 'textPath', 'title', 'desc', 'style']);
+
+/**
+ * The attributes that say where the element is on the canvas. A change in one
+ * of them is a move, not a change (decision 152).
+ */
+const PLACE_ATTRIBUTES = ['x', 'y', 'cx', 'cy', 'x1', 'y1', 'x2', 'y2', 'dx', 'dy', 'points'] as const;
+
+/** The order the place attributes are written in, so the same element always reads the same way. */
+const PLACE_ORDER = [...PLACE_ATTRIBUTES, 'transform'] as const;
+
+/**
+ * A gap of more than this many unmatched children is not paired by how alike
+ * the elements are: the work would grow with the square of the gap
+ * (decision 152).
+ */
+const SIMILARITY_LIMIT = 200;
+
+/** One element of the tree, with where it sits in the file. */
+interface Node {
+  readonly element: SvgElement;
+  /** The path from the root's children down to this element (SPEC section 5). */
+  readonly path: readonly SvgPathStep[];
+  /** The element's place among its parent's children, counted from 1. */
+  readonly childIndex: number;
+  /** Its place among the siblings with the same tag, counted from 1. */
+  readonly sameTagIndex: number;
+  /** Its index in the file, in reading order. */
+  readonly order: number;
+  readonly children: readonly Node[];
+  /** The name of its parent, as "g#logo": for "child 2 of g#logo". */
+  readonly parentName: string;
+}
+
+/** Two elements that are the same element, one in each file. */
+interface Pair {
+  readonly old: Node;
+  readonly new: Node;
+}
+
+/** One property of an element: its value, and where it came from. */
+interface Property {
+  readonly value: string;
+  readonly kind: 'attribute' | 'style' | 'geometry';
+}
+
+/** A namespace declaration: never compared (decision 152). */
+const isNamespace = (name: string): boolean => name === 'xmlns' || name.startsWith('xmlns:');
+
+/** The tree of one file's elements, with the places they sit in. */
+function buildTree(root: SvgElement): { readonly root: Node; readonly size: number } {
+  let size = 0;
+  const build = (
+    element: SvgElement, path: readonly SvgPathStep[], childIndex: number, sameTagIndex: number, parentName: string,
+  ): Node => {
+    const counts = new Map<string, number>();
+    for (const child of element.children) counts.set(child.tag, (counts.get(child.tag) ?? 0) + 1);
+    const seen = new Map<string, number>();
+    const children = element.children.map((child, at) => {
+      const index = (seen.get(child.tag) ?? 0) + 1;
+      seen.set(child.tag, index);
+      const step: SvgPathStep = {
+        tag: child.tag,
+        ...(child.id !== undefined ? { id: child.id } : {}),
+        ...(index > 1 ? { ordinal: index } : {}),
+      };
+      return build(child, [...path, step], at + 1, index, nameOfElement(element));
+    });
+    return { element, path, childIndex, sameTagIndex, order: size++, children, parentName };
+  };
+  const built = build(root, [], 0, 1, 'svg');
+  return { root: built, size };
+}
+
+/** Where an element is, in the SPEC section 5 form. */
+function locationOf(node: Node): LocationOfKind<'svgElement'> {
+  if (node.path.length) {
+    return { kind: 'svgElement', path: node.path as readonly [SvgPathStep, ...SvgPathStep[]] };
+  }
+  // The root of the file is written as "svg".
+  const root: SvgPathStep = { tag: node.element.tag, ...(node.element.id !== undefined ? { id: node.element.id } : {}) };
+  return { kind: 'svgElement', path: [root] };
+}
+
+/** The name of an element, as "g#logo": for "child 2 of g#logo". */
+function nameOfElement(element: SvgElement): string {
+  return element.id !== undefined ? `${element.tag}#${element.id}` : element.tag;
+}
+
+/** The attribute names of an element, without the id and the namespace declarations. */
+function attributeNames(element: SvgElement): string[] {
+  return Object.keys(element.attributes).filter((name) => name !== 'id' && !isNamespace(name));
+}
+
+/** The style declarations of an element, as "name: value" pairs. */
+function styleDeclarations(style: string | undefined): [string, string][] {
+  if (!style) return [];
+  const out: [string, string][] = [];
+  for (const part of splitDeclarations(style)) {
+    const at = part.indexOf(':');
+    if (at < 0) continue;
+    const name = part.slice(0, at).trim().toLowerCase();
+    const value = part.slice(at + 1).trim();
+    if (name && value) out.push([name, value]);
+  }
+  return out;
+}
+
+/**
+ * The translate() of a transform, as its numbers. The translate is the place
+ * of the element; the rest of the transform is an ordinary change
+ * (decision 152).
+ */
+function translateOf(transform: string): number[] {
+  const out: number[] = [];
+  for (const match of transform.matchAll(/translate\s*\(([^)]*)\)/gi)) {
+    const parts = match[1]!.split(/[\s,]+/).filter((part) => part.length).map(Number);
+    if (!parts.length || !parts.every((n) => Number.isFinite(n))) continue;
+    out.push(parts[0]!);
+    out.push(parts.length > 1 ? parts[1]! : 0);
+  }
+  return out;
+}
+
+/** The transform without its translate: what is left of it is an ordinary change. */
+function transformRest(transform: string): string {
+  return transform.replace(/translate\s*\([^)]*\)/gi, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The properties of an element: its attributes and its style declarations read
+ * as one list, the style over the attributes (as in SVG, where the style
+ * attribute wins over a presentation attribute). The place attributes are not
+ * in the list: a change in one of them is a move (decision 152).
+ */
+function propertiesOf(element: SvgElement): Map<string, Property> {
+  const out = new Map<string, Property>();
+  for (const [name, value] of Object.entries(element.attributes)) {
+    if (name === 'id' || name === 'style' || isNamespace(name)) continue;
+    if ((PLACE_ATTRIBUTES as readonly string[]).includes(name)) continue;
+    if (name === 'transform') {
+      const rest = transformRest(value);
+      if (rest) out.set(name, { value: rest, kind: 'attribute' });
+      continue;
+    }
+    out.set(name, { value, kind: 'attribute' });
+  }
+  for (const [name, value] of styleDeclarations(element.attributes['style'])) {
+    out.set(name, { value, kind: 'style' });
+  }
+  return out;
+}
+
+/**
+ * The key two elements are matched by when their content is exactly the same.
+ * The attributes are sorted, so the order they are written in is not part of
+ * the key, and the id is left out, because the id is matched by the id step.
+ */
+function contentKey(node: Node): string {
+  const element = node.element;
+  const attributes = Object.entries(element.attributes)
+    .filter(([name]) => name !== 'id' && !isNamespace(name))
+    .map(([name, value]) => `${name}=${value}`)
+    .sort()
+    .join('&');
+  return `${element.tag}|${attributes}|${element.text ?? ''}`;
+}
+
+/** The key two elements are matched by when they sit in the same place in the file. */
+function pathKey(node: Node): string {
+  return `${node.element.tag}#${node.sameTagIndex}`;
+}
+
+/**
+ * How alike two elements are, for the last matching step. The score is the
+ * number of attributes they name the same; zero when they are not alike
+ * enough, or when their tags differ (elements of a different tag are never
+ * paired, decision 152).
+ */
+function similarity(from: Node, to: Node): number {
+  if (from.element.tag !== to.element.tag) return 0;
+  const a = attributeNames(from.element);
+  const b = new Set(attributeNames(to.element));
+  if (!a.length && !b.size) return 1;
+  const smaller = Math.min(a.length, b.size);
+  let common = 0;
+  for (const name of a) if (b.has(name)) common++;
+  return common >= Math.ceil(smaller / 2) ? common : 0;
+}
+
+/** Pairs the elements that share a key, in the order they appear. */
+function pairByKey(
+  oldKids: readonly Node[], newKids: readonly Node[], freeOld: Set<Node>, freeNew: Set<Node>,
+  pairs: Pair[], keyOf: (node: Node) => string | undefined,
+): void {
+  const groups = new Map<string, Node[]>();
+  for (const node of newKids) {
+    if (!freeNew.has(node)) continue;
+    const key = keyOf(node);
+    if (key === undefined) continue;
+    const list = groups.get(key);
+    if (list) list.push(node);
+    else groups.set(key, [node]);
+  }
+  const used = new Map<string, number>();
+  for (const node of oldKids) {
+    if (!freeOld.has(node)) continue;
+    const key = keyOf(node);
+    if (key === undefined) continue;
+    const list = groups.get(key);
+    if (!list) continue;
+    const at = used.get(key) ?? 0;
+    if (at >= list.length) continue;
+    used.set(key, at + 1);
+    const to = list[at]!;
+    freeOld.delete(node);
+    freeNew.delete(to);
+    pairs.push({ old: node, new: to });
+  }
+}
+
+/**
+ * The pairs that keep their order in the file: the longest run of pairs whose
+ * new places rise. The pairs that break the run are the ones that moved in
+ * the file (decision 152). When two runs are the same length, the one that
+ * starts earliest is taken, as the document comparer does.
+ */
+function pairsInPlace(pairs: readonly Pair[]): Set<Pair> {
+  const sorted = [...pairs].sort((a, b) => a.old.order - b.old.order);
+  const inPlace = new Set<Pair>();
+  if (!sorted.length) return inPlace;
+  const tails: number[] = [];
+  const tailAt: number[] = [];
+  const previous: number[] = [];
+  const length: number[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const value = sorted[i]!.new.order;
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (tails[mid]! < value) lo = mid + 1;
+      else hi = mid;
+    }
+    tails[lo] = value;
+    tailAt[lo] = i;
+    previous[i] = lo > 0 ? tailAt[lo - 1]! : -1;
+    length[i] = lo + 1;
+  }
+  const longest = Math.max(...length);
+  let end = 0;
+  while (length[end] !== longest) end++;
+  for (let i = end; i >= 0; i = previous[i]!) {
+    inPlace.add(sorted[i]!);
+    if (previous[i]! < 0) break;
+  }
+  return inPlace;
+}
+
+/** What one level of the tree holds: the pairs, and the elements left over. */
+interface Level {
+  readonly pairs: Pair[];
+  /** The elements only the old file has, with the place they are shown at. */
+  readonly removed: { readonly node: Node; readonly order: number }[];
+  readonly added: Node[];
+}
+
+/**
+ * Matches the children of two elements that are the same element. The steps
+ * are the ones decision 152 names: id, exact content, place in the file, and
+ * last how alike the leftovers are.
+ */
+function matchLevel(oldKids: readonly Node[], newKids: readonly Node[], checkCancel: () => void): Level {
+  checkCancel();
+  const freeOld = new Set(oldKids);
+  const freeNew = new Set(newKids);
+  const pairs: Pair[] = [];
+  pairByKey(oldKids, newKids, freeOld, freeNew, pairs, (node) => node.element.id);
+  pairByKey(oldKids, newKids, freeOld, freeNew, pairs, contentKey);
+  pairByKey(oldKids, newKids, freeOld, freeNew, pairs, pathKey);
+
+  // The leftovers are paired by how alike they are, gap by gap: the gap
+  // between two matched elements on one side is the gap between the same two
+  // on the other side, so an element inserted before an unchanged sibling
+  // never takes its place.
+  const byOld = [...pairs].sort((a, b) => a.old.order - b.old.order);
+  const byNew = [...pairs].sort((a, b) => a.new.order - b.new.order);
+  const gapsOld: Node[][] = [];
+  const gapsNew: Node[][] = [];
+  let oldAt = 0;
+  let newAt = 0;
+  for (let k = 0; k <= byOld.length; k++) {
+    const oldEnd = k < byOld.length ? byOld[k]!.old.order : Infinity;
+    const newEnd = k < byNew.length ? byNew[k]!.new.order : Infinity;
+    const oldGap: Node[] = [];
+    while (oldAt < oldKids.length && oldKids[oldAt]!.order < oldEnd) {
+      const node = oldKids[oldAt]!;
+      if (freeOld.has(node)) oldGap.push(node);
+      oldAt++;
+    }
+    const newGap: Node[] = [];
+    while (newAt < newKids.length && newKids[newAt]!.order < newEnd) {
+      const node = newKids[newAt]!;
+      if (freeNew.has(node)) newGap.push(node);
+      newAt++;
+    }
+    gapsOld.push(oldGap);
+    gapsNew.push(newGap);
+  }
+  for (let k = 0; k < gapsOld.length; k++) {
+    const oldGap = gapsOld[k]!;
+    const newGap = gapsNew[k]!;
+    if (!oldGap.length || !newGap.length) continue;
+    if (oldGap.length > SIMILARITY_LIMIT || newGap.length > SIMILARITY_LIMIT) continue;
+    const free = new Set(newGap);
+    for (const from of oldGap) {
+      let best: Node | undefined;
+      let bestScore = 0;
+      for (const to of newGap) {
+        if (!free.has(to)) continue;
+        const score = similarity(from, to);
+        if (score > bestScore) {
+          best = to;
+          bestScore = score;
+        }
+      }
+      if (!best) continue;
+      free.delete(best);
+      freeOld.delete(from);
+      freeNew.delete(best);
+      pairs.push({ old: from, new: best });
+    }
+  }
+
+  const removed: { node: Node; order: number }[] = [];
+  const sorted = [...pairs].sort((a, b) => a.old.order - b.old.order);
+  let at = 0;
+  for (const node of oldKids) {
+    if (!freeOld.has(node)) continue;
+    // An element only the old file has is shown where it was: just before the
+    // element that follows it in the old file.
+    while (at < sorted.length && sorted[at]!.old.order <= node.order) at++;
+    const next = sorted[at];
+    removed.push({ node, order: (next ? next.new.order : Infinity) - 0.5 });
+  }
+  const added = newKids.filter((node) => freeNew.has(node));
+  return { pairs, removed, added };
+}
+
+/** An element as the file writes it: its start tag with its attributes, and its own text. */
+function writtenOut(element: SvgElement): string {
+  const attributes = Object.entries(element.attributes)
+    .filter(([name]) => !isNamespace(name))
+    .map(([name, value]) => ` ${name}="${value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')}"`)
+    .join('');
+  const text = element.text ?? '';
+  if (!text) return `<${element.tag}${attributes}/>`;
+  return `<${element.tag}${attributes}>${text}</${element.tag}>`;
+}
+
+/** The place of an element on the canvas: the position attributes, and the translate of a transform. */
+interface Place {
+  readonly attributes: ReadonlyMap<string, string>;
+  readonly translate: readonly number[];
+}
+
+function placeOf(element: SvgElement): Place {
+  const attributes = new Map<string, string>();
+  for (const name of PLACE_ATTRIBUTES) {
+    const value = element.attributes[name];
+    if (value !== undefined) attributes.set(name, value);
+  }
+  const transform = element.attributes['transform'];
+  return { attributes, translate: transform === undefined ? [] : translateOf(transform) };
+}
+
+/** Whether two elements sit in the same place on the canvas. */
+function samePlace(a: Place, b: Place): boolean {
+  if (a.attributes.size !== b.attributes.size) return false;
+  for (const [name, value] of a.attributes) if (b.attributes.get(name) !== value) return false;
+  return a.translate.length === b.translate.length && a.translate.every((n, k) => n === b.translate[k]);
+}
+
+/** The place of an element, as the card shows it: "cx=300 cy=80". */
+function placeValue(place: Place): string {
+  const parts: string[] = [];
+  for (const name of PLACE_ORDER) {
+    if (name === 'transform') {
+      if (place.translate.length) parts.push(`transform=translate(${place.translate.join(',')})`);
+      continue;
+    }
+    const value = place.attributes.get(name);
+    if (value !== undefined) parts.push(`${name}=${value}`);
+  }
+  return parts.join(' ');
+}
+
+/** The properties that differ between two elements, in the order the old element writes them. */
+function changedProperties(oldMap: Map<string, Property>, newMap: Map<string, Property>): ElementPropertyChange[] {
+  const out: ElementPropertyChange[] = [];
+  for (const [name, before] of oldMap) {
+    const after = newMap.get(name);
+    if (after && after.value === before.value) continue;
+    out.push({
+      kind: after ? after.kind : before.kind,
+      name,
+      ...(before ? { oldValue: before.value } : {}),
+      ...(after ? { newValue: after.value } : {}),
+    });
+  }
+  for (const [name, after] of newMap) {
+    if (oldMap.has(name)) continue;
+    out.push({ kind: after.kind, name, newValue: after.value });
+  }
+  return out;
+}
+
+/** The text of an element, as the file shows it. */
+function textOf(element: SvgElement): string {
+  // The reader already made the runs of whitespace one space; the text of a
+  // style element is CSS, which is compared the same way.
+  return (element.text ?? '').replace(/\s+/g, ' ').trim();
+}
+
+/** One card, with the place it is shown at. */
+interface Found {
+  readonly order: number;
+  readonly card: ChangeCard;
+}
+
+/**
+ * Compares two SVGs and returns the change cards (SPEC 3.9). The result is in
+ * reading order: the changes of an element, then the changes inside it.
+ */
+export function compareSvg(
+  oldSvg: SvgModel, newSvg: SvgModel, options: CompareOptions = {}, checkCancel: () => void = () => {},
+): ChangeCard[] {
+  const oldTree = buildTree(oldSvg.root);
+  const newTree = buildTree(newSvg.root);
+  const found: Found[] = [];
+  let groups = 0;
+
+  const push = (order: number, card: ChangeCard): void => {
+    found.push({ order, card });
+  };
+
+  /** Compares two elements that are the same element. */
+  const compare = (from: Node, to: Node, movedInFile: boolean): void => {
+    checkCancel();
+    const oldProperties = propertiesOf(from.element);
+    const newProperties = propertiesOf(to.element);
+    const changed = changedProperties(oldProperties, newProperties);
+    const oldPlace = placeOf(from.element);
+    const newPlace = placeOf(to.element);
+    const movedOnCanvas = !samePlace(oldPlace, newPlace);
+    const oldText = textOf(from.element);
+    const newText = textOf(to.element);
+    const textChanged = TEXT_TAGS.has(to.element.tag)
+      && normalizeText(oldText, options) !== normalizeText(newText, options);
+    const cards: ChangeCard[] = [];
+
+    if (movedInFile) {
+      cards.push({
+        type: 'Modified', label: 'Element moved', contentType: 'SVG element', significance: 'Major',
+        location: locationOf(to), oldLocation: locationOf(from),
+        oldValue: `child ${from.childIndex} of ${from.parentName}`,
+        newValue: `child ${to.childIndex} of ${to.parentName}`,
+      });
+    }
+    if (movedOnCanvas) {
+      cards.push({
+        type: 'Modified', label: 'Element moved', contentType: 'SVG element', significance: 'Major',
+        location: locationOf(to), oldLocation: locationOf(from),
+        oldValue: placeValue(oldPlace), newValue: placeValue(newPlace),
+      });
+    }
+    if (changed.length) {
+      const first = changed[0]!;
+      const list: readonly [ElementPropertyChange, ...ElementPropertyChange[]] = [first, ...changed.slice(1)];
+      cards.push({
+        type: 'Modified', label: 'Element changed', contentType: 'SVG element', significance: 'Major',
+        location: locationOf(to),
+        ...(first.oldValue !== undefined ? { oldValue: first.oldValue } : {}),
+        ...(first.newValue !== undefined ? { newValue: first.newValue } : {}),
+        detail: { changed: list },
+      });
+    }
+    if (textChanged) {
+      cards.push({
+        type: 'Modified', label: 'Text changed', contentType: 'Text',
+        significance: onlyMinorDifferences(oldText, newText) ? 'Minor' : 'Major',
+        location: locationOf(to), oldValue: oldText, newValue: newText,
+        detail: { words: diffWords(oldText, newText, options) },
+      });
+    }
+    // Two cards about the same element show as one line in the change list.
+    const group = cards.length > 1 ? `svg-${++groups}` as GroupId : undefined;
+    for (const card of cards) push(to.order, group ? { ...card, group } as ChangeCard : card);
+
+    // The children.
+    const level = matchLevel(from.children, to.children, checkCancel);
+    const inPlace = pairsInPlace(level.pairs);
+    for (const pair of level.pairs) compare(pair.old, pair.new, !inPlace.has(pair));
+    // An element only the old file has is shown where it was.
+    for (const { node, order } of level.removed) {
+      push(order, {
+        type: 'Removed', label: 'Element removed', contentType: 'SVG element', significance: 'Major',
+        location: locationOf(node), oldValue: writtenOut(node.element),
+      });
+    }
+    for (const node of level.added) {
+      push(node.order, {
+        type: 'Added', label: 'Element added', contentType: 'SVG element', significance: 'Major',
+        location: locationOf(node), newValue: writtenOut(node.element),
+      });
+    }
+  };
+
+  compare(oldTree.root, newTree.root, false);
+  return found.sort((a, b) => a.order - b.order).map((f) => f.card);
+}

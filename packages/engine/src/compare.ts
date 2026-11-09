@@ -24,6 +24,7 @@ import { compareSectionLayout } from './compare/sectionLayout.ts';
 import { compareHeadersFooters } from './compare/headers.ts';
 import { compareDocImages, PictureRefusal } from './compare/docImages.ts';
 import { comparePictureFacts } from './compare/picture.ts';
+import { compareSvg } from './compare/svg.ts';
 import { compareImagePixels, regroupImagePixels } from './compare/image.ts';
 import type { PictureComparison } from './compare/pictures/compare.ts';
 import type { CompareOptions } from './compare/options.ts';
@@ -246,7 +247,7 @@ async function run(
     return { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet };
   }
   if (isRaster(intake.old) && isRaster(intake.new)) return runImages(oldFile, newFile, intake.old, intake.new, options, hooks, progress);
-  if (intake.old === 'svg' && intake.new === 'svg') return runSvg(oldFile, newFile);
+  if (intake.old === 'svg' && intake.new === 'svg') return runSvg(oldFile, newFile, options, hooks);
   const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal);
   if (oldDoc.kind === 'refused') return oldDoc;
   const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal);
@@ -347,12 +348,13 @@ function byPage(story: readonly ChangeCard[], images: readonly ChangeCard[]): Ch
 }
 
 /**
- * An SVG pair (Stage 6 Part I): both files are read and cleaned, but nothing
- * is compared yet. Part J compares the insides of the files (SVG-2) and Part K
- * the pictures (SVG-3); until then the result carries the files' details and
- * no cards. A file that cannot be opened safely is refused with its message.
+ * An SVG pair (Stage 6 Part J): both files are read and cleaned, and the
+ * insides of the two files are compared (SVG-2, decision 152): Element added,
+ * removed, changed and moved, and Text changed. Part K compares the pictures
+ * (SVG-3); until then the result carries the source changes only. A file that
+ * cannot be opened safely is refused with its message.
  */
-function runSvg(oldFile: InputFile, newFile: InputFile): ComparisonOutcome {
+function runSvg(oldFile: InputFile, newFile: InputFile, options: CompareOptions, hooks: CompareHooks): ComparisonOutcome {
   const read = (file: InputFile, side: 'old' | 'new'): SvgModel | Refusal => {
     try {
       return readSvg(file.bytes, file.name);
@@ -365,9 +367,13 @@ function runSvg(oldFile: InputFile, newFile: InputFile): ComparisonOutcome {
   if (oldSvg.kind === 'refused') return oldSvg;
   const newSvg = read(newFile, 'new');
   if (newSvg.kind === 'refused') return newSvg;
-  const notices: NoticeMessage[] = sameBytes(oldFile.bytes, newFile.bytes) ? [MESSAGES.identical] : [];
+  const identical = sameBytes(oldFile.bytes, newFile.bytes);
+  const changes = identical ? [] : compareSvg(oldSvg, newSvg, options, () => hooks.signal?.throwIfAborted());
+  const notices: NoticeMessage[] = [];
+  if (identical) notices.push(MESSAGES.identical);
+  else if (changes.length === 0) notices.push(MESSAGES.noDifferences);
   return {
-    kind: 'result', changes: [],
+    kind: 'result', changes,
     fileDetails: { old: oldSvg.details, new: newSvg.details },
     notices,
   };

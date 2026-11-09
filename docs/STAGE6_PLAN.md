@@ -1,6 +1,6 @@
 # Stage 6 plan: reuse the eyes (PDF pages, Word pictures and layout, SVG)
 
-**State (2026-11-09): Part I is merged to master (298eaf5) (SVG cleaning and reading, `review-shots/s6i.md`, SPEC decision 151). Part J (SVG inside the file) is in progress on branch `claude/s6-part-j`: the element tree is compared (Element added, removed, changed, moved and Text changed, SPEC 3.9), the source side of `svg-01` to `svg-05` scored, and SVG stays in `NOT_BUILT_YET` until Part K. Before: Part H is merged to master (a817061) (Word structural layout, `review-shots/s6h.md`, SPEC decision 150). Part I was built on branch `claude/s6-part-i` (`review-shots/s6i.md`, SPEC decision 151): the cleaner (an allow-list of elements and attributes, no scripts, no outside references), the reader, the shared XML rules, `unsafe-04` scored and `unsafe-11` and `unsafe-13` scored; `unsafe-10` and `unsafe-12` wait for Part K. Before: Part F is merged to master (549ff0c), Part G is merged to master (caab32f) (Word pictures, `review-shots/s6g.md`, SPEC decision 149). Part H built on branch `claude/s6-part-h` (`review-shots/s6h.md`, SPEC decision 150): a section's page orientation and size as Page layout changed at "Section N". Before: Part F built on branch `claude/s6-part-f` (`review-shots/s6f.md`, SPEC decision 148): the five picture views for one PDF page at a time beside Side by Side and Redline, one tab row, a page picker, pages drawn at 150 dpi in the comparison worker from the Files on request, cards that jump to their page and box; the owner chose all six design options on 2026-11-06. Part G not started. Before (2026-11-05): Part E built on branch `claude/s6-part-e` (`review-shots/s6e.md`, SPEC decision 147): PDF Page layout changed, the pictures-and-layout notice removed, early page cards, the Chromium measurements; `pdf-07` and the new `pdf-20` scored. Before: Part D built on branch `claude/s6-part-d` (`review-shots/s6d.md`, SPEC decision 146): PDF Image added, removed, changed, moved and resized; `pdf-06` scored. Earlier state (2026-11-02): Part C1 signed off; Part C2 started (`review-shots/s6c2.md`): Step 0 done (the page reading takes Blobs, the large-image rule samples three pages, the measurements of SPEC decisions 144 and 145 replaced), the pairing module built and unit-tested, its wiring into the comparison waiting for the owner (two open points in the report). Part B and B2 done. Plan written in Stage 6 Part A (`review-shots/s6a.md`). The owner approved the 8 decisions of section 6 on 2026-10-29, with the amendments recorded there. The Part B spike (`review-shots/s6b.md`) confirmed decision 1; Part B2 (`review-shots/s6b2.md`) made the host send the security policy as an HTTP header and recorded SPEC Stage 6 decisions 131 to 141. Part C0 (`review-shots/s6c0.md`, measurement only) found where the time goes on scanned PDFs; its results are SPEC Stage 6 decisions 142 to 145 (2026-10-31). Part C is split: C1 is the page-reading service, C2 the pairing and the page cards.**
+**State (2026-11-09): Part I is merged to master (298eaf5) (SVG cleaning and reading, `review-shots/s6i.md`, SPEC decision 151). Part J (SVG inside the file) is built on branch `claude/s6-part-j` (`review-shots/s6j.md`, SPEC decision 152), waiting for sign-off: the element tree is compared (Element added, removed, changed, moved and Text changed, SPEC 3.9), the source side of `svg-01` to `svg-05` and the two new pairs `svg-06-reformatted` and `svg-07-style-vs-attribute` are scored, and SVG stays in `NOT_BUILT_YET` until Part K. Before: Part H is merged to master (a817061) (Word structural layout, `review-shots/s6h.md`, SPEC decision 150). Part I was built on branch `claude/s6-part-i` (`review-shots/s6i.md`, SPEC decision 151): the cleaner (an allow-list of elements and attributes, no scripts, no outside references), the reader, the shared XML rules, `unsafe-04` scored and `unsafe-11` and `unsafe-13` scored; `unsafe-10` and `unsafe-12` wait for Part K. Before: Part F is merged to master (549ff0c), Part G is merged to master (caab32f) (Word pictures, `review-shots/s6g.md`, SPEC decision 149). Part H built on branch `claude/s6-part-h` (`review-shots/s6h.md`, SPEC decision 150): a section's page orientation and size as Page layout changed at "Section N". Before: Part F built on branch `claude/s6-part-f` (`review-shots/s6f.md`, SPEC decision 148): the five picture views for one PDF page at a time beside Side by Side and Redline, one tab row, a page picker, pages drawn at 150 dpi in the comparison worker from the Files on request, cards that jump to their page and box; the owner chose all six design options on 2026-11-06. Part G not started. Before (2026-11-05): Part E built on branch `claude/s6-part-e` (`review-shots/s6e.md`, SPEC decision 147): PDF Page layout changed, the pictures-and-layout notice removed, early page cards, the Chromium measurements; `pdf-07` and the new `pdf-20` scored. Before: Part D built on branch `claude/s6-part-d` (`review-shots/s6d.md`, SPEC decision 146): PDF Image added, removed, changed, moved and resized; `pdf-06` scored. Earlier state (2026-11-02): Part C1 signed off; Part C2 started (`review-shots/s6c2.md`): Step 0 done (the page reading takes Blobs, the large-image rule samples three pages, the measurements of SPEC decisions 144 and 145 replaced), the pairing module built and unit-tested, its wiring into the comparison waiting for the owner (two open points in the report). Part B and B2 done. Plan written in Stage 6 Part A (`review-shots/s6a.md`). The owner approved the 8 decisions of section 6 on 2026-10-29, with the amendments recorded there. The Part B spike (`review-shots/s6b.md`) confirmed decision 1; Part B2 (`review-shots/s6b2.md`) made the host send the security policy as an HTTP header and recorded SPEC Stage 6 decisions 131 to 141. Part C0 (`review-shots/s6c0.md`, measurement only) found where the time goes on scanned PDFs; its results are SPEC Stage 6 decisions 142 to 145 (2026-10-31). Part C is split: C1 is the page-reading service, C2 the pairing and the page cards.**
 
 This plan follows `docs/ROADMAP.md` Stage 6 and the SPEC. It changes no SPEC
 decision. Where it needs one, the question is in section 6. Anything I think
@@ -683,6 +683,36 @@ by matching elements (id first, then path of tag and position, then content).
 
 **Done when:** the source side of `svg-01` to `svg-05` at 0 / 0.
 
+**Built (2026-11-09, SPEC decision 152):** as planned, with the owner's
+fifteen design answers (all the recommended options, 2026-11-09) and the
+matching order the owner refined and approved afterwards. The comparer is a
+new `compare/svg.ts`: the two cleaned trees are compared element by element.
+Elements are matched by id, then by their exact content, then by their place
+in the file, and last by how alike they are (never two elements of a
+different tag). **The plan puts path before content; the built order matches
+exact content before path, because an element inserted before an unchanged
+sibling would otherwise give a false Element changed plus a wrong Element
+added.** The owner approved that reading; decision 152 (b) says it plainly.
+The cards are the five of SPEC 3.9: Element added, Element removed, Element
+changed (naming every property that differs, the attributes and the style
+declarations read as one list, so `fill="red"` against `style="fill:red"` is
+not a change, decision 138), Element moved (on the canvas: "cx=300 cy=80" to
+"cx=300 cy=160"; in the file: "child 2 of g#logo" to "child 4 of g#logo") and
+Text changed. A whole group is one card, its children are not listed again.
+The elements are compared by their local name and the namespace declarations
+are never compared. The root `svg` is compared like any other element, at
+"svg". The work grows with the number of elements and not with its square
+(hash maps and a longest increasing run, never a table over all the pairs), a
+gap of more than 200 unmatched children is not paired by similarity, and the
+cancel signal is checked between every element and every level. Measured: two
+files of 100,000 elements are read in about 1.9 s each and compared in about
+1.5 s. `model/location.ts` already wrote the `g#logo › rect#badge` form (and
+the `path (2nd)` of SPEC section 5), so it was not changed. The source side
+of `svg-01` to `svg-05` and the two new pairs `svg-06-reformatted` and
+`svg-07-style-vs-attribute` are scored; the picture side waits for Part K.
+SVG stays in `NOT_BUILT_YET`, so the site does not offer it. Engine tests in
+`compare/svg.test.ts` (25 tests).
+
 **Model: Opus.**
 
 ### Part K: SVG as a picture, the source view, and SVG on the site
@@ -710,7 +740,7 @@ formats on the production site, browser check passes.
 
 ## 5. New answer-key pairs needed
 
-Listed: 29 pairs. Created in Part C2 (2026-11-04) and scored: `pdf-12`, `pdf-13`, `pdf-14`, `pdf-15`, `pdf-21` and `pdf-23`; added in Part C2 round 2 and scored from round 3 (decision 76 joining, 2026-11-05): `pdf-24` and `pdf-25`; created in Part D (2026-11-05) and scored: `pdf-16`, `pdf-17`, `pdf-18`, `pdf-19` and `pdf-22` (SPEC decision 146); created in Part E: `pdf-20`; created in Part G (2026-11-06) and scored: `docx-11` to `docx-14` (SPEC decision 149); created in Part H (2026-11-06) and scored: `docx-15-orientation`, `docx-16-page-size`, `docx-17-layout-reordered` and `docx-18-layout-invalid` (SPEC decision 150), and `docx-19-page-size-not-set` added in the Part H follow-up (2026-11-07); created in Part I (2026-11-09): `unsafe-10-svg-external-reference`, `unsafe-11-svg-entity-bomb`, `unsafe-12-svg-huge-canvas` and `unsafe-13-svg-foreign-object` (SPEC decision 151), of which `unsafe-11` and `unsafe-13` are scored; the SVG pairs (`svg-01` to `svg-05`) are made but not scored yet. Synthetic (generated by
+Listed: 31 pairs. Created in Part C2 (2026-11-04) and scored: `pdf-12`, `pdf-13`, `pdf-14`, `pdf-15`, `pdf-21` and `pdf-23`; added in Part C2 round 2 and scored from round 3 (decision 76 joining, 2026-11-05): `pdf-24` and `pdf-25`; created in Part D (2026-11-05) and scored: `pdf-16`, `pdf-17`, `pdf-18`, `pdf-19` and `pdf-22` (SPEC decision 146); created in Part E: `pdf-20`; created in Part G (2026-11-06) and scored: `docx-11` to `docx-14` (SPEC decision 149); created in Part H (2026-11-06) and scored: `docx-15-orientation`, `docx-16-page-size`, `docx-17-layout-reordered` and `docx-18-layout-invalid` (SPEC decision 150), and `docx-19-page-size-not-set` added in the Part H follow-up (2026-11-07); created in Part I (2026-11-09): `unsafe-10-svg-external-reference`, `unsafe-11-svg-entity-bomb`, `unsafe-12-svg-huge-canvas` and `unsafe-13-svg-foreign-object` (SPEC decision 151), of which `unsafe-11` and `unsafe-13` are scored; created in Part J (2026-11-09): `svg-06-reformatted` and `svg-07-style-vs-attribute` (SPEC decision 152), both made and scored; the source side of the SVG pairs (`svg-01` to `svg-05`) is scored in Part J and their picture side waits for Part K. Synthetic (generated by
 `tools/answer-key/generate.py`) or CC0; no people. Each is counted in
 `index.json` and the pair-count wording updated when it is made.
 
@@ -739,8 +769,8 @@ Listed: 29 pairs. Created in Part C2 (2026-11-04) and scored: `pdf-12`, `pdf-13`
 | `docx-17-layout-reordered` | Same landscape layout, XML order and w:orient written two ways | Nothing (leave-alone) | H |
 | `docx-18-layout-invalid` | Negative and absurd w:pgSz / w:pgMar in both files | Nothing (leave-alone), no crash | H |
 | `docx-19-page-size-not-set` | Only one file sets w:pgSz | Page layout changed, Section 1, "A4 Portrait → not set" | H |
-| `svg-06-reformatted` | Whitespace, attribute order, quotes changed | Nothing in the source, `pictureAreas: []` (leave-alone) | J |
-| `svg-07-style-vs-attribute` | `fill="red"` becomes `style="fill:red"` | Per decision 8 (recommended: nothing) | J |
+| `svg-06-reformatted` | Whitespace, attribute order, quotes changed | Nothing in the source, `pictureAreas: []` (leave-alone). Made and scored in Part J | J |
+| `svg-07-style-vs-attribute` | `fill="red"` becomes `style="fill:red"` | Per decision 8 (recommended: nothing). Made and scored in Part J | J |
 | `unsafe-10-svg-external-reference` | `<image href="https://...">` and `<use href="other.svg#a">` | Stripped, drawn, no network request, no change | I (drawn in K) |
 | `unsafe-11-svg-entity-bomb` | A DOCTYPE with nested entities | "This file couldn't be opened safely, so DiffDoc stopped." | I (scored) |
 | `unsafe-12-svg-huge-canvas` | `width="100000" height="100000"` | Drawn at the capped size of decision 8 | I (drawn in K) |

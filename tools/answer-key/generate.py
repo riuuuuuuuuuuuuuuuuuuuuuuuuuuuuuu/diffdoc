@@ -1559,6 +1559,37 @@ def gen_svg():
          notes=["circle#dot moves 80 px down the canvas. Its place in the file is unchanged."],
          decisions=["OQ-14"])
 
+    # The same drawing written another way (Stage 6 Part J, SPEC decision 152).
+    reformatted = (
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300' width='400' height='300'>\n"
+        "<rect id='background' y='0' x='0' height='300' width='400' fill='#ffffff'/>\n"
+        "<g id='logo'>\n"
+        "  <rect id='badge' y='40' x='40' height='80' width='120' fill='#1e6fd9'/>\n"
+        "  <circle id='dot' cy='80' cx='300' r='40' fill='#e0a100'/>\n"
+        "  <path fill='#2e9e5b' d='M 40 200 L 120 260 L 40 260 Z'/>\n"
+        "  <path fill='#9b3fb5' d='M 160 200 L 240 260 L 160 260 Z'/>\n"
+        "</g>\n"
+        "<text id='caption' y='250' x='260' font-size='24' font-family='sans-serif' "
+        "fill='#222222'>Version 1</text>\n"
+        "</svg>\n").encode()
+    emit("svg-06-reformatted", cat, "Reformatted, same drawing", "Written differently",
+         "leave-alone", ("old.svg", base), ("new.svg", reformatted),
+         {"changes": [], "pictureAreas": []},
+         notes=["The same drawing written another way: the attributes in another order, "
+                "single quotes, another indentation. Nothing changed inside the file, and "
+                "the picture says the same (SPEC 3.9)."],
+         decisions=["Stage 6 decision 152"])
+
+    # A style property against the attribute it replaces (SPEC decision 138).
+    styled = svg(badge="red").replace(b'fill="red"', b'style="fill:red"')
+    emit("svg-07-style-vs-attribute", cat, "Style against attribute", "Styles",
+         "leave-alone", ("old.svg", svg(badge="red")), ("new.svg", styled),
+         {"changes": [], "pictureAreas": []},
+         notes=["rect#badge draws itself with fill=\"red\" in the old file and with "
+                "style=\"fill:red\" in the new one. A style property equal to the attribute "
+                "it replaces is not a change (decision 138)."],
+         decisions=["Stage 6 decision 138"])
+
 
 def gen_svg_safety():
     """The SVG safety pairs (Stage 6 Part I, docs/STAGE6_PLAN.md section 5)."""
@@ -2395,7 +2426,7 @@ def main():
     gen_images_real()
     gen_word_pictures()
     gen_word_layout()
-    assert len(INDEX) == 102, len(INDEX)
+    assert len(INDEX) == 104, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

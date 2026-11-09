@@ -1,9 +1,9 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 102,
+  "pairCount": 104,
   "kinds": {
     "find-it": 71,
-    "leave-alone": 18,
+    "leave-alone": 20,
     "safety": 13
   },
   "pairs": [
@@ -606,6 +606,26 @@
       "new": "pairs/svg-05-shape-moved/new.svg",
       "expected": "pairs/svg-05-shape-moved/expected.json",
       "changeCount": 1
+    },
+    {
+      "id": "svg-06-reformatted",
+      "category": "SVG",
+      "specRow": "Reformatted, same drawing",
+      "kind": "leave-alone",
+      "old": "pairs/svg-06-reformatted/old.svg",
+      "new": "pairs/svg-06-reformatted/new.svg",
+      "expected": "pairs/svg-06-reformatted/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "svg-07-style-vs-attribute",
+      "category": "SVG",
+      "specRow": "Style against attribute",
+      "kind": "leave-alone",
+      "old": "pairs/svg-07-style-vs-attribute/old.svg",
+      "new": "pairs/svg-07-style-vs-attribute/new.svg",
+      "expected": "pairs/svg-07-style-vs-attribute/expected.json",
+      "changeCount": 0
     },
     {
       "id": "unsafe-10-svg-external-reference",

@@ -5,7 +5,7 @@
 import { changedWords, formatLocation, summarize } from '../packages/engine/src/index.ts';
 
 /** Fields the eval knows how to check. Any other field in expected.json counts as a mismatch. */
-const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'text', 'oldStyle', 'newStyle', 'cells', 'runsThroughout', 'box', 'dx', 'dy', 'percent', 'degrees', 'direction'];
+const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue', 'newValue', 'wordsRemoved', 'wordsAdded', 'markers', 'property', 'text', 'oldStyle', 'newStyle', 'cells', 'runsThroughout', 'box', 'dx', 'dy', 'percent', 'degrees', 'direction', 'attribute'];
 /** Fields that only name things for the reader of expected.json (img-02's `shape`). Never checked. */
 const FOR_READERS = ['shape'];
 const IDENTITY = ['label', 'location'];
@@ -62,6 +62,8 @@ export function describe(card) {
     out.wordsAdded = changedWords(card.detail.words, 'added');
   }
   if (card.detail?.property) out.property = card.detail.property;
+  // An Element changed card names the properties that changed (SPEC 3.9).
+  if (card.label === 'Element changed') out.attribute = card.detail.changed.map((c) => c.name).join(', ');
   if (card.label === 'Formatting changed') out.text = card.detail.text;
   if (card.detail?.oldStyle) { out.oldStyle = card.detail.oldStyle; out.newStyle = card.detail.newStyle; }
   if (card.label === 'Table row changed') out.cells = card.detail.cells;
