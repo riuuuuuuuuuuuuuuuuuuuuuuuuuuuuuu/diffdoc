@@ -5,11 +5,10 @@
 // does not have. The text is the cleaned text, never the user's file, so no script runs
 // and nothing is fetched (the security policy allows blob: images).
 //
-// White is behind the transparent parts, so two drawings are compared the same way the
+// White is behind the transparent parts, so two drawings are compared the way the
 // picture engine compares two pictures.
 
-import { MESSAGES, type AreaCard, type PictureDraw, type Raster, type Size } from '@diffdoc/engine';
-import { comparer } from './comparer.ts';
+import type { Raster, Size } from '@diffdoc/engine';
 
 /** How long one side may take to draw before the drawing is given up (decision 153). */
 export const SVG_DRAW_TIMEOUT_MS = 10_000;
@@ -50,28 +49,4 @@ export async function drawSvg(text: string, size: Size, timeoutMs: number = SVG_
   } finally {
     URL.revokeObjectURL(url);
   }
-}
-
-/** The picture view of an SVG pair: the areas the two drawings differ in, and the line that says what it shows. */
-export interface SvgPictureView {
-  readonly areas: readonly AreaCard[];
-  readonly note: string;
-}
-
-/**
- * Draw both sides of an SVG pair and compare them as pictures (SVG-3, decision 153). The areas
- * are a view onto the source changes and are never counted (SPEC 3.9). A side that cannot be
- * drawn leaves the source cards alone and says so.
- */
-export async function drawSvgPair(draw: PictureDraw): Promise<SvgPictureView | { readonly failed: string }> {
-  let oldPicture: Raster;
-  let newPicture: Raster;
-  try {
-    [oldPicture, newPicture] = await Promise.all([drawSvg(draw.old, draw.size), drawSvg(draw.new, draw.size)]);
-  } catch {
-    return { failed: MESSAGES.svgNotDrawn };
-  }
-  const outcome = await comparer.compareSvgPictures(oldPicture, newPicture);
-  if (outcome.kind !== 'areas') return { failed: MESSAGES.svgNotDrawn };
-  return { areas: outcome.areas, note: outcome.note };
 }

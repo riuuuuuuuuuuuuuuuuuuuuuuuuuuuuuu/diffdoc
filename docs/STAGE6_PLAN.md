@@ -755,7 +755,10 @@ points outside the file, which changes decision 151 (a). The picture areas of
 (OQ-14), and `unsafe-10` and `unsafe-12` are scored (`unsafe-12`'s
 expected.json is the one that changed: the canvas size is a change in the
 file). SVG stays in `NOT_BUILT_YET`, so the site does not offer it and **no
-browser check of the site was run**; that is K2's.
+browser check of the site was run**; that is K2's. The drawing itself was
+checked in Chromium on its own (`tools/browser-checks/svg-drawing.mjs`): the
+browser's areas are the same as Node's in number, label and place, and no
+request leaves the page.
 
 **Model: Opus.**
 

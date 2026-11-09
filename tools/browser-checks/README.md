@@ -79,6 +79,25 @@ and CMYK are reported, not judged. With timing it also decodes 12 MP and
 50 MP JPEG and WebP files and reduces a 63 MP picture in the worker (about a
 minute more). It exits with code 1 if a check fails.
 
+## The SVG drawing
+
+`svg-drawing.mjs` (Stage 6 Part K1, SPEC Stage 6 decision 153) checks the
+drawing of an SVG in Chromium against Node's drawing. It needs no built site: it
+bundles `svg-drawing.ts` (the page's own drawing module,
+`apps/web/src/svgDrawing.ts`, and the engine's picture comparison) with Vite,
+serves it from `127.0.0.1`, and opens it in Chromium.
+
+    node tools/browser-checks/svg-drawing.mjs
+
+It draws every SVG pair of the answer key (`svg-01` to `svg-07`, `unsafe-10`
+and `unsafe-12`) in the browser and in Node (sharp standing in) and compares
+the areas: the same number, the same labels, the same places on the 3 x 3 grid,
+and boxes that overlap. The browser and librsvg do not draw text alike, so a
+box may move a little (`svg-04`: the changed digit is at x 357 in Node and at
+x 348 in the browser). It also checks that no request leaves the page: the
+drawing is of the cleaned text, so nothing is fetched. It exits with code 1 if
+a check fails.
+
 ## Dragging the pictures
 
 `picture-drag.mjs` (Stage 5 Part G1, SPEC Stage 5 decision 127) drags the
