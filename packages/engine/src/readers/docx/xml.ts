@@ -2,27 +2,15 @@
 // decisions 48 and 49). The bytes go straight from the unzipper through a
 // streaming TextDecoder into saxes, so no part is ever held as one string.
 //
-// - A DOCTYPE anywhere is refused as unsafe: Word never writes one, and it is
-//   how entity bombs and external entities get in.
-// - Nesting deeper than LIMITS.xmlMaxDepth is refused as unsafe. saxes keeps
-//   its own stack in an array, and the handlers here never recurse, so deep
-//   nesting cannot overflow the call stack.
-// - XML that is not well-formed, or not valid UTF-8 or UTF-16, is damaged.
+// The safety rules (no DOCTYPE, depth at most 256, damaged XML) are the ones
+// every XML file DiffDoc reads follows; they live in readers/xml.ts, which
+// this module shares with the SVG reader.
 
-import { SaxesParser, type SaxesTagNS } from 'saxes';
-import { LIMITS } from '../../model/limits.ts';
-import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
+import { ReadRefusal, damaged } from '../refusal.ts';
+import { xmlParser, type Tag, type XmlHandlers } from '../xml.ts';
 import type { Package } from './package.ts';
 
-export type Tag = SaxesTagNS;
-
-export interface XmlHandlers {
-  /** `depth` counts from 1 for the root element. */
-  open?(tag: Tag, depth: number): void;
-  close?(tag: Tag, depth: number): void;
-  /** Character data, including CDATA. May come in several pieces. */
-  text?(text: string): void;
-}
+export type { Tag, XmlHandlers };
 
 /** An attribute's value by its local name and namespace. */
 export function attribute(tag: Tag, uri: string, local: string): string | undefined {
@@ -32,21 +20,7 @@ export function attribute(tag: Tag, uri: string, local: string): string | undefi
 
 /** Parse one part of `pkg`. Throws a ReadRefusal for anything unsafe or damaged. */
 export function parsePart(pkg: Package, name: string, handlers: XmlHandlers): void {
-  const parser = new SaxesParser({ xmlns: true, position: false });
-  let depth = 0;
-  parser.on('doctype', () => { throw unsafe(); });
-  parser.on('opentag', (tag) => {
-    depth++;
-    if (depth > LIMITS.xmlMaxDepth) throw unsafe();
-    handlers.open?.(tag, depth);
-  });
-  parser.on('closetag', (tag) => {
-    handlers.close?.(tag, depth);
-    depth--;
-  });
-  parser.on('text', (text) => handlers.text?.(text));
-  parser.on('cdata', (text) => handlers.text?.(text));
-
+  const parser = xmlParser(handlers);
   let decoder: TextDecoder | undefined;
   try {
     pkg.read(name, (chunk) => {

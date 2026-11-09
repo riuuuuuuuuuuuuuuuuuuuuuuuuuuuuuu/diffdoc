@@ -88,6 +88,9 @@
     "pdf-19-image-recompressed",
     "pdf-22-small-logo-swapped",
     "pdf-07-layout-shifted",
-    "pdf-20-page-size-changed"
+    "pdf-20-page-size-changed",
+    "unsafe-04-svg-with-script",
+    "unsafe-11-svg-entity-bomb",
+    "unsafe-13-svg-foreign-object"
   ]
 }

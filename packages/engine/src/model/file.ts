@@ -26,7 +26,7 @@ export interface FileDetails {
   readonly format: FileFormat;
   /** Documents only. */
   readonly pageCount?: number;
-  /** Images only. */
+  /** Images, and SVG (its own size). */
   readonly dimensions?: Size;
   /** Images only, in DPI, where the file stores it. */
   readonly resolution?: { readonly x: number; readonly y: number };

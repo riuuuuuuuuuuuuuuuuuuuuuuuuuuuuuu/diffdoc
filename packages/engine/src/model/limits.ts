@@ -13,6 +13,12 @@ export const LIMITS = {
   imageCeilingMegapixels: 120,
   textBytes: 10_000_000,
   svgBytes: 10_000_000,
+  /**
+   * The elements one SVG file may hold (SPEC Stage 6 decision 151). More than
+   * this is refused as unsafe, so a file of half a million tiny shapes cannot
+   * take the page with it.
+   */
+  svgMaxElements: 100_000,
   phoneWarningPages: 100,
   phoneWarningMegapixels: 25,
   // A Word file is a zip; these stop a zip bomb (SPEC Stage 4 decision 40).

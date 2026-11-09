@@ -12,6 +12,10 @@ test('detects the real type from the bytes (IN-3)', () => {
   assert.deepEqual(detectFormat(PNG, 'photo.pdf'), { supported: true, format: 'png' });
   assert.deepEqual(detectFormat(PDF, 'notes.txt'), { supported: true, format: 'pdf' });
   assert.deepEqual(detectFormat(bytes('<?xml version="1.0"?>\n<svg xmlns="x"/>'), 'a.txt'), { supported: true, format: 'svg' });
+  // A DOCTYPE with an internal subset (the entities of an entity bomb) is still an SVG:
+  // the reader refuses it as unsafe, not the front desk as damaged (Stage 6 decision 137).
+  assert.deepEqual(detectFormat(bytes('<!DOCTYPE svg [<!ENTITY a "aa">]>\n<svg xmlns="x"/>'), 'a.svg'), { supported: true, format: 'svg' });
+  assert.deepEqual(detectFormat(bytes('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x.dtd">\n<svg xmlns="x"/>'), 'a.svg'), { supported: true, format: 'svg' });
   assert.deepEqual(detectFormat(bytes('hello'), 'a.txt'), { supported: true, format: 'txt' });
   assert.deepEqual(detectFormat(bytes('# hi'), 'a.md'), { supported: true, format: 'md' });
   assert.deepEqual(detectFormat(bytes('hello'), 'A.TXT'), { supported: true, format: 'txt' });

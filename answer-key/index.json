@@ -1,10 +1,10 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 98,
+  "pairCount": 102,
   "kinds": {
     "find-it": 71,
     "leave-alone": 18,
-    "safety": 9
+    "safety": 13
   },
   "pairs": [
     {
@@ -606,6 +606,46 @@
       "new": "pairs/svg-05-shape-moved/new.svg",
       "expected": "pairs/svg-05-shape-moved/expected.json",
       "changeCount": 1
+    },
+    {
+      "id": "unsafe-10-svg-external-reference",
+      "category": "Difficult and unsafe files",
+      "specRow": "SVG with an outside reference",
+      "kind": "safety",
+      "old": "pairs/unsafe-10-svg-external-reference/old.svg",
+      "new": "pairs/unsafe-10-svg-external-reference/new.svg",
+      "expected": "pairs/unsafe-10-svg-external-reference/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-11-svg-entity-bomb",
+      "category": "Difficult and unsafe files",
+      "specRow": "SVG with an entity bomb",
+      "kind": "safety",
+      "old": "pairs/unsafe-11-svg-entity-bomb/old.svg",
+      "new": "pairs/unsafe-11-svg-entity-bomb/new.svg",
+      "expected": "pairs/unsafe-11-svg-entity-bomb/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-12-svg-huge-canvas",
+      "category": "Difficult and unsafe files",
+      "specRow": "SVG with a huge canvas",
+      "kind": "safety",
+      "old": "pairs/unsafe-12-svg-huge-canvas/old.svg",
+      "new": "pairs/unsafe-12-svg-huge-canvas/new.svg",
+      "expected": "pairs/unsafe-12-svg-huge-canvas/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-13-svg-foreign-object",
+      "category": "Difficult and unsafe files",
+      "specRow": "SVG with HTML inside",
+      "kind": "safety",
+      "old": "pairs/unsafe-13-svg-foreign-object/old.svg",
+      "new": "pairs/unsafe-13-svg-foreign-object/new.svg",
+      "expected": "pairs/unsafe-13-svg-foreign-object/expected.json",
+      "changeCount": 0
     },
     {
       "id": "unsafe-01-damaged-pdf",

@@ -1,0 +1,36 @@
+{
+  "id": "unsafe-13-svg-foreign-object",
+  "category": "Difficult and unsafe files",
+  "specRow": "SVG with HTML inside",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 725
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "mustStrip": [
+    "foreignObject element",
+    "javascript: link"
+  ],
+  "mustRender": true,
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "new.svg holds a foreignObject with HTML and a javascript: link in it. SVG-1 strips the foreignObject before anything else happens to the file, so the HTML and the link are gone and the two files are the same."
+  ],
+  "decisions": []
+}

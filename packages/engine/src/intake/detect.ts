@@ -43,7 +43,10 @@ export function detectFormat(bytes: Uint8Array, name: string): Detection {
   const sample = bytes.subarray(0, TEXT_SAMPLE);
   if (sample.includes(0)) return { supported: false };
   const text = new TextDecoder('utf-8').decode(sample).replace(/^﻿/, '').trimStart();
-  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>]/i.test(text)) {
+  // A DOCTYPE may hold an internal subset (the entities of an entity bomb), so
+  // the subset is matched as a whole: the file is still an SVG, and the
+  // reader refuses it as unsafe (SPEC Stage 6 decision 137).
+  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE(?:[^>\[]|\[[\s\S]*?\])*>\s*)*<svg[\s>]/i.test(text)) {
     return { supported: true, format: 'svg' };
   }
   // Text has no signature, so only the name says a file is meant as text, and

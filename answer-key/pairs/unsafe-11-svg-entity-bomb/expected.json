@@ -1,0 +1,27 @@
+{
+  "id": "unsafe-11-svg-entity-bomb",
+  "category": "Difficult and unsafe files",
+  "specRow": "SVG with an entity bomb",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 734
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.svg opens with a DOCTYPE that defines four entities, each one ten times the one before, so the text would hold a billion characters. A DOCTYPE is refused as unsafe before anything is expanded (SPEC Stage 4 decision 48, Stage 6 decision 137), so the file never takes the page with it."
+  ],
+  "decisions": []
+}

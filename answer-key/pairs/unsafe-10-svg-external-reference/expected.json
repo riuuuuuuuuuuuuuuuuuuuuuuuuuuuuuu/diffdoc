@@ -1,0 +1,37 @@
+{
+  "id": "unsafe-10-svg-external-reference",
+  "category": "Difficult and unsafe files",
+  "specRow": "SVG with an outside reference",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 682
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "mustStrip": [
+    "image href outside the file",
+    "use href outside the file"
+  ],
+  "mustRender": true,
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "new.svg points at a picture and at a shape in another file, on another site. SVG-1 strips both references before anything else happens to the file, so nothing is fetched and the picture is drawn without them.",
+    "Scored in Stage 6 Part K, where the picture is drawn and the browser check proves that no request leaves the page."
+  ],
+  "decisions": []
+}

@@ -8,6 +8,7 @@ import { readPdf } from './readers/pdf/read.ts';
 import { readPng } from './readers/png/read.ts';
 import { readJpg } from './readers/jpg/read.ts';
 import { readWebp } from './readers/webp/read.ts';
+import { readSvg } from './readers/svg/read.ts';
 import { readFacts } from './readers/raster/facts.ts';
 import { checkedSize } from './readers/raster/size.ts';
 import { swapsSides } from './readers/raster/orientation.ts';
@@ -29,7 +30,7 @@ import type { CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
 import type { ComparisonOutcome, ComparisonResult, Refusal } from './model/result.ts';
 import { RASTER_FORMATS, type Box, type FileDetails, type FileFormat, type RasterFormat } from './model/file.ts';
-import type { ImageModel } from './model/picture.ts';
+import type { ImageModel, SvgModel } from './model/picture.ts';
 import type { ChangeCard } from './model/change.ts';
 
 export interface CompareHooks {
@@ -161,6 +162,15 @@ const DOCUMENT_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: str
   docx: readDocx,
 };
 
+/**
+ * The SVG reader (Stage 6 Part I). SVG stays in NOT_BUILT_YET until Part K,
+ * so the site never offers it; the answer key reaches it through
+ * compareWithUnfinishedReaders.
+ */
+const SVG_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: string) => SvgModel>> = {
+  svg: readSvg,
+};
+
 /** Read a document file into the shared language. Undefined for a format with no reader yet. */
 export function readDocument(format: FileFormat, bytes: Uint8Array, name: string): DocumentModel | undefined {
   return DOCUMENT_READERS[format]?.(bytes, name);
@@ -230,12 +240,13 @@ async function run(
   progress(0.05);
 
   const built = (format: FileFormat) =>
-    !(format in NOT_BUILT_YET) || (unfinished && (format in DOCUMENT_READERS || format in ASYNC_READERS || format in IMAGE_READERS));
+    !(format in NOT_BUILT_YET) || (unfinished && (format in DOCUMENT_READERS || format in ASYNC_READERS || format in IMAGE_READERS || format in SVG_READERS));
   if (!built(intake.old) || !built(intake.new)) {
     // TEMPORARY, see NOT_BUILT_YET.
     return { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet };
   }
   if (isRaster(intake.old) && isRaster(intake.new)) return runImages(oldFile, newFile, intake.old, intake.new, options, hooks, progress);
+  if (intake.old === 'svg' && intake.new === 'svg') return runSvg(oldFile, newFile);
   const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal);
   if (oldDoc.kind === 'refused') return oldDoc;
   const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal);
@@ -333,6 +344,33 @@ function byPage(story: readonly ChangeCard[], images: readonly ChangeCard[]): Ch
     out.push(card);
   }
   return [...out, ...images.slice(next)];
+}
+
+/**
+ * An SVG pair (Stage 6 Part I): both files are read and cleaned, but nothing
+ * is compared yet. Part J compares the insides of the files (SVG-2) and Part K
+ * the pictures (SVG-3); until then the result carries the files' details and
+ * no cards. A file that cannot be opened safely is refused with its message.
+ */
+function runSvg(oldFile: InputFile, newFile: InputFile): ComparisonOutcome {
+  const read = (file: InputFile, side: 'old' | 'new'): SvgModel | Refusal => {
+    try {
+      return readSvg(file.bytes, file.name);
+    } catch (error) {
+      if (error instanceof ReadRefusal) return { kind: 'refused', file: side, message: error.refusal };
+      throw error;
+    }
+  };
+  const oldSvg = read(oldFile, 'old');
+  if (oldSvg.kind === 'refused') return oldSvg;
+  const newSvg = read(newFile, 'new');
+  if (newSvg.kind === 'refused') return newSvg;
+  const notices: NoticeMessage[] = sameBytes(oldFile.bytes, newFile.bytes) ? [MESSAGES.identical] : [];
+  return {
+    kind: 'result', changes: [],
+    fileDetails: { old: oldSvg.details, new: newSvg.details },
+    notices,
+  };
 }
 
 /** Read one picture: its pixels and the facts the file states. A reader's refusal is a refusal of that file. */

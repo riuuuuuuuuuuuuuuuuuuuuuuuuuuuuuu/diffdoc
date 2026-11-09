@@ -29,6 +29,10 @@ export interface SvgModel {
   readonly details: FileDetails;
   /** The cleaned element tree, compared inside the file (SVG-2). */
   readonly root: SvgElement;
-  /** The cleaned SVG drawn as a picture, compared by the image engine (SVG-3). */
-  readonly picture: Raster;
+  /** The cleaned SVG as text. The page draws this from a blob URL, never the user's file (decision 137). */
+  readonly cleaned: string;
+  /** The SVG's own size in user units: its viewBox, or its width and height. */
+  readonly size?: Size;
+  /** The cleaned SVG drawn as a picture, compared by the image engine (SVG-3). Absent until Part K draws it. */
+  readonly picture?: Raster;
 }

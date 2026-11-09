@@ -1560,6 +1560,64 @@ def gen_svg():
          decisions=["OQ-14"])
 
 
+def gen_svg_safety():
+    """The SVG safety pairs (Stage 6 Part I, docs/STAGE6_PLAN.md section 5)."""
+    cat = "Difficult and unsafe files"
+    base = svg().decode()
+
+    # A picture and a use that point at a file outside this one.
+    outside = ('  <image href="https://example.com/photo.png" x="0" y="0" width="40" height="40"/>\n'
+               '  <use href="other.svg#badge"/>\n')
+    emit("unsafe-10-svg-external-reference", cat, "SVG with an outside reference",
+         "Safety", "safety",
+         ("old.svg", svg()), ("new.svg", svg(tail=outside)),
+         {"outcome": "compare", "changes": [],
+          "mustStrip": ["image href outside the file", "use href outside the file"],
+          "mustRender": True},
+         notes=["new.svg points at a picture and at a shape in another file, on another site. "
+                "SVG-1 strips both references before anything else happens to the file, so "
+                "nothing is fetched and the picture is drawn without them.",
+                "Scored in Stage 6 Part K, where the picture is drawn and the browser check "
+                "proves that no request leaves the page."])
+
+    # A DOCTYPE with nested entities: the billion laughs bomb.
+    bomb = ('<!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa">'
+            '<!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">'
+            '<!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">'
+            '<!ENTITY d "&c;&c;&c;&c;&c;&c;&c;&c;&c;&c;">]>'
+            + base.replace('Version 1', '&d;'))
+    emit("unsafe-11-svg-entity-bomb", cat, "SVG with an entity bomb", "Safety", "safety",
+         ("old.svg", svg()), ("new.svg", bomb.encode()),
+         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         notes=["new.svg opens with a DOCTYPE that defines four entities, each one ten times "
+                "the one before, so the text would hold a billion characters. A DOCTYPE is "
+                "refused as unsafe before anything is expanded (SPEC Stage 4 decision 48, "
+                "Stage 6 decision 137), so the file never takes the page with it."])
+
+    # A canvas far bigger than any screen.
+    huge = base.replace('width="400" height="300"', 'width="100000" height="100000"')
+    emit("unsafe-12-svg-huge-canvas", cat, "SVG with a huge canvas", "Safety", "safety",
+         ("old.svg", svg()), ("new.svg", huge.encode()),
+         {"outcome": "compare", "changes": [], "mustRender": True},
+         notes=["new.svg says its canvas is 100000 by 100000 pixels. The picture is drawn at "
+                "the size decision 8 sets: the longer side at most 4,000 pixels, so the file "
+                "cannot ask for a canvas no machine could hold.",
+                "Scored in Stage 6 Part K, where the picture is drawn."])
+
+    # HTML inside the file, with a link that runs code.
+    html = ('  <foreignObject width="120" height="40">\n'
+            '    <body xmlns="http://www.w3.org/1999/xhtml">'
+            '<a href="javascript:alert(1)">click me</a></body>\n'
+            '  </foreignObject>\n')
+    emit("unsafe-13-svg-foreign-object", cat, "SVG with HTML inside", "Safety", "safety",
+         ("old.svg", svg()), ("new.svg", svg(tail=html)),
+         {"outcome": "compare", "changes": [],
+          "mustStrip": ["foreignObject element", "javascript: link"], "mustRender": True},
+         notes=["new.svg holds a foreignObject with HTML and a javascript: link in it. "
+                "SVG-1 strips the foreignObject before anything else happens to the file, so "
+                "the HTML and the link are gone and the two files are the same."])
+
+
 # --------------------------------------------------------------------------
 # Difficult and unsafe files
 # --------------------------------------------------------------------------
@@ -2327,6 +2385,7 @@ def main():
     gen_pdf()
     gen_images()
     gen_svg()
+    gen_svg_safety()
     gen_unsafe()
     gen_unsafe_extra()
     gen_real()
@@ -2336,7 +2395,7 @@ def main():
     gen_images_real()
     gen_word_pictures()
     gen_word_layout()
-    assert len(INDEX) == 98, len(INDEX)
+    assert len(INDEX) == 102, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

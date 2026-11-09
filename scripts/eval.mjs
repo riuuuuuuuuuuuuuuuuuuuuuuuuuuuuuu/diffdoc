@@ -141,10 +141,11 @@ for (const id of scored.pairs) {
 const FOR_LATER = {
   'pdf-09-': 'Stage 7', 'pdf-10-': 'Stage 7', 'pdf-11-': 'Stage 7', // scanned pages (OCR)
   'svg-': 'Stage 6',
-  'unsafe-04-': 'Stage 6', // SVG cleaned before anything else
+  'unsafe-10-': 'Stage 6', // SVG drawn and checked for network requests (Part K)
+  'unsafe-12-': 'Stage 6', // the picture drawn at the capped size (Part K)
 };
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
-const READ = ['txt', 'md', 'docx', 'pdf', 'png', 'jpg', 'webp'];
+const READ = ['txt', 'md', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg'];
 
 const stageFor = (id) => Object.entries(FOR_LATER)
   .filter(([prefix]) => id.startsWith(prefix))

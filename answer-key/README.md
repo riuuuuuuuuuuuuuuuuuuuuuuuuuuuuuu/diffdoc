@@ -1,7 +1,7 @@
 # Answer key
 
-The 98 file pairs from SPEC.md section 10: 71 find-it, 18 leave-alone and
-9 safety. The 49 of Stage 1, plus `unsafe-06-docx-password`,
+The 102 file pairs from SPEC.md section 10: 71 find-it, 18 leave-alone and
+13 safety. The 49 of Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
 `pdf-real-01` and `pdf-real-02`, added in Stage 4, `img-14-resolution-changed`,
 `unsafe-08-pixel-bomb` and `unsafe-09-damaged-image`, added in Stage 5 Part B2,
@@ -22,12 +22,14 @@ Stage 6 Part D (SPEC decision 146), and `pdf-20-page-size-changed`, added in Sta
 `docx-13-image-same-bytes-new-name` and `docx-14-image-resized`, added in Stage 6
 Part G (SPEC decision 149), and `docx-15-orientation`, `docx-16-page-size`,
 `docx-17-layout-reordered` and `docx-18-layout-invalid`, added in Stage 6 Part H
-(SPEC decision 150), and `docx-19-page-size-not-set`, added in the Part H
-follow-up. `npm run eval` runs them all and reports missed changes and
+(SPEC decision 150), `docx-19-page-size-not-set`, added in the Part H
+follow-up, and `unsafe-10-svg-external-reference`, `unsafe-11-svg-entity-bomb`,
+`unsafe-12-svg-huge-canvas` and `unsafe-13-svg-foreign-object`, added in
+Stage 6 Part I (SPEC decision 151). `npm run eval` runs them all and reports missed changes and
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 88 of the 98 (2026-11-07). It only grows; the
+- `scored.json` lists the pairs `npm run eval` must score: 91 of the 102 (2026-11-09). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
 - `scored-slow.json` lists pairs too slow for every commit (`img-22`, two
