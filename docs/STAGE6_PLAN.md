@@ -689,7 +689,9 @@ matching order the owner refined and approved afterwards. The comparer is a
 new `compare/svg.ts`: the two cleaned trees are compared element by element.
 Elements are matched by id, then by their exact content, then by their place
 in the file, and last by how alike they are (never two elements of a
-different tag). **The plan puts path before content; the built order matches
+different tag); the two leftover steps pair only elements that are the same
+element (alike, or with a different own text), so two unrelated elements of
+the same tag are one removed and one added (the owner's follow-up). **The plan puts path before content; the built order matches
 exact content before path, because an element inserted before an unchanged
 sibling would otherwise give a false Element changed plus a wrong Element
 added.** The owner approved that reading; decision 152 (b) says it plainly.
@@ -924,6 +926,11 @@ and 83 when it removes the PDF notice, Part G decision 64.
 - SVG: the picture areas are a view and never counted; an SVG that looks the
   same but is written differently shows source changes and no picture areas
   (SPEC 3.9).
+- SVG: only the position attributes (`x`, `y`, `cx`, `cy`, `x1`, `y1`, `x2`,
+  `y2`, `dx`, `dy`, `points`) and the `translate()` of a `transform` count as
+  the place on the canvas, so an element whose position is carried only by its
+  `d` attribute (a path) or by a rotate or a scale, and that moves, is
+  reported as Element changed, not as Element moved (SPEC decision 152).
 - SVG: an element or an attribute the cleaner does not know is removed
   before the file is read, so it is never compared (SPEC decision 151).
 - SVG: an outside `href` or `xlink:href` is removed before the file is read,

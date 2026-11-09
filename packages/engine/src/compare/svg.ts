@@ -131,11 +131,6 @@ function nameOfElement(element: SvgElement): string {
   return element.id !== undefined ? `${element.tag}#${element.id}` : element.tag;
 }
 
-/** The attribute names of an element, without the id and the namespace declarations. */
-function attributeNames(element: SvgElement): string[] {
-  return Object.keys(element.attributes).filter((name) => name !== 'id' && !isNamespace(name));
-}
-
 /** The style declarations of an element, as "name: value" pairs. */
 function styleDeclarations(style: string | undefined): [string, string][] {
   if (!style) return [];
@@ -216,26 +211,70 @@ function pathKey(node: Node): string {
 }
 
 /**
- * How alike two elements are, for the last matching step. The score is the
- * number of attributes they name the same; zero when they are not alike
- * enough, or when their tags differ (elements of a different tag are never
- * paired, decision 152).
+ * The attributes that count when two elements are compared for likeness:
+ * everything except the id (the id is matched by the id step), the namespace
+ * declarations, the place attributes and the transform (its translate is the
+ * place on the canvas, and the rest of it is an ordinary property that the
+ * change card names), so a moved or turned element can still pair.
  */
-function similarity(from: Node, to: Node): number {
-  if (from.element.tag !== to.element.tag) return 0;
-  const a = attributeNames(from.element);
-  const b = new Set(attributeNames(to.element));
-  if (!a.length && !b.size) return 1;
-  const smaller = Math.min(a.length, b.size);
+function likenessAttributes(element: SvgElement): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [name, value] of Object.entries(element.attributes)) {
+    if (name === 'id' || name === 'transform' || isNamespace(name)) continue;
+    if ((PLACE_ATTRIBUTES as readonly string[]).includes(name)) continue;
+    out.set(name, value);
+  }
+  return out;
+}
+
+/**
+ * The number of attributes two elements name the same and hold the same value
+ * in.
+ */
+function commonAttributes(from: Node, to: Node): number {
+  const a = likenessAttributes(from.element);
+  const b = likenessAttributes(to.element);
   let common = 0;
-  for (const name of a) if (b.has(name)) common++;
-  return common >= Math.ceil(smaller / 2) ? common : 0;
+  for (const [name, value] of a) if (b.get(name) === value) common++;
+  return common;
+}
+
+/**
+ * Whether two elements are alike: the same tag, and at least half of the
+ * attributes of the element with fewer attributes named the same and holding
+ * the same value in both (a half counted as a whole number, so one attribute
+ * out of one never has to match, and one out of three does). The place
+ * attributes and the transform are not counted, so a moved or turned element
+ * can still pair. Two elements with no attributes outside the place ones are
+ * alike when their own text is the same. Elements of a different tag are
+ * never alike (decision 152 (b)).
+ */
+function alike(from: Node, to: Node): boolean {
+  if (from.element.tag !== to.element.tag) return false;
+  const a = likenessAttributes(from.element);
+  const b = likenessAttributes(to.element);
+  const smaller = Math.min(a.size, b.size);
+  if (!smaller) return textOf(from.element) === textOf(to.element);
+  return commonAttributes(from, to) >= Math.floor(smaller / 2);
+}
+
+/**
+ * Whether two elements left over are the same element: the same tag, and
+ * either they are alike or their own text differs. A text change is a change
+ * of the same element, never a removal and an addition (SPEC 3.9).
+ */
+function sameElement(from: Node, to: Node): boolean {
+  if (from.element.tag !== to.element.tag) return false;
+  if (alike(from, to)) return true;
+  return textOf(from.element) !== textOf(to.element);
 }
 
 /** Pairs the elements that share a key, in the order they appear. */
 function pairByKey(
   oldKids: readonly Node[], newKids: readonly Node[], freeOld: Set<Node>, freeNew: Set<Node>,
   pairs: Pair[], keyOf: (node: Node) => string | undefined,
+  /** Whether the two must also be the same element to be paired (the path step). */
+  same?: (from: Node, to: Node) => boolean,
 ): void {
   const groups = new Map<string, Node[]>();
   for (const node of newKids) {
@@ -257,6 +296,8 @@ function pairByKey(
     if (at >= list.length) continue;
     used.set(key, at + 1);
     const to = list[at]!;
+    // Not the same element: neither is taken, and both may be paired later on.
+    if (same && !same(node, to)) continue;
     freeOld.delete(node);
     freeNew.delete(to);
     pairs.push({ old: node, new: to });
@@ -321,7 +362,11 @@ function matchLevel(oldKids: readonly Node[], newKids: readonly Node[], checkCan
   const pairs: Pair[] = [];
   pairByKey(oldKids, newKids, freeOld, freeNew, pairs, (node) => node.element.id);
   pairByKey(oldKids, newKids, freeOld, freeNew, pairs, contentKey);
-  pairByKey(oldKids, newKids, freeOld, freeNew, pairs, pathKey);
+  // The path step: the same tag in the same place among its same-tag
+  // siblings, but only when the two are alike: two unrelated elements of the
+  // same tag in the same place are one removed and one added, not one
+  // changed element (decision 152 (b)).
+  pairByKey(oldKids, newKids, freeOld, freeNew, pairs, pathKey, sameElement);
 
   // The leftovers are paired by how alike they are, gap by gap: the gap
   // between two matched elements on one side is the gap between the same two
@@ -362,7 +407,8 @@ function matchLevel(oldKids: readonly Node[], newKids: readonly Node[], checkCan
       let bestScore = 0;
       for (const to of newGap) {
         if (!free.has(to)) continue;
-        const score = similarity(from, to);
+        if (!sameElement(from, to)) continue;
+        const score = commonAttributes(from, to);
         if (score > bestScore) {
           best = to;
           bestScore = score;

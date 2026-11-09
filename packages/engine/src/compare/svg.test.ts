@@ -99,6 +99,37 @@ test('the answer key pairs are scored by the full comparison, with the same card
 
 // ---- The order the elements are matched in ----
 
+test('a rect removed and a different rect added in the same gap are two cards, not one changed element', () => {
+  const cards = compare(
+    '<g id="g"><rect id="keep" x="0" y="0" width="10" height="10" fill="#111111"/>'
+    + '<rect x="50" y="50" width="20" height="20" fill="#123456"/></g>',
+    '<g id="g"><rect id="keep" x="0" y="0" width="10" height="10" fill="#111111"/>'
+    + '<rect x="50" y="50" width="30" height="40" fill="#654321"/></g>');
+  assert.deepEqual(where(cards), ['Element added @ g#g › rect (2nd)', 'Element removed @ g#g › rect (2nd)']);
+  assert.equal(cards[0]!.type, 'Added');
+  assert.equal(cards[1]!.type, 'Removed');
+});
+
+test('an element with no id whose fill changed is still one Element changed', () => {
+  const cards = compare('<rect x="10" y="10" width="20" height="20" fill="#123456"/>',
+    '<rect x="10" y="10" width="20" height="20" fill="#654321"/>');
+  assert.deepEqual(where(cards), ['Element changed @ rect']);
+  assert.equal(cards[0]!.oldValue, '#123456');
+  assert.equal(cards[0]!.newValue, '#654321');
+});
+
+test('an element with no id that moves and changes its fill is one move and one change in one group', () => {
+  const cards = compare('<circle cx="300" cy="80" r="40" fill="#123456"/>',
+    '<circle cx="300" cy="160" r="40" fill="#654321"/>');
+  assert.deepEqual(where(cards), ['Element moved @ circle', 'Element changed @ circle']);
+  assert.equal(cards[0]!.oldValue, 'cx=300 cy=80');
+  assert.equal(cards[0]!.newValue, 'cx=300 cy=160');
+  assert.equal(cards[1]!.oldValue, '#123456');
+  assert.equal(cards[1]!.newValue, '#654321');
+  assert.ok(cards[0]!.group);
+  assert.equal(cards[0]!.group, cards[1]!.group);
+});
+
 test('a new rect inserted before an unchanged rect is one Element added and nothing else', () => {
   const old = '<rect x="10" y="10" width="20" height="20" fill="#123456"/>';
   const added = '<rect x="1" y="1" width="5" height="5" fill="#654321"/>';
