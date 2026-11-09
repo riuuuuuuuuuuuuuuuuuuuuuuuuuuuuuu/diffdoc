@@ -1,8 +1,8 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 97,
+  "pairCount": 98,
   "kinds": {
-    "find-it": 70,
+    "find-it": 71,
     "leave-alone": 18,
     "safety": 9
   },
@@ -976,6 +976,16 @@
       "new": "pairs/docx-18-layout-invalid/new.docx",
       "expected": "pairs/docx-18-layout-invalid/expected.json",
       "changeCount": 0
+    },
+    {
+      "id": "docx-19-page-size-not-set",
+      "category": "Word",
+      "specRow": "Page layout changed",
+      "kind": "find-it",
+      "old": "pairs/docx-19-page-size-not-set/old.docx",
+      "new": "pairs/docx-19-page-size-not-set/new.docx",
+      "expected": "pairs/docx-19-page-size-not-set/expected.json",
+      "changeCount": 1
     }
   ]
 }

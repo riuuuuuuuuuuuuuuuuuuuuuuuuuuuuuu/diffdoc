@@ -20,7 +20,8 @@ interface Canonical {
  * never changes the answer. That is what makes the same layout written two ways give no false card: a landscape
  * section written with w:orient absent but width greater than height, and one written with w:orient="landscape",
  * both canonicalise the same way. A section with a missing, non-numeric, negative or absurd width or height is not
- * comparable, so it is skipped rather than crashing or raising a false change.
+ * comparable. The comparer decides the card per decision 150: no valid size in either file is
+ * not a change, while exactly one gives a card with "not set" for the missing side.
  */
 function canonical(s: SectionLayout): Canonical | undefined {
   const { width, height } = s;
@@ -66,15 +67,24 @@ export function compareSectionLayout(oldDoc: DocumentModel, newDoc: DocumentMode
   for (let i = 0; i < shared; i++) {
     const oldC = canonical(oldSections[i]!);
     const newC = canonical(newSections[i]!);
-    if (!oldC || !newC) continue;
-    const sizeChanged = oldC.short !== newC.short || oldC.long !== newC.long;
-    const orientationChanged = oldC.orientation !== newC.orientation;
-    if (!sizeChanged && !orientationChanged) continue;
+    // Decision 150: no valid size in either file is not a change; exactly one valid size is one
+    // card, with "not set" for the side whose page size is missing (no longer a silent miss).
+    if (!oldC && !newC) continue;
+    let oldValue: string;
+    let newValue: string;
+    if (!oldC || !newC) {
+      oldValue = oldC ? value(oldC, true, true) : 'not set';
+      newValue = newC ? value(newC, true, true) : 'not set';
+    } else {
+      const sizeChanged = oldC.short !== newC.short || oldC.long !== newC.long;
+      const orientationChanged = oldC.orientation !== newC.orientation;
+      if (!sizeChanged && !orientationChanged) continue;
+      oldValue = value(oldC, sizeChanged, orientationChanged);
+      newValue = value(newC, sizeChanged, orientationChanged);
+    }
     cards.push({
       type: 'Modified', label: 'Page layout changed', contentType: 'Page', significance: 'Major',
-      location: { kind: 'section', section: i + 1 },
-      oldValue: value(oldC, sizeChanged, orientationChanged),
-      newValue: value(newC, sizeChanged, orientationChanged),
+      location: { kind: 'section', section: i + 1 }, oldValue, newValue,
     });
   }
   return cards;

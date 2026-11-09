@@ -2294,13 +2294,27 @@ def gen_word_layout():
                 "attribute order and with w:orient on one side only, is no change."],
          decisions=["Stage 6 decision 150"])
 
-    # Missing, negative and absurd values are read safely and never give a false card.
+    # Neither file has a valid page size: no card, so the pair stays leave-alone. The old file's
+    # negative width keeps its byte length (and so its expected.json) unchanged.
     invalid = '<w:pgSz w:w="-5" w:h="999999999"/><w:pgMar w:top="-1" w:right="999999999"/>'
-    old, new = pair(a4_portrait, invalid)
+    negative = f'<w:pgSz w:w="-9999" w:h="16838"/>{margins}'
+    old, new = pair(negative, invalid)
     emit("docx-18-layout-invalid", cat, "Page layout changed", "Leave it alone", "leave-alone",
          ("old.docx", old), ("new.docx", new), {"changes": []},
          notes=["A section whose w:pgSz has a negative width and an absurd height, and whose "
                 "w:pgMar has absurd margins, is skipped safely: no crash, no false card."],
+         decisions=["Stage 6 decision 150"])
+
+    # Only the old file sets a page size: one card, "not set" for the side with none (decision 150 follow-up).
+    no_size = f'<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>'
+    old, new = pair(a4_portrait, no_size)
+    emit("docx-19-page-size-not-set", cat, "Page layout changed", "Pages and layout", "find-it",
+         ("old.docx", old), ("new.docx", new),
+         {"changes": [change("Page layout changed", "Page", "Section 1",
+                             oldValue="A4 Portrait", newValue="not set")]},
+         notes=["One section has A4 portrait set; the other sets no w:pgSz at all, so exactly one "
+                "file has a valid page size: one Page layout changed card, 'not set' for the side "
+                "that sets none (Stage 6 Part H follow-up, SPEC decision 150)."],
          decisions=["Stage 6 decision 150"])
 
 
@@ -2322,7 +2336,7 @@ def main():
     gen_images_real()
     gen_word_pictures()
     gen_word_layout()
-    assert len(INDEX) == 97, len(INDEX)
+    assert len(INDEX) == 98, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

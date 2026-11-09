@@ -166,6 +166,11 @@ describe('Word section layout (Stage 6 Part H, decision 150)', () => {
     expect(list().map(line)).toEqual([['Page layout changed', 'Section 1', 'A4 → US Letter']]);
   });
 
+  it('a card where only one file sets a page size shows "not set" for the missing side', () => {
+    show(word(section('A4 Portrait', 'not set')));
+    expect(list().map(line)).toEqual([['Page layout changed', 'Section 1', 'A4 Portrait → not set']]);
+  });
+
   it('the card draws no mark in the document (NAV-1: it jumps nowhere)', () => {
     const { container } = show(word(section('Portrait', 'Landscape')));
     fireEvent.click(list()[0]!);

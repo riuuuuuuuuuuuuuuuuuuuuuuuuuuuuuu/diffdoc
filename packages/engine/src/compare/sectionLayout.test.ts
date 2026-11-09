@@ -104,7 +104,7 @@ test('orientation written two ways (w:orient absent but width > height, or prese
   assert.equal(doc(single(absent)).sections![0]!.orient, undefined);
 });
 
-test('missing, negative, absurd and non-numeric values never crash and never give a false card', () => {
+test('missing, negative, absurd and non-numeric values never crash; no valid size in either file gives no card', () => {
   const bad = [
     '<w:pgSz/>',
     '<w:pgSz w:h="16838"/>',
@@ -117,10 +117,11 @@ test('missing, negative, absurd and non-numeric values never crash and never giv
   ];
   for (const b of bad) {
     assert.doesNotThrow(() => doc(single(b)), b);
-    assert.deepEqual(compareBodies(single(b), single(A4_PORTRAIT)), [], b);
-    assert.deepEqual(compareBodies(single(A4_PORTRAIT), single(b)), [], b);
     assert.deepEqual(compareBodies(single(b), single(b)), [], b);
   }
+  // Two different invalid sizes are still "no valid size in either file": no card.
+  assert.deepEqual(compareBodies(single(bad[0]!), single(bad[3]!)), []);
+  assert.deepEqual(compareBodies(single(''), single('')), []);
   // Absurd margins are bounded too, and margins are never compared.
   const badMargins = '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="-9" w:right="999999999" w:bottom="x" w:left="0"/>';
   const layout = doc(single(badMargins)).sections![0]!;
@@ -131,6 +132,37 @@ test('missing, negative, absurd and non-numeric values never crash and never giv
   assert.equal(layout.marginBottom, undefined);
   assert.equal(layout.marginLeft, 0);
   assert.deepEqual(compareBodies(single(A4_PORTRAIT), single(badMargins)), []);
+});
+
+test('only one file has a valid page size: one card with "not set" for the missing side (decision 150 follow-up)', () => {
+  const missing = [
+    '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>', // no w:pgSz at all
+    '',
+    '<w:pgSz/>',
+    '<w:pgSz w:w="-5" w:h="16838"/>',
+    '<w:pgSz w:w="999999999" w:h="16838"/>',
+    '<w:pgSz w:w="x" w:h="16838"/>',
+  ];
+  for (const b of missing) {
+    const oldValid = compareBodies(single(A4_PORTRAIT), single(b));
+    assert.equal(oldValid.length, 1, b);
+    assert.deepEqual(oldValid[0], {
+      type: 'Modified', label: 'Page layout changed', contentType: 'Page', significance: 'Major',
+      location: { kind: 'section', section: 1 }, oldValue: 'A4 Portrait', newValue: 'not set',
+    });
+    const newValid = compareBodies(single(b), single(A4_PORTRAIT));
+    assert.equal(newValid.length, 1, b);
+    assert.equal(newValid[0]!.oldValue, 'not set');
+    assert.equal(newValid[0]!.newValue, 'A4 Portrait');
+    assert.equal(formatLocation(newValid[0]!.location), 'Section 1');
+  }
+});
+
+test('the full comparison reports the "not set" card (wired into the Word result)', async () => {
+  const noSize = '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>';
+  const changes = result(await compareFiles(file(single(A4_PORTRAIT)), file(single(noSize)))).changes;
+  assert.deepEqual(changes.map((c) => `${c.label} @ ${formatLocation(c.location)}: ${c.oldValue} -> ${c.newValue}`),
+    ['Page layout changed @ Section 1: A4 Portrait -> not set']);
 });
 
 test('the card has no view ref, so the Word view draws no mark and it jumps nowhere (NAV-1)', () => {

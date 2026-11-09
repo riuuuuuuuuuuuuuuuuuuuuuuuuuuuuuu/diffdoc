@@ -27,6 +27,7 @@
     "docx-16-page-size",
     "docx-17-layout-reordered",
     "docx-18-layout-invalid",
+    "docx-19-page-size-not-set",
     "docx-06-header-edited",
     "docx-07-footer-page-numbers",
     "docx-09-properties",

@@ -99,7 +99,7 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
   (one reader per format), `src/compare` (comparers).
 - `apps/web/`: the website. Only sees change cards from the engine.
   A small set of screen tests (vitest + jsdom) is in `apps/web/src/Result.test.tsx`; `npm test` runs it.
-- `answer-key/`: the 97 test pairs from SPEC section 10, 70 find-it, 18 leave-alone and 9 safety (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-13 to img-25, unsafe-08, unsafe-09, img-real-01, img-real-02 and img-26 to img-28 added in Stage 5, and pdf-12, pdf-13, pdf-14, pdf-15, pdf-21, pdf-23, pdf-24 and pdf-25 added in Stage 6 Part C2, and pdf-16 to pdf-19 and pdf-22 added in Stage 6 Part D, and pdf-20 added in Stage 6 Part E, and docx-11 to docx-14 added in Stage 6 Part G, and docx-15 to docx-18 added in Stage 6 Part H). 87 pairs are scored. Format in its README.
+- `answer-key/`: the 98 test pairs from SPEC section 10, 71 find-it, 18 leave-alone and 9 safety (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-13 to img-25, unsafe-08, unsafe-09, img-real-01, img-real-02 and img-26 to img-28 added in Stage 5, and pdf-12, pdf-13, pdf-14, pdf-15, pdf-21, pdf-23, pdf-24 and pdf-25 added in Stage 6 Part C2, and pdf-16 to pdf-19 and pdf-22 added in Stage 6 Part D, and pdf-20 added in Stage 6 Part E, and docx-11 to docx-14 added in Stage 6 Part G, and docx-15 to docx-19 added in Stage 6 Part H). 88 pairs are scored. Format in its README.
 - `tools/answer-key/generate.py`: builds every answer-key file. Edit this, not
   the generated files.
 - `scripts/eval.mjs`: `npm run eval`. Checks the answer key, runs the engine
