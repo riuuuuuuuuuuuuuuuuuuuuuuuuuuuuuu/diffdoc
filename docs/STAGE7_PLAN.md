@@ -121,17 +121,22 @@ read, so they may be scans. Those pages aren't compared yet." is removed
 
 **Out of scope for this stage** (decisions in section 6):
 
-- A page that has both text and a big picture (a half text, half scan page).
-  It is not read: the text is compared, the picture part is not.
+- The **words** on a page that has both text and a picture (a half text, half
+  scan page). The page is not read, so the words on the picture part are never
+  compared as words. The picture itself is still compared as a picture by the
+  Stage 6 image comparer (SPEC decision 146), so a change in it is one **Image
+  changed** card, and the page's own digital text gives **Text changed**
+  cards. One edit is one card; the picture's words are simply not read.
 - A scan inside a Word file.
 - A PDF page that already has a text layer (many real scans come with one).
-  Its text is used as it is.
+  Its text is used as it is, the page is not read again, and its changes carry
+  no "Read from a scan" marker.
 - Handwriting, and every language but English (SPEC section 9).
 - Any server or cloud OCR: the file never leaves the device (PRV-1 to PRV-3).
 
 **Done when** (ROADMAP): scanned examples compare correctly without a flood of
-false changes, the three Stage 7 pairs are scored, and the temporary notice is
-gone.
+false changes, the three existing Stage 7 pairs and the seven new ones
+(section 5) are scored, and the temporary notice is gone.
 
 ---
 
@@ -171,9 +176,10 @@ itself (`gzip` is true by default), so our host serves the `.gz` file as it is.
 
 **Licences.** `tesseract.js` and `tesseract.js-core` are Apache-2.0 (npm
 metadata, checked 2026-11-10). The English model comes from the Tesseract
-project's tessdata and is Apache-2.0 as well; **Part B checks the licence
-file that comes with the model and serves it next to it**, and records the
-exact texts in the plan. Nothing else is added to the repository.
+project's tessdata and is Apache-2.0 as well. **Approved by the owner
+(2026-11-10):** Part B checks the licence file that comes with the model,
+**serves it next to the model from our own site**, and records the exact texts
+in the plan. Nothing else is added to the repository.
 
 **Not chosen, and why:** OCRAD.js is MIT and about 150 KB, but it gives no
 confidence at all (OCR-2 and OCR-5 need one) and reads real scans poorly.
@@ -221,6 +227,14 @@ comparison worker never holds a drawn page, because the reading happens in the
 page worker (section 3.4). The Stage 6 memory line was about 1 GB for a
 300-page pair; a 50-page scan pair should stay well under it.
 
+**Only one engine at a time (decision 9).** The page pool runs up to 4 workers
+(SPEC decision 144), but **only one OCR engine runs at a time across all of
+them**: the engine is a single shared instance and the workers take turns with
+it. Four engines at once would mean four copies of the core and the model in
+memory for no gain, because the reading itself is single-threaded anyway. Each
+300 dpi page picture is let go the moment it has been read, so at most one
+drawn page is alive at a time. **Part B measures the memory this way.**
+
 ### 3.4 Where the reading happens
 
 The owner chose (2026-11-10): **in the page-reading worker**, right after the
@@ -242,8 +256,9 @@ until they are checked).
 (tesseract.js does). The English model must be on the machine before the
 answer key runs, and it is 10.9 MB, too big to keep in the repository.
 
-**Proposed, needs approval:** a script `scripts/fetch-ocr-model.mjs`, in the
-shape of `scripts/build-oversized-pdf.mjs`, fetches `eng.traineddata.gz` into
+**Approved by the owner (2026-11-10):** a script
+`scripts/fetch-ocr-model.mjs`, in the shape of
+`scripts/build-oversized-pdf.mjs`, fetches `eng.traineddata.gz` into
 `answer-key/.cache/` (gitignored) and checks its SHA-256 against the value
 recorded in the script. `scripts/eval.mjs` runs it first, as it does for the
 oversized PDF. The model never enters the repository, and the answer key
@@ -255,10 +270,10 @@ A scan is read at 300 dpi in grey. The answer key's scans are skewed (about
 0.3 degrees), blurred and speckled, and Tesseract reads skewed text well but
 not perfectly.
 
-- A page turned 90 degrees: Tesseract has its own handling, and if it is not
-  enough the page is read in the four orientations and the reading with the
-  best confidence is kept. **Proposed, needs approval** (the owner decides in
-  Part C if the extra reading is needed).
+- A page turned 90 degrees: Tesseract has its own handling. **Approved by the
+  owner (2026-11-10): if Part C finds it is not enough, the page is read in
+  the four orientations and the reading with the best confidence is kept.** The
+  extra reading is built only if it is needed.
 - Confidence: every word comes back with a confidence from 0 to 100. The plan
   uses 0 to 1 in the model (`TextRun.confidence`).
 - The reading of a scanned page is never better than the scan itself: a real
@@ -290,11 +305,19 @@ policy, with the files served from our own site, and measure what it costs.
   as a header), and the reading runs in the page worker.
 - Time per page at 200, 250 and 300 dpi, on the answer key's scanned page
   (`pdf-09`), and on a page with 300 words.
-- Peak memory of the renderer while reading 1, 10 and 50 pages.
+- Peak memory of the renderer while reading 1, 10 and 50 pages, **with only
+  one engine running at a time across the page pool** (decision 9), each
+  300 dpi page picture let go right after it is read.
+- **The worst case: two files of 50 scanned pages each.** The time to the
+  result and the renderer's peak memory, measured on the built site with the
+  policy header on. This is the case the 50-page limit allows, so it is the
+  number the owner needs.
 - The nested worker: Chromium and, if it can be installed, Firefox.
 - The model loads from our own site only: no request leaves our origin (the
   browser check reads the network log).
-- The licences of the three files we ship, recorded in the plan.
+- The licences of the files we ship (the two packages and the model), recorded
+  in the plan, and the model's licence file served next to the model
+  (approved 2026-11-10).
 
 **Done when:** a written report with those numbers, and the engine either runs
 under our policy or the owner has decided what happens instead.
@@ -316,20 +339,61 @@ under our policy or the owner has decided what happens instead.
 detected, drawn at 300 dpi in grey, read, and its words grouped into lines and
 paragraphs by the PDF layout code, so the comparer sees ordinary blocks.
 
+**How the reading runs (decision 9).**
+
+- **One engine at a time.** The page pool runs up to 4 workers (SPEC
+  decision 144), but **only one OCR engine runs at a time across all of
+  them**: a single shared instance, and the workers take turns with it. Four
+  engines at once would mean four copies of the core and the model in memory
+  for no gain, since the reading is single-threaded anyway.
+- **One page picture alive at a time.** Each page is drawn at 300 dpi in grey,
+  read, and **let go the moment it has been read**, so at most one drawn page
+  is in memory at any moment. Part B measures the memory this way.
+- **The boxes are turned into points.** The reader gives every word a box in
+  **pixels at 300 dpi**; the layout code works in points, so each box is
+  turned into points (**x 72 / 300**, and the same for y and the size) before
+  the words are grouped into lines and paragraphs.
+
+**A page that was read gives text cards only.** A page read by OCR gives
+**Text changed** (and the other text) cards, and **never an Image changed
+card for its own scan picture**: one edit in a scanned page is one card, not
+two. This settles the ROADMAP's Stage 10 line "Pages without text (scans,
+picture-only pages) get no image cards until Stage 7": the picture still gives
+no card (SPEC decision 146 (b) stands), and the page's words now give text
+cards instead. The ROADMAP line is updated in Part F to say exactly that.
+
+**A page that already has a text layer is not read again.** Many real scans
+come with a hidden text layer. That layer is used as it is: the page is never
+drawn for the reading, the change comes from the text layer, it carries **no
+"Read from a scan" marker**, and the words are not doubled (the reading and
+the text layer are never both used for one page).
+
+**The new pairs are built here.** Part C makes and scores the six new pairs
+**before** the tuning in Part D: `pdf-26`, `pdf-27`, `pdf-29`, `pdf-30`,
+`pdf-31` and `pdf-32`. Only `pdf-28` (51 scanned pages, the refusal) stays
+for Part F.
+
 **Files touched:** `readers/pdf/pages.ts` (the 300 dpi grey draw), a new
-`readers/pdf/ocr.ts` (the reading, the confidence, the word boxes), the page
-worker's message (`worker/pages.worker.ts`, `worker/protocol.ts`), the
-reading's result in the page fingerprint, `readers/pdf/layout.ts` (the scanned
-page's blocks join the story), `compare/text.ts` and `compare/words.ts` (the
-markers ride along with the words), `model/limits.ts` and `model/messages.ts`
-(the limit and its message).
+`readers/pdf/ocr.ts` (the reading, the confidence, the word boxes and their
+turn into points), the page worker's message (`worker/pages.worker.ts`,
+`worker/protocol.ts`), the shared engine and its turn-taking between the page
+workers, the reading's result in the page fingerprint, `readers/pdf/layout.ts`
+(the scanned page's blocks join the story), `compare/text.ts` and
+`compare/words.ts` (the markers ride along with the words),
+`model/limits.ts` and `model/messages.ts` (the limit and its message), and
+`tools/answer-key/generate.py` (the six new pairs).
 
 **Tests:** the reading of a scanned page in Node (the answer key's scans);
 `pdf-09`, `pdf-10` and `pdf-11` scored; a unit test that a digital page is
-never read.
+never read; a unit test that the word boxes are turned from 300 dpi pixels
+into points; a unit test that a page with a text layer is not read again and
+its words are not doubled; a unit test that a page read by OCR gives no Image
+changed card for its own picture; the six new pairs scored.
 
 **Done when:** `pdf-09`, `pdf-10` and `pdf-11` are scored, the digital pairs
-are untouched, and a scanned page's blocks compare like a digital page's.
+are untouched, a scanned page's blocks compare like a digital page's, the six
+new pairs are made and scored, and every scored pair in the repository is at
+0 missed and 0 false alarms.
 
 **Model: MiniMax M3.1 Flash.**
 
@@ -337,9 +401,18 @@ are untouched, and a scanned page's blocks compare like a digital page's.
 
 **Goal:** OCR-4 and OCR-5.
 
-- Words under 40% confidence are dropped from the text (they are noise, not
-  words). Words under 70% are kept, so the text lines up, and any change that
-  touches one carries "Unsure".
+- **A word dropped on one side only is never a plain change.** A word read
+  under 40% confidence is dropped from that side's text (it is noise, not a
+  word). The other side still has it, so the text comparer sees a word
+  missing. **That must never give a plain Text removed or Text added:** any
+  change that touches a dropped word is marked **"Unsure"**, so the user knows
+  the reader dropped something there.
+- Words under 70% are kept, so the text lines up, and any change that touches
+  one carries "Unsure" as well.
+- **40 and 70 are starting values.** They are tuned in this part on
+  `pdf-10`, `pdf-27` and `pdf-31` (the two noisy scans and the low-confidence
+  scan), and **the final values go into the SPEC decision**, so they are
+  written down and can be raised after real testing.
 - "Read from a scan" on every change that came from a reading.
 - **The look-alike rule** (the owner's answer, 2026-11-10): when both sides
   of a word difference were read from a scan, a difference made only of
@@ -353,16 +426,21 @@ are untouched, and a scanned page's blocks compare like a digital page's.
 - The list is recorded in the SPEC (a Stage 7 decision) so it can be tuned
   on `pdf-10` and `pdf-31`.
 
-**Files touched:** `compare/words.ts` (the rule), `model/change.ts` (the
-markers), `compare/text.ts` (the markers on the cards).
+**Files touched:** `compare/words.ts` (the rule and the dropped word), `model/change.ts`
+(the markers), `compare/text.ts` (the markers on the cards), `docs/SPEC.md` (the
+final cut-offs and the look-alike list).
 
 **Tests:** the look-alike pairs are a unit test, one for each pair on the
-list; a test that digital text is not affected; `pdf-09`, `pdf-10` and
-`pdf-11` still at 0 / 0.
+list; a test that digital text is not affected; **a unit test that a word
+dropped under the cut-off on one side only gives a change marked "Unsure" and
+never a plain Text removed or Text added**; `pdf-09`, `pdf-10`, `pdf-27` and
+`pdf-31` at 0 / 0.
 
 **Done when:** the two scans of `pdf-10` give no changes, `pdf-09` gives one
-Text changed with "Read from a scan", and `pdf-11` gives one Text changed with
-the digital side and the scan side compared.
+Text changed with "Read from a scan", `pdf-11` gives one Text changed with
+the digital side and the scan side compared, `pdf-27`'s change is marked
+"Unsure", and the tuned cut-offs and the look-alike list are in the SPEC
+decision.
 
 **Model: MiniMax M3.1 Flash.**
 
@@ -391,26 +469,33 @@ notice is gone, the scan notice appears, and the cards carry their markers.
 
 **Model: MiniMax M3.1 Flash.**
 
-### Part F: the limits, the new pairs and the known limits
+### Part F: the limits, the refusal and the known limits
 
-**Goal:** the 50-page limit, the refusal, the six new answer-key pairs and
-the known limits for the About page.
+**Goal:** the 50-page limit, the refusal, and the known limits for the About
+page.
 
 - The limit is checked **before** any page is read: a file with more than 50
   scanned pages is refused with a new message: "This PDF has 82 scanned pages.
   DiffDoc reads up to 50 scanned pages." (the shape of the other limit
-  messages in SPEC section 8). **Proposed, needs approval:** the wording.
-- The six new pairs are made by the generator and scored.
+  messages in SPEC section 8). **The wording is approved by the owner
+  (2026-11-10).**
+- **The one new pair that belongs here is `pdf-28`** (51 scanned pages, the
+  refusal). The other six new pairs are made and scored in Part C, before the
+  tuning in Part D.
+- The ROADMAP's Stage 10 line "Pages without text (scans, picture-only pages)
+  get no image cards until Stage 7" is updated to say what Stage 7 settles: a
+  scanned page read by OCR gives text cards, and its own picture still gives
+  no Image changed card.
 - The known limits are written for the About page (section 7 of this plan).
 
 **Files touched:** `model/limits.ts` (the rule), `model/messages.ts` (the
-message), `tools/answer-key/generate.py` (the pairs),
+message), `tools/answer-key/generate.py` (`pdf-28`),
 `answer-key/scored.json`, `scripts/eval.mjs`, `docs/SPEC.md` (the Stage 7
 decisions), `docs/ROADMAP.md`.
 
 **Done when:** the limit refuses a file with more than 50 scanned pages
-before reading anything, the six new pairs are scored, every scored pair in
-the repository is at 0 missed and 0 false alarms, and the SPEC has the Stage 7
+before reading anything, `pdf-28` is scored, every scored pair in the
+repository is at 0 missed and 0 false alarms, and the SPEC has the Stage 7
 decisions.
 
 **Model: MiniMax M3.1 Flash.**
@@ -419,22 +504,25 @@ decisions.
 
 ## 5. New answer-key pairs needed
 
-The three Stage 7 pairs exist and are not scored. Six more are needed (the
-owner's choice, 2026-11-10). All are made by `tools/answer-key/generate.py`,
-as real scanned-looking pages, with the generator's own `scan_page` (skew,
-blur, speckles). No people.
+The three Stage 7 pairs exist and are not scored. Seven more are needed (the
+owner's choice, 2026-11-10: six, plus `pdf-32` for a scan that already has a
+text layer). All are made by `tools/answer-key/generate.py`, as real
+scanned-looking pages, with the generator's own `scan_page` (skew, blur,
+speckles). No people. **Six of them are made and scored in Part C, before the
+tuning in Part D; only `pdf-28` is made in Part F.**
 
 | Pair | Files | Expected | Part |
 | --- | --- | --- | --- |
 | `pdf-09-scanned-text-edited` (exists) | One word changed between two scans | One Text changed, Page 1, marker "Read from a scan" | C, D |
 | `pdf-10-scanned-unchanged` (exists) | The same text scanned twice, different skew, blur and speckles | Nothing (leave-alone) | C, D |
 | `pdf-11-scanned-vs-digital` (exists) | A digital old file against a scanned new file, one word changed | One Text changed, Page 1, marker "Read from a scan" | C, D |
-| `pdf-26-mixed-page` | A page with digital text and a scanned picture; the digital text changed, the scanned picture changed too | One Text changed (the digital text). The scanned picture is not read, so its change is not found: the limit of the detection rule, written down | D |
-| `pdf-27-low-confidence` | A blurred, speckled scan with one real word change | One Text changed, marked "Unsure" when the changed word is read below 70% confidence. If the confidence is not reliably below 70, the marker is unscored and the card is still scored | D |
+| `pdf-26-mixed-page` | A page with digital text and a scanned picture; the digital text changed and the scanned picture changed too | **One Text changed (the digital text) and one Image changed (the picture).** The picture is compared as a picture by the Stage 6 image comparer (SPEC decision 146); its words are not read, so they are not compared as words | C |
+| `pdf-27-low-confidence` | A blurred, speckled scan with one real word change | One Text changed, marked "Unsure" when the changed word is read below the cut-off. If the confidence is not reliably below it, the marker is unscored and the card is still scored | C (tuned in D) |
 | `pdf-28-too-many-scanned-pages` | 51 scanned pages | The refusal: "This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages." and nothing else | F |
 | `pdf-29-scanned-page-turned` | The same scan turned 90 degrees on one side | The change is found; the page is read in the orientation that reads best | C |
 | `pdf-30-scanned-pages-added` | Three scanned pages, one added on the new side | Page added, and the text change on the page that changed | C |
-| `pdf-31-scanned-noise-only` | The same text scanned twice with heavier noise than `pdf-10` | Nothing (leave-alone). The tuning pair for the look-alike list | D |
+| `pdf-31-scanned-noise-only` | The same text scanned twice with heavier noise than `pdf-10` | Nothing (leave-alone). The tuning pair for the look-alike list | C (tuned in D) |
+| `pdf-32-scan-with-text-layer` | A scanned page that already has a hidden text layer on both sides, one word changed | **One Text changed, taken from the text layer. Not marked "Read from a scan".** The page is not read again (no second reading) and the words are not doubled | C |
 
 ---
 
@@ -450,11 +538,18 @@ here.
 
 2. **How a scanned page is detected (OCR-1).** Only a page with no text at all
    is a scanned page. A page that has both text and a picture is not read:
-   its text is compared and the picture part is not. The user never chooses a
-   mode.
+   its text is compared as text, and the picture part is compared as a
+   **picture** by the Stage 6 image comparer (SPEC decision 146), so a change
+   in it is an **Image changed** card; its words are not read. The user never
+   chooses a mode.
 
-3. **The confidence.** Words under 40% confidence are dropped from the text.
-   Words under 70% are kept, and a change that touches one is marked "Unsure".
+3. **The confidence.** Words under **40%** confidence are dropped from the
+   text; words under **70%** are kept, and a change that touches one is
+   marked "Unsure". **A word dropped on one side only never gives a plain
+   Text removed or Text added: any change that touches a dropped word is
+   marked "Unsure".** 40 and 70 are starting values: they are tuned in Part D
+   on `pdf-10`, `pdf-27` and `pdf-31`, and the final values go into the SPEC
+   decision.
 
 4. **A scan against a digital file (OCR-6).** The two texts are compared and
    only the real difference becomes a card, marked "Read from a scan" (and
@@ -466,34 +561,51 @@ here.
    before any page is read, so no page is silently skipped. One page is read
    at a time and let go.
 
-6. **The new answer-key pairs.** Six, beyond `pdf-09` to `pdf-11` (section 5).
+6. **The new answer-key pairs.** Seven, beyond `pdf-09` to `pdf-11`
+   (section 5): `pdf-26`, `pdf-27`, `pdf-28`, `pdf-29`, `pdf-30`, `pdf-31` and
+   `pdf-32`.
 
 7. **The parts.** Five: B spike, C the engine, D the reading mistakes, E the
-   site, F the limits and the answer key.
+   site, F the limits and the refusal.
 
 8. **The security policy.** `script-src 'self' 'wasm-unsafe-eval'` is added.
    The policy stays in one place, everything still comes from our own origin,
    and no file content leaves the device.
 
 9. **Where the reading runs.** In the page-reading worker, at 300 dpi in grey.
-   The comparison worker never holds the reading.
+   The comparison worker never holds the reading. **Only one OCR engine runs
+   at a time across the page pool** (the pool has up to 4 workers), and each
+   300 dpi page picture is let go right after it is read. The word boxes come
+   in pixels at 300 dpi and are turned into points (x 72 / 300) before the
+   PDF layout code groups them.
 
 10. **How the text enters the comparer (OCR-3).** The words are grouped into
     lines and paragraphs with the existing PDF layout code, so a scanned page
-    compares exactly like a digital page.
+    compares exactly like a digital page. **A page that was read gives text
+    cards only, never an Image changed card for its own scan picture** (one
+    edit, one card). **A page that already has a text layer is not read
+    again**: its text layer is used as it is, with no "Read from a scan"
+    marker and no doubled words.
 
-11. **The scope.** PDF only. A page that already has a text layer is not read
-    again. A scan inside a Word file is out of scope.
+11. **The scope.** PDF only. A PDF page that already has a text layer is not
+    read again. A scan inside a Word file is out of scope.
 
 12. **A word read two ways.** When both sides of a word difference were read
     from a scan, a difference made only of characters a reader commonly
     confuses is not reported: `O`/`0`, `l`/`1`/`I`, `S`/`5`, `B`/`8`,
     `rn`/`m`, `cl`/`d`, a missing or an extra dot or comma. Every other
     difference is a card, marked "Read from a scan", and "Unsure" when it is a
-    one-letter difference or the word is below 70% confidence. A changed digit
+    one-letter difference or the word is below the cut-off. A changed digit
     that is not a look-alike (1500 to 1600) is always reported. Digital text
     compares exactly as before. The list goes into the SPEC so it can be
     tuned on `pdf-10` and `pdf-31`.
+
+13. **Approved by the owner (2026-11-10).** `scripts/fetch-ocr-model.mjs`
+    (the model for Node, gitignored, fetched on demand); the wording of the
+    refusal ("This PDF has 82 scanned pages. DiffDoc reads up to 50 scanned
+    pages."); the four-orientation reading for a turned page, built **only if
+    Part C finds it is needed**; and serving the model's licence file next to
+    the model from our own site.
 
 **To be recorded as SPEC Stage 7 decisions** (numbered on from 154): the
 engine and its licence, the detection rule, the confidence cut-offs, the
@@ -509,9 +621,11 @@ change.
   decision 4). Another language needs another model, which the step is built
   for but V1 does not have.
 - A page with both text and a picture is not read: the picture part is
-  compared as a picture, never as words.
+  compared as a **picture** (an Image changed card, SPEC decision 146), and
+  its words are never compared as words.
 - A PDF page that already has a text layer is not read again, so a scan with a
-  bad text layer stays a bad text layer.
+  bad text layer stays a bad text layer. Its changes carry no "Read from a
+  scan" marker, because they did not come from a reading.
 - A scan inside a Word file is not read.
 - Handwriting is not read (SPEC section 9).
 - The reading is only as good as the scan: a bad photocopy reads badly, and
@@ -519,12 +633,16 @@ change.
 - The look-alike rule (decision 12) hides a difference made only of letters
   that look alike, when both sides came from a scan. A real change between two
   such letters is not reported.
+- A word the reader dropped (under the cut-off) is not a change of its own:
+  the change it makes is marked "Unsure" instead of being a plain Text added
+  or Text removed.
 - A file with more than 50 scanned pages is refused, not compared.
 - The engine and the English model (about 15 MB) are downloaded from our own
   site the first time a scanned page is read, and kept by the browser for
   next time.
 - The reading is single-threaded (our host sends no COOP or COEP headers), so
-  it is slower than a server-side reading would be.
+  it is slower than a server-side reading would be. Only one engine runs at a
+  time, so the workers take turns with it.
 - Firefox and Safari are not checked yet (as for every other stage).
 - A phone is slower than a laptop: Part B measures it, and the number goes to
   the owner.
