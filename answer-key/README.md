@@ -1,7 +1,10 @@
 # Answer key
 
-The 110 file pairs from SPEC.md section 10: 76 find-it, 21 leave-alone and
-13 safety. The 49 of Stage 1, plus `unsafe-06-docx-password`,
+The 112 file pairs of the answer key: 78 find-it, 21 leave-alone and
+13 safety. **72 of them trace to a row of SPEC.md section 10** (70 by their
+`specRow` field, 2 named in parentheses inside a row); the other 40 were added
+later, in Stages 4 to 6 and Part R, and are in no section 10 row. The 49 of
+Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
 `pdf-real-01` and `pdf-real-02`, added in Stage 4, `img-14-resolution-changed`,
 `unsafe-08-pixel-bomb` and `unsafe-09-damaged-image`, added in Stage 5 Part B2,
@@ -30,6 +33,10 @@ Stage 6 Part I (SPEC decision 151), and `svg-06-reformatted` and
 `img-29-real-street`, `img-30-real-room`, `img-31-real-table`,
 `img-32-real-landscape`, `img-33-real-sign` and `img-34-real-market`, added in
 Part R (six real photographs with spot-the-difference edits).
+`text-06-paragraph-moved-and-edited` and `svg-08-moved-and-changed`, added in
+the audit fix of 2026-11-10: a paragraph that moves and is edited, and an SVG
+element that moves and changes; both hold two cards in one group, so the change
+list shows one line with a count (SPEC section 4).
 `unsafe-10-svg-external-reference` and `unsafe-12-svg-huge-canvas` are scored
 in Stage 6 Part K1 (SPEC decision 153), when the SVG is drawn. Every SVG pair is
 scored, and no `expected.json` changed in Stage 6 Part K2 (SPEC decision 154),
@@ -39,7 +46,7 @@ areas are a view onto it, so the answer key is the same before and after.
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 106 of the 110 (2026-11-10). It only grows; the
+- `scored.json` lists the pairs `npm run eval` must score: 108 of the 112 (2026-11-10). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
 - `scored-slow.json` lists pairs too slow for every commit (`img-22`, two
@@ -317,5 +324,5 @@ Approved by the user:
 | --- | --- | --- |
 | OQ-6 | TXT: words edited, add/remove, moved, spacing, capitals. MD: list reordered, heading to paragraph, bold added | All 8 `text-*` and `md-*` |
 | OQ-8 | Footer page numbers: identical documents whose footer PAGE field caches a different number | `docx-07-footer-page-numbers` |
-| OQ-14 | SVG shape moved: picture side unscored | `svg-05-shape-moved` |
+| OQ-14 | SVG shape moved: picture side unscored | `svg-05-shape-moved`, `svg-08-moved-and-changed` |
 | OQ-15 | Wrong extension: a PNG named `.pdf` next to a real PDF, so the pairing message | `unsafe-02-wrong-extension` |
