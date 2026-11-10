@@ -1,0 +1,31 @@
+{
+  "id": "img-32-real-landscape",
+  "category": "Images",
+  "specRow": "Real photo, saved again at another quality",
+  "tests": "Leave it alone (a real landscape photo)",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 896464
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 480463
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "old.jpg is a boathouse on a mountain lake (Boathouse on a mountain lake, Unsplash), copied from tools/answer-key/real/img-32-real-landscape/ unchanged. new.jpg is the same picture decoded and saved again by Pillow at quality 85. Nothing is changed in it. The sky and the lake are smooth, so this is the hardest of the six for false alarms. Scored at the default sensitivity (decision 112)."
+  ],
+  "decisions": []
+}

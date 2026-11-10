@@ -63,6 +63,21 @@ table of formats not built yet (`NOT_BUILT_YET`), the temporary message
 and with them `compareWithUnfinishedReaders`: every format the front desk
 accepts has a reader now, so `compareFiles` is the one way in.
 
+**Part R is done (report `review-shots/real-photos.md`, branch
+`claude/real-photos`): six real photographs with spot-the-difference edits in
+the answer key.** The pictures of the answer key were mostly drawn shapes;
+these six are real photographs (a street, a room, a kitchen table, a landscape,
+a shop sign, a market stall), all CC0 files from Wikimedia Commons, credited
+in `answer-key/CREDITS.md` and fetched by
+`tools/answer-key/fetch-real-photos.py`, which checks the SHA-1 of every
+download against the one Commons lists. The edits are made by code in
+`tools/answer-key/generate.py`: a recoloured object, a removed object, a
+copied object, text taken off a sign, three edits in one picture and one
+picture saved again with nothing changed. The engine finds all of them
+(0 missed, 0 false alarms) and the labels follow the plain-region rule of
+SPEC 3.8 (decision 117), so an edit on a textured surface reads as Area
+changed, not Area added. The engine was not touched.
+
 ## Locked V1 decisions (ROADMAP.md, Stage 1)
 
 1. Moved content is Modified, labelled "Moved", old and new positions linked.
@@ -97,7 +112,7 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
   (one reader per format), `src/compare` (comparers).
 - `apps/web/`: the website. Only sees change cards from the engine.
   A small set of screen tests (vitest + jsdom) is in `apps/web/src/Result.test.tsx`; `npm test` runs it.
-- `answer-key/`: the 104 test pairs from SPEC section 10, 71 find-it, 20 leave-alone and 13 safety (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-13 to img-25, unsafe-08, unsafe-09, img-real-01, img-real-02 and img-26 to img-28 added in Stage 5, and pdf-12, pdf-13, pdf-14, pdf-15, pdf-21, pdf-23, pdf-24 and pdf-25 added in Stage 6 Part C2, and pdf-16 to pdf-19 and pdf-22 added in Stage 6 Part D, and pdf-20 added in Stage 6 Part E, and docx-11 to docx-14 added in Stage 6 Part G, and docx-15 to docx-19 added in Stage 6 Part H, and unsafe-10 to unsafe-13 added in Stage 6 Part I, and svg-06 and svg-07 added in Stage 6 Part J, and unsafe-10 and unsafe-12 scored in Stage 6 Part K1). 100 pairs are scored. Format in its README.
+- `answer-key/`: the 110 test pairs from SPEC section 10, 76 find-it, 21 leave-alone and 13 safety (49, plus unsafe-06, docx-09, docx-10, unsafe-07, pdf-real-01 and pdf-real-02 added in Stage 4, and img-13 to img-25, unsafe-08, unsafe-09, img-real-01, img-real-02 and img-26 to img-28 added in Stage 5, and pdf-12, pdf-13, pdf-14, pdf-15, pdf-21, pdf-23, pdf-24 and pdf-25 added in Stage 6 Part C2, and pdf-16 to pdf-19 and pdf-22 added in Stage 6 Part D, and pdf-20 added in Stage 6 Part E, and docx-11 to docx-14 added in Stage 6 Part G, and docx-15 to docx-19 added in Stage 6 Part H, and unsafe-10 to unsafe-13 added in Stage 6 Part I, and svg-06 and svg-07 added in Stage 6 Part J, and unsafe-10 and unsafe-12 scored in Stage 6 Part K1, and img-29 to img-34 added in Part R: six real photographs with spot-the-difference edits, CC0 photos from Wikimedia Commons, credited in answer-key/CREDITS.md). 106 pairs are scored. Format in its README.
 - `tools/answer-key/generate.py`: builds every answer-key file. Edit this, not
   the generated files.
 - `scripts/eval.mjs`: `npm run eval`. Checks the answer key, runs the engine

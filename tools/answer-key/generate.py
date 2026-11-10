@@ -2338,6 +2338,246 @@ def gen_images_real():
          decisions=["Stage 5 decision 124"])
 
 
+# --------------------------------------------------------------------------
+# Real photographs with spot-the-difference edits (Part R)
+# --------------------------------------------------------------------------
+
+# The engine's own measure and rules, so the labels in expected.json follow
+# SPEC 3.8 and not a guess: the YIQ distance of decision 100, the cut-off byte
+# of the default sensitivity (0.1235, SPEC decision 112) and the ring rule of
+# plan 3.7 (95% of the changed pixels match the ring's main colour).
+YIQ_WY, YIQ_WI, YIQ_WQ = 0.5053, 0.299, 0.1957
+CUT_BYTE = 31                     # cutoffByte(0.1235)
+MATCH_LIMIT = YIQ_WY * (CUT_BYTE + 0.5) ** 2
+MERGE_MIN_PX, MERGE_SHARE = 4, 0.01
+
+
+def yiq_distance(a, b):
+    """The YIQ distance of decision 100 (0 identical, 1 black against white is 255 * 255 here)."""
+    dr, dg, db = a[0] - b[0], a[1] - b[1], a[2] - b[2]
+    y = 0.29889531 * dr + 0.58662247 * dg + 0.11448223 * db
+    i = 0.59597799 * dr - 0.2741761 * dg - 0.32180189 * db
+    q = 0.21147017 * dr - 0.52261711 * dg + 0.31114694 * db
+    return YIQ_WY * y * y + YIQ_WI * i * i + YIQ_WQ * q * q
+
+
+def merge_distance(size):
+    """The engine's merge distance (plan 3.7): the ring around an area."""
+    return max(MERGE_MIN_PX, round(MERGE_SHARE * min(size)))
+
+
+def ring_main_colour(img, box):
+    """The engine's ringColour (plan 3.7): the commonest colour bucket in the ring around a
+    box, averaged. The ring is the box grown by the merge distance."""
+    x, y, w, h = box
+    reach = merge_distance(img.size)
+    px = img.load()
+    counts, sums = {}, {}
+    for yy in range(max(0, y - reach), min(img.size[1], y + h + reach)):
+        for xx in range(max(0, x - reach), min(img.size[0], x + w + reach)):
+            if x <= xx < x + w and y <= yy < y + h:
+                continue
+            c = px[xx, yy]
+            key = ((c[0] >> 4) << 8) | ((c[1] >> 4) << 4) | (c[2] >> 4)
+            counts[key] = counts.get(key, 0) + 1
+            s = sums.setdefault(key, [0, 0, 0])
+            s[0] += c[0]
+            s[1] += c[1]
+            s[2] += c[2]
+    best = max(counts, key=lambda k: counts[k])
+    s = sums[best]
+    n = counts[best]
+    return (round(s[0] / n), round(s[1] / n), round(s[2] / n))
+
+
+def changed_bounds(old, new, box):
+    """The tight bounds of the pixels that changed inside a box, as the engine's blob sees them."""
+    po, pn = old.load(), new.load()
+    x, y, w, h = box
+    x0 = y0 = x1 = y1 = None
+    for yy in range(y, y + h):
+        for xx in range(x, x + w):
+            if yiq_distance(po[xx, yy], pn[xx, yy]) >= MATCH_LIMIT:
+                x0 = xx if x0 is None else min(x0, xx)
+                x1 = xx if x1 is None else max(x1, xx)
+                y0 = yy if y0 is None else min(y0, yy)
+                y1 = yy if y1 is None else max(y1, yy)
+    return None if x0 is None else (x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+
+
+def fill_from_around(img, box):
+    """Remove an object: fill its place with the main colour of the area around it.
+
+    The colour comes from the engine's own ring rule, so the new side of the
+    area is plain and the area reads as Area removed (SPEC 3.8)."""
+    x, y, w, h = box
+    region = img.crop((x, y, x + w, y + h))
+    mean = sum(region.resize((1, 1), Image.BOX).getpixel((0, 0))) // 3
+    probe = img.copy()
+    probe.paste((0, 0, 0) if mean > 380 else (255, 255, 255), (x, y, x + w, y + h))
+    tight = changed_bounds(img, probe, box)
+    colour = ring_main_colour(img, tight)
+    out = img.copy()
+    out.paste(colour, (x, y, x + w, y + h))
+    return out
+
+
+def recolour_in_box(img, box, keep):
+    """Recolour the pixels in a box that pass a test: their red and blue are swapped, so a red
+    thing turns blue and keeps its shading."""
+    px = img.load()
+    out = img.copy()
+    op = out.load()
+    x, y, w, h = box
+    for yy in range(y, y + h):
+        for xx in range(x, x + w):
+            if keep(xx, yy, px[xx, yy]):
+                op[xx, yy] = (px[xx, yy][2], px[xx, yy][1], px[xx, yy][0])
+    return out
+
+
+def copy_object(img, corners, dest, shape="polygon"):
+    """Copy an object to a new place. `corners` are the object's bounds in the picture;
+    the copy keeps the object's shape and is pasted with a soft edge."""
+    x0 = min(c[0] for c in corners)
+    y0 = min(c[1] for c in corners)
+    x1 = max(c[0] for c in corners)
+    y1 = max(c[1] for c in corners)
+    patch = img.crop((x0, y0, x1, y1))
+    mask = Image.new("L", (x1 - x0, y1 - y0), 0)
+    if shape == "ellipse":
+        ImageDraw.Draw(mask).ellipse([0, 0, x1 - x0 - 1, y1 - y0 - 1], fill=255)
+    else:
+        ImageDraw.Draw(mask).polygon([(c[0] - x0, c[1] - y0) for c in corners], fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(1.0))
+    out = img.copy()
+    out.paste(patch, dest, mask)
+    return out
+
+
+def gen_images_real_photos():
+    """Real photographs with spot-the-difference edits (Part R).
+
+    The photos are free to use and edit: CC0 files from Wikimedia Commons (see
+    answer-key/CREDITS.md). They are copied from tools/answer-key/real/ unchanged;
+    the edits are made here, by code, on real objects in the pictures.
+    """
+    cat = "Images"
+
+    def photo(pid):
+        img = Image.open(REAL / pid / "photo.jpg")
+        img.load()
+        return img
+
+    def resave(img, quality=90):
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=quality, optimize=True)
+        return buf.getvalue()
+
+    # img-29-real-street: a street with a taxi. One object recoloured.
+    pid = "img-29-real-street"
+    picture = photo(pid)
+    taxi = (1730, 875, 190, 120)
+    edited = recolour_in_box(picture, taxi,
+                             lambda x, y, c: c[0] > 70 and c[1] > 45 and c[0] - c[2] > 35
+                             and c[1] - c[2] > 12 and c[0] - c[1] < 100)
+    emit(pid, cat, "Real photo, one object recoloured", "Areas (a real street photo)", "find-it",
+         ("old.jpg", (REAL / pid / "photo.jpg").read_bytes()), ("new.jpg", resave(edited)),
+         {"changes": [area("Area changed", 1, taxi, picture.size)]},
+         notes=["old.jpg is a street photo in New York (People crossing street, Unsplash), "
+                "copied from tools/answer-key/real/img-29-real-street/ unchanged. new.jpg is the same "
+                "picture with the yellow taxi at the right edge recoloured blue: the red and the blue of "
+                "every yellow pixel of the taxi's body are swapped, so the taxi keeps its shading. The "
+                "roof of the taxi is a separate yellow patch and is not touched, so there is one area."])
+
+    # img-30-real-room: a room. One small object removed.
+    pid = "img-30-real-room"
+    picture = photo(pid)
+    cup = (764, 878, 40, 50)
+    edited = fill_from_around(picture, cup)
+    emit(pid, cat, "Real photo, one object removed", "Areas (a real room photo)", "find-it",
+         ("old.jpg", (REAL / pid / "photo.jpg").read_bytes()), ("new.jpg", resave(edited)),
+         {"changes": [area("Area removed", 1, cup, picture.size)]},
+         notes=["old.jpg is a living room (The living room that needs houseplants), copied from "
+                "tools/answer-key/real/img-30-real-room/ unchanged. new.jpg is the same picture with the "
+                "yellow cup on the glass table removed: its place is filled with the main colour of the "
+                "area around it, the pale blue-white of the window behind (the engine's own ring rule, "
+                "plan 3.7), so the area reads as Area removed."])
+
+    # img-31-real-table: a kitchen table. One object copied to a new place.
+    pid = "img-31-real-table"
+    picture = photo(pid)
+    egg = [(318, 468), (448, 468), (448, 640), (318, 640)]
+    dest = (905, 900)
+    dest_box = (905, 900, 130, 172)
+    edited = copy_object(picture, egg, dest, shape="ellipse")
+    emit(pid, cat, "Real photo, one object copied to a new place", "Areas (a real table photo)", "find-it",
+         ("old.jpg", (REAL / pid / "photo.jpg").read_bytes()), ("new.jpg", resave(edited)),
+         {"changes": [area("Area changed", 1, dest_box, picture.size)]},
+         notes=["old.jpg is a kitchen table (Kitchen table, Unsplash), copied from "
+                "tools/answer-key/real/img-31-real-table/ unchanged. new.jpg is the same picture with a "
+                "second black egg: the egg on the right of the pair of eggs is copied to the bare wood "
+                "of the table in the foreground, its shape kept with a soft edge. The wood there is not "
+                "a plain colour, so under the plain-region rule of SPEC 3.8 (decision 117) the area "
+                "reads as Area changed, not Area added: a region that had content has different content."],
+         decisions=["Stage 5 decision 117"])
+
+    # img-32-real-landscape: a landscape. The same picture saved again, nothing changed.
+    pid = "img-32-real-landscape"
+    picture = photo(pid)
+    emit(pid, cat, "Real photo, saved again at another quality", "Leave it alone (a real landscape photo)",
+         "leave-alone", ("old.jpg", (REAL / pid / "photo.jpg").read_bytes()),
+         ("new.jpg", resave(picture, 85)), {},
+         notes=["old.jpg is a boathouse on a mountain lake (Boathouse on a mountain lake, Unsplash), copied "
+                "from tools/answer-key/real/img-32-real-landscape/ unchanged. new.jpg is the same picture "
+                "decoded and saved again by Pillow at quality 85. Nothing is changed in it. The sky and the "
+                "lake are smooth, so this is the hardest of the six for false alarms. Scored at the default "
+                "sensitivity (decision 112)."])
+
+    # img-33-real-sign: a shop sign with text. The text is removed.
+    pid = "img-33-real-sign"
+    picture = photo(pid)
+    number = (1762, 578, 128, 52)
+    edited = fill_from_around(picture, number)
+    emit(pid, cat, "Real photo, text removed from a sign", "Areas (a real shop sign)", "find-it",
+         ("old.jpg", (REAL / pid / "photo.jpg").read_bytes()), ("new.jpg", resave(edited)),
+         {"changes": [area("Area removed", 1, number, picture.size)]},
+         notes=["old.jpg is the sign of a bakery in Hong Kong (Sang Lung Bakery shop sign), copied from "
+                "tools/answer-key/real/img-33-real-sign/ unchanged. new.jpg is the same picture with the "
+                "small red text 66 (the street number) taken off the yellow sign: its place is filled with "
+                "the main colour of the yellow around it, so the area reads as Area removed. The rest of "
+                "the sign, with its four big characters, is untouched."])
+
+    # img-34-real-market: a market stall. Three edits in one picture.
+    pid = "img-34-real-market"
+    picture = photo(pid)
+    apron = (1070, 400, 200, 204)
+    card = (884, 492, 142, 106)
+    copy_corners = [(675, 468), (799, 479), (795, 551), (670, 543)]
+    copy_dest = (30, 1130)
+    copy_box = (30, 1130, 132, 90)
+    edited = recolour_in_box(picture, apron,
+                             lambda x, y, c: (x < 1170 or y < 520)
+                             and c[0] > 110 and c[0] - c[1] > 55 and c[0] - c[2] > 45)
+    edited = fill_from_around(edited, card)
+    edited = copy_object(edited, copy_corners, copy_dest)
+    emit(pid, cat, "Real photo, three edits in one picture", "Areas (a real market photo)", "find-it",
+         ("old.jpg", (REAL / pid / "photo.jpg").read_bytes()), ("new.jpg", resave(edited)),
+         {"changes": [area("Area changed", 1, apron, picture.size),
+                      area("Area removed", 2, card, picture.size),
+                      area("Area changed", 3, copy_box, picture.size)]},
+         notes=["old.jpg is a fish stall in Bolton Market (Fish stall in Bolton Market), copied from "
+                "tools/answer-key/real/img-34-real-market/ unchanged. new.jpg is the same picture with "
+                "three edits: the red stripes of the fishmonger's apron are blue, the MACKEREL price card "
+                "is gone (its place is filled with the main colour of the area around it, the dark green "
+                "of the net bags behind), and a copy of the RED FISH price card lies on the conger eel at "
+                "the bottom left. The areas are numbered top to bottom (SPEC 3.8), so the apron is Area 1, "
+                "the MACKEREL card Area 2 and the copied card Area 3. The wood and the eel are not plain "
+                "colours, so under the plain-region rule of SPEC 3.8 (decision 117) the apron and the "
+                "copied card read as Area changed."],
+         decisions=["Stage 5 decision 117"])
+
+
 def gen_images_part_d():
     """Pairs added in Stage 5 Part D (docs/STAGE5_PLAN.md section 4.2)."""
     cat = "Images"
@@ -2436,9 +2676,10 @@ def main():
     gen_images_part_c()
     gen_images_part_d()
     gen_images_real()
+    gen_images_real_photos()
     gen_word_pictures()
     gen_word_layout()
-    assert len(INDEX) == 104, len(INDEX)
+    assert len(INDEX) == 110, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1

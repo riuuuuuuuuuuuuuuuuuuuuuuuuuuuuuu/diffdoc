@@ -1,0 +1,46 @@
+{
+  "id": "img-31-real-table",
+  "category": "Images",
+  "specRow": "Real photo, one object copied to a new place",
+  "tests": "Areas (a real table photo)",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 614018
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 458187
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · bottom centre",
+      "box": {
+        "x": 905,
+        "y": 900,
+        "w": 130,
+        "h": 172
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "old.jpg is a kitchen table (Kitchen table, Unsplash), copied from tools/answer-key/real/img-31-real-table/ unchanged. new.jpg is the same picture with a second black egg: the egg on the right of the pair of eggs is copied to the bare wood of the table in the foreground, its shape kept with a soft edge. The wood there is not a plain colour, so under the plain-region rule of SPEC 3.8 (decision 117) the area reads as Area changed, not Area added: a region that had content has different content."
+  ],
+  "decisions": [
+    "Stage 5 decision 117"
+  ]
+}

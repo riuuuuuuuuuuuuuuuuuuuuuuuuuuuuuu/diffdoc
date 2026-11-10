@@ -1,0 +1,44 @@
+{
+  "id": "img-33-real-sign",
+  "category": "Images",
+  "specRow": "Real photo, text removed from a sign",
+  "tests": "Areas (a real shop sign)",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 957587
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 714609
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Removed",
+      "label": "Area removed",
+      "contentType": "Image",
+      "location": "Area 1 · middle right",
+      "box": {
+        "x": 1762,
+        "y": 578,
+        "w": 128,
+        "h": 52
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 1,
+    "modified": 0
+  },
+  "notes": [
+    "old.jpg is the sign of a bakery in Hong Kong (Sang Lung Bakery shop sign), copied from tools/answer-key/real/img-33-real-sign/ unchanged. new.jpg is the same picture with the small red text 66 (the street number) taken off the yellow sign: its place is filled with the main colour of the yellow around it, so the area reads as Area removed. The rest of the sign, with its four big characters, is untouched."
+  ],
+  "decisions": []
+}

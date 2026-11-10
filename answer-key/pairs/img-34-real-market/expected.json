@@ -1,0 +1,70 @@
+{
+  "id": "img-34-real-market",
+  "category": "Images",
+  "specRow": "Real photo, three edits in one picture",
+  "tests": "Areas (a real market photo)",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 895972
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 687072
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · centre",
+      "box": {
+        "x": 1070,
+        "y": 400,
+        "w": 200,
+        "h": 204
+      }
+    },
+    {
+      "type": "Removed",
+      "label": "Area removed",
+      "contentType": "Image",
+      "location": "Area 2 · centre",
+      "box": {
+        "x": 884,
+        "y": 492,
+        "w": 142,
+        "h": 106
+      }
+    },
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 3 · bottom left",
+      "box": {
+        "x": 30,
+        "y": 1130,
+        "w": 132,
+        "h": 90
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 3,
+    "added": 0,
+    "removed": 1,
+    "modified": 2
+  },
+  "notes": [
+    "old.jpg is a fish stall in Bolton Market (Fish stall in Bolton Market), copied from tools/answer-key/real/img-34-real-market/ unchanged. new.jpg is the same picture with three edits: the red stripes of the fishmonger's apron are blue, the MACKEREL price card is gone (its place is filled with the main colour of the area around it, the dark green of the net bags behind), and a copy of the RED FISH price card lies on the conger eel at the bottom left. The areas are numbered top to bottom (SPEC 3.8), so the apron is Area 1, the MACKEREL card Area 2 and the copied card Area 3. The wood and the eel are not plain colours, so under the plain-region rule of SPEC 3.8 (decision 117) the apron and the copied card read as Area changed."
+  ],
+  "decisions": [
+    "Stage 5 decision 117"
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "id": "img-30-real-room",
+  "category": "Images",
+  "specRow": "Real photo, one object removed",
+  "tests": "Areas (a real room photo)",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 803295
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 586131
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Removed",
+      "label": "Area removed",
+      "contentType": "Image",
+      "location": "Area 1 · centre",
+      "box": {
+        "x": 764,
+        "y": 878,
+        "w": 40,
+        "h": 50
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 1,
+    "modified": 0
+  },
+  "notes": [
+    "old.jpg is a living room (The living room that needs houseplants), copied from tools/answer-key/real/img-30-real-room/ unchanged. new.jpg is the same picture with the yellow cup on the glass table removed: its place is filled with the main colour of the area around it, the pale blue-white of the window behind (the engine's own ring rule, plan 3.7), so the area reads as Area removed."
+  ],
+  "decisions": []
+}

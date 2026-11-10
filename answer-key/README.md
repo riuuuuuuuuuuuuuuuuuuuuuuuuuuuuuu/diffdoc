@@ -1,6 +1,6 @@
 # Answer key
 
-The 104 file pairs from SPEC.md section 10: 71 find-it, 20 leave-alone and
+The 110 file pairs from SPEC.md section 10: 76 find-it, 21 leave-alone and
 13 safety. The 49 of Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
 `pdf-real-01` and `pdf-real-02`, added in Stage 4, `img-14-resolution-changed`,
@@ -27,6 +27,9 @@ follow-up, and `unsafe-10-svg-external-reference`, `unsafe-11-svg-entity-bomb`,
 `unsafe-12-svg-huge-canvas` and `unsafe-13-svg-foreign-object`, added in
 Stage 6 Part I (SPEC decision 151), and `svg-06-reformatted` and
 `svg-07-style-vs-attribute`, added in Stage 6 Part J (SPEC decision 152).
+`img-29-real-street`, `img-30-real-room`, `img-31-real-table`,
+`img-32-real-landscape`, `img-33-real-sign` and `img-34-real-market`, added in
+Part R (six real photographs with spot-the-difference edits).
 `unsafe-10-svg-external-reference` and `unsafe-12-svg-huge-canvas` are scored
 in Stage 6 Part K1 (SPEC decision 153), when the SVG is drawn. Every SVG pair is
 scored, and no `expected.json` changed in Stage 6 Part K2 (SPEC decision 154),
@@ -36,7 +39,7 @@ areas are a view onto it, so the answer key is the same before and after.
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 100 of the 104 (2026-11-09). It only grows; the
+- `scored.json` lists the pairs `npm run eval` must score: 106 of the 110 (2026-11-10). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
 - `scored-slow.json` lists pairs too slow for every commit (`img-22`, two
@@ -54,6 +57,16 @@ false alarms (SPEC section 11).
   `img-real-02`, pastes one 360 x 240 patch over the picture. Each takes about
   9 to 10 s in `npm run eval`, just under the 10 s that would move it to
   `scored-slow.json`.
+- `CREDITS.md` says where every photograph came from: the author, the licence,
+  the file page on Wikimedia Commons and the SHA-1 of the file.
+- `img-29-real-street` to `img-34-real-market` start from six real CC0
+  photographs from Wikimedia Commons, copied unchanged from
+  `tools/answer-key/real/<id>/photo.jpg` (see `CREDITS.md`). The generator
+  makes the edits on the pictures: a recoloured object, a removed object, a
+  copied object, text taken off a sign, three edits in one picture and one
+  picture saved again with nothing changed. The labels in the `expected.json`
+  files follow the plain-region rule of SPEC 3.8 (decision 117), so an edit on a
+  textured surface reads as Area changed, not Area added.
 - One file is not stored: `unsafe-05-over-every-limit/new.pdf` (53 MB).
   `scripts/build-oversized-pdf.mjs` builds it on demand, `npm run eval` runs
   that first, and git ignores it. Its `files.new` entry has `"bytes": null`
@@ -93,6 +106,36 @@ pasted at x 500, y 1700, over the textured grass in the foreground. A first
 edit on the smooth forest slope was read as Area added at the default (its old
 pixels count as plain, SPEC decision 117), so the edit was moved to a place
 where the old side has texture. The same note is in the pair's `expected.json`.
+
+## Real photos with spot-the-difference edits (Part R)
+
+Six more real photographs, one for each kind of edit the owner asked for: a
+street with a taxi, a living room, a kitchen table, a mountain lake, a shop
+sign and a market stall. All six are CC0 files from Wikimedia Commons; the
+authors, the file pages and the SHA-1s are in `CREDITS.md`.
+
+| Pair | The photograph | The edit | The answer |
+| --- | --- | --- | --- |
+| `img-29-real-street` | a street in New York | the yellow taxi is recoloured blue | one Area changed |
+| `img-30-real-room` | a living room | the yellow cup on the glass table is gone | one Area removed |
+| `img-31-real-table` | a kitchen table | a black egg is copied to the bare wood | one Area changed |
+| `img-32-real-landscape` | a boathouse on a mountain lake | nothing: the picture is saved again at another quality | no change at all |
+| `img-33-real-sign` | a bakery sign in Hong Kong | the red "66" is taken off the yellow sign | one Area removed |
+| `img-34-real-market` | a fish stall in Bolton Market | the apron's red stripes turn blue, the MACKEREL card is gone and a RED FISH card appears on the eel | three areas: changed, removed, changed |
+
+The edits are made by the generator, in code, on real objects in the pictures.
+Two rules from SPEC 3.8 decide the labels, and the `expected.json` files
+follow them rather than the names of the edits:
+
+- An area is **Area removed** when its new side is plain, that is, when at
+  least 95% of its pixels match the main colour of the ring around it. The
+  removed cup and the removed "66" are filled with that main colour, so they
+  read as Area removed. The MACKEREL card is filled with the dark green of the
+  net bags behind it, and reads as Area removed too.
+- An area is **Area changed** when neither side is plain. The copied egg lies
+  on wood that has grain and the copied price card lies on fish, so neither
+  old side is plain and both read as Area changed, not Area added (decision
+  117). The recoloured taxi and the recoloured apron are Area changed as well.
 
 ## expected.json
 

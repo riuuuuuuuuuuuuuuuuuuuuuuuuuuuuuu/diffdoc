@@ -1,0 +1,44 @@
+{
+  "id": "img-29-real-street",
+  "category": "Images",
+  "specRow": "Real photo, one object recoloured",
+  "tests": "Areas (a real street photo)",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 1007585
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 774563
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · middle right",
+      "box": {
+        "x": 1730,
+        "y": 875,
+        "w": 190,
+        "h": 120
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "old.jpg is a street photo in New York (People crossing street, Unsplash), copied from tools/answer-key/real/img-29-real-street/ unchanged. new.jpg is the same picture with the yellow taxi at the right edge recoloured blue: the red and the blue of every yellow pixel of the taxi's body are swapped, so the taxi keeps its shading. The roof of the taxi is a separate yellow patch and is not touched, so there is one area."
+  ],
+  "decisions": []
+}

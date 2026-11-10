@@ -1,9 +1,9 @@
 {
   "specSection": "SPEC.md section 10",
-  "pairCount": 104,
+  "pairCount": 110,
   "kinds": {
-    "find-it": 71,
-    "leave-alone": 20,
+    "find-it": 76,
+    "leave-alone": 21,
     "safety": 13
   },
   "pairs": [
@@ -956,6 +956,66 @@
       "new": "pairs/img-28-downscaled-soft/new.jpg",
       "expected": "pairs/img-28-downscaled-soft/expected.json",
       "changeCount": 1
+    },
+    {
+      "id": "img-29-real-street",
+      "category": "Images",
+      "specRow": "Real photo, one object recoloured",
+      "kind": "find-it",
+      "old": "pairs/img-29-real-street/old.jpg",
+      "new": "pairs/img-29-real-street/new.jpg",
+      "expected": "pairs/img-29-real-street/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-30-real-room",
+      "category": "Images",
+      "specRow": "Real photo, one object removed",
+      "kind": "find-it",
+      "old": "pairs/img-30-real-room/old.jpg",
+      "new": "pairs/img-30-real-room/new.jpg",
+      "expected": "pairs/img-30-real-room/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-31-real-table",
+      "category": "Images",
+      "specRow": "Real photo, one object copied to a new place",
+      "kind": "find-it",
+      "old": "pairs/img-31-real-table/old.jpg",
+      "new": "pairs/img-31-real-table/new.jpg",
+      "expected": "pairs/img-31-real-table/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-32-real-landscape",
+      "category": "Images",
+      "specRow": "Real photo, saved again at another quality",
+      "kind": "leave-alone",
+      "old": "pairs/img-32-real-landscape/old.jpg",
+      "new": "pairs/img-32-real-landscape/new.jpg",
+      "expected": "pairs/img-32-real-landscape/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "img-33-real-sign",
+      "category": "Images",
+      "specRow": "Real photo, text removed from a sign",
+      "kind": "find-it",
+      "old": "pairs/img-33-real-sign/old.jpg",
+      "new": "pairs/img-33-real-sign/new.jpg",
+      "expected": "pairs/img-33-real-sign/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-34-real-market",
+      "category": "Images",
+      "specRow": "Real photo, three edits in one picture",
+      "kind": "find-it",
+      "old": "pairs/img-34-real-market/old.jpg",
+      "new": "pairs/img-34-real-market/new.jpg",
+      "expected": "pairs/img-34-real-market/expected.json",
+      "changeCount": 3
     },
     {
       "id": "docx-11-image-added",
