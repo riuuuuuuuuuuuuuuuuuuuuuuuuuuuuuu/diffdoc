@@ -9,6 +9,10 @@
 // script's HTTP response (measured in Stage 6 Part B2, review-shots/s6b2.md).
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
+  // 'wasm-unsafe-eval' allows WebAssembly to compile and run, and nothing else:
+  // the OCR engine's core is WebAssembly (Stage 7 Part B, decision 8). It does
+  // not allow eval or new Function, which stay blocked.
+  "script-src 'self' 'wasm-unsafe-eval'",
   "img-src 'self' data: blob:",
   "connect-src 'self'",
   "worker-src 'self' blob:",

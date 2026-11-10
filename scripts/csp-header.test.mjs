@@ -7,13 +7,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, preview } from 'vite';
 import { CONTENT_SECURITY_POLICY } from '../apps/web/csp.ts';
+import { OCR_MODEL_DIR } from './fetch-ocr-model.mjs';
 
 const WEB = fileURLToPath(new URL('../apps/web/', import.meta.url));
 const CONFIG = join(WEB, 'vite.config.ts');
@@ -64,7 +65,14 @@ test('vite preview sends the policy as a header on every response, equal to the 
     assert.ok(worker, 'the build has the comparison worker script');
     // pdf.js's standard fonts and its two no-WebAssembly fallbacks are served from our own site (SPEC Stage 6 decision 131).
     const pdfjs = ['/pdfjs/standard_fonts/FoxitSerif.pfb', '/pdfjs/standard_fonts/LiberationSans-Regular.ttf', '/pdfjs/wasm/openjpeg_nowasm_fallback.js', '/pdfjs/wasm/jbig2_nowasm_fallback.js'];
-    for (const path of [`/assets/${worker}`, ...assets.filter((f) => f !== worker).map((f) => `/assets/${f}`), '/theme.js', '/favicon.svg', ...pdfjs]) {
+    // The OCR engine's files (Stage 7 Part B): the worker script, the three core
+    // builds and the model. The model is only in the build when it has been
+    // fetched (scripts/fetch-ocr-model.mjs).
+    const tesseract = ['/tesseract/worker.min.js', '/tesseract/tesseract-core-lstm.wasm.js', '/tesseract/tesseract-core-simd-lstm.wasm.js', '/tesseract/tesseract-core-relaxedsimd-lstm.wasm.js'];
+    if (existsSync(join(OCR_MODEL_DIR, 'eng.traineddata.gz'))) {
+      tesseract.push('/tesseract/eng.traineddata.gz', '/tesseract/LICENSE.tessdata');
+    }
+    for (const path of [`/assets/${worker}`, ...assets.filter((f) => f !== worker).map((f) => `/assets/${f}`), '/theme.js', '/favicon.svg', ...pdfjs, ...tesseract]) {
       const r = await fetch(origin + path);
       assert.equal(r.status, 200, path);
       assert.equal(r.headers.get('content-security-policy'), meta, path);
@@ -72,7 +80,12 @@ test('vite preview sends the policy as a header on every response, equal to the 
       await r.arrayBuffer();
     }
     const files = readdirSync(outDir, { recursive: true }).map(String);
-    assert.deepEqual(files.filter((f) => f.endsWith('.wasm')), [], 'no WebAssembly file is in the build');
+    assert.deepEqual(files.filter((f) => f.endsWith('.wasm')), [], 'no standalone WebAssembly binary is in the build');
+    assert.deepEqual(
+      files.filter((f) => f.endsWith('.wasm.js')).sort(),
+      ['tesseract/tesseract-core-lstm.wasm.js', 'tesseract/tesseract-core-relaxedsimd-lstm.wasm.js', 'tesseract/tesseract-core-simd-lstm.wasm.js'],
+      'the three OCR core builds are in the build, and no other WebAssembly file',
+    );
   } finally {
     if (server) await new Promise((resolve) => server.httpServer.close(resolve));
     rmSync(outDir, { recursive: true, force: true });

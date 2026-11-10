@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CONTENT_SECURITY_POLICY } from './csp.ts';
 
@@ -53,8 +53,63 @@ function pdfjsFiles(): Plugin {
   };
 }
 
+// The OCR engine's files, served from our own site at /tesseract/ (PRV-2,
+// Stage 7 Part B): tesseract.js's worker script, the three LSTM core builds
+// (the browser picks the one its WebAssembly supports), and the English model
+// with the licence that comes with it. Nothing is fetched from a CDN.
+//
+// The model is not in the repository: scripts/fetch-ocr-model.mjs fetches it
+// (SHA-256 checked) into answer-key/.cache/ocr/, the same place the Node
+// answer key reads it from. Without it the build says so and leaves it out;
+// scripts/eval.mjs and the browser checks fetch it first.
+const OCR_MODEL_DIR = fileURLToPath(new URL('../../answer-key/.cache/ocr/', import.meta.url));
+const TESSERACT = fileURLToPath(new URL('../../node_modules/tesseract.js/dist/', import.meta.url));
+const TESSERACT_CORE = fileURLToPath(new URL('../../node_modules/tesseract.js-core/', import.meta.url));
+const TESSERACT_FILES: ReadonlyMap<string, string> = new Map([
+  // The worker script tesseract.js starts (workerPath).
+  ['worker.min.js', `${TESSERACT}worker.min.js`],
+  // The three core builds (corePath): the browser's WebAssembly support picks one.
+  ['tesseract-core-lstm.wasm.js', `${TESSERACT_CORE}tesseract-core-lstm.wasm.js`],
+  ['tesseract-core-simd-lstm.wasm.js', `${TESSERACT_CORE}tesseract-core-simd-lstm.wasm.js`],
+  ['tesseract-core-relaxedsimd-lstm.wasm.js', `${TESSERACT_CORE}tesseract-core-relaxedsimd-lstm.wasm.js`],
+  // The licences of the files we ship: the two packages and the model.
+  ['LICENSE.tesseract.js.md', fileURLToPath(new URL('../../node_modules/tesseract.js/LICENSE.md', import.meta.url))],
+  ['LICENSE.tesseract.js-core', fileURLToPath(new URL('../../node_modules/tesseract.js-core/LICENSE', import.meta.url))],
+]);
+
+function tesseractFiles(): Plugin {
+  return {
+    name: 'diffdoc-tesseract-files',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const path = /^\/tesseract\/([^?#]+)/.exec(request.url ?? '')?.[1];
+        const file = path && TESSERACT_FILES.get(path);
+        if (!file) return next();
+        response.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : 'application/octet-stream');
+        response.end(readFileSync(file));
+      });
+    },
+    generateBundle() {
+      for (const [name, file] of TESSERACT_FILES) this.emitFile({ type: 'asset', fileName: `tesseract/${name}`, source: readFileSync(file) });
+      // The model and its licence, when they have been fetched. The licence
+      // file is the Tesseract project's COPYING file; it is served next to the
+      // model under a name that says what it is.
+      const model = `${OCR_MODEL_DIR}eng.traineddata.gz`;
+      if (!existsSync(model)) {
+        this.warn(`The OCR model is missing: run "node scripts/fetch-ocr-model.mjs" before the build.`);
+      } else {
+        this.emitFile({ type: 'asset', fileName: 'tesseract/eng.traineddata.gz', source: readFileSync(model) });
+      }
+      const licence = `${OCR_MODEL_DIR}COPYING`;
+      if (existsSync(licence)) {
+        this.emitFile({ type: 'asset', fileName: 'tesseract/LICENSE.tessdata', source: readFileSync(licence) });
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), contentSecurityPolicy(), pdfjsFiles()],
+  plugins: [react(), contentSecurityPolicy(), pdfjsFiles(), tesseractFiles()],
   resolve: { alias: [{ find: /^decode-named-character-reference$/, replacement: ENTITY_DECODER }] },
   build: { target: 'es2022' },
   // The comparison worker is an ES module, so code it imports on demand (pdf.js,

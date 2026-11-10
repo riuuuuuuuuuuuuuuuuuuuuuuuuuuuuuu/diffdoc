@@ -280,3 +280,32 @@ Screenshots go to `--out` (default `review-shots/s6h`).
     node tools/browser-checks/word-layout.mjs --out review-shots/s6h
 
 It exits with code 1 if a check fails.
+
+## The OCR engine in the browser
+
+`ocr-spike.mjs` (Stage 7 Part B) is the spike that proved the reading runs
+in the browser under our own policy. It builds the page in `ocr-spike/` with
+the web app's Vite config (so the OCR worker, the worker tesseract.js makes
+inside it, and the OCR files served from `/tesseract/` are built as on the
+site), serves it with `vite preview` (the policy as an HTTP header) and
+measures: the reading at 200, 250 and 300 dpi on the answer key's scanned page
+(`pdf-09`) and on a scanned page with 300 words; the renderer's peak memory
+while reading 1, 10 and 50 scanned pages (summed VmRSS of Chromium's renderer
+processes, so Linux only); the worst case, two files of 50 scanned pages each;
+that the model and a core build come from our own site and nothing is fetched
+from outside it; and that the browser keeps the model for next time.
+
+    node scripts/fetch-ocr-model.mjs                        # the model, about 11 MB, git-ignored
+    tools/answer-key/.venv/bin/python tools/browser-checks/make-ocr-pdfs.py
+    node tools/browser-checks/ocr-spike.mjs --browser chromium
+    node tools/browser-checks/ocr-spike.mjs --browser firefox
+
+The phases are separate, so a long one can be run on its own (`--phase
+read,cache,memory,worst`), and the report file (`--out`) is written after
+every phase. It needs no `npm run build`. It exits with code 1 if a check
+fails.
+
+`make-ocr-pdfs.py` writes the scratch PDFs the spike measures into
+`tools/browser-checks/pairs/ocr-spike/`: a scanned page with 300 words, and
+two files of 50 scanned pages each. They are made with the answer key's own
+code, so they look like its scanned pages, and they are git-ignored.

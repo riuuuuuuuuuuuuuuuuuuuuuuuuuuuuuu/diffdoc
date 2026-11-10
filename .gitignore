@@ -6,6 +6,10 @@ __pycache__/
 # Built on demand by scripts/build-oversized-pdf.mjs (about 53 MB)
 answer-key/pairs/unsafe-05-over-every-limit/new.pdf
 
+# Fetched on demand by scripts/fetch-ocr-model.mjs (about 11 MB): the English
+# OCR model and its licence. Never in the repository.
+answer-key/.cache/
+
 # Local state of the token-optimizer Claude Code plugin
 .token-optimizer/
 
