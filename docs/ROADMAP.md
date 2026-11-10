@@ -264,6 +264,8 @@ Some PDFs are just photos of paper, with no real text inside. OCR means **readin
 
 **Why now?** OCR needs both the page pictures (Stage 6) and the text comparer (Stage 3), so it can only come after them.
 
+**Plan:** `docs/STAGE7_PLAN.md` (written 2026-11-10, branch `claude/s7-plan`). The reading runs in the browser, on the user's device, with Tesseract.js and the English model served from our own site (about 15 MB, on demand); no file ever leaves the device. A page is a scan when it has no text at all; a page with both text and a picture is not read. Words under 40% confidence are dropped, words under 70% are kept and marked "Unsure", and a word read two ways that differs only in letters a reader confuses (`O`/`0`, `l`/`1`/`I`, `S`/`5`, `B`/`8`, `rn`/`m`, `cl`/`d`, a missing or extra dot or comma) is not a change when both sides came from a scan. The limit is 50 scanned pages per file; a file with more is refused before anything is read. The stage is in five parts: B spike, C the engine, D the reading mistakes, E the site, F the limits and the answer key.
+
 **Done when:** scanned examples compare correctly without a flood of false changes.
 
 ---

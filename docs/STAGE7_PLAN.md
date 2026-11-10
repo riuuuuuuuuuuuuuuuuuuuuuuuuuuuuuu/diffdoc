@@ -1,0 +1,530 @@
+# Stage 7 plan: read scanned pages (OCR)
+
+**State (2026-11-10): the plan is written, on branch `claude/s7-plan` from
+master (`f3ddc5d`). No code and no answer-key change yet.** The owner answered
+the design questions on 2026-11-10; the answers are section 6, and the report
+is `review-shots/s7-plan.md`.
+
+This plan follows `docs/ROADMAP.md` Stage 7 and the SPEC. It changes no SPEC
+decision. Where it needs one, the question was asked and the answer is in
+section 6. Anything the ROADMAP scope does not settle and this plan would add
+is listed as "proposed, needs approval", never as scope.
+
+The numbers in section 3 were taken on 2026-11-10 from the npm registry and the
+upstream packages (file sizes, licences, the default paths), not from a run of
+the engine inside DiffDoc. Every speed and memory figure is an **estimate**;
+Part B measures the real ones.
+
+---
+
+## 1. What already exists
+
+Checked in the code on 2026-11-10. None of it is rebuilt.
+
+### 1.1 PDF
+
+| What | Where | State |
+| --- | --- | --- |
+| Reader | `packages/engine/src/readers/pdf/read.ts` | Text only: `page.getTextContent` per page |
+| Page reading | `readers/pdf/pages.ts` | One 72 dpi render per page (SPEC decision 142): page size, text hash, 32 x 32 thumbnail, image boxes and hashes; a 150 dpi redraw for suspects (`drawPage`) |
+| Layout | `readers/pdf/layout.ts`, `readers/pdf/thresholds.ts` | Lines, reading order, paragraphs, one story, headers and footers (decisions 73 to 76, 88) |
+| A page with no text | `readers/pdf/layout.ts:335` | `PageInfo.scanned` is true when `p.lines.length === 0`; the same test sets the flag `pdfPagesWithoutText` (line 338) |
+| The temporary notice | `model/messages.ts:45`, `compare.ts:264`, `apps/web/src/Result.tsx:137` | "Some pages in these files have no text to read, so they may be scans. Those pages aren't compared yet." TEMPORARY, removed in Stage 7 (decision 83) |
+| The scan notice | `model/messages.ts:55` | "This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors." Exists, never shown yet |
+| Pages are read by workers | `worker/pages.worker.ts`, `readers/pdf/pagePool.ts` | 2 to 4 workers (decision 144), progress "Reading page N of M (old file)", Cancel |
+
+### 1.2 The shared language already has the OCR fields, and nothing uses them
+
+| What | Where |
+| --- | --- |
+| `TextRun.box` | `model/document.ts:28`: "Where the words sit on the page (PDF and scans, OCR-2)" |
+| `TextRun.confidence` | `model/document.ts:30`: 0 to 1, "Low values become the 'Unsure' marker" |
+| `Placement.readFromScan` | `model/document.ts:57` |
+| `Marker` | `model/change.ts:18`: `'Read from a scan' \| 'Unsure'` |
+| `LIMITS.scannedPages` | `model/limits.ts`: 50, never used |
+| The word comparison | `compare/words.ts`: `tokenize`, `diffWords` | the place the look-alike rule goes |
+
+A grep on 2026-11-10 finds `confidence` and `readFromScan` only in
+`model/document.ts`: the fields were laid down for this stage and are still
+unused.
+
+### 1.3 The text comparer (Stage 3)
+
+`compare/text.ts` (`compareText`) and `compare/words.ts` (`tokenize`,
+`diffWords`) compare the blocks of a document. `compare/pages.ts` pairs the
+pages and gives every card its "Page N" location. The scanned pages are meant
+to come in as ordinary blocks, so nothing in this comparer is rebuilt: the
+reading produces blocks, and the comparer sees what it always saw.
+
+### 1.4 The site
+
+`apps/web/src/Home.tsx` shows the progress line and the Cancel button while
+the comparison runs (`pageProgress.ts`); `apps/web/src/Result.tsx` shows the
+quiet notices (`INFO_NOTICES`, line 137) and the change cards. A change card
+already carries a `markers` field (`model/change.ts:115`), so "Read from a
+scan" and "Unsure" have a place to be shown.
+
+### 1.5 The answer key for this stage
+
+Three pairs exist and are not scored; `scripts/eval.mjs:144` lists them as
+"Stage 7":
+
+| Pair | Expected (from its `expected.json`) |
+| --- | --- |
+| `pdf-09-scanned-text-edited` | Text changed, Page 1, "Tuesday" to "Thursday", marker "Read from a scan" |
+| `pdf-10-scanned-unchanged` | Nothing: the same text scanned twice with different skew, blur and speckles (leave-alone) |
+| `pdf-11-scanned-vs-digital` | Text changed, Page 1, the digital old file against the scanned new file, marker "Read from a scan" |
+
+The generator already draws a page as a picture of text with skew, blur and
+speckles (`tools/answer-key/generate.py`, `scan_page`).
+
+### 1.6 Serving our own files
+
+`apps/web/vite.config.ts` copies pdf.js's standard fonts and its two plain
+JavaScript fallbacks into `dist/pdfjs/` and serves them from our own site
+(SPEC decision 131); the same plugin shape serves the OCR engine's files.
+`apps/web/csp.ts` holds the one policy text, and
+`scripts/csp-header.test.mjs` fails if the meta tag, the header and
+`public/_headers` differ.
+
+---
+
+## 2. Scope
+
+In the ROADMAP order. Exactly the ROADMAP scope.
+
+**(i) Detect scanned pages automatically (OCR-1).** A page of a PDF with no
+text at all is a scanned page. The user never chooses a mode, and there is no
+setting.
+
+**(ii) Read them in English (OCR-2, locked decision 4).** The words come out
+of the picture with the place each word sits on the page and how confident the
+reading is.
+
+**(iii) Feed the text into the same comparer (OCR-3).** The read words are
+grouped into lines and paragraphs with the PDF layout code, so a scanned page
+compares exactly like a digital one: Text changed, paragraphs, "Page N".
+
+**(iv) Keep reading mistakes out of the change list (OCR-4) and mark the
+unsure ones (OCR-5).** "Read from a scan" on every change that came from a
+reading; "Unsure" on a change whose word was read with low confidence or
+differs by one letter.
+
+**(v) A scanned file against a digital one (OCR-6).**
+
+**(vi) The 50-page limit, the progress line and Cancel.** 50 scanned pages per
+file.
+
+**(vii) The temporary notice goes.** "Some pages in these files have no text to
+read, so they may be scans. Those pages aren't compared yet." is removed
+(decision 83), and the scan notice takes its place.
+
+**Out of scope for this stage** (decisions in section 6):
+
+- A page that has both text and a big picture (a half text, half scan page).
+  It is not read: the text is compared, the picture part is not.
+- A scan inside a Word file.
+- A PDF page that already has a text layer (many real scans come with one).
+  Its text is used as it is.
+- Handwriting, and every language but English (SPEC section 9).
+- Any server or cloud OCR: the file never leaves the device (PRV-1 to PRV-3).
+
+**Done when** (ROADMAP): scanned examples compare correctly without a flood of
+false changes, the three Stage 7 pairs are scored, and the temporary notice is
+gone.
+
+---
+
+## 3. Browser limits and risks
+
+### 3.1 The engine, the licence and the files we serve
+
+The owner chose **Tesseract.js** (2026-11-10). What is in the package, taken
+from the npm registry on 2026-11-10:
+
+| What | Size | Note |
+| --- | --- | --- |
+| `tesseract.js` 7.0.0 | Apache-2.0 | The wrapper |
+| `tesseract.min.js` | 62,961 bytes | The part we bundle into our worker |
+| `worker.min.js` | 111,307 bytes | Loaded at run time; we serve it from our own site |
+| `tesseract.js-core` 7.0.0 | Apache-2.0 | The WebAssembly build of Tesseract |
+| `tesseract-core-simd-lstm.wasm.js` | 3,899,472 bytes | The build a browser with SIMD loads |
+| `tesseract-core-relaxedsimd-lstm.wasm.js` | 3,905,767 bytes | The build a browser with relaxed SIMD loads |
+| `tesseract-core-lstm.wasm.js` | 3,896,484 bytes | The build a browser without SIMD loads |
+| `eng.traineddata.gz` (standard) | 10,923,060 bytes | The English model, from the Tesseract project's tessdata |
+| `eng.traineddata.gz` ("fast") | 1,984,273 bytes | Not used: the owner chose the standard model |
+
+So a user's first scanned comparison downloads about **15 MB** from our own
+site: one core build (about 3.9 MB) and the English model (about 10.9 MB).
+Nothing is fetched from a CDN: tesseract.js's defaults point at jsDelivr
+(`src/worker/browser/defaultOptions.js` and `src/worker-script/browser/getCore.js`),
+so the plan sets `corePath`, `workerPath` and `langPath` to our own paths, and
+the build copies the files into `dist/tesseract/` the way it copies pdf.js's
+fonts today. `workerBlobURL` stays true (the default), so a blob worker is
+made; our policy already allows `worker-src 'self' blob:`.
+
+The core is loaded with `importScripts` inside the worker and the core build is
+picked by the browser's SIMD support, so all three LSTM builds are served.
+
+The model is fetched as `eng.traineddata.gz` and inflated by the library
+itself (`gzip` is true by default), so our host serves the `.gz` file as it is.
+
+**Licences.** `tesseract.js` and `tesseract.js-core` are Apache-2.0 (npm
+metadata, checked 2026-11-10). The English model comes from the Tesseract
+project's tessdata and is Apache-2.0 as well; **Part B checks the licence
+file that comes with the model and serves it next to it**, and records the
+exact texts in the plan. Nothing else is added to the repository.
+
+**Not chosen, and why:** OCRAD.js is MIT and about 150 KB, but it gives no
+confidence at all (OCR-2 and OCR-5 need one) and reads real scans poorly.
+Compiling Tesseract to WebAssembly ourselves is the same engine with weeks of
+work and no extra accuracy. Any cloud OCR (an API of any kind) uploads the
+file and is out, whatever it is called.
+
+### 3.2 The security policy and WebAssembly
+
+A browser refuses to compile WebAssembly under a policy that does not allow
+it. Our policy (`apps/web/csp.ts`) has no `script-src`, so it falls back to
+`default-src 'self'`, which does not allow WebAssembly. The owner chose
+(2026-11-10) to add:
+
+```
+default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; ...
+```
+
+`'wasm-unsafe-eval'` allows WebAssembly only, not `eval`. Everything still
+comes from our own origin, and no file content leaves the device, so the
+privacy promise (PRV-1 to PRV-3) and the "Processed on your device" message
+stay true. The policy text lives in one place and
+`scripts/csp-header.test.mjs` keeps the three copies equal.
+
+**Risk:** Part B must show the built site (policy as a header) actually
+compiles the core. If a browser refuses anyway, the reading cannot happen in
+the browser and the owner decides what happens next (section 6, decision 12).
+
+### 3.3 Speed and memory
+
+**Estimates, to be measured in Part B.** Without `SharedArrayBuffer` (our host
+sends no COOP or COEP headers) tesseract.js runs single-threaded: about 1 to
+3 s for an A4 page at 300 dpi on an ordinary laptop. With the 50-page limit
+per file, a pair of scanned files is 50 to 100 pages, so about 1 to 5 minutes.
+That is over the "about 2 to 3 minutes" figure of SPEC decision 145 for a
+300-page PDF, but a 300-page scanned PDF is refused by the 50-page limit, so
+the two rules never meet. The phone warning (locked decision 5, above about
+100 pages) does not fire for a 50-page scan, but a phone is far slower than a
+laptop; **Part B measures a phone if one is available, and the phone case goes
+to the owner**.
+
+Memory: one page is drawn at 300 dpi in grey (about 8.7 MP for A4, so about
+8.7 MB of pixels) and read; then it is let go before the next page. The
+comparison worker never holds a drawn page, because the reading happens in the
+page worker (section 3.4). The Stage 6 memory line was about 1 GB for a
+300-page pair; a 50-page scan pair should stay well under it.
+
+### 3.4 Where the reading happens
+
+The owner chose (2026-11-10): **in the page-reading worker**, right after the
+page is drawn, at 300 dpi in grey. The page worker already opens the PDF and
+draws the page; it draws the scanned page once more at 300 dpi and reads it
+there. The comparison worker never holds OCR data, and the drawn pixels never
+cross a thread boundary twice.
+
+**Risks:** the page worker is already the busiest part of a scan pair (SPEC
+decisions 144 and 145), so the reading makes it slower; and tesseract.js makes
+its own worker, which is a worker inside our worker. Chromium and Firefox
+support that; **Part B checks it, and Safari is not on the development
+machine** (as for every other stage, Safari and Firefox are known limits
+until they are checked).
+
+### 3.5 The answer key in Node
+
+`npm run eval` runs the engine in Node, so the reading must work in Node too
+(tesseract.js does). The English model must be on the machine before the
+answer key runs, and it is 10.9 MB, too big to keep in the repository.
+
+**Proposed, needs approval:** a script `scripts/fetch-ocr-model.mjs`, in the
+shape of `scripts/build-oversized-pdf.mjs`, fetches `eng.traineddata.gz` into
+`answer-key/.cache/` (gitignored) and checks its SHA-256 against the value
+recorded in the script. `scripts/eval.mjs` runs it first, as it does for the
+oversized PDF. The model never enters the repository, and the answer key
+still runs offline once the model is there.
+
+### 3.6 Reading quality
+
+A scan is read at 300 dpi in grey. The answer key's scans are skewed (about
+0.3 degrees), blurred and speckled, and Tesseract reads skewed text well but
+not perfectly.
+
+- A page turned 90 degrees: Tesseract has its own handling, and if it is not
+  enough the page is read in the four orientations and the reading with the
+  best confidence is kept. **Proposed, needs approval** (the owner decides in
+  Part C if the extra reading is needed).
+- Confidence: every word comes back with a confidence from 0 to 100. The plan
+  uses 0 to 1 in the model (`TextRun.confidence`).
+- The reading of a scanned page is never better than the scan itself: a real
+  scan of a bad photocopy reads badly, and that is a known limit for the
+  About page.
+
+---
+
+## 4. Parts
+
+Order: B (spike), C (the engine), D (reading mistakes), E (the site), F (the
+limits and the answer key). Every part keeps every scored pair at 0 missed
+changes and 0 false alarms, keeps every existing `expected.json` unchanged
+except where the plan says so, and runs `npm run eval:slow` before sign-off
+when engine code changed.
+
+### Part B: spike, the engine in the browser (riskiest, first)
+
+**Goal:** prove that the reading can run inside the browser under our own
+policy, with the files served from our own site, and measure what it costs.
+
+**Files likely touched:** scratch first, then `apps/web/vite.config.ts` (a
+`tesseractFiles` plugin, in the shape of `pdfjsFiles`), `apps/web/csp.ts`, and
+`package.json` (the dependency). No reader code yet.
+
+**Measure:**
+
+- The core compiles under our policy in Chromium on the built site (the policy
+  as a header), and the reading runs in the page worker.
+- Time per page at 200, 250 and 300 dpi, on the answer key's scanned page
+  (`pdf-09`), and on a page with 300 words.
+- Peak memory of the renderer while reading 1, 10 and 50 pages.
+- The nested worker: Chromium and, if it can be installed, Firefox.
+- The model loads from our own site only: no request leaves our origin (the
+  browser check reads the network log).
+- The licences of the three files we ship, recorded in the plan.
+
+**Done when:** a written report with those numbers, and the engine either runs
+under our policy or the owner has decided what happens instead.
+
+**What would change the plan:**
+
+- The policy refuses the WebAssembly: the owner decides between the policy
+  change (the owner's choice so far) and not doing browser OCR.
+- A page takes more than about 5 s: the reading drops to 200 dpi, or the
+  limit of 50 pages goes to the owner.
+- The nested worker fails in a browser we care about: the core runs on the
+  page's main thread instead, and the page can stall.
+
+**Model: MiniMax M3.1 Flash.**
+
+### Part C: the engine, a scanned page becomes text
+
+**Goal:** OCR-1 to OCR-3 end to end in the engine: a page with no text is
+detected, drawn at 300 dpi in grey, read, and its words grouped into lines and
+paragraphs by the PDF layout code, so the comparer sees ordinary blocks.
+
+**Files touched:** `readers/pdf/pages.ts` (the 300 dpi grey draw), a new
+`readers/pdf/ocr.ts` (the reading, the confidence, the word boxes), the page
+worker's message (`worker/pages.worker.ts`, `worker/protocol.ts`), the
+reading's result in the page fingerprint, `readers/pdf/layout.ts` (the scanned
+page's blocks join the story), `compare/text.ts` and `compare/words.ts` (the
+markers ride along with the words), `model/limits.ts` and `model/messages.ts`
+(the limit and its message).
+
+**Tests:** the reading of a scanned page in Node (the answer key's scans);
+`pdf-09`, `pdf-10` and `pdf-11` scored; a unit test that a digital page is
+never read.
+
+**Done when:** `pdf-09`, `pdf-10` and `pdf-11` are scored, the digital pairs
+are untouched, and a scanned page's blocks compare like a digital page's.
+
+**Model: MiniMax M3.1 Flash.**
+
+### Part D: reading mistakes, the markers and the look-alike rule
+
+**Goal:** OCR-4 and OCR-5.
+
+- Words under 40% confidence are dropped from the text (they are noise, not
+  words). Words under 70% are kept, so the text lines up, and any change that
+  touches one carries "Unsure".
+- "Read from a scan" on every change that came from a reading.
+- **The look-alike rule** (the owner's answer, 2026-11-10): when both sides
+  of a word difference were read from a scan, a difference made only of
+  characters that a reader commonly confuses is **not** a change. The list:
+  `O`/`0`, `l`/`1`/`I`, `S`/`5`, `B`/`8`, `rn`/`m`, `cl`/`d`, and a missing or
+  an extra dot or comma. Every other difference is a card, marked "Read from a
+  scan", and "Unsure" when it is a one-letter difference or the word is below
+  70% confidence. A changed digit that is not a look-alike (1500 to 1600) is
+  always reported. Digital text compares exactly as before: the rule applies
+  only when both sides were read from a scan.
+- The list is recorded in the SPEC (a Stage 7 decision) so it can be tuned
+  on `pdf-10` and `pdf-31`.
+
+**Files touched:** `compare/words.ts` (the rule), `model/change.ts` (the
+markers), `compare/text.ts` (the markers on the cards).
+
+**Tests:** the look-alike pairs are a unit test, one for each pair on the
+list; a test that digital text is not affected; `pdf-09`, `pdf-10` and
+`pdf-11` still at 0 / 0.
+
+**Done when:** the two scans of `pdf-10` give no changes, `pdf-09` gives one
+Text changed with "Read from a scan", and `pdf-11` gives one Text changed with
+the digital side and the scan side compared.
+
+**Model: MiniMax M3.1 Flash.**
+
+### Part E: the site, the progress line, the notices
+
+**Goal:** the reading is a step the user can see and stop.
+
+- The progress line: "Reading pages: N of M" (M is the number of scanned pages
+  to read), in the style of "Reading page N of M (old file)".
+- Cancel ends the reading at once, like the other steps.
+- The temporary notice is removed (decision 83) and the scan notice is shown
+  when a file has scanned pages that were read: "This file is a scan. DiffDoc
+  read the text from the pages, so a few changes may be reading errors."
+- The markers on the change cards: "Read from a scan" and "Unsure", shown as
+  words, never as colour alone (UI-5).
+
+**Files touched:** `apps/web/src/Home.tsx` (the progress line), `apps/web/src/Result.tsx`
+(the notice and the markers), `model/messages.ts` (the new text), `compare.ts`
+(the notices).
+
+**Tests:** the web test for the notice (`Result.test.tsx` line 51 knows the
+old text); a browser check of the site with a scanned pair.
+
+**Done when:** the site shows the reading step, Cancel works, the temporary
+notice is gone, the scan notice appears, and the cards carry their markers.
+
+**Model: MiniMax M3.1 Flash.**
+
+### Part F: the limits, the new pairs and the known limits
+
+**Goal:** the 50-page limit, the refusal, the six new answer-key pairs and
+the known limits for the About page.
+
+- The limit is checked **before** any page is read: a file with more than 50
+  scanned pages is refused with a new message: "This PDF has 82 scanned pages.
+  DiffDoc reads up to 50 scanned pages." (the shape of the other limit
+  messages in SPEC section 8). **Proposed, needs approval:** the wording.
+- The six new pairs are made by the generator and scored.
+- The known limits are written for the About page (section 7 of this plan).
+
+**Files touched:** `model/limits.ts` (the rule), `model/messages.ts` (the
+message), `tools/answer-key/generate.py` (the pairs),
+`answer-key/scored.json`, `scripts/eval.mjs`, `docs/SPEC.md` (the Stage 7
+decisions), `docs/ROADMAP.md`.
+
+**Done when:** the limit refuses a file with more than 50 scanned pages
+before reading anything, the six new pairs are scored, every scored pair in
+the repository is at 0 missed and 0 false alarms, and the SPEC has the Stage 7
+decisions.
+
+**Model: MiniMax M3.1 Flash.**
+
+---
+
+## 5. New answer-key pairs needed
+
+The three Stage 7 pairs exist and are not scored. Six more are needed (the
+owner's choice, 2026-11-10). All are made by `tools/answer-key/generate.py`,
+as real scanned-looking pages, with the generator's own `scan_page` (skew,
+blur, speckles). No people.
+
+| Pair | Files | Expected | Part |
+| --- | --- | --- | --- |
+| `pdf-09-scanned-text-edited` (exists) | One word changed between two scans | One Text changed, Page 1, marker "Read from a scan" | C, D |
+| `pdf-10-scanned-unchanged` (exists) | The same text scanned twice, different skew, blur and speckles | Nothing (leave-alone) | C, D |
+| `pdf-11-scanned-vs-digital` (exists) | A digital old file against a scanned new file, one word changed | One Text changed, Page 1, marker "Read from a scan" | C, D |
+| `pdf-26-mixed-page` | A page with digital text and a scanned picture; the digital text changed, the scanned picture changed too | One Text changed (the digital text). The scanned picture is not read, so its change is not found: the limit of the detection rule, written down | D |
+| `pdf-27-low-confidence` | A blurred, speckled scan with one real word change | One Text changed, marked "Unsure" when the changed word is read below 70% confidence. If the confidence is not reliably below 70, the marker is unscored and the card is still scored | D |
+| `pdf-28-too-many-scanned-pages` | 51 scanned pages | The refusal: "This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages." and nothing else | F |
+| `pdf-29-scanned-page-turned` | The same scan turned 90 degrees on one side | The change is found; the page is read in the orientation that reads best | C |
+| `pdf-30-scanned-pages-added` | Three scanned pages, one added on the new side | Page added, and the text change on the page that changed | C |
+| `pdf-31-scanned-noise-only` | The same text scanned twice with heavier noise than `pdf-10` | Nothing (leave-alone). The tuning pair for the look-alike list | D |
+
+---
+
+## 6. Decisions (approved 2026-11-10)
+
+The owner answered the questions on 2026-11-10; the answers are as written
+here.
+
+1. **The OCR engine.** Tesseract.js 7.0.0 with the standard English model
+   (`eng.traineddata.gz`, 10.9 MB). Apache-2.0. The core and the model are
+   served from our own site, never a CDN. Word positions and a confidence come
+   with every word (OCR-2). No cloud or server OCR of any kind.
+
+2. **How a scanned page is detected (OCR-1).** Only a page with no text at all
+   is a scanned page. A page that has both text and a picture is not read:
+   its text is compared and the picture part is not. The user never chooses a
+   mode.
+
+3. **The confidence.** Words under 40% confidence are dropped from the text.
+   Words under 70% are kept, and a change that touches one is marked "Unsure".
+
+4. **A scan against a digital file (OCR-6).** The two texts are compared and
+   only the real difference becomes a card, marked "Read from a scan" (and
+   "Unsure" when the changed word was read with low confidence). The reading
+   noise alone never makes a card.
+
+5. **The 50-page limit.** 50 scanned pages **per file** (so a pair of scans is
+   up to 100 pages read). A file with more is refused with a clear message,
+   before any page is read, so no page is silently skipped. One page is read
+   at a time and let go.
+
+6. **The new answer-key pairs.** Six, beyond `pdf-09` to `pdf-11` (section 5).
+
+7. **The parts.** Five: B spike, C the engine, D the reading mistakes, E the
+   site, F the limits and the answer key.
+
+8. **The security policy.** `script-src 'self' 'wasm-unsafe-eval'` is added.
+   The policy stays in one place, everything still comes from our own origin,
+   and no file content leaves the device.
+
+9. **Where the reading runs.** In the page-reading worker, at 300 dpi in grey.
+   The comparison worker never holds the reading.
+
+10. **How the text enters the comparer (OCR-3).** The words are grouped into
+    lines and paragraphs with the existing PDF layout code, so a scanned page
+    compares exactly like a digital page.
+
+11. **The scope.** PDF only. A page that already has a text layer is not read
+    again. A scan inside a Word file is out of scope.
+
+12. **A word read two ways.** When both sides of a word difference were read
+    from a scan, a difference made only of characters a reader commonly
+    confuses is not reported: `O`/`0`, `l`/`1`/`I`, `S`/`5`, `B`/`8`,
+    `rn`/`m`, `cl`/`d`, a missing or an extra dot or comma. Every other
+    difference is a card, marked "Read from a scan", and "Unsure" when it is a
+    one-letter difference or the word is below 70% confidence. A changed digit
+    that is not a look-alike (1500 to 1600) is always reported. Digital text
+    compares exactly as before. The list goes into the SPEC so it can be
+    tuned on `pdf-10` and `pdf-31`.
+
+**To be recorded as SPEC Stage 7 decisions** (numbered on from 154): the
+engine and its licence, the detection rule, the confidence cut-offs, the
+look-alike list, the limit and its refusal message, the progress line, the
+removal of the temporary notice, the markers on the cards, and the policy
+change.
+
+---
+
+## 7. Known limits expected (for the About page)
+
+- A scanned page is read at 300 dpi in grey, in English only (locked
+  decision 4). Another language needs another model, which the step is built
+  for but V1 does not have.
+- A page with both text and a picture is not read: the picture part is
+  compared as a picture, never as words.
+- A PDF page that already has a text layer is not read again, so a scan with a
+  bad text layer stays a bad text layer.
+- A scan inside a Word file is not read.
+- Handwriting is not read (SPEC section 9).
+- The reading is only as good as the scan: a bad photocopy reads badly, and
+  the changes it makes are marked "Unsure" or dropped.
+- The look-alike rule (decision 12) hides a difference made only of letters
+  that look alike, when both sides came from a scan. A real change between two
+  such letters is not reported.
+- A file with more than 50 scanned pages is refused, not compared.
+- The engine and the English model (about 15 MB) are downloaded from our own
+  site the first time a scanned page is read, and kept by the browser for
+  next time.
+- The reading is single-threaded (our host sends no COOP or COEP headers), so
+  it is slower than a server-side reading would be.
+- Firefox and Safari are not checked yet (as for every other stage).
+- A phone is slower than a laptop: Part B measures it, and the number goes to
+  the owner.
