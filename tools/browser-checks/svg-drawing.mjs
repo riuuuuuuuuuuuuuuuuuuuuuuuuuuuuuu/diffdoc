@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, extname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { readSvg } from '../../packages/engine/src/readers/svg/read.ts';
-import { drawSvgNode } from '../../packages/engine/src/readers/svg/draw-node.ts';
+import { drawSvgNode } from '../../packages/engine/src/readers/svg/draw.node.ts';
 import { compareSvgDrawings, svgCanvasSize, svgDrawingSize, svgDrawingText, svgMapping } from '../../packages/engine/src/compare/svgPictures.ts';
 import { formatLocation } from '../../packages/engine/src/model/location.ts';
 

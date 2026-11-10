@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "dev": "npm run dev -w @diffdoc/web",
-    "build": "npm run build -w @diffdoc/web",
+    "build": "npm run build -w @diffdoc/web && node scripts/check-build.mjs",
     "preview": "npm run preview -w @diffdoc/web",
     "typecheck": "tsc -p packages/engine && tsc -p packages/engine/tsconfig.test.json && tsc -p apps/web",
     "test": "node --test \"packages/engine/src/**/*.test.ts\" \"scripts/*.test.mjs\" && npm run --silent test -w @diffdoc/web",

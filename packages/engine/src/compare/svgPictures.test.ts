@@ -3,7 +3,7 @@
 // mapping from the drawn pixels back to the file's own units, the areas of the
 // answer key's SVG pairs and the plain-words line.
 //
-// The drawing in Node is sharp (readers/svg/draw-node.ts), the way the page draws
+// The drawing in Node is sharp (readers/svg/draw.node.ts), the way the page draws
 // the same text in an <img> (decision 137).
 
 import { test } from 'node:test';
@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compareWithUnfinishedReaders } from '../compare.ts';
 import { readSvg } from '../readers/svg/read.ts';
-import { drawSvgNode } from '../readers/svg/draw-node.ts';
+import { drawSvgNode } from '../readers/svg/draw.node.ts';
 import { compareSvgDrawings, svgCanvasSize, svgDrawingSize, svgDrawingText, svgMapping } from './svgPictures.ts';
 import { formatLocation } from '../model/location.ts';
 import { MESSAGES } from '../model/messages.ts';
