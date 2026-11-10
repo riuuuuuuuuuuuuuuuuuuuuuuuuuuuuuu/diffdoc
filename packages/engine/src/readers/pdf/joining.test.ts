@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readPdf } from './read.ts';
 import { buildPdf, type FixtureText } from './fixture.ts';
-import { compareWithUnfinishedReaders } from '../../compare.ts';
+import { compareFiles } from '../../compare.ts';
 import { formatLocation } from '../../model/location.ts';
 import { textOf, isTextBlock } from '../../compare/text.ts';
 
@@ -54,7 +54,7 @@ test('slides: an edited line and an inserted slide are one Text changed and one 
     ['Risks', 'Battery life in cold weather and lost devices']] as const;
   const file = (s: readonly (readonly [string, string])[]) => buildPdf({ pages: s.map(([h, t]) => ({ texts: slide(h, t) })) });
   const edited = [['Costs', 'Fifteen tablets and two licences cost eleven thousand'], slides[1], ['Support', 'Help desk answers device problems'], slides[2]] as const;
-  const outcome = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: file(slides) }, { name: 'b.pdf', bytes: file(edited) });
+  const outcome = await compareFiles({ name: 'a.pdf', bytes: file(slides) }, { name: 'b.pdf', bytes: file(edited) });
   if (outcome.kind !== 'result') return assert.fail(outcome.message);
   assert.deepEqual(outcome.changes.map((c) => `${c.label} @ ${formatLocation(c.location)}: ${c.newValue}`),
     ['Page added @ Page 3: Support', 'Text changed @ Page 1: Fifteen tablets and two licences cost eleven thousand']);

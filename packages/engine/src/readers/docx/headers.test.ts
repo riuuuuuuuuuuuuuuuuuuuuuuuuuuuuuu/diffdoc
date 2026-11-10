@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readDocx } from './read.ts';
 import { buildDocx, type DocxParts } from './fixture.ts';
-import { compareWithUnfinishedReaders } from '../../compare.ts';
+import { compareFiles } from '../../compare.ts';
 import { formatLocation } from '../../model/location.ts';
 import type { ChangeCard } from '../../model/change.ts';
 import type { HeaderFooter } from '../../model/document.ts';
@@ -26,7 +26,7 @@ const list = (parts: DocxParts) => {
   return [...doc.headers, ...doc.footers].map((h) => `${h.kind} s${h.section} ${h.variant}${h.page !== undefined ? ` p${h.page}` : ''}: ${shown(h)}`);
 };
 const compare = async (a: DocxParts, b: DocxParts) => {
-  const outcome = await compareWithUnfinishedReaders({ name: 'a.docx', bytes: buildDocx(a) }, { name: 'b.docx', bytes: buildDocx(b) });
+  const outcome = await compareFiles({ name: 'a.docx', bytes: buildDocx(a) }, { name: 'b.docx', bytes: buildDocx(b) });
   if (outcome.kind !== 'result') throw new Error(outcome.message);
   return outcome.changes;
 };

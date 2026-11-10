@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ComparisonWorker, type WorkerLike } from './client.ts';
 import { handleRequest } from './handler.ts';
-import { compareWithUnfinishedReaders } from '../compare.ts';
+import { compareFiles } from '../compare.ts';
 import type { Raster } from '../model/file.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 import { MESSAGES } from '../model/messages.ts';
@@ -61,13 +61,6 @@ test('engine errors come back as failed, not as a user message', async () => {
   assert.equal(replies.at(-1)?.type, 'failed');
 });
 
-// TEMPORARY: delete with NOT_BUILT_YET in compare.ts.
-test('formats not built yet get the temporary message', async () => {
-  const client = new ComparisonWorker(() => fakeWorker([]));
-  const svg = { name: 'a.svg', bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>') };
-  assert.deepEqual(await client.compare(svg, svg), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
-});
-
 test('the caller keeps its bytes after transfer', async () => {
   const client = new ComparisonWorker(() => fakeWorker([]));
   const a = file('a.txt', 'x');
@@ -95,7 +88,7 @@ test('the drawn SVGs are compared as pictures, and the areas come back', async (
   await handleRequest(
     { type: 'compare', id: 1, options: {}, old: svg('#1e6fd9'), new: svg('#d93a1e') },
     (reply) => replies.push(reply),
-    compareWithUnfinishedReaders,
+    compareFiles,
   );
   const done = replies.find((reply) => reply.type === 'done');
   assert.equal(done?.type, 'done');
@@ -115,7 +108,7 @@ test('the drawn SVGs are compared as pictures, and the areas come back', async (
   await handleRequest(
     { type: 'svg-pictures', id: 2, old: raster(0x1e), new: raster(0xd9) },
     (reply) => answers.push(reply),
-    compareWithUnfinishedReaders,
+    compareFiles,
   );
   const areas = answers.at(-1);
   assert.equal(areas?.type, 'svg-areas');

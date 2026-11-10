@@ -90,11 +90,15 @@ export const MESSAGES = {
   /** Decision 153: a side of an SVG pair could not be drawn, so the picture view has nothing to show. */
   svgNotDrawn: "This picture couldn't be drawn.",
   /**
-   * TEMPORARY, not a section 8 message (SPEC "Stage 3 decisions"). Shown for a
-   * pair the front desk accepts but no stage reads yet. Delete it with the last
-   * entry of NOT_BUILT_YET in compare.ts (Stage 6).
+   * Decision 154: while the two drawings of an SVG pair are made and compared for the picture views.
+   * Not a refusal: the source answer is already on screen.
    */
-  notBuiltYet: "This format isn't supported in this early version yet. Only TXT, MD, DOCX, PDF, PNG, JPG and WEBP files can be compared right now.",
+  drawingPicture: 'Drawing the picture…',
+  /** Decision 154: the picture area that is selected, named in the quiet line under the picture. */
+  svgAreaSelected: (where: string, label: string) => `${where} — ${label}`,
+  /** Decision 154: an element that moved, named in the source view: the other place, in words. */
+  svgMovedTo: (place: string) => `Moved to ${place}`,
+  svgMovedFrom: (place: string) => `Moved from ${place}`,
 } as const;
 
 type Text<T> = T extends (...args: never[]) => infer R ? R : T;
@@ -104,7 +108,6 @@ type MessageText<K extends keyof typeof MESSAGES> = Text<(typeof MESSAGES)[K]>;
 export type RefusalMessage = MessageText<
   | 'fileTooLarge' | 'tooManyPages' | 'tooManyPagesWord' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
   | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe' | 'browserAltersPictures' | 'fileUnreadable'
-  | 'notBuiltYet' // TEMPORARY, see above
 >;
 
 /** Shown alongside a result. */

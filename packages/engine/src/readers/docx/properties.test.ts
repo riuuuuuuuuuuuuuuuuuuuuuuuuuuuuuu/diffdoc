@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readDocx } from './read.ts';
 import { buildDocx, type DocxParts } from './fixture.ts';
-import { compareWithUnfinishedReaders } from '../../compare.ts';
+import { compareFiles } from '../../compare.ts';
 import { ReadRefusal } from '../refusal.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { formatLocation } from '../../model/location.ts';
@@ -25,7 +25,7 @@ test('the six core properties are read, trimmed; empty ones and everything else 
 
 test('one Document property changed per differing property, at Whole file, before the story', async () => {
   const file = (core: string, body = BODY) => ({ name: 'a.docx', bytes: buildDocx({ body, core }) });
-  const outcome = await compareWithUnfinishedReaders(
+  const outcome = await compareFiles(
     file('<dc:title>Plan</dc:title><dc:creator>Ann</dc:creator>', BODY),
     file('<dc:title>Plan 2</dc:title><dc:creator>Ann</dc:creator><cp:category>Draft</cp:category>', '<w:p><w:r><w:t>Body text</w:t></w:r></w:p>'));
   if (outcome.kind !== 'result') return assert.fail(outcome.message);
@@ -35,7 +35,7 @@ test('one Document property changed per differing property, at Whole file, befor
 
 test('an empty value counts the same as no value (decision 59)', async () => {
   const file = (core: string) => ({ name: 'a.docx', bytes: buildDocx({ body: BODY, core }) });
-  const outcome = await compareWithUnfinishedReaders(file('<dc:title>Plan</dc:title>'), file('<dc:title> Plan </dc:title><dc:subject>  </dc:subject><cp:keywords/>'));
+  const outcome = await compareFiles(file('<dc:title>Plan</dc:title>'), file('<dc:title> Plan </dc:title><dc:subject>  </dc:subject><cp:keywords/>'));
   assert.deepEqual(outcome.kind === 'result' && outcome.changes, []);
 });
 

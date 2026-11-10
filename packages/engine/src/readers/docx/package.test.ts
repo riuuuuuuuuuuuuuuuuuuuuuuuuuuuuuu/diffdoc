@@ -12,7 +12,7 @@ import { MESSAGES } from '../../model/messages.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { checkFiles, readFile, type FileSource } from '../../intake/intake.ts';
 import { hasEncryptedPackage } from '../../intake/cfb.ts';
-import { compareFiles, compareWithUnfinishedReaders } from '../../compare.ts';
+import { compareFiles } from '../../compare.ts';
 
 const PAIRS = new URL('../../../../../answer-key/pairs/', import.meta.url);
 const pair = (id: string, side: 'old' | 'new', ext: string) => new Uint8Array(readFileSync(new URL(`${id}/${side}.${ext}`, PAIRS)));

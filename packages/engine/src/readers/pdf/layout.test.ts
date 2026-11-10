@@ -8,7 +8,7 @@ import { lineSteps } from './layout.ts';
 import { buildPdf, type FixturePage, type FixtureText } from './fixture.ts';
 import { ReadRefusal } from '../refusal.ts';
 import { MESSAGES } from '../../model/messages.ts';
-import { compareWithUnfinishedReaders } from '../../compare.ts';
+import { compareFiles } from '../../compare.ts';
 import { formatLocation } from '../../model/location.ts';
 import { summarize } from '../../model/result.ts';
 import { textOf, isTextBlock } from '../../compare/text.ts';
@@ -32,7 +32,7 @@ const page = (lines: readonly string[], more: Partial<FixturePage> = {}): Fixtur
 const pdf = (...pages: FixturePage[]) => buildPdf({ pages });
 const paragraphs = async (bytes: Uint8Array) => (await readPdf(bytes, 'x.pdf')).story.filter(isTextBlock).map((b) => `p${b.placement.page}: ${textOf(b)}`);
 async function compare(a: Uint8Array, b: Uint8Array) {
-  const outcome = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: a }, { name: 'b.pdf', bytes: b });
+  const outcome = await compareFiles({ name: 'a.pdf', bytes: a }, { name: 'b.pdf', bytes: b });
   if (outcome.kind !== 'result') throw new Error(outcome.message);
   return outcome;
 }
@@ -366,7 +366,7 @@ test('notice flags: a page with no text sets no-text, which changes no count; pi
 test('cancel stops a PDF comparison while it reads', async () => {
   const many = buildPdf({ pages: Array.from({ length: 60 }, (_, k) => page([`Page ${k + 1} text.`])) });
   const cancel = new AbortController();
-  const pending = compareWithUnfinishedReaders({ name: 'a.pdf', bytes: many }, { name: 'b.pdf', bytes: many }, {}, { signal: cancel.signal });
+  const pending = compareFiles({ name: 'a.pdf', bytes: many }, { name: 'b.pdf', bytes: many }, {}, { signal: cancel.signal });
   cancel.abort(); // the comparison has started and is waiting to read: cancel stops it
   await assert.rejects(pending, (e) => e instanceof Error && e.name === 'AbortError');
 });

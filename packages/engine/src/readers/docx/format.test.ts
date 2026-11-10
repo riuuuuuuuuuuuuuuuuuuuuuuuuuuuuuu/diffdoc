@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readDocx } from './read.ts';
 import { buildDocx, type DocxParts } from './fixture.ts';
-import { compareWithUnfinishedReaders } from '../../compare.ts';
+import { compareFiles } from '../../compare.ts';
 import { isTextBlock } from '../../compare/text.ts';
 import type { ChangeCard } from '../../model/change.ts';
 
@@ -53,7 +53,7 @@ test('tracked formatting changes read as accepted: the old run properties are ig
 
 const compare = async (oldBody: string, newBody: string) => {
   const file = (body: string) => ({ name: 'a.docx', bytes: buildDocx({ styles: STYLES, body }) });
-  const outcome = await compareWithUnfinishedReaders(file(oldBody), file(newBody));
+  const outcome = await compareFiles(file(oldBody), file(newBody));
   if (outcome.kind !== 'result') throw new Error(outcome.message);
   return outcome.changes;
 };
@@ -87,7 +87,7 @@ test('the answer-key Word files with identical formatting give no formatting car
   const pairs = new URL('../../../../../answer-key/pairs/', import.meta.url);
   for (const id of ['docx-01-text-edited', 'docx-08-section-added']) {
     const file = (side: string) => ({ name: `${side}.docx`, bytes: new Uint8Array(readFileSync(new URL(`${id}/${side}.docx`, pairs))) });
-    const outcome = await compareWithUnfinishedReaders(file('old'), file('new'));
+    const outcome = await compareFiles(file('old'), file('new'));
     assert.equal(outcome.kind, 'result');
     if (outcome.kind !== 'result') return;
     assert.deepEqual(outcome.changes.filter((c) => c.contentType === 'Formatting'), [], id);
@@ -104,7 +104,7 @@ test('a theme font becomes its real typeface; without a theme part it keeps its 
 test('the theme font in one file and the same font named in the other is no change', async () => {
   const file = (rPr: string, theme?: { major: string; minor: string }) =>
     ({ name: 'a.docx', bytes: buildDocx({ ...(theme ? { theme } : {}), body: p(r('Same words', rPr)) }) });
-  const outcome = await compareWithUnfinishedReaders(
+  const outcome = await compareFiles(
     file('<w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/>', { major: 'Calibri Light', minor: 'Calibri' }),
     file('<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>'));
   assert.equal(outcome.kind, 'result');

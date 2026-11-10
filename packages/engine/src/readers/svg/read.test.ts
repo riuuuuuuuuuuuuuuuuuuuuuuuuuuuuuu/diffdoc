@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { readSvg } from './read.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { LIMITS } from '../../model/limits.ts';
-import { compareFiles, compareWithUnfinishedReaders } from '../../compare.ts';
+import { compareFiles } from '../../compare.ts';
 
 const file = (text: string) => new TextEncoder().encode(text);
 const svg = (body: string, root = 'xmlns="http://www.w3.org/2000/svg"') => `<svg ${root}>${body}</svg>`;
@@ -76,16 +76,21 @@ test('a file over the SVG size limit is refused before it is read', () => {
 
 // ---- The comparison ----
 
-test('the site does not offer SVG yet, so a pair of SVG files is refused', async () => {
+test('the site compares a pair of SVG files', async () => {
   const oldFile = { name: 'old.svg', bytes: file(svg('<rect/>')) };
   const newFile = { name: 'new.svg', bytes: file(svg('<circle/>')) };
-  assert.deepEqual(await compareFiles(oldFile, newFile), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
+  const outcome = await compareFiles(oldFile, newFile);
+  assert.equal(outcome.kind, 'result');
+  if (outcome.kind !== 'result') return;
+  assert.deepEqual(outcome.changes.map((c) => c.label), ['Element added', 'Element removed']);
+  assert.ok(outcome.svgSource, 'the source view is there');
+  assert.ok(outcome.pictureDraw, 'the page is told what to draw');
 });
 
-test('the answer key reaches a pair of SVG files through compareWithUnfinishedReaders', async () => {
+test('a pair of SVG files with the same drawing gives no cards', async () => {
   const oldFile = { name: 'old.svg', bytes: file(svg('<rect id="r"/>')) };
   const newFile = { name: 'new.svg', bytes: file(svg('<rect id="r"/>')) };
-  const outcome = await compareWithUnfinishedReaders(oldFile, newFile);
+  const outcome = await compareFiles(oldFile, newFile);
   assert.equal(outcome.kind, 'result');
   if (outcome.kind !== 'result') return;
   assert.equal(outcome.changes.length, 0);
@@ -94,7 +99,7 @@ test('the answer key reaches a pair of SVG files through compareWithUnfinishedRe
 
 test('the same bytes are the same file', async () => {
   const bytes = file(svg('<rect id="r"/>'));
-  const outcome = await compareWithUnfinishedReaders({ name: 'old.svg', bytes }, { name: 'new.svg', bytes });
+  const outcome = await compareFiles({ name: 'old.svg', bytes }, { name: 'new.svg', bytes });
   assert.equal(outcome.kind, 'result');
   if (outcome.kind !== 'result') return;
   assert.deepEqual(outcome.notices, [MESSAGES.identical]);
@@ -103,7 +108,7 @@ test('the same bytes are the same file', async () => {
 test('a file that cannot be opened safely stops the comparison', async () => {
   const oldFile = { name: 'old.svg', bytes: file(svg('<rect/>')) };
   const newFile = { name: 'new.svg', bytes: file('<!DOCTYPE svg [<!ENTITY a "aa">]>\n<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>') };
-  const outcome = await compareWithUnfinishedReaders(oldFile, newFile);
+  const outcome = await compareFiles(oldFile, newFile);
   assert.deepEqual(outcome, { kind: 'refused', file: 'new', message: MESSAGES.unsafe });
 });
 

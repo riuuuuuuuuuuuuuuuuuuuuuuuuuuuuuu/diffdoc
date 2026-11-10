@@ -8,7 +8,7 @@ import { readPdf, readPdfText } from './read.ts';
 import { buildPdf, type FixturePage, type FixtureText } from './fixture.ts';
 import { ReadRefusal } from '../refusal.ts';
 import { MESSAGES } from '../../model/messages.ts';
-import { compareWithUnfinishedReaders } from '../../compare.ts';
+import { compareFiles } from '../../compare.ts';
 import { formatLocation } from '../../model/location.ts';
 import { isTextBlock, textOf } from '../../compare/text.ts';
 
@@ -32,7 +32,7 @@ const withFooter = (footer: (n: number) => string, info = '') =>
   buildPdf({ info, pages: Array.from({ length: 3 }, (_, k) => page(at(`Body of page ${k + 1}.`, 742), at(footer(k + 1), 40))) });
 
 test('"Page N of 10" becoming "Page N of 12" on every page is one Footer changed at the first page, running throughout', async () => {
-  const result = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: withFooter((n) => `Page ${n} of 10`) }, { name: 'b.pdf', bytes: withFooter((n) => `Page ${n} of 12`) });
+  const result = await compareFiles({ name: 'a.pdf', bytes: withFooter((n) => `Page ${n} of 10`) }, { name: 'b.pdf', bytes: withFooter((n) => `Page ${n} of 12`) });
   if (result.kind !== 'result') return assert.fail(result.message);
   assert.equal(result.changes.length, 1);
   const [card] = result.changes;
@@ -44,7 +44,7 @@ test('"Page N of 10" becoming "Page N of 12" on every page is one Footer changed
 
 test('a lone page number counting up in the footer is no change', async () => {
   // The files differ (their producer, which is never compared), so this is a real comparison, not identical bytes.
-  const result = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: withFooter((n) => `${n}`, '/Producer (A)') }, { name: 'b.pdf', bytes: withFooter((n) => `${n}`, '/Producer (B)') });
+  const result = await compareFiles({ name: 'a.pdf', bytes: withFooter((n) => `${n}`, '/Producer (A)') }, { name: 'b.pdf', bytes: withFooter((n) => `${n}`, '/Producer (B)') });
   assert.deepEqual(result.kind === 'result' && [result.changes, result.notices], [[], [MESSAGES.noDifferences]]);
   const doc = await readPdf(withFooter((n) => `${n}`), 'x.pdf');
   assert.deepEqual(doc.footers[0]!.inlines.map((i) => i.kind), ['field']);
@@ -78,9 +78,9 @@ test('two comparisons in a row, one refused and one normal, both give the right 
   const broken = buildPdf({ pages: [page(at('Fine.')), { texts: [], rawContent: { data: 'BT not flate ET', filter: '/FlateDecode' } }] });
   const a = buildPdf({ pages: [page(at('The cat sat.'))] });
   const b = buildPdf({ pages: [page(at('The cat ran.'))] });
-  const first = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: a }, { name: 'b.pdf', bytes: broken });
+  const first = await compareFiles({ name: 'a.pdf', bytes: a }, { name: 'b.pdf', bytes: broken });
   assert.deepEqual(first, { kind: 'refused', file: 'new', message: MESSAGES.unsafe });
-  const second = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: a }, { name: 'b.pdf', bytes: b });
+  const second = await compareFiles({ name: 'a.pdf', bytes: a }, { name: 'b.pdf', bytes: b });
   assert.deepEqual(second.kind === 'result' && second.changes.map((c) => c.label), ['Text changed']);
 });
 

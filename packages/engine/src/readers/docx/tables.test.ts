@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readDocx } from './read.ts';
 import { buildDocx } from './fixture.ts';
-import { compareWithUnfinishedReaders } from '../../compare.ts';
+import { compareFiles } from '../../compare.ts';
 import { cellText } from '../../compare/tables.ts';
 import { formatLocation } from '../../model/location.ts';
 import { isTextBlock, textOf } from '../../compare/text.ts';
@@ -50,7 +50,7 @@ const SALES = [['Quarter', 'Units', 'Revenue'], ['Q1', '10', '100'], ['Q2', '11'
 const sales = (rows: string[][], extra = '') => para('Sales') + tbl(...rows.map((r) => row(...r))) + extra;
 const compare = async (oldBody: string, newBody: string) => {
   const file = (body: string) => ({ name: 'a.docx', bytes: buildDocx({ body }) });
-  const outcome = await compareWithUnfinishedReaders(file(oldBody), file(newBody));
+  const outcome = await compareFiles(file(oldBody), file(newBody));
   if (outcome.kind !== 'result') throw new Error(outcome.message);
   return outcome.changes;
 };

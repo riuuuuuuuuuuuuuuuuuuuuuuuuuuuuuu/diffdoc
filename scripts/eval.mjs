@@ -22,7 +22,7 @@ import { ensureOversizedPdf } from './build-oversized-pdf.mjs';
 import { checkFiles } from '../packages/engine/src/index.ts';
 import { score } from './eval-score.mjs';
 // Reads formats still being built too (Stage 4 decision 51); the site uses compareFiles.
-import { compareWithUnfinishedReaders } from '../packages/engine/src/compare.ts';
+import { compareFiles } from '../packages/engine/src/compare.ts';
 import { compareSvgDrawings } from '../packages/engine/src/compare/svgPictures.ts';
 import { drawSvgNode } from '../packages/engine/src/readers/svg/draw.node.ts';
 import { useDecoder } from '../packages/engine/src/readers/raster/browser.ts';
@@ -165,7 +165,7 @@ for (const pair of index.pairs) {
   const intake = checkFiles(oldFile, newFile);
   if (intake.kind === 'refused') outcome = intake;
   else if (READ.includes(intake.old) && READ.includes(intake.new) && !stageFor(pair.id)) {
-    outcome = await compareWithUnfinishedReaders(oldFile, newFile, exp.options);
+    outcome = await compareFiles(oldFile, newFile, exp.options);
     // An SVG pair: the drawing the page would make (Stage 6 Part K, decision 137). The answer key runs in
     // Node, where there is no <img>, so sharp draws it (decision 153). The areas are a view onto the
     // source changes and are never counted (SPEC 3.9).

@@ -10,7 +10,7 @@ import { handleRequest, type PagePorts } from './handler.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 import { inThreadPort } from '../readers/pdf/pagePool.ts';
 import { nodeEnvironment } from '../readers/pdf/pdfjs-assets.node.ts';
-import { compareWithUnfinishedReaders } from '../compare.ts';
+import { compareFiles } from '../compare.ts';
 import { pageRows } from '../compare/pages.ts';
 
 const env = nodeEnvironment();
@@ -25,7 +25,7 @@ function worker(): WorkerLike {
     onmessage: null,
     onerror: null,
     postMessage(message: ToWorker) {
-      setTimeout(() => void handleRequest(message, (reply: FromWorker) => w.onmessage?.({ data: reply } as MessageEvent<FromWorker>), compareWithUnfinishedReaders, ports, () => env));
+      setTimeout(() => void handleRequest(message, (reply: FromWorker) => w.onmessage?.({ data: reply } as MessageEvent<FromWorker>), compareFiles, ports, () => env));
     },
     terminate() {},
   };

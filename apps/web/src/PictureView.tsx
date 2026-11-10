@@ -76,10 +76,13 @@ function Picture({ source, side }: { source: PictureSource; side: Side }) {
 }
 
 /** A stage: its content at its own size, placed in the pane by one matrix, with the boxes that belong on it. */
-function Stage({ size, side, view, move, boxes = [], current, ghost, children }: {
+function Stage({ size, side, view, move, boxes = [], current, ghost, onBox, children }: {
   size: Size; side: Side; view: View; move: PictureMove; boxes?: readonly PictureBox[]; current: number | undefined;
   /** The selected change's box from the other side, where its place is on this one: dashed, with the same number. */
-  ghost?: PictureBox | undefined; children?: ReactNode;
+  ghost?: PictureBox | undefined;
+  /** When the boxes can be picked (an SVG's picture areas, decision 154). */
+  onBox?: ((id: number) => void) | undefined;
+  children?: ReactNode;
 }) {
   // Borders and labels keep their screen size however far the picture is zoomed.
   const style = {
@@ -89,10 +92,16 @@ function Stage({ size, side, view, move, boxes = [], current, ghost, children }:
   return (
     <div className="pv__stage" style={style}>
       {children}
-      {[...boxes, ...(ghost ? [ghost] : [])].map((b, k) => (
-        <div key={b === ghost ? `ghost-${b.id}` : `${k}-${b.id}`} className={`pic-box pic-box--${b.type.toLowerCase()}${current === b.id ? ' pic-box--current' : ''}${b === ghost ? ' pic-box--ghost' : ''}`}
-          style={{ left: b.box.x, top: b.box.y, width: b.box.width, height: b.box.height }} aria-label={b.name ?? `Area ${b.number}, ${b.type.toLowerCase()}`} />
-      ))}
+      {[...boxes, ...(ghost ? [ghost] : [])].map((b, k) => {
+        const style = { left: b.box.x, top: b.box.y, width: b.box.width, height: b.box.height };
+        const className = `pic-box pic-box--${b.type.toLowerCase()}${current === b.id ? ' pic-box--current' : ''}${b === ghost ? ' pic-box--ghost' : ''}`;
+        const label = b.name ?? `Area ${b.number}, ${b.type.toLowerCase()}`;
+        // A box that can be picked is a button, so it can be reached with the keyboard too.
+        return onBox
+          ? <button key={b === ghost ? `ghost-${b.id}` : `${k}-${b.id}`} type="button" className={`${className} pic-box--pickable`}
+            style={style} aria-label={label} aria-pressed={current === b.id} onClick={() => onBox(b.id)} />
+          : <div key={b === ghost ? `ghost-${b.id}` : `${k}-${b.id}`} className={className} style={style} aria-label={label} />;
+      })}
     </div>
   );
 }
@@ -174,6 +183,9 @@ function ZoomPane({ name, shared, paneRef, single, children }: {
   }, [paneRef]);
 
   const onPointerDown = (e: PointerEvent) => {
+    // A box that can be picked (an SVG's picture area, decision 154) is a button: picking it must not
+    // start a drag, or the pane would take the pointer and the button would never be clicked.
+    if ((e.target as HTMLElement).closest('.pic-box--pickable')) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, at(e));
   };
@@ -307,10 +319,15 @@ function layerStyles(mode: PictureMode, divider: number, fade: number, showNew: 
 /** The five views of a picture result (VIEW-5 to VIEW-9); documents keep Side by Side and Redline. */
 export type PictureMode = 'side' | 'overlay' | 'slider' | 'fade' | 'flicker';
 
-export function PictureViewer({ old, current: newer, move, boxes, details, selected, mode = 'side', missing }: {
+export function PictureViewer({ old, current: newer, move, boxes, details, selected, mode = 'side', missing, onBox }: {
   old: PictureSource; current: PictureSource; move: PictureMove; boxes: readonly PictureBox[];
   details: { readonly old: FileDetails; readonly new: FileDetails }; selected: number | undefined;
   mode?: PictureMode;
+  /**
+   * When the boxes can be picked: an SVG's picture areas are a view of their own and are never counted, so
+   * they are picked on the picture (decision 154).
+   */
+  onBox?: ((id: number) => void) | undefined;
   /**
    * A side with no picture (Stage 6 Part F, SPEC decision 148: a PDF page only one file has). Its source is the other
    * side's, for the geometry only: Side by Side shows `pane` in its place, the one-pane views show only the other
@@ -402,7 +419,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
           <ZoomPane name="Old and new picture" shared={shared} paneRef={oldPane} single>
             <Layer id="old" style={layers.old}><Stage size={old.size} side="old" view={view} move={move} current={selected}><Picture source={old} side="old" /></Stage></Layer>
             <Layer id="new" style={layers.new}><Stage size={newer.size} side="new" view={view} move={move} current={selected}><Picture source={newer} side="new" /></Stage></Layer>
-            <Layer id="boxes"><Stage size={newer.size} side="new" view={view} move={move} boxes={onNew} current={selected} ghost={singleGhost} /></Layer>
+            <Layer id="boxes"><Stage size={newer.size} side="new" view={view} move={move} boxes={onNew} current={selected} ghost={singleGhost} onBox={onBox} /></Layer>
             <Labels side="new" view={view} move={move} boxes={onNew} current={selected} ghost={singleGhost} size={{ width: pane.width, height }} />
             {mode === 'slider' && !missing && <Divider value={divider} onChange={setDivider} />}
           </ZoomPane>
@@ -414,7 +431,7 @@ export function PictureViewer({ old, current: newer, move, boxes, details, selec
             if (missing?.side === side) return <div key={side} ref={ref} className="pv__pane pv__pane--missing"><p>{missing.pane}</p></div>;
             return (
               <ZoomPane key={side} name={`${side === 'old' ? 'Old' : 'New'} picture`} shared={shared} paneRef={ref} single={false}>
-                <Stage size={source.size} side={side} view={view} move={move} boxes={mine} current={selected} ghost={mirror}><Picture source={source} side={side} /></Stage>
+                <Stage size={source.size} side={side} view={view} move={move} boxes={mine} current={selected} ghost={mirror} onBox={onBox}><Picture source={source} side={side} /></Stage>
                 <Labels side={side} view={view} move={move} boxes={mine} current={selected} ghost={mirror} size={{ width: pane.width - 1, height }} />
               </ZoomPane>
             );

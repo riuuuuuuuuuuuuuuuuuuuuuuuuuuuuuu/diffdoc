@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readDocx } from './read.ts';
 import { buildDocx, type DocxParts } from './fixture.ts';
-import { compareWithUnfinishedReaders } from '../../compare.ts';
+import { compareFiles } from '../../compare.ts';
 import { formatLocation } from '../../model/location.ts';
 import { styleOf, textOf, isTextBlock } from '../../compare/text.ts';
 
@@ -51,7 +51,7 @@ test('Word headings and list items give their own cards, located under the headi
   const items = (...xs: string[]) => xs.map((x) => para(x, num('1'))).join('');
   const old = file(h('Plan') + items('Apples', 'Bread', 'Cheese') + h('Delivery') + para('Soon.'));
   const neu = file(h('Plan') + items('Bread', 'Cheese', 'Apples') + para('Delivery') + para('Soon.'));
-  const outcome = await compareWithUnfinishedReaders(old, neu);
+  const outcome = await compareFiles(old, neu);
   if (outcome.kind !== 'result') return assert.fail(outcome.message);
   assert.deepEqual(outcome.changes.map((c) => `${c.label} @ ${formatLocation(c.location)}`),
     ['List item moved @ Under "Plan"', 'Style changed @ Under "Plan"']);

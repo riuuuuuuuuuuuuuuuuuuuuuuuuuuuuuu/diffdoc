@@ -143,34 +143,12 @@ async function pdfPictureCards(
 }
 
 /**
- * TEMPORARY (SPEC "Stage 3 decisions"): formats the front desk accepts but no
- * stage reads yet, with the stage that must delete each entry when it builds
- * that format's reader. When the last entry goes, delete this table, its check
- * below and MESSAGES.notBuiltYet.
- *
- * A format whose reader is being built stays here until the reader is
- * complete (Stage 4 decision 51), so the site never shows a half-built
- * format. The answer key reaches such a reader through
- * compareWithUnfinishedReaders.
+ * The readers built so far, by format.
  */
-const NOT_BUILT_YET: Partial<Record<FileFormat, string>> = {
-  svg: 'Stage 6',
-};
-
-/** The readers built so far, by format. */
 const DOCUMENT_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: string) => DocumentModel>> = {
   txt: readTxt,
   md: readMd,
   docx: readDocx,
-};
-
-/**
- * The SVG reader (Stage 6 Part I). SVG stays in NOT_BUILT_YET until Part K,
- * so the site never offers it; the answer key reaches it through
- * compareWithUnfinishedReaders.
- */
-const SVG_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: string) => SvgModel>> = {
-  svg: readSvg,
 };
 
 /** Read a document file into the shared language. Undefined for a format with no reader yet. */
@@ -203,7 +181,7 @@ async function readSide(format: FileFormat, file: InputFile, side: 'old' | 'new'
   try {
     const reader = ASYNC_READERS[format];
     const doc = reader ? await reader(file.bytes, file.name, signal) : readDocument(format, file.bytes, file.name);
-    // Pairing (locked decision 6) and NOT_BUILT_YET leave only formats with a reader here.
+    // Pairing (locked decision 6) leaves only formats with a reader here.
     if (!doc) throw new Error(`no reader for ${format}`);
     return doc;
   } catch (error) {
@@ -215,22 +193,11 @@ async function readSide(format: FileFormat, file: InputFile, side: 'old' | 'new'
 export function compareFiles(
   oldFile: InputFile, newFile: InputFile, options: CompareOptions = {}, hooks: CompareHooks = {},
 ): Promise<ComparisonOutcome> {
-  return run(oldFile, newFile, options, hooks, false);
-}
-
-/**
- * compareFiles, but formats whose reader is still being built are read too
- * (NOT_BUILT_YET is skipped). For the answer key (`npm run eval`) and tests
- * only; never exported to the site.
- */
-export function compareWithUnfinishedReaders(
-  oldFile: InputFile, newFile: InputFile, options: CompareOptions = {}, hooks: CompareHooks = {},
-): Promise<ComparisonOutcome> {
-  return run(oldFile, newFile, options, hooks, true);
+  return run(oldFile, newFile, options, hooks);
 }
 
 async function run(
-  oldFile: InputFile, newFile: InputFile, options: CompareOptions, hooks: CompareHooks, unfinished: boolean,
+  oldFile: InputFile, newFile: InputFile, options: CompareOptions, hooks: CompareHooks,
 ): Promise<ComparisonOutcome> {
   const progress = (f: number) => {
     hooks.signal?.throwIfAborted();
@@ -241,12 +208,6 @@ async function run(
   if (intake.kind === 'refused') return intake;
   progress(0.05);
 
-  const built = (format: FileFormat) =>
-    !(format in NOT_BUILT_YET) || (unfinished && (format in DOCUMENT_READERS || format in ASYNC_READERS || format in IMAGE_READERS || format in SVG_READERS));
-  if (!built(intake.old) || !built(intake.new)) {
-    // TEMPORARY, see NOT_BUILT_YET.
-    return { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet };
-  }
   if (isRaster(intake.old) && isRaster(intake.new)) return runImages(oldFile, newFile, intake.old, intake.new, options, hooks, progress);
   if (intake.old === 'svg' && intake.new === 'svg') return runSvg(oldFile, newFile, options, hooks);
   const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal);
@@ -349,12 +310,12 @@ function byPage(story: readonly ChangeCard[], images: readonly ChangeCard[]): Ch
 }
 
 /**
- * An SVG pair (Stage 6 Part J): both files are read and cleaned, and the
+ * An SVG pair (Stage 6 Part J and Part K): both files are read and cleaned, and the
  * insides of the two files are compared (SVG-2, decision 152): Element added,
- * removed, changed and moved, and Text changed. Part K compares the pictures
- * (SVG-3): the result carries the drawing the page has to make (decision 137),
- * and the areas come back in a second step. A file that cannot be opened safely
- * is refused with its message.
+ * removed, changed and moved, and Text changed. The result carries the source view
+ * (VIEW-11, decision 154) and the drawing the page has to make (decision 137); the
+ * areas come back in a second step (Part K1, decision 153). A file that cannot be
+ * opened safely is refused with its message.
  */
 function runSvg(oldFile: InputFile, newFile: InputFile, options: CompareOptions, hooks: CompareHooks): ComparisonOutcome {
   const read = (file: InputFile, side: 'old' | 'new'): SvgModel | Refusal => {
@@ -370,7 +331,8 @@ function runSvg(oldFile: InputFile, newFile: InputFile, options: CompareOptions,
   const newSvg = read(newFile, 'new');
   if (newSvg.kind === 'refused') return newSvg;
   const identical = sameBytes(oldFile.bytes, newFile.bytes);
-  const changes = identical ? [] : compareSvg(oldSvg, newSvg, options, () => hooks.signal?.throwIfAborted());
+  const compared = identical ? undefined : compareSvg(oldSvg, newSvg, options, () => hooks.signal?.throwIfAborted());
+  const changes = compared?.cards ?? [];
   const notices: NoticeMessage[] = [];
   if (identical) notices.push(MESSAGES.identical);
   else if (changes.length === 0) notices.push(MESSAGES.noDifferences);
@@ -388,6 +350,8 @@ function runSvg(oldFile: InputFile, newFile: InputFile, options: CompareOptions,
     kind: 'result', changes,
     fileDetails: { old: oldSvg.details, new: newSvg.details },
     notices,
+    // The source view (VIEW-11): the two files' elements, with the changed ones marked.
+    ...(compared ? { svgSource: compared.source } : {}),
     ...(identical ? {} : { pictureDraw }),
   };
 }

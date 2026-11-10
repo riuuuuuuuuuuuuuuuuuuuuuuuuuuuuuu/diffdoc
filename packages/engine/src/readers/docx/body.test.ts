@@ -12,7 +12,7 @@ import { textOf, isTextBlock } from '../../compare/text.ts';
 import { tableText } from '../../compare/tables.ts';
 import type { Block } from '../../model/document.ts';
 import { formatLocation } from '../../model/location.ts';
-import { compareWithUnfinishedReaders } from '../../compare.ts';
+import { compareFiles } from '../../compare.ts';
 import type { Placement } from '../../model/document.ts';
 
 const where = (p: Placement) => (p.page !== undefined ? `p${p.page}` : p.underHeading !== undefined ? `under ${p.underHeading}` : 'start');
@@ -102,7 +102,7 @@ test('without any boundary, blocks are under the nearest heading above, or at th
 
 test('an edit above the first heading is located at "Start of document"', async () => {
   const file = (t: string) => ({ name: 'a.docx', bytes: buildDocx({ body: para(t) + para('Heading', '<w:outlineLvl w:val="0"/>') }) });
-  const outcome = await compareWithUnfinishedReaders(file('The cat sat'), file('The dog sat'));
+  const outcome = await compareFiles(file('The cat sat'), file('The dog sat'));
   assert.equal(outcome.kind === 'result' && formatLocation(outcome.changes[0]!.location), 'Start of document');
 });
 

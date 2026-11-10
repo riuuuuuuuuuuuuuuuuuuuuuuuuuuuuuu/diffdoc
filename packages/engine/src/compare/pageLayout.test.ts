@@ -9,7 +9,7 @@ import { buildPdf, type FixturePage, type FixtureText } from '../readers/pdf/fix
 import { nodeEnvironment } from '../readers/pdf/pdfjs-assets.node.ts';
 import type { PageFingerprint } from '../readers/pdf/pages.ts';
 import type { Raster } from '../model/file.ts';
-import { compareWithUnfinishedReaders } from '../compare.ts';
+import { compareFiles } from '../compare.ts';
 import { formatLocation } from '../model/location.ts';
 import type { ChangeCard } from '../model/change.ts';
 import { LAYOUT_TOLERANCE_PT, layoutCheck, layoutDiffers, layoutMasks, maskPage } from './pageLayout.ts';
@@ -91,7 +91,7 @@ test('drawn pages: a moved block differs; a change only inside a mask does not',
 
 const env = nodeEnvironment();
 async function compare(a: Uint8Array, b: Uint8Array): Promise<string[]> {
-  const outcome = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: a }, { name: 'b.pdf', bytes: b }, {}, { pageEnvironment: env });
+  const outcome = await compareFiles({ name: 'a.pdf', bytes: a }, { name: 'b.pdf', bytes: b }, {}, { pageEnvironment: env });
   if (outcome.kind !== 'result') throw new Error(outcome.message);
   return outcome.changes.map(brief);
 }
@@ -132,7 +132,7 @@ test('a page size card shows the old and new size in whole points, and every pag
   const pages = (sizes: { width: number; height: number }[]): FixturePage[] =>
     sizes.map((size, k) => ({ texts: titled(['Deck', 'Steelwork', 'Joints'][k]!, body(BODY)), ...size }));
   const a4 = { width: 595.276, height: 841.89 }, letter = { width: 612, height: 792 }, other = { width: 595, height: 760 };
-  const outcome = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: buildPdf({ pages: pages([a4, a4, a4]) }) },
+  const outcome = await compareFiles({ name: 'a.pdf', bytes: buildPdf({ pages: pages([a4, a4, a4]) }) },
     { name: 'b.pdf', bytes: buildPdf({ pages: pages([letter, letter, other]) }) }, {}, { pageEnvironment: env });
   assert.ok(outcome.kind === 'result');
   assert.deepEqual(outcome.changes.map((c) => [c.label, c.oldValue, c.newValue]), [
@@ -146,9 +146,9 @@ test('a page size card shows the old and new size in whole points, and every pag
 
 test('a turned page shows its drawn size and the turn; a drawn layout card has no values and no group', async () => {
   const page = (rotate: number): FixturePage => ({ texts: titled('Bridge report', body(BODY)), rotate });
-  const turned = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: buildPdf({ pages: [page(0)] }) }, { name: 'b.pdf', bytes: buildPdf({ pages: [page(90)] }) }, {}, { pageEnvironment: env });
+  const turned = await compareFiles({ name: 'a.pdf', bytes: buildPdf({ pages: [page(0)] }) }, { name: 'b.pdf', bytes: buildPdf({ pages: [page(90)] }) }, {}, { pageEnvironment: env });
   assert.deepEqual(turned.kind === 'result' && turned.changes.map((c) => [c.oldValue, c.newValue]), [['595 × 842 pt', '842 × 595 pt, turned 90°']]);
-  const shifted = await compareWithUnfinishedReaders({ name: 'a.pdf', bytes: buildPdf({ pages: [{ texts: titled('Bridge report', body(BODY)) }] }) },
+  const shifted = await compareFiles({ name: 'a.pdf', bytes: buildPdf({ pages: [{ texts: titled('Bridge report', body(BODY)) }] }) },
     { name: 'b.pdf', bytes: buildPdf({ pages: [{ texts: titled('Bridge report', body(BODY, [0, 36])) }] }) }, {}, { pageEnvironment: env });
   assert.deepEqual(shifted.kind === 'result' && shifted.changes.map((c) => [c.label, c.oldValue, c.newValue, c.group]), [['Page layout changed', undefined, undefined, undefined]]);
 });
@@ -210,7 +210,7 @@ test('a page without text is never given Page layout changed (decision 146: mayb
 
 const key = (pair: string, side: 'old' | 'new') => ({ name: `${side}.pdf`, bytes: new Uint8Array(readFileSync(new URL(`../../../../answer-key/pairs/${pair}/${side}.pdf`, import.meta.url))) });
 const pair = async (id: string) => {
-  const outcome = await compareWithUnfinishedReaders(key(id, 'old'), key(id, 'new'), {}, { pageEnvironment: env });
+  const outcome = await compareFiles(key(id, 'old'), key(id, 'new'), {}, { pageEnvironment: env });
   return outcome.kind === 'result' ? outcome.changes.map(brief) : [outcome.message];
 };
 

@@ -35,8 +35,9 @@
 // every level.
 
 import type { ChangeCard, ElementPropertyChange, GroupId } from '../model/change.ts';
-import type { LocationOfKind, SvgPathStep } from '../model/location.ts';
+import { formatLocation, type LocationOfKind, type SvgPathStep } from '../model/location.ts';
 import type { SvgElement, SvgModel } from '../model/picture.ts';
+import type { SvgSourceLine, SvgSourceRow, SvgSourceView } from '../model/svgView.ts';
 import { splitDeclarations } from '../readers/svg/clean.ts';
 import { normalizeText, onlyMinorDifferences, type CompareOptions } from './options.ts';
 import { diffWords } from './words.ts';
@@ -71,6 +72,8 @@ interface Node {
   readonly sameTagIndex: number;
   /** Its index in the file, in reading order. */
   readonly order: number;
+  /** Its place in the file as a tree: the root first, then its children (the source view's order). */
+  readonly fileOrder: number;
   readonly children: readonly Node[];
   /** The name of its parent, as "g#logo": for "child 2 of g#logo". */
   readonly parentName: string;
@@ -94,9 +97,12 @@ const isNamespace = (name: string): boolean => name === 'xmlns' || name.startsWi
 /** The tree of one file's elements, with the places they sit in. */
 function buildTree(root: SvgElement): { readonly root: Node; readonly size: number } {
   let size = 0;
+  let fileOrder = 0;
   const build = (
     element: SvgElement, path: readonly SvgPathStep[], childIndex: number, sameTagIndex: number, parentName: string,
   ): Node => {
+    // The tree's own order: the element comes before its children.
+    const inFile = fileOrder++;
     const counts = new Map<string, number>();
     for (const child of element.children) counts.set(child.tag, (counts.get(child.tag) ?? 0) + 1);
     const seen = new Map<string, number>();
@@ -110,7 +116,7 @@ function buildTree(root: SvgElement): { readonly root: Node; readonly size: numb
       };
       return build(child, [...path, step], at + 1, index, nameOfElement(element));
     });
-    return { element, path, childIndex, sameTagIndex, order: size++, children, parentName };
+    return { element, path, childIndex, sameTagIndex, order: size++, fileOrder: inFile, children, parentName };
   };
   const built = build(root, [], 0, 1, 'svg');
   return { root: built, size };
@@ -439,13 +445,18 @@ function matchLevel(oldKids: readonly Node[], newKids: readonly Node[], checkCan
 
 /** An element as the file writes it: its start tag with its attributes, and its own text. */
 function writtenOut(element: SvgElement): string {
-  const attributes = Object.entries(element.attributes)
-    .filter(([name]) => !isNamespace(name))
-    .map(([name, value]) => ` ${name}="${value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')}"`)
-    .join('');
+  const attributes = attributeText(element);
   const text = element.text ?? '';
   if (!text) return `<${element.tag}${attributes}/>`;
   return `<${element.tag}${attributes}>${text}</${element.tag}>`;
+}
+
+/** An element's attributes, as the file writes them. */
+function attributeText(element: SvgElement): string {
+  return Object.entries(element.attributes)
+    .filter(([name]) => !isNamespace(name))
+    .map(([name, value]) => ` ${name}="${value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')}"`)
+    .join('');
 }
 
 /** The place of an element on the canvas: the position attributes, and the translate of a transform. */
@@ -518,20 +529,43 @@ interface Found {
   readonly card: ChangeCard;
 }
 
+/** One row of the source view: the elements of both files that belong together, before it is sorted. */
+interface FoundRow {
+  readonly order: number;
+  readonly old?: Node;
+  readonly new?: Node;
+}
+
+/** What one comparison of two SVG files gives: the change cards, and what the source view draws. */
+export interface SvgComparison {
+  /** The change cards (SPEC 3.9), in reading order. These and only these are counted. */
+  readonly cards: ChangeCard[];
+  /** What the source view draws (VIEW-11): the two files' elements, with the changed ones marked. */
+  readonly source: SvgSourceView;
+}
+
 /**
- * Compares two SVGs and returns the change cards (SPEC 3.9). The result is in
- * reading order: the changes of an element, then the changes inside it.
+ * Compares two SVGs and returns the change cards (SPEC 3.9) and the source view
+ * (VIEW-11). The result is in reading order: the changes of an element, then the
+ * changes inside it.
  */
 export function compareSvg(
   oldSvg: SvgModel, newSvg: SvgModel, options: CompareOptions = {}, checkCancel: () => void = () => {},
-): ChangeCard[] {
+): SvgComparison {
   const oldTree = buildTree(oldSvg.root);
   const newTree = buildTree(newSvg.root);
   const found: Found[] = [];
+  const rows: FoundRow[] = [];
+  // The cards that touch each element, so the source view can mark it (decision 154).
+  const touchedOld = new Map<SvgElement, Found[]>();
+  const touchedNew = new Map<SvgElement, Found[]>();
   let groups = 0;
 
-  const push = (order: number, card: ChangeCard): void => {
-    found.push({ order, card });
+  const push = (order: number, card: ChangeCard, old?: SvgElement, neu?: SvgElement): void => {
+    const entry: Found = { order, card };
+    found.push(entry);
+    if (old) touchedOld.set(old, [...(touchedOld.get(old) ?? []), entry]);
+    if (neu) touchedNew.set(neu, [...(touchedNew.get(neu) ?? []), entry]);
   };
 
   /** Compares two elements that are the same element. */
@@ -585,7 +619,9 @@ export function compareSvg(
     }
     // Two cards about the same element show as one line in the change list.
     const group = cards.length > 1 ? `svg-${++groups}` as GroupId : undefined;
-    for (const card of cards) push(to.order, group ? { ...card, group } as ChangeCard : card);
+    for (const card of cards) push(to.order, group ? { ...card, group } as ChangeCard : card, from.element, to.element);
+    // The source view's row for this element (decision 154): the tree's own order.
+    rows.push({ order: to.fileOrder, old: from, new: to });
 
     // The children.
     const level = matchLevel(from.children, to.children, checkCancel);
@@ -596,16 +632,67 @@ export function compareSvg(
       push(order, {
         type: 'Removed', label: 'Element removed', contentType: 'SVG element', significance: 'Major',
         location: locationOf(node), oldValue: writtenOut(node.element),
-      });
+      }, node.element);
+      rows.push({ order: node.fileOrder, old: node });
     }
     for (const node of level.added) {
       push(node.order, {
         type: 'Added', label: 'Element added', contentType: 'SVG element', significance: 'Major',
         location: locationOf(node), newValue: writtenOut(node.element),
-      });
+      }, undefined, node.element);
+      rows.push({ order: node.fileOrder, new: node });
     }
   };
 
   compare(oldTree.root, newTree.root, false);
-  return found.sort((a, b) => a.order - b.order).map((f) => f.card);
+
+  // The cards in reading order, and where each of them sits in that order.
+  const sorted = [...found].sort((a, b) => a.order - b.order);
+  const indexOf = new Map<Found, number>();
+  sorted.forEach((entry, index) => indexOf.set(entry, index));
+
+  /** One line of the source view: an element of one file, with the cards that touch it. */
+  const line = (node: Node, side: 'old' | 'new'): SvgSourceLine => {
+    const entries = (side === 'old' ? touchedOld : touchedNew).get(node.element) ?? [];
+    const cards = entries.map((entry) => indexOf.get(entry)!);
+    const labels = entries.map((entry) => entry.card.label);
+    const moved = entries.find((entry) => entry.card.label === 'Element moved')?.card;
+    const words = entries.find((entry) => entry.card.label === 'Text changed')?.card;
+    const mark = labels.includes('Element removed') ? 'removed'
+      : labels.includes('Element added') ? 'added'
+        : labels.includes('Element moved') ? (side === 'old' ? 'movedFrom' : 'movedTo')
+          : labels.includes('Element changed') || labels.includes('Text changed') ? 'changed'
+            : 'same';
+    const text = node.element.text;
+    // A move: the other side's place, in words.
+    const otherPlace = moved && moved.label === 'Element moved'
+      ? (side === 'old' ? moved.newValue : moved.oldValue)
+      : undefined;
+    // The properties that changed (an Element changed card), so the view can mark the one attribute.
+    const changedCard = entries.find((entry) => entry.card.label === 'Element changed')?.card;
+    const changed = changedCard && changedCard.label === 'Element changed' ? changedCard.detail.changed : undefined;
+    return {
+      id: formatLocation(locationOf(node)),
+      depth: node.path.length,
+      name: node.element.tag,
+      attributes: Object.entries(node.element.attributes)
+        .filter(([name]) => !isNamespace(name))
+        .map(([name, value]) => ({ name, value })),
+      ...(text !== undefined && text !== '' ? { text } : {}),
+      ...(words && words.label === 'Text changed' ? { words: words.detail.words } : {}),
+      ...(changed ? { changed } : {}),
+      mark,
+      changes: cards,
+      ...(otherPlace !== undefined ? { otherPlace } : {}),
+    };
+  };
+
+  const source: SvgSourceView = {
+    rows: [...rows].sort((a, b) => a.order - b.order).map((row): SvgSourceRow => {
+      if (row.old && row.new) return { kind: 'pair', old: line(row.old, 'old'), new: line(row.new, 'new') };
+      if (row.old) return { kind: 'old', old: line(row.old, 'old') };
+      return { kind: 'new', new: line(row.new!, 'new') };
+    }),
+  };
+  return { cards: sorted.map((entry) => entry.card), source };
 }

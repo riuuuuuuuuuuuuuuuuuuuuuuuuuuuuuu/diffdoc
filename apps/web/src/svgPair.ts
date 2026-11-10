@@ -15,11 +15,19 @@ export interface SvgPictureView {
   readonly note: string;
 }
 
+/** The two drawings and what the picture engine found in them. */
+export interface SvgDrawnPair {
+  readonly old: Raster;
+  readonly new: Raster;
+  readonly areas: readonly AreaCard[];
+  readonly note: string;
+}
+
 /**
  * Draw both sides of an SVG pair and compare them as pictures. A side that cannot be
  * drawn says so, and the source cards stay as they are.
  */
-export async function drawSvgPair(draw: PictureDraw): Promise<SvgPictureView | { readonly failed: string }> {
+export async function drawSvgPair(draw: PictureDraw): Promise<SvgDrawnPair | { readonly failed: string }> {
   let oldPicture: Raster;
   let newPicture: Raster;
   try {
@@ -29,7 +37,7 @@ export async function drawSvgPair(draw: PictureDraw): Promise<SvgPictureView | {
   }
   const outcome = await comparer.compareSvgPictures(oldPicture, newPicture);
   if (outcome.kind !== 'areas') return { failed: MESSAGES.svgNotDrawn };
-  return { areas: outcome.areas, note: outcome.note };
+  return { old: oldPicture, new: newPicture, areas: outcome.areas, note: outcome.note };
 }
 
 /**

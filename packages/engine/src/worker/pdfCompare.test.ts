@@ -10,7 +10,7 @@ import type { FromWorker, ToWorker } from './protocol.ts';
 import { inThreadPort, type PagePort } from '../readers/pdf/pagePool.ts';
 import { nodeEnvironment } from '../readers/pdf/pdfjs-assets.node.ts';
 import { buildPdf } from '../readers/pdf/fixture.ts';
-import { compareWithUnfinishedReaders } from '../compare.ts';
+import { compareFiles } from '../compare.ts';
 
 const env = nodeEnvironment();
 const pdf = (words: string) => buildPdf({ pages: Array.from({ length: 4 }, (_, k) => ({ texts: [{ text: `${words} on page ${k + 1}.`, x: 72, y: 700 }] })) });
@@ -29,7 +29,7 @@ function worker(pagePorts: PagePorts): WorkerLike {
     onmessage: null,
     onerror: null,
     postMessage(message: ToWorker) {
-      setTimeout(() => void handleRequest(message, (reply: FromWorker) => w.onmessage?.({ data: reply } as MessageEvent<FromWorker>), compareWithUnfinishedReaders, pagePorts));
+      setTimeout(() => void handleRequest(message, (reply: FromWorker) => w.onmessage?.({ data: reply } as MessageEvent<FromWorker>), compareFiles, pagePorts));
     },
     terminate() {},
   };
@@ -80,7 +80,7 @@ const layoutPdf = (shift: number, extra: boolean) => buildPdf({ pages: [
 
 test('the page cards come first, before the pages are drawn; the whole result adds the Page layout changed card', async () => {
   const events: string[] = [];
-  const outcome = await compareWithUnfinishedReaders({ name: 'old.pdf', bytes: layoutPdf(0, false) }, { name: 'new.pdf', bytes: layoutPdf(36, true) }, {}, {
+  const outcome = await compareFiles({ name: 'old.pdf', bytes: layoutPdf(0, false) }, { name: 'new.pdf', bytes: layoutPdf(36, true) }, {}, {
     pageEnvironment: env,
     onEarlyResult: (early, pairs) => events.push(`early ${pairs}: ${early.changes.map((c) => c.label).join(', ')} | ${early.notices.join(', ')}`),
     onPagePictures: (done, pairs) => events.push(`drawn ${done} of ${pairs}`),
@@ -91,12 +91,12 @@ test('the page cards come first, before the pages are drawn; the whole result ad
 
 test('no early result when no page is drawn, and none says "No differences found" before it is checked', async () => {
   const events: string[] = [];
-  const same = await compareWithUnfinishedReaders({ name: 'old.pdf', bytes: layoutPdf(0, false) }, { name: 'new.pdf', bytes: layoutPdf(0, true) }, {}, {
+  const same = await compareFiles({ name: 'old.pdf', bytes: layoutPdf(0, false) }, { name: 'new.pdf', bytes: layoutPdf(0, true) }, {}, {
     pageEnvironment: env, onEarlyResult: () => events.push('early'),
   });
   assert.equal(events.length, 0);
   assert.deepEqual(same.kind === 'result' && same.changes.map((c) => c.label), ['Page added']);
-  const shifted = await compareWithUnfinishedReaders({ name: 'old.pdf', bytes: layoutPdf(0, false) }, { name: 'new.pdf', bytes: layoutPdf(36, false) }, {}, {
+  const shifted = await compareFiles({ name: 'old.pdf', bytes: layoutPdf(0, false) }, { name: 'new.pdf', bytes: layoutPdf(36, false) }, {}, {
     pageEnvironment: env, onEarlyResult: (early) => events.push(`early: ${early.changes.length} changes, ${early.notices.length} notices`),
   });
   assert.deepEqual(events, ['early: 0 changes, 0 notices']);

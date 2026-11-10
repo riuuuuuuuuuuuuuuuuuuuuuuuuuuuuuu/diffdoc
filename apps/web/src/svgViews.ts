@@ -1,0 +1,110 @@
+// The picture views of an SVG pair (Stage 6 Part K2, SPEC decision 154): the two cleaned
+// files as pictures, the areas they differ in, and the plain-words line.
+//
+// The drawing is of the cleaned text, never the user's file, so no script runs and nothing
+// is fetched (decision 137). The areas are a view onto the source changes: they are never
+// counted, and the line says what the picture shows, which may disagree with the source
+// comparison (SPEC 3.9).
+//
+// The pictures on screen are the cleaned files themselves, drawn by the browser as images;
+// the pixels the picture engine compared are let go as soon as it has compared them.
+
+import { useEffect, useState } from 'react';
+import { MESSAGES, formatLocation, type AreaCard, type Box, type PictureDraw, type SvgMapping, type SvgSourceView } from '@diffdoc/engine';
+import { drawSvgPair } from './svgPair.ts';
+import type { PictureBox, PictureSource } from './PictureView.tsx';
+import type { Shown } from './Result.tsx';
+
+/**
+ * The id of a picture area. The areas are not change cards and are never counted, so their
+ * ids live in their own space, away from the indexes of the change list.
+ */
+export const SVG_AREA_ID = 1_000_000;
+
+/** What the picture views of an SVG pair show. */
+export type SvgPicture =
+  | { readonly kind: 'drawing' }
+  | {
+    readonly kind: 'drawn';
+    readonly old: PictureSource;
+    readonly new: PictureSource;
+    readonly areas: readonly AreaCard[];
+    readonly note: string;
+  }
+  | { readonly kind: 'error'; readonly message: string };
+
+/**
+ * Draws both sides of an SVG pair and compares them as pictures (SVG-3, decision 153).
+ * The pictures are the cleaned files, drawn by the browser; the pixels the picture engine
+ * compared are let go when it is done.
+ */
+export function useSvgPicture(shown: Shown): SvgPicture | undefined {
+  const draw = shown.pictureDraw;
+  const [picture, setPicture] = useState<SvgPicture | undefined>(undefined);
+  useEffect(() => {
+    if (!draw) { setPicture(undefined); return; }
+    let live = true;
+    const urls: string[] = [];
+    const source = (text: string, name: string): PictureSource => {
+      const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+      urls.push(url);
+      return { name, size: draw.size, url };
+    };
+    setPicture({ kind: 'drawing' });
+    void drawSvgPair(draw).then((outcome) => {
+      if (!live) return;
+      if ('failed' in outcome) { setPicture({ kind: 'error', message: outcome.failed }); return; }
+      setPicture({
+        kind: 'drawn',
+        old: source(draw.old, shown.fileDetails.old.name),
+        new: source(draw.new, shown.fileDetails.new.name),
+        areas: outcome.areas,
+        note: outcome.note,
+      });
+    });
+    // The blob URLs are let go when the result goes (PRV-6).
+    return () => { live = false; for (const url of urls) URL.revokeObjectURL(url); };
+  }, [draw]); // eslint-disable-line react-hooks/exhaustive-deps
+  return picture;
+}
+
+/** A box in the file's own units, in the drawn picture's pixels (decision 153 (f)). */
+function toPixels(box: Box, mapping: SvgMapping): Box {
+  return {
+    x: box.x * mapping.scaleX + mapping.offsetX,
+    y: box.y * mapping.scaleY + mapping.offsetY,
+    width: box.width * mapping.scaleX,
+    height: box.height * mapping.scaleY,
+  };
+}
+
+/**
+ * The picture areas as the numbered boxes the picture views draw. The areas are a view onto
+ * the source changes: they are never in the change list and never counted (SPEC 3.9).
+ */
+export function svgAreaBoxes(areas: readonly AreaCard[], draw: PictureDraw): PictureBox[] {
+  return areas.map((area, index) => {
+    const removed = area.type === 'Removed';
+    const mapping = removed ? draw.oldMapping : draw.newMapping;
+    return {
+      id: SVG_AREA_ID + index,
+      number: area.location.area,
+      type: area.type,
+      side: removed ? 'old' : 'new',
+      box: toPixels(area.detail.box, mapping),
+      name: MESSAGES.svgAreaSelected(formatLocation(area.location), area.label),
+    };
+  });
+}
+
+/** The row of the source view a card is about (NAV-1): the element the card names. */
+export function svgRowOf(source: SvgSourceView, index: number): number | undefined {
+  const at = source.rows.findIndex((row) => {
+    const lines = row.kind === 'pair' ? [row.old, row.new] : row.kind === 'old' ? [row.old] : [row.new];
+    return lines.some((line) => line.changes.includes(index));
+  });
+  return at < 0 ? undefined : at;
+}
+
+/** The id of the source view's row, so a card can scroll to it. */
+export const svgRowId = (row: number) => `svg-row-${row}`;

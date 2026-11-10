@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { compareWithUnfinishedReaders } from '../compare.ts';
+import { compareFiles } from '../compare.ts';
 import { readSvg } from '../readers/svg/read.ts';
 import { drawSvgNode } from '../readers/svg/draw.node.ts';
 import { compareSvgDrawings, svgCanvasSize, svgDrawingSize, svgDrawingText, svgMapping } from './svgPictures.ts';
@@ -32,7 +32,7 @@ const bytes = (name: string, id: string) => new Uint8Array(readFileSync(new URL(
 
 /** Draw both sides of an SVG pair and compare them, the way the page does after the source comparison. */
 async function comparePictures(id: string) {
-  const outcome = await compareWithUnfinishedReaders(
+  const outcome = await compareFiles(
     { name: 'old.svg', bytes: bytes('old.svg', id) },
     { name: 'new.svg', bytes: bytes('new.svg', id) },
     {},

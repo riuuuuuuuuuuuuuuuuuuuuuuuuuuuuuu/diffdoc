@@ -157,14 +157,14 @@ test('a PDF with more text than the character cap is refused as unsafe', async (
 });
 
 test('wiring: refusals and real results, on the answer-key path and on the site (decisions 69 and 81)', async () => {
-  const { compareFiles, compareWithUnfinishedReaders } = await import('../../compare.ts');
+  const { compareFiles } = await import('../../compare.ts');
   const file = (name: string, bytes: Uint8Array) => ({ name, bytes });
   const good = file('a.pdf', TWO_PAGES);
-  assert.deepEqual(await compareWithUnfinishedReaders(good, file('b.pdf', buildPdf({ pages: many(301) }))),
+  assert.deepEqual(await compareFiles(good, file('b.pdf', buildPdf({ pages: many(301) }))),
     { kind: 'refused', file: 'new', message: MESSAGES.tooManyPages(301) });
-  assert.deepEqual(await compareWithUnfinishedReaders(file('a.pdf', TWO_PAGES.slice(0, 300)), good),
+  assert.deepEqual(await compareFiles(file('a.pdf', TWO_PAGES.slice(0, 300)), good),
     { kind: 'refused', file: 'old', message: MESSAGES.damaged });
-  const same = await compareWithUnfinishedReaders(good, good);
+  const same = await compareFiles(good, good);
   assert.equal(same.kind, 'result');
   assert.deepEqual(same.kind === 'result' && same.changes, []);
   assert.deepEqual(await compareFiles(good, file('b.pdf', buildPdf({ pages: many(301) }))), { kind: 'refused', file: 'new', message: MESSAGES.tooManyPages(301) });
@@ -172,11 +172,8 @@ test('wiring: refusals and real results, on the answer-key path and on the site 
   assert.deepEqual(site.kind === 'result' && site.changes, []);
 });
 
-test('PDF is on the site: the temporary message names it, SVG still gets it, and PDF pairs only with PDF (decision 81)', async () => {
+test('PDF is on the site, and PDF pairs only with PDF (decision 81)', async () => {
   const { compareFiles } = await import('../../compare.ts');
-  assert.equal(MESSAGES.notBuiltYet, "This format isn't supported in this early version yet. Only TXT, MD, DOCX, PDF, PNG, JPG and WEBP files can be compared right now.");
-  const svg = { name: 'a.svg', bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>') };
-  assert.deepEqual(await compareFiles(svg, svg), { kind: 'refused', file: 'both', message: MESSAGES.notBuiltYet });
   const good = { name: 'a.pdf', bytes: TWO_PAGES };
   const { buildDocx } = await import('../docx/fixture.ts');
   const others = [

@@ -6,14 +6,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, summarize, summaryLine,
-  type ChangeCard, type PicturesProgress, type Raster, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
+  type ChangeCard, type PicturesProgress, type Raster, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
 import { canvasRatioMove } from './pictureGeometry.ts';
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, PagesIcon, RedlineIcon, ShieldIcon, SliderIcon } from './icons.tsx';
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, PagesIcon, RedlineIcon, ShieldIcon, SliderIcon, SourceIcon } from './icons.tsx';
 import { PagePicker } from './PagePicker.tsx';
 import { cardPage, changesPerRow, firstChangedRow, isPageOnly, rowBoxes, rowOf, usePageDrawing } from './pdfPages.ts';
+import { SVG_AREA_ID, svgAreaBoxes, svgRowId, svgRowOf, useSvgPicture } from './svgViews.ts';
+import { SvgSourceView } from './SvgSourceView.tsx';
+import { Words } from './words.tsx';
 
 /**
  * A result on screen. `pending`: a PDF's result so far, while its pages are still drawn and compared as pictures
@@ -25,7 +28,7 @@ export type Shown = Extract<RunOutcome, { kind: 'result' }> & { readonly pending
 export interface PictureSources { readonly old: PictureSource; readonly new: PictureSource }
 
 /** `pages`: a PDF page's Side by Side picture view (Stage 6 Part F); `side` there is the text's Side by Side. */
-type Tab = 'redline' | 'pages' | PictureMode;
+type Tab = 'redline' | 'pages' | 'source' | PictureMode;
 type TabEntry = { id: Tab; name: string; icon: ReactNode };
 const SIDE_TAB: TabEntry = { id: 'side', name: 'Side by Side', icon: <ColumnsIcon /> };
 /** A document: Side by Side and Redline. */
@@ -40,6 +43,11 @@ const PICTURE_TABS: TabEntry[] = [SIDE_TAB, { id: 'overlay', name: 'Overlay', ic
  * then the five picture views of one page; Pages is the two pages side by side.
  */
 const PDF_TABS: TabEntry[] = [...DOCUMENT_TABS, { id: 'pages', name: 'Pages', icon: <PagesIcon /> }, ...PICTURE_TABS.slice(1)];
+/**
+ * An SVG (VIEW-11, SPEC decision 154): the source view first, because the count comes from the source comparison
+ * (SPEC 3.9), then the five picture views of the two files drawn as pictures.
+ */
+const SVG_TABS: TabEntry[] = [{ id: 'source', name: 'Source', icon: <SourceIcon /> }, ...PICTURE_TABS];
 const PAGE_TABS: ReadonlySet<Tab> = new Set(['pages', 'overlay', 'slider', 'fade', 'flicker']);
 /** The picture of a page that is the same in every view: the two pages drawn at one scale, top left on top left. */
 const NO_MOVE = { a: 1, b: 0, tx: 0, ty: 0 } as const;
@@ -86,6 +94,11 @@ const stepAmount = (card: ChangeCard | undefined) => {
 /** The id of the element a card jumps to: the old file for a removal, the new file otherwise. Word views say it themselves. */
 function targetId(card: ChangeCard, index: number, shown: Shown): string | undefined {
   if (shown.view && 'kind' in shown.view) return shown.view.targets[index];
+  // An SVG: the row of the source view the card is about (VIEW-11, decision 154).
+  if (shown.svgSource) {
+    const row = svgRowOf(shown.svgSource, index);
+    return row === undefined ? undefined : svgRowId(row);
+  }
   if (card.location.kind !== 'line') return undefined;
   return `${card.type === 'Removed' ? 'old' : 'new'}-${card.location.line}`;
 }
@@ -177,22 +190,6 @@ function Summary({ changes }: { changes: readonly ChangeCard[] }) {
         <span key={tones[k]}>{' · '}<span className={`count count--${tones[k]}`}><span className="dot" aria-hidden="true" />{part}</span></span>
       ))}
     </p>
-  );
-}
-
-/** One paragraph's words. Old side: same and removed words; new side: same and added; both: all. */
-function Words({ words, side }: { words: readonly WordPart[]; side: 'old' | 'new' | 'both' }) {
-  return (
-    <>
-      {words.map((w, k) => {
-        if (w.op === 'same') return <span key={k}>{w.text}</span>;
-        if (side === (w.op === 'removed' ? 'new' : 'old')) return null;
-        // Mark the words only, not the spaces around them.
-        const [, lead, core, trail] = /^(\s*)([\s\S]*?)(\s*)$/.exec(w.text) ?? ['', '', w.text, ''];
-        const marked = w.op === 'removed' ? <del className="del">{core}</del> : <ins className="ins">{core}</ins>;
-        return <span key={k}>{lead}{core ? marked : null}{trail}</span>;
-      })}
-    </>
   );
 }
 
@@ -512,12 +509,15 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
   };
   // Pictures only: documents keep the list as it was (Part F1, step 1).
   const isPicture = (RASTER_FORMATS as readonly string[]).includes(given.fileDetails.old.format);
+  // An SVG (Stage 6 Part K2, decision 154): the source view and the five picture views of the two drawings.
+  const isSvg = given.fileDetails.old.format === 'svg';
   const slider = hasSlider && <SensitivitySlider position={position} onChange={moveSlider} />;
   const isPdf = given.fileDetails.old.format === 'pdf' && given.pdfPages !== undefined && given.pdfPages.rows.length > 0;
   // A PDF with nothing changed shows no text views (RES-5), but still opens its pages, as a picture pair does (decision 126(a)).
   const pdfNothing = isPdf && given.changes.length === 0;
-  const tabs = isPicture ? PICTURE_TABS : pdfNothing ? PDF_TABS.slice(2) : isPdf ? PDF_TABS : DOCUMENT_TABS;
-  const [chosenTab, setTab] = useState<Tab>('side');
+  const tabs = isSvg ? SVG_TABS : isPicture ? PICTURE_TABS : pdfNothing ? PDF_TABS.slice(2) : isPdf ? PDF_TABS : DOCUMENT_TABS;
+  // An SVG opens on its source view: the count comes from the source comparison (SPEC 3.9).
+  const [chosenTab, setTab] = useState<Tab>(isSvg ? 'source' : 'side');
   // A tab the row does not have (Side by Side of a PDF with nothing changed) is the row's first.
   const tab = tabs.some((t) => t.id === chosenTab) ? chosenTab : tabs[0]!.id;
   // The page views (Part F): the page list, its changes, the page chosen (the first changed page until the user picks one).
@@ -528,6 +528,10 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
   const rowIndex = Math.min(pageRowsList.length - 1, Math.max(0, chosenRow ?? firstChangedRow(counts)));
   const pageRow = isPdf ? pageRowsList[rowIndex] : undefined;
   const drawing = usePageDrawing(shown, pdfFiles, pageRow, pageTab && !shown.pending);
+  // An SVG pair: the two drawings, the areas they differ in, and the area the user picked (decision 154).
+  const svgPicture = useSvgPicture(shown);
+  const [areaAt, setArea] = useState<number | undefined>(undefined);
+  const svgAreas = svgPicture?.kind === 'drawn' && shown.pictureDraw ? svgAreaBoxes(svgPicture.areas, shown.pictureDraw) : [];
   const [current, setCurrent] = useState<number | undefined>(undefined);
   const list = useRef<HTMLOListElement>(null);
   const viewer = useRef<HTMLElement>(null);
@@ -567,6 +571,17 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
     if (pageTab) setChosenRow(row);
     else if (card && isPageOnly(card)) { setChosenRow(row); setTab('pages'); }
   }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // NAV-1 for an SVG (decision 154): a card names an element of the file, and the element is in the source view,
+  // so the card opens it.
+  const lastCard = useRef<ChangeCard | undefined>(undefined);
+  useEffect(() => {
+    if (!isSvg || current === undefined) { lastCard.current = undefined; return; }
+    const card = changes[current];
+    if (!card || card === lastCard.current) return;
+    lastCard.current = card;
+    if (tab !== 'source') setTab('source');
+  }, [current, isSvg, changes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // NAV-1: jump to the change in whichever view is open.
   useEffect(() => {
@@ -610,7 +625,7 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
   };
 
   const pictureView = isPicture && pictures && (
-    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' || tab === 'pages' ? 'side' : tab}
+    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' || tab === 'pages' || tab === 'source' ? 'side' : tab}
       move={given.pictures?.toNew ?? canvasRatioMove(pictures.old.size, pictures.new.size)} />
   );
 
@@ -633,8 +648,28 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
     </div>
   );
 
+  // An SVG pair (Stage 6 Part K2, decision 154): the source view, and the picture views of the two drawings.
+  // The areas are a view onto the source changes: they are never counted, and the plain-words line says what the
+  // picture shows, which may disagree with the source comparison (SPEC 3.9).
+  const svgSourceView = isSvg && tab === 'source' && shown.svgSource && (
+    <SvgSourceView source={shown.svgSource} current={current} details={shown.fileDetails} />
+  );
+  const svgArea = svgPicture?.kind === 'drawn' ? svgPicture.areas[areaAt ?? -1] : undefined;
+  const svgPictureView = isSvg && tab !== 'source' && (
+    <div className="svg-picture">
+      {svgPicture?.kind === 'drawn' && <p className="pv__controls pv__note" role="note">{svgPicture.note}</p>}
+      {svgPicture?.kind === 'error' ? <p className="page-wait" role="alert">{svgPicture.message}</p>
+        : svgPicture?.kind === 'drawn' ? (
+          <PictureViewer old={svgPicture.old} current={svgPicture.new} boxes={svgAreas}
+            selected={areaAt === undefined ? undefined : SVG_AREA_ID + areaAt} details={shown.fileDetails}
+            mode={tab as PictureMode} move={NO_MOVE} onBox={(id) => setArea(id - SVG_AREA_ID)} />
+        ) : <p className="page-wait" role="status">{MESSAGES.drawingPicture}</p>}
+      {svgArea && <p className="pv__controls pv__note" role="status">{MESSAGES.svgAreaSelected(formatLocation(svgArea.location), svgArea.label)}</p>}
+    </div>
+  );
+
   const tabRow = (
-    <div className={`tabs${isPicture ? ' tabs--pictures' : isPdf ? ' tabs--pdf' : ''}`} role="tablist" aria-label="Views">
+    <div className={`tabs${isSvg ? ' tabs--svg' : isPicture ? ' tabs--pictures' : isPdf ? ' tabs--pdf' : ''}`} role="tablist" aria-label="Views">
       {tabs.map((t) => (
         <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} type="button" role="tab"
           id={`tab-${t.id}`} aria-controls="view-panel" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1}
@@ -681,8 +716,8 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>
           {infoLines}
           {slider}
-          {/* A picture pair with nothing changed still opens every view. */}
-          {(pictureView || pageView) && <>{tabRow}<div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">{pictureView || pageView}</div></>}
+          {/* A picture pair with nothing changed still opens every view, and so does an SVG (decision 154). */}
+          {(pictureView || pageView || svgSourceView || svgPictureView) && <>{tabRow}<div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">{pictureView || pageView || svgSourceView || svgPictureView}</div></>}
           <FileDetailsPanel shown={shown} />
         </section>
       ) : (
@@ -719,7 +754,7 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
             </div>
 
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
-              {pageView || (shown.view ? (tab === 'side'
+              {pageView || svgSourceView || svgPictureView || (shown.view ? (tab === 'side'
                 ? <SideBySide rows={shown.view.rows} current={current} shown={shown} />
                 : <Redline rows={shown.view.rows} current={current} />) : pictureView)}
             </div>

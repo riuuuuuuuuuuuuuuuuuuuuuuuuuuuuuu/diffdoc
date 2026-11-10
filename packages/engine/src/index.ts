@@ -6,6 +6,7 @@ export type * from './model/change.ts';
 export * from './model/file.ts';
 export type * from './model/document.ts';
 export type * from './model/picture.ts';
+export type * from './model/svgView.ts';
 export * from './model/messages.ts';
 export * from './model/limits.ts';
 export * from './model/result.ts';

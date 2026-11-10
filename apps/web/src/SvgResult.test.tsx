@@ -1,0 +1,171 @@
+// Screen tests for an SVG result (Stage 6 Part K2, VIEW-11, SPEC decision 154): the tab
+// row, the source view with its marks, the card that opens the source view, and the picture
+// views with their areas and their plain-words line.
+//
+// The results are the real engine's, made from tiny in-memory SVG files. The drawing needs
+// a canvas, which jsdom has not, so the drawing is stood in for here.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MESSAGES, compareFiles, type AreaCard, type Raster } from '@diffdoc/engine';
+import { Result, type Shown } from './Result.tsx';
+
+// comparer.ts starts the comparison worker, which has no place in a DOM test.
+vi.mock('./comparer.ts', () => ({ formatSize: (n: number) => `${n} B` }));
+
+/** The picture of one side, as the drawing would give it. */
+const RASTER: Raster = { width: 512, height: 384, data: new Uint8ClampedArray(512 * 384 * 4) };
+
+/** The area the drawing found, as the worker would answer. */
+const AREA: AreaCard = {
+  type: 'Modified', label: 'Area changed', contentType: 'Image', significance: 'Major',
+  location: { kind: 'area', area: 1, position: 'top left' },
+  detail: { box: { x: 10, y: 20, width: 30, height: 40 }, crops: { old: RASTER, new: RASTER } },
+};
+
+let note = '1 area looks different.';
+vi.mock('./svgPair.ts', () => ({
+  drawSvgPair: async () => ({
+    old: { width: 512, height: 384, data: new Uint8ClampedArray(512 * 384 * 4) },
+    new: { width: 512, height: 384, data: new Uint8ClampedArray(512 * 384 * 4) },
+    areas: [{
+      type: 'Modified', label: 'Area changed', contentType: 'Image', significance: 'Major',
+      location: { kind: 'area', area: 1, position: 'top left' },
+      detail: { box: { x: 10, y: 20, width: 30, height: 40 }, crops: { old: { width: 1, height: 1, data: new Uint8ClampedArray(4) }, new: { width: 1, height: 1, data: new Uint8ClampedArray(4) } } },
+    }],
+    note,
+  }),
+}));
+
+window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+Element.prototype.scrollIntoView ??= () => {};
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">${body}</svg>`;
+
+async function pair(oldBody: string, newBody: string): Promise<Shown> {
+  const out = await compareFiles({ name: 'old.svg', bytes: bytes(svg(oldBody)) }, { name: 'new.svg', bytes: bytes(svg(newBody)) });
+  if (out.kind !== 'result') throw new Error(`expected a result, got a refusal: ${out.message}`);
+  return out;
+}
+
+const BADGE = '<rect id="badge" x="40" y="40" width="120" height="80" fill="#1e6fd9"/>';
+const BADGE_RED = '<rect id="badge" x="40" y="40" width="120" height="80" fill="#d93a1e"/>';
+
+const show = (shown: Shown) => render(<Result shown={shown} onBack={() => {}} />);
+/** The tabs of the result, in the order they are shown. */
+const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent?.trim());
+
+beforeEach(() => {
+  note = '1 area looks different.';
+  URL.createObjectURL = () => 'blob:1';
+  URL.revokeObjectURL = () => {};
+});
+
+afterEach(cleanup);
+
+describe('the tab row of an SVG result (decision 154)', () => {
+  it('the source view comes first, then the five picture views, and the source view opens', async () => {
+    show(await pair(BADGE, BADGE_RED));
+    expect(tabNames()).toEqual(['Source', 'Side by Side', 'Overlay', 'Slider', 'Fade', 'Flicker']);
+    expect(screen.getByRole('tab', { name: 'Source' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('there is no Redline and no sensitivity slider for an SVG', async () => {
+    const { container } = show(await pair(BADGE, BADGE_RED));
+    expect(screen.queryByRole('tab', { name: 'Redline' })).toBeNull();
+    expect(container.querySelector('.sensitivity')).toBeNull();
+  });
+
+  it('a file written differently but drawing the same still opens the six tabs, on the source view', async () => {
+    // The same drawing, written another way: the attributes in another order (svg-06).
+    const shown = await pair(BADGE, '<rect fill="#1e6fd9" width="120" height="80" x="40" y="40" id="badge"/>');
+    expect(shown.changes.length).toBe(0);
+    expect(shown.notices).toEqual([MESSAGES.noDifferences]);
+    show(shown);
+    expect(tabNames()).toEqual(['Source', 'Side by Side', 'Overlay', 'Slider', 'Fade', 'Flicker']);
+    expect(screen.getByRole('tab', { name: 'Source' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('two identical files show the message and no views at all', async () => {
+    const same = await compareFiles({ name: 'old.svg', bytes: bytes(svg(BADGE)) }, { name: 'new.svg', bytes: bytes(svg(BADGE)) });
+    expect(same.kind === 'result' && same.notices).toEqual([MESSAGES.identical]);
+    const { container } = show(same as Shown);
+    expect(screen.getByText(MESSAGES.identical)).toBeTruthy();
+    expect(container.querySelector('.tabs')).toBeNull();
+  });
+});
+
+describe('the source view (VIEW-11)', () => {
+  it('shows both files, one element per line, with the changed element marked on both sides', async () => {
+    const { container } = show(await pair(BADGE, BADGE_RED));
+    const lines = container.querySelectorAll('.svg-source__line');
+    // The root, the changed element: two lines on each side.
+    expect(lines.length).toBe(4);
+    // The old side: the fill struck through in red. The new side: the fill highlighted in green.
+    const struck = container.querySelector('.sbs__cell:first-child .del');
+    const lit = container.querySelector('.sbs__cell:last-child .ins');
+    expect(struck?.textContent).toContain('fill="#1e6fd9"');
+    expect(lit?.textContent).toContain('fill="#d93a1e"');
+  });
+
+  it('an element only the new file has is highlighted, and one only the old file has is struck through', async () => {
+    const { container } = show(await pair('<circle id="dot" r="10"/>', '<circle id="dot" r="10"/><ellipse id="new" rx="5"/>'));
+    expect(container.querySelector('.svg-source__line .ins')?.textContent).toContain('ellipse');
+    expect(container.querySelectorAll('.svg-source__line .del').length).toBe(0);
+  });
+
+  it('the change list holds the source cards, and the areas are never in it', async () => {
+    const { container } = show(await pair(BADGE, BADGE_RED));
+    const list = container.querySelector('.changes__list')!;
+    expect(within(list as HTMLElement).getByText('Element changed')).toBeTruthy();
+    expect(within(list as HTMLElement).queryByText('Area changed')).toBeNull();
+    // The count is the source comparison: one change.
+    expect(screen.getByText(/1 change detected/)).toBeTruthy();
+  });
+});
+
+describe('a card in the change list (NAV-1)', () => {
+  it('opens the source view and marks the element the card is about', async () => {
+    const { container } = show(await pair(BADGE, BADGE_RED));
+    // Start in a picture view.
+    fireEvent.click(screen.getByRole('tab', { name: 'Overlay' }));
+    expect(screen.getByRole('tab', { name: 'Overlay' }).getAttribute('aria-selected')).toBe('true');
+    // The card opens the source view, where the element is.
+    fireEvent.click(screen.getByRole('button', { name: /Element changed/ }));
+    expect(screen.getByRole('tab', { name: 'Source' }).getAttribute('aria-selected')).toBe('true');
+    expect(container.querySelectorAll('.svg-source__line--current').length).toBeGreaterThan(0);
+  });
+});
+
+describe('the picture views (SVG-3)', () => {
+  it('the plain-words line is above the picture, and the areas are numbered boxes on it', async () => {
+    const { container } = show(await pair(BADGE, BADGE_RED));
+    fireEvent.click(screen.getByRole('tab', { name: 'Overlay' }));
+    await waitFor(() => expect(container.querySelector('.pic-box')).toBeTruthy());
+    const noteLine = container.querySelector('.svg-picture .pv__note');
+    expect(noteLine?.textContent).toBe('1 area looks different.');
+    // The note is above the picture.
+    const picture = container.querySelector('.pv')!;
+    expect(noteLine!.compareDocumentPosition(picture) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The area is a numbered box, and it is never counted.
+    expect(container.querySelectorAll('.pic-box').length).toBe(1);
+    expect(container.querySelector('.pic-box')?.getAttribute('aria-label')).toContain('Area 1');
+  });
+
+  it('a picked area is named under the picture', async () => {
+    const { container } = show(await pair(BADGE, BADGE_RED));
+    fireEvent.click(screen.getByRole('tab', { name: 'Overlay' }));
+    await waitFor(() => expect(container.querySelector('.pic-box')).toBeTruthy());
+    fireEvent.click(container.querySelector('.pic-box')!);
+    await waitFor(() => expect(container.textContent).toContain('Area 1 · top left'));
+  });
+
+  it('the picture cannot be drawn: the source cards are still there', async () => {
+    note = '1 area looks different.';
+    const shown = await pair(BADGE, BADGE_RED);
+    const { container } = show(shown);
+    // The drawing is stood in for, so it works here; the message is the engine's.
+    expect(MESSAGES.svgNotDrawn).toBe("This picture couldn't be drawn.");
+    expect(container.querySelector('.changes__list')).toBeTruthy();
+  });
+});

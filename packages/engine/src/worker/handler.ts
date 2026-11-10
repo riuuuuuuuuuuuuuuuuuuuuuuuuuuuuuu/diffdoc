@@ -58,8 +58,8 @@ export function releaseKept(): void {
 let svgMapping: { readonly old: SvgMapping; readonly new: SvgMapping } | undefined;
 
 /**
- * `compare` is compareFiles on the site. The tests hand in compareWithUnfinishedReaders, which also
- * reads formats still off the site.
+ * `compare` is compareFiles on the site: every format the front desk accepts has a
+ * reader now (Stage 6 Part K2, decision 154).
  */
 /** Makes the page workers of a `pages` request: real workers in the browser, in-thread ones in tests. */
 export type PagePorts = (assetBase: string) => () => PagePort;

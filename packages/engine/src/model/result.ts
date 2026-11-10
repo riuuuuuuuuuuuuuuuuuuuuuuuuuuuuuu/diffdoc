@@ -5,6 +5,7 @@ import type { FileDetails } from './file.ts';
 import type { NotCompared } from './document.ts';
 import type { NoticeMessage, RefusalMessage } from './messages.ts';
 import type { PictureDraw } from './picture.ts';
+import type { SvgSourceView } from './svgView.ts';
 
 export interface ComparisonResult {
   readonly kind: 'result';
@@ -21,6 +22,11 @@ export interface ComparisonResult {
    * text of each side, at the size decision 8 sets. The page draws it and sends the pixels back (decision 153).
    */
   readonly pictureDraw?: PictureDraw;
+  /**
+   * SVG only: what the source view draws (VIEW-11): the two files' elements, with the changed ones marked.
+   * The other answer to the picture view, and the one the count comes from (SPEC 3.9, decision 154).
+   */
+  readonly svgSource?: SvgSourceView;
   /** SPEC 3.11, old and new side by side. */
   readonly fileDetails: { readonly old: FileDetails; readonly new: FileDetails };
   readonly notices: readonly NoticeMessage[];
