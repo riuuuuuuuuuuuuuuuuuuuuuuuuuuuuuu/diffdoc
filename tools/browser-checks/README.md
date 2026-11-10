@@ -79,6 +79,37 @@ and CMYK are reported, not judged. With timing it also decodes 12 MP and
 50 MP JPEG and WebP files and reduces a 63 MP picture in the worker (about a
 minute more). It exits with code 1 if a check fails.
 
+## The SVG result on the site
+
+`svg-site.mjs` (Stage 6 Part K2, SPEC Stage 6 decision 154) serves the built
+site with `vite preview` (the policy as a header) and puts **every SVG pair of
+the answer key** through the real site: the two files are chosen and Compare
+is clicked. It checks that the change list holds the source cards the answer
+key expects and nothing else; that the picture areas of `svg-01` to `svg-04`
+land where the answer key says (the same number, the same label, and a box
+that overlaps: the browser and Node do not draw text alike, so a box can move a
+little, decision 139); that the plain-words line says what the answer key says;
+that a card click opens the source view on the element it names; that
+`unsafe-04` runs no script (no dialog, no console message from it) and
+`unsafe-10` makes no request outside our own origin; that `unsafe-11` is
+refused with its message and `unsafe-12` is drawn without a crash; that the
+home screen lists all eight formats; that a picture area can be picked and is
+named; that at 390 px there is no sideways scroll and all six tabs are at least
+44 px tall; that dark mode works; and that there is no console or page error
+and no policy violation anywhere. Screenshots (the source view, Side by Side,
+Overlay, the phone and dark mode) go to `--out` (default `review-shots/s6k2`).
+
+    npm run build
+    node tools/browser-checks/svg-site.mjs --out review-shots/s6k2
+    node tools/browser-checks/svg-site.mjs --big <dir with old.svg and new.svg>
+
+`--big` measures a pair drawn at the cap (4,000 x 4,000, so 16 megapixels a
+side): the time to the source answer, the time to the drawn picture, and the
+renderer memory (summed VmRSS of Chromium's renderer processes, MiB) before
+the comparison and with the picture drawn.
+
+It exits with code 1 if a check fails.
+
 ## The SVG drawing
 
 `svg-drawing.mjs` (Stage 6 Part K1, SPEC Stage 6 decision 153) checks the

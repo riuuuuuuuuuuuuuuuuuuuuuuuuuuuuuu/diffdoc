@@ -28,7 +28,10 @@ follow-up, and `unsafe-10-svg-external-reference`, `unsafe-11-svg-entity-bomb`,
 Stage 6 Part I (SPEC decision 151), and `svg-06-reformatted` and
 `svg-07-style-vs-attribute`, added in Stage 6 Part J (SPEC decision 152).
 `unsafe-10-svg-external-reference` and `unsafe-12-svg-huge-canvas` are scored
-in Stage 6 Part K1 (SPEC decision 153), when the SVG is drawn.
+in Stage 6 Part K1 (SPEC decision 153), when the SVG is drawn. Every SVG pair is
+scored, and no `expected.json` changed in Stage 6 Part K2 (SPEC decision 154),
+when SVG came to the site: the source answer is the count, and the picture
+areas are a view onto it, so the answer key is the same before and after.
 `npm run eval` runs them all and reports missed changes and
 false alarms (SPEC section 11).
 
