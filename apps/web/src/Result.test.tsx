@@ -485,6 +485,69 @@ describe('Metadata changed cards as one grouped row (decisions 93 and 128(c), RE
   });
 });
 
+describe('a group of changes is one line with a count (SPEC section 4, RES-4, decision 152 (c))', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+
+  const old = ['Step one: unpack the box and check every part against the list.',
+    'Step two: attach the legs to the frame with the long screws.',
+    'Step three: fit the shelves and tighten every screw by hand.',
+    'Safety note: keep small parts away from children at all times.'];
+  const edited = 'Safety note: keep small parts away from children and pets at all times.';
+  // The safety note moves to the top and is edited in the same edit (answer key text-06).
+  const movedAndEdited = () => real('old.txt', old.join('\n\n') + '\n', 'new.txt', [edited, old[0], old[1], old[2]].join('\n\n') + '\n');
+
+  const rows = () => [...screen.getByRole('complementary', { name: 'Changes' }).querySelector('ol')!.children]
+    .map((li) => li.querySelector('.change__label')?.textContent);
+  const head = () => screen.getByRole('button', { name: /Paragraph moved · 2 changes/ });
+  const fields = () => document.getElementById(head().getAttribute('aria-controls')!)!;
+  const where = () => document.querySelector('.stepper__where')!.textContent;
+
+  it('a paragraph that moved and was edited is one line with its count, and the summary still counts both cards', async () => {
+    show(await movedAndEdited());
+    expect(rows()).toEqual(['Paragraph moved · 2 changes']);
+    expect(within(head()).getByText('Line 7 → Line 1')).toBeTruthy();
+    expect(screen.getByText('2 changes detected')).toBeTruthy();
+    expect(where()).toBe('2 changes');
+  });
+
+  it('a click opens the group, and each card in it can still be chosen', async () => {
+    show(await movedAndEdited());
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    expect(fields().hidden).toBe(true);
+    fireEvent.click(head());
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(fields().hidden).toBe(false);
+    const cards = within(fields()).getAllByRole('button');
+    expect(cards.map((c) => c.querySelector('.change__label')?.textContent)).toEqual(['Paragraph moved', 'Text changed']);
+    for (const card of cards) expect(card.tabIndex).toBe(0);
+    // The first card: the move.
+    fireEvent.click(cards[0]!);
+    expect(cards[0]!.getAttribute('aria-current')).toBe('true');
+    expect(where()).toBe('Change 1 of 2');
+    // The second card: the edit of the same paragraph.
+    fireEvent.click(cards[1]!);
+    expect(cards[1]!.getAttribute('aria-current')).toBe('true');
+    expect(where()).toBe('Change 2 of 2');
+    // The card keeps its own place: the moved card names both places, the edit names the new one.
+    expect(cards[0]!.querySelector('.change__where')?.textContent).toBe('Line 7 → Line 1');
+    expect(cards[1]!.querySelector('.change__where')?.textContent).toBe('Line 1');
+  });
+
+  it('Next and Previous walk through the cards of the group and open the line by themselves', async () => {
+    show(await movedAndEdited());
+    const next = screen.getByRole('button', { name: /Next/ }), previous = screen.getByRole('button', { name: /Previous/ });
+    fireEvent.click(next);
+    expect(where()).toBe('Change 1 of 2');
+    expect(fields().hidden).toBe(false); // opened by itself
+    fireEvent.click(next);
+    expect(where()).toBe('Change 2 of 2');
+    expect(within(fields()).getAllByRole('button')[1]!.getAttribute('aria-current')).toBe('true');
+    fireEvent.click(previous);
+    expect(where()).toBe('Change 1 of 2');
+  });
+});
+
 describe('selecting a change in the picture view (NAV-1 to NAV-3, Stage 5 Part F1)', () => {
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
   Element.prototype.scrollIntoView ??= () => {};

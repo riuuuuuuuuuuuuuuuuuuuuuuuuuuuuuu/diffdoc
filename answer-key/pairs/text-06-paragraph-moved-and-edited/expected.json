@@ -1,0 +1,57 @@
+{
+  "id": "text-06-paragraph-moved-and-edited",
+  "category": "Text and Markdown",
+  "specRow": "Paragraph moved and edited",
+  "tests": "Move detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 252
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 261
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 1",
+      "oldLocation": "Line 7",
+      "newLocation": "Line 1",
+      "oldValue": "Safety note: keep small parts away from children at all times.",
+      "newValue": "Safety note: keep small parts away from children and pets at all times."
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 1",
+      "oldValue": "Safety note: keep small parts away from children at all times.",
+      "newValue": "Safety note: keep small parts away from children and pets at all times.",
+      "wordsRemoved": [],
+      "wordsAdded": [
+        "and",
+        "pets"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
+  "notes": [
+    "The safety note moves to the top and is edited in the same edit. The two cards share a group, so the change list shows one line with a count (SPEC section 4). The summary still counts both cards."
+  ],
+  "decisions": [
+    "OQ-6"
+  ]
+}

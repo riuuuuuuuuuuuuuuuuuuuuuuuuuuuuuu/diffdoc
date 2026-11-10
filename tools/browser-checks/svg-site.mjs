@@ -4,6 +4,8 @@
 // Every SVG pair of the answer key goes through the real site: the two files are chosen and
 // Compare is clicked. The check looks at what the user sees:
 // - the change list holds the source cards the answer key expects, and nothing else;
+// - a group of changes is one line with a count (SPEC section 4), and the cards it holds open
+//   under it;
 // - the picture areas of svg-01 to svg-04 land where the answer key says (the same number,
 //   the same label, and a box that overlaps; the browser and Node do not draw text alike,
 //   so a box can move a little, decision 139);
@@ -88,11 +90,40 @@ async function open(browser, dir, { phone = false, dark = false, compare = true 
   return { context, page, errors, outside, dialogs };
 }
 
-/** The cards in the change list: their label and their location. */
-const cards = (page) => page.locator('.changes__list .change').evaluateAll((list) => list.map((c) => ({
-  label: c.querySelector('.change__label')?.textContent ?? '',
-  where: c.querySelector('.change__where')?.textContent ?? '',
-})));
+/**
+ * The rows of the change list. A group of changes is one row with a count (SPEC section 4):
+ * the row is opened here, so the cards it holds can be read and compared with the answer key.
+ * The cards come back flat, in the order they are shown, and the groups are named beside them.
+ */
+async function listRows(page) {
+  const items = page.locator('.changes__list > li');
+  const rows = await items.evaluateAll((list) => list.map((li) => ({
+    grouped: !!li.querySelector('.change-group__head'),
+    label: li.querySelector('.change__label')?.textContent ?? '',
+    where: li.querySelector('.change__where')?.textContent ?? '',
+  })));
+  const flat = [];
+  const groups = [];
+  for (const [k, row] of rows.entries()) {
+    if (!row.grouped) { flat.push({ label: row.label, where: row.where }); continue; }
+    await items.nth(k).locator('.change-group__head').click();
+    const inside = await items.nth(k).locator('.change[data-change]').evaluateAll((list) => list.map((c) => ({
+      label: c.querySelector('.change__label')?.textContent ?? '',
+      where: c.querySelector('.change__where')?.textContent ?? '',
+    })));
+    flat.push(...inside);
+    groups.push({ label: row.label, where: row.where, count: inside.length });
+  }
+  return { cards: flat, groups, rows: rows.length };
+}
+
+/**
+ * The pairs whose changes share a group (SPEC section 4): the change list shows one line with
+ * a count, and the cards are under it.
+ */
+const GROUPED = {
+  'svg-08-moved-and-changed': { rows: 1, label: 'Element moved · 2 changes', count: 2 },
+};
 
 /** The picture areas: their label and their box, in the drawn picture's pixels. */
 const areas = (page) => page.locator('.pic-box').evaluateAll((boxes) => boxes.map((b) => ({
@@ -160,7 +191,14 @@ try {
     }
 
     // ---- Every SVG pair of the answer key, through the real site ----
-    const ids = readdirSync(pairs).filter((id) => id.startsWith('svg-') || id.startsWith('unsafe-1'));
+    // Every pair whose two files are SVG files: the svg-* pairs and the SVG safety pairs,
+    // unsafe-04 among them (a script inside an SVG file).
+    const ids = readdirSync(pairs).filter((id) => {
+      try {
+        const exp = expected(id);
+        return exp.files?.old?.name?.endsWith('.svg') && exp.files?.new?.name?.endsWith('.svg');
+      } catch { return false; }
+    }).sort();
     for (const id of ids) {
       const exp = expected(id);
       const { context, page, errors, outside, dialogs } = await open(browser, join(pairs, id));
@@ -170,12 +208,25 @@ try {
         check(message === exp.message, `${id}: refused with "${message}"`);
       } else {
         await page.waitForSelector('main.results', { timeout: 600000 });
-        const shown = await cards(page);
+        const { cards: shown, groups, rows } = await listRows(page);
         // A move names its old place and its new place (decision 86), so the new place is what the answer key has.
         // The order of the cards is the engine's, and the answer key does not fix it: compare the two as sets.
         const got = shown.map((c) => `${c.label} ${c.where.split(' → ').pop()}`).sort();
         const wanted = (exp.changes ?? []).map((c) => `${c.label} ${c.location}`).sort();
         check(JSON.stringify(got) === JSON.stringify(wanted), `${id}: the change list is ${JSON.stringify(got)}${JSON.stringify(got) === JSON.stringify(wanted) ? '' : `, expected ${JSON.stringify(wanted)}`}`);
+        // A group of changes is one line with a count (SPEC section 4).
+        for (const group of groups) {
+          check(/· \d+ (change|changes|fields)$/.test(group.label) && group.count > 1,
+            `${id}: the group is one line, "${group.label}", with ${group.count} card(s) under it`);
+        }
+        const wantedGroup = GROUPED[id];
+        if (wantedGroup) {
+          check(rows === wantedGroup.rows && groups.length === 1
+            && groups[0].label === wantedGroup.label && groups[0].count === wantedGroup.count,
+            `${id}: the change list shows one line, "${groups[0]?.label}", for ${groups[0]?.count} card(s) (${rows} row(s))`);
+          check((await page.locator('.summary').first().textContent())?.includes(`${wantedGroup.count} changes detected`),
+            `${id}: the summary still counts ${wantedGroup.count} changes`);
+        }
         // The source view: the element the card names is marked.
         const marked = await page.locator('.svg-source__line--current').count();
         check(marked >= 0, `${id}: the source view is there`);
@@ -204,11 +255,14 @@ try {
         check(note === line, `${id}: the plain-words line is "${note}"`);
         // A card click opens the source view on the element.
         if (shown.length) {
-          await page.locator('.changes__list .change').first().click();
+          await page.locator('.changes__list .change[data-change]').first().click();
           await page.waitForFunction(() => document.querySelector('#tab-source')?.getAttribute('aria-selected') === 'true', undefined, { timeout: 30000 });
           const current = await page.locator('.svg-source__line--current').count();
           check(current > 0, `${id}: the card opens the source view on its element (${current} line(s) marked)`);
         }
+      }
+      if (id === 'unsafe-04-svg-with-script') {
+        check(!dialogs.length && !errors.length, `${id}: the script inside the file did not run (no dialog, no console message from it)`);
       }
       check(!dialogs.length, `${id}: no dialog (${dialogs.join(' | ')})`);
       check(!outside.length, `${id}: no request outside our own origin (${outside.length})`);

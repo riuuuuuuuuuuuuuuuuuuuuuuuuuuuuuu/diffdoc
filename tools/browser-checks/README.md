@@ -84,8 +84,12 @@ minute more). It exits with code 1 if a check fails.
 `svg-site.mjs` (Stage 6 Part K2, SPEC Stage 6 decision 154) serves the built
 site with `vite preview` (the policy as a header) and puts **every SVG pair of
 the answer key** through the real site: the two files are chosen and Compare
-is clicked. It checks that the change list holds the source cards the answer
-key expects and nothing else; that the picture areas of `svg-01` to `svg-04`
+is clicked. Every pair whose two files are SVG files goes through it, the
+`svg-*` pairs and the SVG safety pairs among them (`unsafe-04`,
+`unsafe-10` to `unsafe-13`): 13 pairs. It checks that the change list holds
+the source cards the answer key expects and nothing else; that a group of
+changes is one line with a count (SPEC section 4) and the cards it holds open
+under it; that the picture areas of `svg-01` to `svg-04`
 land where the answer key says (the same number, the same label, and a box
 that overlaps: the browser and Node do not draw text alike, so a box can move a
 little, decision 139); that the plain-words line says what the answer key says;

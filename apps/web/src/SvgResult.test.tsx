@@ -137,6 +137,38 @@ describe('a card in the change list (NAV-1)', () => {
   });
 });
 
+describe('an element that moved and changed is one line with a count (SPEC section 4, decision 152 (c))', () => {
+  const DOT = '<circle id="dot" cx="300" cy="80" r="40" fill="#e0a100"/>';
+  const DOT_BOTH = '<circle id="dot" cx="300" cy="160" r="40" fill="#d93a1e"/>';
+
+  const rows = () => [...screen.getByRole('complementary', { name: 'Changes' }).querySelector('ol')!.children]
+    .map((li) => li.querySelector('.change__label')?.textContent);
+  const head = () => screen.getByRole('button', { name: /Element moved · 2 changes/ });
+  const fields = () => document.getElementById(head().getAttribute('aria-controls')!)!;
+
+  it('the two cards of the element are one line with the count, and the summary counts both', async () => {
+    show(await pair(DOT, DOT_BOTH));
+    expect(rows()).toEqual(['Element moved · 2 changes']);
+    expect(screen.getByText('2 changes detected')).toBeTruthy();
+  });
+
+  it('a click opens the group, and each card in it opens the source view on its element', async () => {
+    const { container } = show(await pair(DOT, DOT_BOTH));
+    expect(head().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(head());
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    const cards = within(fields()).getAllByRole('button');
+    expect(cards.map((c) => c.querySelector('.change__label')?.textContent)).toEqual(['Element moved', 'Element changed']);
+    // Start in a picture view: the card in the group brings the source view back.
+    fireEvent.click(screen.getByRole('tab', { name: 'Overlay' }));
+    expect(screen.getByRole('tab', { name: 'Overlay' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(cards[1]!);
+    expect(screen.getByRole('tab', { name: 'Source' }).getAttribute('aria-selected')).toBe('true');
+    expect(container.querySelectorAll('.svg-source__line--current').length).toBeGreaterThan(0);
+    expect(document.querySelector('.stepper__where')!.textContent).toBe('Change 2 of 2');
+  });
+});
+
 describe('the picture views (SVG-3)', () => {
   it('the plain-words line is above the picture, and the areas are numbered boxes on it', async () => {
     const { container } = show(await pair(BADGE, BADGE_RED));

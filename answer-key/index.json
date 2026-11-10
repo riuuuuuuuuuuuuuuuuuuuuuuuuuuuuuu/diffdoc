@@ -1,8 +1,8 @@
 {
-  "specSection": "SPEC.md section 10",
-  "pairCount": 110,
+  "specSection": "SPEC.md section 10 (72 of the 112 pairs); the other 40 are in no section 10 row",
+  "pairCount": 112,
   "kinds": {
-    "find-it": 76,
+    "find-it": 78,
     "leave-alone": 21,
     "safety": 13
   },
@@ -36,6 +36,16 @@
       "new": "pairs/text-03-paragraph-moved/new.txt",
       "expected": "pairs/text-03-paragraph-moved/expected.json",
       "changeCount": 1
+    },
+    {
+      "id": "text-06-paragraph-moved-and-edited",
+      "category": "Text and Markdown",
+      "specRow": "Paragraph moved and edited",
+      "kind": "find-it",
+      "old": "pairs/text-06-paragraph-moved-and-edited/old.txt",
+      "new": "pairs/text-06-paragraph-moved-and-edited/new.txt",
+      "expected": "pairs/text-06-paragraph-moved-and-edited/expected.json",
+      "changeCount": 2
     },
     {
       "id": "text-04-spacing-only",
@@ -626,6 +636,16 @@
       "new": "pairs/svg-07-style-vs-attribute/new.svg",
       "expected": "pairs/svg-07-style-vs-attribute/expected.json",
       "changeCount": 0
+    },
+    {
+      "id": "svg-08-moved-and-changed",
+      "category": "SVG",
+      "specRow": "Element moved and changed",
+      "kind": "find-it",
+      "old": "pairs/svg-08-moved-and-changed/old.svg",
+      "new": "pairs/svg-08-moved-and-changed/new.svg",
+      "expected": "pairs/svg-08-moved-and-changed/expected.json",
+      "changeCount": 2
     },
     {
       "id": "unsafe-10-svg-external-reference",

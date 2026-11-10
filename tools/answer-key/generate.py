@@ -210,6 +210,23 @@ def gen_text():
                              oldLocation=f"Line {line_of(old, 3)}", newLocation="Line 1",
                              oldValue=old[3], newValue=old[3])]})
 
+    # The same paragraph moves and is edited (SPEC section 4: a group shows as one line).
+    edited = "Safety note: keep small parts away from children and pets at all times."
+    new = [edited, old[0], old[1], old[2]]
+    emit("text-06-paragraph-moved-and-edited", cat, "Paragraph moved and edited",
+         "Move detection", "find-it",
+         ("old.txt", text_bytes(old)), ("new.txt", text_bytes(new)),
+         {"changes": [
+             change("Paragraph moved", "Text", "Line 1",
+                    oldLocation=f"Line {line_of(old, 3)}", newLocation="Line 1",
+                    oldValue=old[3], newValue=edited),
+             change("Text changed", "Text", "Line 1",
+                    oldValue=old[3], newValue=edited,
+                    wordsRemoved=[], wordsAdded=["and", "pets"])]},
+         notes=["The safety note moves to the top and is edited in the same edit. The two cards "
+                "share a group, so the change list shows one line with a count (SPEC section 4). "
+                "The summary still counts both cards."])
+
     old = ["The quarterly review is on Monday at ten.",
            "Bring the latest numbers and one question for the team.",
            "Coffee will be ready before the meeting starts."]
@@ -1481,8 +1498,8 @@ SVG_SIZE = (400, 300)
 
 
 def svg(badge="#1e6fd9", dot=(300, 80), caption="Version 1", extra="", dot_last=False,
-        root_extra="", tail=""):
-    dot_el = f'    <circle id="dot" cx="{dot[0]}" cy="{dot[1]}" r="40" fill="#e0a100"/>\n'
+        root_extra="", tail="", dot_fill="#e0a100"):
+    dot_el = f'    <circle id="dot" cx="{dot[0]}" cy="{dot[1]}" r="40" fill="{dot_fill}"/>\n'
     paths = ('    <path d="M 40 200 L 120 260 L 40 260 Z" fill="#2e9e5b"/>\n'
              '    <path d="M 160 200 L 240 260 L 160 260 Z" fill="#9b3fb5"/>\n')
     group = (paths + dot_el) if dot_last else (dot_el + paths)
@@ -1589,6 +1606,20 @@ def gen_svg():
                 "style=\"fill:red\" in the new one. A style property equal to the attribute "
                 "it replaces is not a change (decision 138)."],
          decisions=["Stage 6 decision 138"])
+
+    # An element that moves and changes at the same time (SPEC decision 152 (c)).
+    emit("svg-08-moved-and-changed", cat, "Element moved and changed", "Position and attributes",
+         "find-it", ("old.svg", base), ("new.svg", svg(dot=(300, 160), dot_fill="#d93a1e")),
+         {"changes": [
+             change("Element moved", "SVG element", "g#logo › circle#dot",
+                    oldValue="cx=300 cy=80", newValue="cx=300 cy=160"),
+             change("Element changed", "SVG element", "g#logo › circle#dot",
+                    attribute="fill", oldValue="#e0a100", newValue="#d93a1e")],
+          "unscored": ["pictureAreas"]},
+         notes=["circle#dot moves 80 px down the canvas and changes its fill in the same edit. "
+                "The two cards share a group, so the change list shows one line with a count "
+                "(SPEC section 4, decision 152 (c)). The summary still counts both cards."],
+         decisions=["OQ-14"])
 
 
 def gen_svg_safety():
@@ -2679,12 +2710,13 @@ def main():
     gen_images_real_photos()
     gen_word_pictures()
     gen_word_layout()
-    assert len(INDEX) == 110, len(INDEX)
+    assert len(INDEX) == 112, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
     (KEY / "index.json").write_text(json.dumps(
-        {"specSection": "SPEC.md section 10", "pairCount": len(INDEX), "kinds": kinds,
+        {"specSection": "SPEC.md section 10 (72 of the 112 pairs); the other 40 are in no section 10 row",
+         "pairCount": len(INDEX), "kinds": kinds,
          "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
     print(f"Wrote {len(INDEX)} pairs: {kinds}")
 

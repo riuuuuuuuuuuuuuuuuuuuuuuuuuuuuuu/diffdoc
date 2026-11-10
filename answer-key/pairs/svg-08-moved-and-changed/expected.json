@@ -1,0 +1,53 @@
+{
+  "id": "svg-08-moved-and-changed",
+  "category": "SVG",
+  "specRow": "Element moved and changed",
+  "tests": "Position and attributes",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 568
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Element moved",
+      "contentType": "SVG element",
+      "location": "g#logo › circle#dot",
+      "oldValue": "cx=300 cy=80",
+      "newValue": "cx=300 cy=160"
+    },
+    {
+      "type": "Modified",
+      "label": "Element changed",
+      "contentType": "SVG element",
+      "location": "g#logo › circle#dot",
+      "attribute": "fill",
+      "oldValue": "#e0a100",
+      "newValue": "#d93a1e"
+    }
+  ],
+  "unscored": [
+    "pictureAreas"
+  ],
+  "outcome": "compare",
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
+  "notes": [
+    "circle#dot moves 80 px down the canvas and changes its fill in the same edit. The two cards share a group, so the change list shows one line with a count (SPEC section 4, decision 152 (c)). The summary still counts both cards."
+  ],
+  "decisions": [
+    "OQ-14"
+  ]
+}

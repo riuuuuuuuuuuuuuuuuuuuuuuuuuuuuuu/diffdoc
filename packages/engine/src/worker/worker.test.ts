@@ -84,7 +84,7 @@ test('the drawn SVGs are compared as pictures, and the areas come back', async (
       `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">`
       + `<rect id="r" x="40" y="40" width="120" height="80" fill="${fill}"/></svg>`).buffer as ArrayBuffer,
   });
-  // The site refuses SVG until Part K2, so the unfinished readers are used here.
+  // The site compares SVG since Part K2 (decision 154), and this is the call the site makes.
   await handleRequest(
     { type: 'compare', id: 1, options: {}, old: svg('#1e6fd9'), new: svg('#d93a1e') },
     (reply) => replies.push(reply),

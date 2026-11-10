@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { ensureOversizedPdf } from './build-oversized-pdf.mjs';
 import { checkFiles } from '../packages/engine/src/index.ts';
 import { score } from './eval-score.mjs';
-// Reads formats still being built too (Stage 4 decision 51); the site uses compareFiles.
+// The same call the site makes: every format the front desk accepts has a reader now.
 import { compareFiles } from '../packages/engine/src/compare.ts';
 import { compareSvgDrawings } from '../packages/engine/src/compare/svgPictures.ts';
 import { drawSvgNode } from '../packages/engine/src/readers/svg/draw.node.ts';

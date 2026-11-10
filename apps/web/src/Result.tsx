@@ -430,42 +430,61 @@ function ChangeButton({ card, index, current, go }: { card: ChangeCard; index: n
   );
 }
 
-type ListRow = { kind: 'card'; index: number } | { kind: 'group'; first: number; count: number };
+type ListRow = { kind: 'card'; index: number } | { kind: 'group'; first: number; members: readonly number[] };
 
 /**
- * The rows of the change list. Two or more Metadata changed cards next to each other in one group (decision 93) are one
- * row (decision 128(c), RES-4): grouping is display only, so the summary and Previous and Next still count each card (section 4).
+ * The rows of the change list. Every group of changes is one row with a count (SPEC section 4: "a group
+ * shows as one line with a count beside it"; RES-4; decision 152 (c) for the SVG groups): the cards of a
+ * group are folded into one line, whichever label they carry. A card with no group, or a group of one card,
+ * is a card of its own. Grouping is display only, so the summary and Previous and Next still count every
+ * card (section 4).
  */
 export function listRows(changes: readonly ChangeCard[]): ListRow[] {
   const rows: ListRow[] = [];
+  // The cards of each group, in the order they come.
+  const groups = new Map<NonNullable<ChangeCard['group']>, number[]>();
   for (let k = 0; k < changes.length; k++) {
-    let end = k + 1;
-    if (changes[k]!.label === 'Metadata changed') {
-      while (end < changes.length && changes[end]!.label === 'Metadata changed' && changes[end]!.group === changes[k]!.group) end++;
-    }
-    if (end - k >= 2) { rows.push({ kind: 'group', first: k, count: end - k }); k = end - 1; }
-    else rows.push({ kind: 'card', index: k });
+    const group = changes[k]!.group;
+    if (group === undefined) continue;
+    const members = groups.get(group);
+    if (members) members.push(k); else groups.set(group, [k]);
+  }
+  const folded = new Set<number>();
+  for (let k = 0; k < changes.length; k++) {
+    if (folded.has(k)) continue;
+    const group = changes[k]!.group;
+    const members = group === undefined ? undefined : groups.get(group)!;
+    if (!members || members.length < 2) { rows.push({ kind: 'card', index: k }); continue; }
+    rows.push({ kind: 'group', first: members[0]!, members });
+    for (const m of members) folded.add(m);
   }
   return rows;
 }
 
-/** The grouped Metadata changed row: one button that opens and closes the list of its fields. It opens by itself when Previous or Next reaches one of them. */
-function MetadataGroup({ first, count, changes, current, go }: { first: number; count: number; changes: readonly ChangeCard[]; current: number | undefined; go: (index: number) => void }) {
+/**
+ * The grouped row: one button that opens and closes the list of the cards of its group. It opens by
+ * itself when Previous or Next reaches one of them. A Metadata changed group names its fields (decision
+ * 93); any other group names the first card's label and the number of cards.
+ */
+function ChangeGroup({ first, members, changes, current, go }: { first: number; members: readonly number[]; changes: readonly ChangeCard[]; current: number | undefined; go: (index: number) => void }) {
   const [open, setOpen] = useState(false);
-  const inside = current !== undefined && current >= first && current < first + count;
+  const inside = current !== undefined && members.includes(current);
   useEffect(() => { if (inside) setOpen(true); }, [inside, current]);
-  const card = changes[first]!, id = `metadata-group-${first}`;
+  const card = changes[first]!, count = members.length, id = `change-group-${first}`;
+  const label = card.label === 'Metadata changed'
+    ? `Metadata changed · ${count} fields`
+    : `${card.label} · ${count} ${count === 1 ? 'change' : 'changes'}`;
   return (
     <li className="change-group">
       <button type="button" className={`change change-group__head${inside && !open ? ' change--current' : ''}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen((was) => !was)}>
         <span className={`symbol symbol--${card.type.toLowerCase()}`} aria-hidden="true">{SYMBOL[card.type]}</span>
         <span className="visually-hidden">{card.type}: </span>
-        <span className="change__label">Metadata changed · {count} fields</span>
+        <span className="change__label">{label}</span>
         <span className="change__where">{cardWhere(card)}</span>
         <span className="change-group__toggle" aria-hidden="true">{open ? <ChevronUpIcon /> : <ChevronDownIcon />}</span>
       </button>
       <ol id={id} className="change-group__fields" hidden={!open}>
-        {Array.from({ length: count }, (_, j) => first + j).map((k) => (
+        {members.map((k) => (
           <li key={k}><ChangeButton card={changes[k]!} index={k} current={current} go={go} /></li>
         ))}
       </ol>
@@ -729,7 +748,7 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
               {listRows(changes).map((row) => (row.kind === 'card' ? (
                 <li key={row.index}><ChangeButton card={changes[row.index]!} index={row.index} current={current} go={go} /></li>
               ) : (
-                <MetadataGroup key={`group-${row.first}`} first={row.first} count={row.count} changes={changes} current={current} go={go} />
+                <ChangeGroup key={`group-${row.first}`} first={row.first} members={row.members} changes={changes} current={current} go={go} />
               )))}
             </ol>
             <FileDetailsPanel shown={shown} />
