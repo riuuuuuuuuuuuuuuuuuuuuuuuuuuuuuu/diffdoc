@@ -457,8 +457,12 @@ decision.
 **Goal:** the reading is a step the user can see and stop.
 
 - The progress line: "Reading pages: N of M" (M is the number of scanned pages
-  to read), in the style of "Reading page N of M (old file)".
-- Cancel ends the reading at once, like the other steps.
+  to read), in the style of "Reading page N of M (old file)". It counts the
+  pages.
+- Cancel ends the reading at once, like the other steps. It always works.
+- Before the reading starts, the site tells the user how long it may take
+  (decision 14), for example "Reading 50 scanned pages may take about 20
+  minutes.", from a measured seconds-per-page figure.
 - The temporary notice is removed (decision 83) and the scan notice is shown
   when a file has scanned pages that were read: "This file is a scan. DiffDoc
   read the text from the pages, so a few changes may be reading errors."
@@ -534,7 +538,7 @@ tuning in Part D; only `pdf-28` is made in Part F.**
 
 ---
 
-## 6. Decisions (approved 2026-11-10)
+## 6. Decisions (approved 2026-11-10 and 2026-11-11)
 
 The owner answered the questions on 2026-11-10; the answers are as written
 here.
@@ -614,6 +618,21 @@ here.
     pages."); the four-orientation reading for a turned page, built **only if
     Part C finds it is needed**; and serving the model's licence file next to
     the model from our own site.
+
+14. **Approved by the owner (2026-11-11).** **Part B is accepted**
+    (`7d5d692`). **The limit of 50 scanned pages stays** (decision 5): a page
+    of 300 words takes about 8.5 s to read at 300 dpi, so the limit does not
+    fall and the reading does not drop to 200 dpi (it saves only 13%, because
+    the time goes with the number of words, not with the pixels). **Before the
+    reading starts, the site tells the user how long it may take**, for
+    example "Reading 50 scanned pages may take about 20 minutes.", worked out
+    from a **measured seconds-per-page figure**; **the progress line counts
+    the pages**, and **Cancel always works**. That notice and the progress
+    line are **Part E's work** (see Part E). **`wasm-feature-detect` is
+    pinned to 1.9.0** with an npm override in the root `package.json`,
+    because 1.10.0 uses `import.source`, which is a syntax error in Node 22
+    and stops `npm run eval` from reading the scans (`review-shots/s7b.md`).
+    The browser is not affected: it never loads that package.
 
 **To be recorded as SPEC Stage 7 decisions** (numbered on from 154): the
 engine and its licence, the detection rule, the confidence cut-offs, the
