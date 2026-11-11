@@ -5,6 +5,10 @@
 // answer key and the engine's tests only. If it ever reached the site, the bundle
 // would carry a native module that cannot run in a browser.
 //
+// The reading engine of a scanned page is the same in this way (Stage 7 Part C): the
+// Node one (readers/pdf/ocr.node.ts, tesseract.js) belongs to the answer key and the
+// engine's tests only, and the site's own reading engine comes later (Part E).
+//
 // Run after the build: node scripts/check-build.mjs
 // Exits with code 1 if the site carries Node code, or if the engine's browser
 // surface reaches the Node drawer.
@@ -39,7 +43,7 @@ for (const file of filesUnder(engine, '.ts')) {
   const name = file.slice(engine.length + 1);
   if (name.endsWith('.test.ts')) continue; // the tests may draw with sharp
   const text = readFileSync(file, 'utf8');
-  if (/from\s+'[^']*draw\.node\.ts'/.test(text)) problems.push(`${name} imports the Node drawing`);
+  if (/from\s+'[^']*\.node\.ts'/.test(text)) problems.push(`${name} imports a Node-only module`);
   if (/from\s+'sharp'/.test(text) && !name.endsWith('.node.ts')) problems.push(`${name} imports sharp`);
 }
 
@@ -53,6 +57,7 @@ for (const file of filesUnder(dist, '.js')) {
   const text = readFileSync(file, 'utf8');
   if (/"sharp"/.test(text)) problems.push(`${name} carries the sharp library`);
   if (/draw\.node/.test(text)) problems.push(`${name} carries the Node drawing`);
+  if (/ocr\.node/.test(text)) problems.push(`${name} carries the Node reading engine`);
   if (/["'`]node:[a-z_]/.test(text)) problems.push(`${name} carries a Node built-in`);
   if (/__vite-browser-external/.test(text)) problems.push(`${name} carries a module Vite could not bundle`);
 }
@@ -62,4 +67,4 @@ if (problems.length) {
   for (const problem of problems) console.log(`  - ${problem}`);
   process.exit(1);
 }
-console.log('The site carries no Node code: no sharp, no Node drawing, no Node built-in.');
+console.log('The site carries no Node code: no sharp, no Node drawing, no Node reading engine, no Node built-in.');

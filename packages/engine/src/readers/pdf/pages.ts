@@ -318,6 +318,28 @@ async function drawPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: num
   }
 }
 
+/** One page drawn in grey: 8 bits a pixel, row by row. */
+export interface GreyPage {
+  readonly width: number;
+  readonly height: number;
+  /** 8-bit grey, row by row: 0 black, 255 white. */
+  readonly pixels: Uint8Array;
+}
+
+/**
+ * One page drawn at `dpi` and turned into grey (Stage 7 Part C, step C1: the reading of a
+ * scanned page). The page is drawn the way drawPage draws it, at `dpi / 72`, and the pixels are
+ * the drawing's luma. Nothing is kept: the caller reads the words and lets the picture go.
+ */
+export async function drawPageGrey(reader: PageReader, page: number, dpi: number): Promise<GreyPage> {
+  const raster = await reader.draw(page, dpi / 72);
+  const pixels = new Uint8Array(raster.width * raster.height);
+  for (let i = 0, p = 0; i < pixels.length; i++, p += 4) {
+    pixels[i] = (raster.data[p]! * 77 + raster.data[p + 1]! * 150 + raster.data[p + 2]! * 29) >> 8;
+  }
+  return { width: raster.width, height: raster.height, pixels };
+}
+
 /** A 32 x 32 grey thumbnail of an RGBA drawing: each cell the rounded average of its pixels' luma. */
 export function thumbnailOf(rgba: ArrayLike<number>, width: number, height: number, n = THUMBNAIL_SIZE): Uint8Array {
   const cellOf = new Uint16Array(width);
