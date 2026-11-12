@@ -433,22 +433,35 @@ new pairs are made and scored, and every scored pair in the repository is at
   only when both sides were read from a scan.
 - The list is recorded in the SPEC (a Stage 7 decision) so it can be tuned
   on `pdf-10` and `pdf-31`.
+- **The pages of two scans are paired by their read text, not by their
+  picture.** The engine pairs the pages of two PDFs by the picture fingerprint
+  of each page (Stage 6 decision 132), and a page with no text of its own has
+  no text for a key: **two scans of the same page have two fingerprints**, so
+  the pages of a pair of scans do not pair and the changes on them are not
+  found (`pdf-30`: the text change on page 2 and the added page 4 are both
+  missed). A scanned page is therefore paired by **the text read from it**,
+  and the read text becomes the page's key. The gap was found in Stage 7 Part
+  C, step C3b, when `pdf-30` was made honest: every page in both files is now
+  its own scan, with its own noise, speckles, skew and blur, like a rescan of
+  the paper.
 
 **Files touched:** `compare/words.ts` (the rule and the dropped word), `model/change.ts`
-(the markers), `compare/text.ts` (the markers on the cards), `docs/SPEC.md` (the
+(the markers), `compare/text.ts` (the markers on the cards), `compare/pages.ts`
+(the pages of two scans are paired by their read text), `docs/SPEC.md` (the
 final cut-offs and the look-alike list).
 
 **Tests:** the look-alike pairs are a unit test, one for each pair on the
 list; a test that digital text is not affected; **a unit test that a word
 dropped under the cut-off on one side only gives a change marked "Unsure" and
-never a plain Text removed or Text added**; `pdf-09`, `pdf-10`, `pdf-27` and
-`pdf-31` at 0 / 0.
+never a plain Text removed or Text added**; `pdf-09`, `pdf-10`, `pdf-27`,
+`pdf-30` and `pdf-31` at 0 / 0.
 
 **Done when:** the two scans of `pdf-10` give no changes, `pdf-09` gives one
 Text changed with "Read from a scan", `pdf-11` gives one Text changed with
 the digital side and the scan side compared, `pdf-27`'s change is marked
-"Unsure", and the tuned cut-offs and the look-alike list are in the SPEC
-decision.
+"Unsure", `pdf-30`'s pages are paired by their read text, so its text change
+and its added page are found, and the tuned cut-offs and the look-alike list
+are in the SPEC decision.
 
 **Model: MiniMax M3.1 Flash.**
 
@@ -529,10 +542,10 @@ tuning in Part D; only `pdf-28` is made in Part F.**
 | `pdf-10-scanned-unchanged` (exists) | The same text scanned twice, different skew, blur and speckles | Nothing (leave-alone) | C, D |
 | `pdf-11-scanned-vs-digital` (exists) | A digital old file against a scanned new file, one word changed | One Text changed, Page 1, marker "Read from a scan" | C, D |
 | `pdf-26-mixed-page` | A page with digital text and a scanned picture; the digital text changed and the scanned picture changed too | **One Text changed (the digital text) and one Image changed (the picture).** The picture is compared as a picture by the Stage 6 image comparer (SPEC decision 146); its words are not read, so they are not compared as words | C |
-| `pdf-27-low-confidence` | A blurred, speckled scan with one real word change | One Text changed, marked "Unsure" when the changed word is read below the cut-off. If the confidence is not reliably below it, the marker is unscored and the card is still scored | C (tuned in D) |
+| `pdf-27-low-confidence` | A blurred, speckled scan with one real word change, the changed word under a blot | One Text changed, marked "Unsure" as well as "Read from a scan": the changed word is read with 48 per cent confidence on the old side and 59 on the new one, both under the cut-off (measured with the real engine, Stage 7 Part C step C3b) | C (tuned in D) |
 | `pdf-28-too-many-scanned-pages` | 51 scanned pages | The refusal: "This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages." and nothing else | F |
 | `pdf-29-scanned-page-turned` | The same scan turned 90 degrees on one side | The change is found; the page is read in the orientation that reads best | C |
-| `pdf-30-scanned-pages-added` | Three scanned pages, one added on the new side | Page added, and the text change on the page that changed | C |
+| `pdf-30-scanned-pages-added` | Three scanned pages, one added on the new side; every page in both files is its own scan, like a rescan | Page added, and the text change on the page that changed. The pages are paired by their read text, not by their picture fingerprint (Part D) | C |
 | `pdf-31-scanned-noise-only` | The same text scanned twice with heavier noise than `pdf-10` | Nothing (leave-alone). The tuning pair for the look-alike list | C (tuned in D) |
 | `pdf-32-scan-with-text-layer` | A scanned page that already has a hidden text layer on both sides, one word changed | **One Text changed, taken from the text layer. Not marked "Read from a scan".** The page is not read again (no second reading) and the words are not doubled | C |
 

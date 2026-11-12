@@ -936,11 +936,61 @@ NOTICE_LETTER = [("h", "Notice to residents"),
                  ("p", "We are sorry for the trouble and thank you for your patience.")]
 
 
-def scan_render(ops, seed, width_pt, height_pt, dpi=200, angle=0.35, blur=0.7, noise_div=14, speckles=400):
+def word_rect(ops, word):
+    """Where a word sits on a page, in points (the origin at the bottom left corner).
+
+    The ops are the ops of the page. The word must be in one of the text ops. The rectangle
+    is a little bigger than the word's ink, so a smudge put on it touches the word."""
+    for op in ops:
+        if op[0] != "text":
+            continue
+        _, x, y, font, size, text = op
+        i = text.find(word)
+        if i < 0:
+            continue
+        bold = font == "F2"
+        wx = x + text_width(text[:i], size, bold)
+        ww = text_width(word, size, bold)
+        return {"x": wx - 2, "y": y - 2.5, "w": ww + 4, "h": size + 4}
+    raise ValueError(f"the word {word!r} is not on the page")
+
+
+def union_rect(a, b):
+    """The smallest rectangle that holds both rectangles."""
+    x0, y0 = min(a["x"], b["x"]), min(a["y"], b["y"])
+    x1 = max(a["x"] + a["w"], b["x"] + b["w"])
+    y1 = max(a["y"] + a["h"], b["y"] + b["h"])
+    return {"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0}
+
+
+def smear(img, rect, s, height_pt, rng):
+    """Blur and grain one place of a sheet more than the rest of it.
+
+    The rect is in points, with y from the bottom of the sheet: {'x', 'y', 'w', 'h'}. The
+    rect may say how hard the mark is: 'blur' (the radius of the blur) and 'grain' (the
+    divisor of the grain's darkness)."""
+    x0 = max(0, round(rect["x"] * s))
+    x1 = min(img.width, round((rect["x"] + rect["w"]) * s))
+    y0 = max(0, round((height_pt - (rect["y"] + rect["h"])) * s))
+    y1 = min(img.height, round((height_pt - rect["y"]) * s))
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return img
+    region = img.crop((x0, y0, x1, y1)).filter(ImageFilter.GaussianBlur(rect.get("blur", 3.5)))
+    grain = Image.frombytes("L", region.size, rng.randbytes(region.width * region.height)).point(
+        lambda v: v // rect.get("grain", 9))
+    img.paste(ImageChops.subtract(region, grain), (x0, y0))
+    return img
+
+
+def scan_render(ops, seed, width_pt, height_pt, dpi=200, angle=0.35, blur=0.7, noise_div=14, speckles=400,
+                smudges=()):
     """Draw the text ops on a grey sheet and make it look like a scan: skew, blur, noise, speckles.
 
     The ops are in points, with y from the bottom of the sheet. The sheet is as big as
-    width_pt x height_pt. Returns the picture (Pillow)."""
+    width_pt x height_pt. A smudge is a place on the sheet that is blurred and grained more
+    than the rest of it, as a thumbprint or a wet blot on the paper: it is put on the sheet
+    before the skew, so it turns with the page, as a mark on the paper does.
+    Returns the picture (Pillow)."""
     rng = random.Random(seed)
     s = dpi / 72
     w, h = round(width_pt * s), round(height_pt * s)
@@ -953,6 +1003,11 @@ def scan_render(ops, seed, width_pt, height_pt, dpi=200, angle=0.35, blur=0.7, n
         if key not in fonts:
             fonts[key] = ImageFont.truetype(FONT_SANS_BOLD if font == "F2" else FONT_SANS, round(size * s))
         d.text((x * s, (height_pt - y) * s), text, font=fonts[key], fill=25, anchor="ls")
+    if smudges:
+        # The mark has its own noise, so the rest of the scan is the same with or without it.
+        mark_rng = random.Random(seed + 99991)
+        for smudge in smudges:
+            img = smear(img, smudge, s, height_pt, mark_rng)
     img = img.rotate(angle, resample=Image.BICUBIC, fillcolor=248)
     img = img.filter(ImageFilter.GaussianBlur(blur))
     noise = Image.frombytes("L", (w, h), rng.randbytes(w * h)).point(lambda v: v // noise_div)
@@ -970,10 +1025,10 @@ def scan_xobject(img, quality=72):
             "cs": "DeviceGray", "filter": "DCTDecode"}
 
 
-def scan_page(ops, seed, dpi=200, angle=0.35, blur=0.7, noise_div=14, speckles=400):
+def scan_page(ops, seed, dpi=200, angle=0.35, blur=0.7, noise_div=14, speckles=400, smudges=()):
     """Render text ops as a noisy greyscale scan and return a page op list + image."""
     img = scan_render(ops, seed, A4[0], A4[1], dpi=dpi, angle=angle, blur=blur,
-                      noise_div=noise_div, speckles=speckles)
+                      noise_div=noise_div, speckles=speckles, smudges=smudges)
     return [("image", "Scan", 0, 0, A4[0], A4[1])], {"Scan": scan_xobject(img)}
 
 
@@ -983,12 +1038,16 @@ def scanned_pdf(ops, seed, angle=0.35, **style):
     return build_pdf([page], images=imgs, title="Scanned document")
 
 
-def scanned_pages_pdf(page_ops, seeds, angles):
-    """A PDF of scanned pages: each page is a picture of the page, and no text of its own."""
+def scanned_pages_pdf(page_ops, seeds, angles, blurs=None):
+    """A PDF of scanned pages: each page is a picture of the page, and no text of its own.
+
+    Every page is its own scan: its own seed (so its own noise and speckles), its own skew
+    and its own blur, so no two pages of the file are the same picture."""
     ops, images = [], {}
     for k, (page, seed) in enumerate(zip(page_ops, seeds), 1):
         name = f"Scan{k}"
-        images[name] = scan_xobject(scan_render(page, seed, A4[0], A4[1], angle=angles[k - 1]))
+        blur = 0.7 if blurs is None else blurs[k - 1]
+        images[name] = scan_xobject(scan_render(page, seed, A4[0], A4[1], angle=angles[k - 1], blur=blur))
         ops.append([("image", name, 0, 0, A4[0], A4[1])])
     return build_pdf(ops, images=images, title="Scanned document")
 
@@ -1397,18 +1456,26 @@ def gen_pdf_scans():
                 "picture is one Image changed card. The words in the picture are never read."])
 
     # pdf-27-low-confidence: a blurred, speckled scan with one real word change.
-    # The "Unsure" marker is left out: the changed word is read with 95 per cent confidence,
-    # so the marker does not apply, and the plan leaves it unscored (plan section 5).
+    # The changed word lies under a blot on the paper, so the reader is not sure of it: the
+    # real engine (createNodeOcrEngine) reads Tuesday with 48 and Thursday with 59 per cent,
+    # both under the 70 per cent cut-off, so the change is marked "Unsure" as well as
+    # "Read from a scan". The rest of the page is read as it was: 55 of the 62 words on the
+    # old side and 55 of the 64 on the new one are above 85 per cent.
+    blot = union_rect(word_rect(lo[0], "Tuesday"), word_rect(ln[0], "Thursday"))
+    blot.update({"blur": 2.2, "grain": 8})
     emit("pdf-27-low-confidence", cat, "Blurred scan with one change", "OCR", "find-it",
-         ("old.pdf", scanned_pdf(lo[0], 23, 0.35, **blurred)),
-         ("new.pdf", scanned_pdf(ln[0], 24, -0.3, **blurred)),
+         ("old.pdf", scanned_pdf(lo[0], 23, 0.35, smudges=[blot], **blurred)),
+         ("new.pdf", scanned_pdf(ln[0], 24, -0.3, smudges=[blot], **blurred)),
          {"changes": [change("Text changed", "Text", "Page 1",
-                             markers=["Read from a scan"], **word_change)],
+                             markers=["Read from a scan", "Unsure"], **word_change)],
           "notices": [SCAN_NOTICE]},
          notes=["The same notice, scanned twice with more blur and more speckles than "
-                "pdf-09, with one word changed. The changed word is read with 95 per cent "
-                "confidence (Tuesday with 96), so the \"Unsure\" marker does not apply to it "
-                "and is left unscored; the card is scored without it (plan section 5)."])
+                "pdf-09, with one word changed. The changed word lies under a blot on the "
+                "paper, so the reader is not sure of it: the changed word is read with 48 per "
+                "cent confidence on the old side (Tuesday) and 59 on the new one (Thursday), "
+                "both under the 70 per cent cut-off, so the change is marked \"Unsure\" as "
+                "well as \"Read from a scan\". The rest of the page is read as before: most "
+                "of its words are above 85 per cent."])
 
     # pdf-29-scanned-page-turned: the same scan turned 90 degrees on the new side.
     turned_img = scan_render(ln[0], 25, A4[0], A4[1], angle=0.35).rotate(-90, expand=True)
@@ -1427,6 +1494,9 @@ def gen_pdf_scans():
                 "page is read in the orientation that reads best (plan decision 13)."])
 
     # pdf-30-scanned-pages-added: three scanned pages, one added on the new side.
+    # Every page of both files is its own scan, and the new file is a fresh scan of the same
+    # pages: its own noise, speckles, skew and blur, so pages 1 and 3 are the same pages but
+    # not the same picture (a rescan of the paper).
     sections = [("Deck", "The deck surface was walked from the north end to the south end "
                          "and checked for cracks."),
                 ("Steelwork", "The steel girders were examined for rust and the paint was "
@@ -1447,10 +1517,12 @@ def gen_pdf_scans():
         return pages
 
     emit("pdf-30-scanned-pages-added", cat, "Page added to a scan", "OCR", "find-it",
-         ("old.pdf", scanned_pages_pdf(section_pages(sections), [31, 32, 33], [0.35, -0.3, 0.25])),
+         ("old.pdf", scanned_pages_pdf(section_pages(sections), [31, 32, 33], [0.35, -0.3, 0.25],
+                                       [0.7, 0.75, 0.65])),
          ("new.pdf", scanned_pages_pdf(section_pages([sections[0], steelwork_new, sections[2],
                                                       added]),
-                                       [31, 34, 33, 35], [0.35, -0.3, 0.25, 0.3])),
+                                       [36, 37, 38, 39], [0.29, -0.24, 0.20, 0.28],
+                                       [0.72, 0.68, 0.7, 0.74])),
          {"changes": [change("Text changed", "Text", "Page 2",
                              oldValue=sections[1][1], newValue=steelwork_new[1],
                              wordsRemoved=["sound"], wordsAdded=["worn"],
@@ -1458,8 +1530,12 @@ def gen_pdf_scans():
                       change("Page added", "Page", "Page 4", newValue=added[0])],
           "notices": [SCAN_NOTICE]},
          notes=["Three scanned pages in the old file, four in the new one: a fourth page is "
-                "added at the end, and page 2 is edited as well. Pages 1 and 3 are the same "
-                "scans in both files, so they are the same pages."])
+                "added at the end, and page 2 is edited as well. Every page of the new file "
+                "is a fresh scan of the same page, with its own noise, speckles, skew and "
+                "blur, so pages 1 and 3 are the same pages but not the same picture. The "
+                "engine cannot pair them yet: it pairs the pages of two PDFs by the picture "
+                "fingerprint of each page, and two scans of one page have two "
+                "fingerprints (the gap Part D closes)."])
 
     # pdf-31-scanned-noise-only: the same text scanned twice with heavier noise than pdf-10.
     emit("pdf-31-scanned-noise-only", cat, "Noisy scan, nothing changed", "Leave it alone",

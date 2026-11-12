@@ -43,7 +43,10 @@ list shows one line with a count (SPEC section 4).
 `pdf-32-scan-with-text-layer`, added in Stage 7 Part C, step C3
 (`docs/STAGE7_PLAN.md` section 5): six new scanned pairs, made by the
 generator's own `scan_page` (skew, blur, speckles), the same style as
-`pdf-09`. `pdf-28-too-many-scanned-pages` (51 scanned pages, the refusal)
+`pdf-09`. Two of them were made honest again in step C3b: `pdf-27` (the
+changed word is now read below the cut-off) and `pdf-30` (every page in both
+files is now its own scan, like a real rescan).
+`pdf-28-too-many-scanned-pages` (51 scanned pages, the refusal)
 belongs to Part F and is not made yet.
 `unsafe-10-svg-external-reference` and `unsafe-12-svg-huge-canvas` are scored
 in Stage 6 Part K1 (SPEC decision 153), when the SVG is drawn. Every SVG pair is
@@ -69,12 +72,29 @@ false alarms (SPEC section 11).
 - The four new scanned pairs `pdf-27-low-confidence`,
   `pdf-29-scanned-page-turned`, `pdf-30-scanned-pages-added` and
   `pdf-31-scanned-noise-only` (Stage 7 Part C, step C3) are **not scored yet**
-  either (waiting for Part D). The real change is found in `pdf-27`, `pdf-30`
-  and `pdf-31`, but the speckles are read as characters and each of them is a
-  false change, the same as in `pdf-09` to `pdf-11`. In `pdf-29` the page is
-  turned 90 degrees and is not read in the orientation that reads best yet, so
-  the change is not found at all. Their `expected.json` files did not change
-  either.
+  either (waiting for Part D).
+  - `pdf-27` is the low-confidence pair: the changed word lies under a blot on
+    the paper, so the reader is not sure of it. The real engine
+    (`createNodeOcrEngine`) reads it with **48 per cent** confidence on the old
+    side (`Tuesday`) and **59 per cent** on the new one (`Thursday`), both
+    under the 70 per cent cut-off, so its `expected.json` now carries **both**
+    markers on the change, "Read from a scan" and "Unsure" (that file changed
+    in Stage 7 Part C, step C3b). The rest of the page is read as before: 55 of
+    the 62 words on the old side and 55 of the 64 on the new one are above 85
+    per cent.
+  - `pdf-30` is the pair of two rescans: **every page in both files is now its
+    own scan**, with its own noise, speckles, skew and blur, so pages 1 and 3
+    are the same pages but no longer the same picture, as a rescan of the paper
+    is. The engine pairs the pages of two PDFs by the picture fingerprint of
+    each page, and two scans of one page have two fingerprints, so the pages do
+    not pair and the change on page 2 is not found. **The gap Part D closes:
+    scanned pages must be paired by their read text, not by their picture
+    fingerprint.** The `expected.json` of `pdf-30` did not change: it still
+    says what the pair should give once the pages pair (plan section 5).
+  - The speckles are read as characters and each of them is a false change, the
+    same as in `pdf-09` to `pdf-11`; Part D drops the words the reader is not
+    sure of. In `pdf-29` the page is turned 90 degrees and is not read in the
+    orientation that reads best yet, so the change is not found at all.
 - `pdf-26-mixed-page` (a page with digital text and a scanned picture) and
   `pdf-32-scan-with-text-layer` (a scan that already has a hidden text layer)
   are **scored**: they pass with 0 missed changes and 0 false alarms.

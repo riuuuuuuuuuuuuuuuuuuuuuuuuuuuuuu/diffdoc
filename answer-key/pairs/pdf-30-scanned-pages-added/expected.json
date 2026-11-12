@@ -7,11 +7,11 @@
   "files": {
     "old": {
       "name": "old.pdf",
-      "bytes": 1059319
+      "bytes": 1059249
     },
     "new": {
       "name": "new.pdf",
-      "bytes": 1412700
+      "bytes": 1412954
     }
   },
   "options": {},
@@ -53,7 +53,7 @@
     "modified": 1
   },
   "notes": [
-    "Three scanned pages in the old file, four in the new one: a fourth page is added at the end, and page 2 is edited as well. Pages 1 and 3 are the same scans in both files, so they are the same pages."
+    "Three scanned pages in the old file, four in the new one: a fourth page is added at the end, and page 2 is edited as well. Every page of the new file is a fresh scan of the same page, with its own noise, speckles, skew and blur, so pages 1 and 3 are the same pages but not the same picture. The engine cannot pair them yet: it pairs the pages of two PDFs by the picture fingerprint of each page, and two scans of one page have two fingerprints (the gap Part D closes)."
   ],
   "decisions": []
 }

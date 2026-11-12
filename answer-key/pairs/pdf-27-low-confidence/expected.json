@@ -7,11 +7,11 @@
   "files": {
     "old": {
       "name": "old.pdf",
-      "bytes": 364732
+      "bytes": 364462
     },
     "new": {
       "name": "new.pdf",
-      "bytes": 364862
+      "bytes": 364687
     }
   },
   "options": {},
@@ -22,7 +22,8 @@
       "contentType": "Text",
       "location": "Page 1",
       "markers": [
-        "Read from a scan"
+        "Read from a scan",
+        "Unsure"
       ],
       "oldValue": "Water to the east side of the village will be switched off on Tuesday morning while a broken main is replaced.",
       "newValue": "Water to the east side of the village will be switched off on Thursday morning while a broken main is replaced.",
@@ -46,7 +47,7 @@
     "modified": 1
   },
   "notes": [
-    "The same notice, scanned twice with more blur and more speckles than pdf-09, with one word changed. The changed word is read with 95 per cent confidence (Tuesday with 96), so the \"Unsure\" marker does not apply to it and is left unscored; the card is scored without it (plan section 5)."
+    "The same notice, scanned twice with more blur and more speckles than pdf-09, with one word changed. The changed word lies under a blot on the paper, so the reader is not sure of it: the changed word is read with 48 per cent confidence on the old side (Tuesday) and 59 on the new one (Thursday), both under the 70 per cent cut-off, so the change is marked \"Unsure\" as well as \"Read from a scan\". The rest of the page is read as before: most of its words are above 85 per cent."
   ],
   "decisions": []
 }
