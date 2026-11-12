@@ -1,5 +1,6 @@
-// The reading of a scanned page (Stage 7 Part C, step C1): the words of a page that has no
-// text of its own, their confidences and their boxes.
+// The reading of a scanned page (Stage 7 Part C): the words of a page that has no text of its
+// own, their confidences and their boxes (step C1), and the way they become the layout
+// code's items (step C2a).
 //
 // The reading engine is passed in (the way the Node SVG drawer of Stage 6 is passed in), so
 // this file never imports tesseract.js and never knows where the engine comes from. The Node
@@ -9,6 +10,12 @@
 // layout code of the engine works in points, so every box is turned into points here
 // (x 72 / dpi). No word is dropped here: dropping a word the reader is not sure of is Part D's
 // work.
+
+import type { Box } from '../../model/file.ts';
+import type { Item } from './read.ts';
+
+/** The resolution a scanned page is drawn at and read in (decision 9: 300 dpi, in grey). */
+export const OCR_DPI = 300;
 
 /** One word read from a scan. */
 export interface OcrWord {
@@ -47,11 +54,29 @@ export function pxToPt(px: number, dpi: number): number {
 }
 
 /**
+ * The engine's turn: the page being read waits for the page before it (decision 9: one engine
+ * at a time, so two pages are never read at once). One chain per engine.
+ */
+const turns = new WeakMap<OcrEngine, Promise<void>>();
+
+/**
+ * The engine's reading, with the other pages waiting their turn. The reading itself is the
+ * engine's; only the turn is ours.
+ */
+export function oneReadingAtATime(engine: OcrEngine, grey: GreyImage): Promise<OcrReading[]> {
+  const before = turns.get(engine) ?? Promise.resolve();
+  let release = () => {};
+  const mine = new Promise<void>((resolve) => { release = resolve; });
+  turns.set(engine, before.then(() => mine, () => mine));
+  return before.then(() => engine.read(grey)).finally(() => release());
+}
+
+/**
  * The words of a scanned page, in points. Every word the engine gives comes back, with its
  * confidence turned into 0 to 1 and its box turned into points. Nothing is dropped here.
  */
 export async function readScannedPage(engine: OcrEngine, grey: GreyImage, dpi: number): Promise<OcrWord[]> {
-  const readings = await engine.read(grey);
+  const readings = await oneReadingAtATime(engine, grey);
   return readings.map((reading) => ({
     text: reading.text,
     confidence: reading.confidence0to100 / 100,
@@ -62,4 +87,89 @@ export async function readScannedPage(engine: OcrEngine, grey: GreyImage, dpi: n
       height: pxToPt(reading.bboxPx.y1 - reading.bboxPx.y0, dpi),
     },
   }));
+}
+
+/**
+ * A word's box in the page's own coordinates: points, the origin at the page's bottom left
+ * corner, y up, as the digital PDF text's positions are (read.ts's Item). The reading gives
+ * the box from the top left of the drawn page, so it is turned over here.
+ */
+export function boxInPageCoordinates(box: OcrWord['box'], pageHeight: number): Box {
+  return { x: box.x, y: pageHeight - box.y - box.height, width: box.width, height: box.height };
+}
+
+/**
+ * The words of a page in the lines they sit on. A reading gives the ink box of every word,
+ * and the words of a line do not sit on one baseline: a word with a descender ends lower than
+ * one without, and a word without an ascender starts lower. The words are therefore gathered
+ * by how their boxes lie on the page first, and the layout code is given words that share a
+ * baseline, as the digital text of a PDF does.
+ *
+ * Only the vertical place is used: two columns of a page are one band of words here, and the
+ * layout code splits them at the gutter, as it does for a digital page.
+ */
+function linesOfWords(words: readonly OcrWord[]): OcrWord[][] {
+  const placed = words.map((word) => ({ word, top: word.box.y, bottom: word.box.y + word.box.height }));
+  const sorted = [...placed].sort((a, b) => (a.top + a.bottom) - (b.top + b.bottom) || a.top - b.top);
+  const lines: { words: typeof placed; top: number; bottom: number }[] = [];
+  for (const entry of sorted) {
+    let best: (typeof lines)[number] | undefined;
+    let bestOverlap = 0;
+    for (const line of lines) {
+      const overlap = Math.min(line.bottom, entry.bottom) - Math.max(line.top, entry.top);
+      if (overlap > bestOverlap) { bestOverlap = overlap; best = line; }
+    }
+    const height = Math.min(entry.bottom - entry.top, best ? best.bottom - best.top : 0);
+    // The word joins the line it lies on when their boxes share more than half of its height.
+    if (best && bestOverlap > 0.5 * height) {
+      best.words.push(entry);
+      best.top = Math.min(best.top, entry.top);
+      best.bottom = Math.max(best.bottom, entry.bottom);
+    } else {
+      lines.push({ words: [entry], top: entry.top, bottom: entry.bottom });
+    }
+  }
+  return lines.sort((a, b) => a.top - b.top).map((line) => line.words.map((entry) => entry.word));
+}
+
+/** The middle number of a list of numbers. */
+const medianOf = (values: readonly number[]): number | undefined => {
+  if (!values.length) return undefined;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)]!;
+};
+
+/**
+ * The words of a scanned page as the layout code's items: the same convention as the digital
+ * text of a PDF (points, the origin at the page's bottom left corner, y up), so the lines and
+ * the paragraphs are found by the same code and with the same thresholds. Each item carries
+ * the word's box and its confidence.
+ *
+ * Every word of a line gets the line's baseline, and every word of the page gets the page's
+ * size: the size of a digital page's text is the font size, and a reading knows no font size,
+ * only the height of the ink. The page's size is the height of a typical line's ink, so that
+ * every line of the page has one size and the layout code does not read a change of size
+ * where there is none.
+ */
+export function itemsOfWords(words: readonly OcrWord[], pageHeight: number): Item[] {
+  const lines = linesOfWords(words);
+  const size = medianOf(lines.map((line) => Math.max(...line.map((word) => word.box.height)))) ?? 12;
+  const items: Item[] = [];
+  for (const line of lines) {
+    // The baseline of the line: where most of its words end.
+    const baseline = medianOf(line.map((word) => word.box.y + word.box.height)) ?? 0;
+    for (const word of line) {
+      const box = boxInPageCoordinates(word.box, pageHeight);
+      items.push({
+        text: word.text,
+        x: box.x,
+        y: pageHeight - baseline, // the baseline, in the page's own coordinates
+        width: box.width,
+        size,
+        box,
+        confidence: word.confidence,
+      });
+    }
+  }
+  return items;
 }

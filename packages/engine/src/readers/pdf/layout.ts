@@ -18,7 +18,7 @@
 //    formatting are guessed from a PDF (decision 74).
 
 import type { Block, DocumentModel, HeaderFooter, Inline, PageInfo, RunFormat } from '../../model/document.ts';
-import type { PdfLine, PdfPageText, PdfText } from './read.ts';
+import type { LinePiece, PdfLine, PdfPageText, PdfText } from './read.ts';
 import {
   COLUMN_GAP, DEFAULT_STEP, FULL_LINE, HEADER_BAND, HEADER_MIN_PAGES, HEADER_SHARE, INDENT, MIN_COLUMN_LINES, MIN_STEPS,
   PARAGRAPH_GAP, SAME_LINE, SIZE_CHANGE, STEP_CLUSTER, STEP_RANGE,
@@ -219,6 +219,11 @@ export interface PdfParagraph {
    */
   readonly firstSize: LineSize;
   lastSize: LineSize;
+  /**
+   * The paragraph's words, one by one, with the spaces between them (Stage 7 Part C: a scanned
+   * page's words, each with its box and its confidence). Absent for a digital page.
+   */
+  pieces?: LinePiece[];
 }
 
 /** A line's main size (most of its characters) and its largest size (decision 76). */
@@ -235,6 +240,28 @@ const startsListMarker = (text: string) => /^\p{Ll}[).]\s/u.test(text);
 export function joinText(before: string, after: string): string {
   if (/\p{L}-$/u.test(before) && startsLower(after)) return before.slice(0, -1) + after;
   return `${before} ${after}`;
+}
+
+/**
+ * The words of two texts joined, the way joinText joins the texts: a space stands between
+ * them, and a hyphen at the end before a lowercase letter is dropped, and it is dropped from
+ * the word that carries it.
+ */
+export function joinPieces(before: readonly LinePiece[], after: readonly LinePiece[]): LinePiece[] {
+  const first = before.map((piece) => piece.text).join('');
+  const second = after.map((piece) => piece.text).join('');
+  const hyphen = /\p{L}-$/u.test(first) && startsLower(second);
+  const out = [...before];
+  if (hyphen) {
+    const last = out[out.length - 1]!;
+    const text = last.text.replace(/-$/u, '');
+    if (text) out[out.length - 1] = { ...last, text };
+    else out.pop();
+  }
+  // The space that stands between the two texts stands with the word that follows it.
+  const head = after[0]!;
+  out.push(hyphen ? head : { ...head, text: ` ${head.text}` });
+  return [...out, ...after.slice(1)];
 }
 
 /**
@@ -255,11 +282,15 @@ export function paragraphsOf(piece: readonly PdfLine[], page: number, steps: Lin
     const resized = prev ? Math.abs(line.fontSize - prev.fontSize) > SIZE_CHANGE * prev.fontSize : false;
     const current = out.at(-1);
     if (!current || wide || indent || resized || line.bullet) {
-      out.push({ text: line.text, page, lastWidth: line.width, pieceWidth, firstSize: lineSize(line), lastSize: lineSize(line) });
+      out.push({
+        text: line.text, page, lastWidth: line.width, pieceWidth, firstSize: lineSize(line), lastSize: lineSize(line),
+        ...(line.pieces ? { pieces: [...line.pieces] } : {}),
+      });
     } else {
       current.text = joinText(current.text, line.text);
       current.lastWidth = line.width;
       current.lastSize = lineSize(line);
+      if (current.pieces && line.pieces) current.pieces = joinPieces(current.pieces, line.pieces);
     }
     prev = line;
   }
@@ -310,6 +341,7 @@ export function story(body: readonly PdfLine[][], pageNumbers: readonly number[]
         last.lastWidth = first.lastWidth;
         last.pieceWidth = first.pieceWidth;
         last.lastSize = first.lastSize;
+        if (last.pieces && first.pieces) last.pieces = joinPieces(last.pieces, first.pieces);
         paragraphs.shift();
       }
       out.push(...paragraphs);
@@ -326,13 +358,28 @@ export function story(body: readonly PdfLine[][], pageNumbers: readonly number[]
 export function toDocument(pdf: PdfText, name: string, sizeBytes: number): DocumentModel {
   const { body, bands } = splitHeadersFooters(pdf.pages);
   const paragraphs = story(body, pdf.pages.map((p) => p.number));
-  const blocks: Block[] = paragraphs.map((p) => ({ kind: 'paragraph', inlines: [{ kind: 'text', text: p.text, format: PLAIN }], placement: { page: p.page } }));
+  // Stage 7 Part C: a page read from a scan gives its words as runs, each with its box and its
+  // confidence, and its blocks say so (placement.readFromScan). A digital page is one text, as
+  // it always was.
+  const readFromScan = new Map(pdf.pages.map((p) => [p.number, p.readFromScan === true]));
+  const blocks: Block[] = paragraphs.map((p) => {
+    const scanned = readFromScan.get(p.page) === true;
+    const inlines: Inline[] = p.pieces
+      ? p.pieces.map((piece) => ({
+        kind: 'text' as const, text: piece.text, format: PLAIN,
+        ...(piece.box ? { box: piece.box } : {}),
+        ...(piece.confidence === undefined ? {} : { confidence: piece.confidence }),
+      }))
+      : [{ kind: 'text', text: p.text, format: PLAIN }];
+    return { kind: 'paragraph', inlines, placement: { page: p.page, ...(scanned ? { readFromScan: true } : {}) } };
+  });
   const band = (kind: 'header' | 'footer') => {
     const found = bands.find((b) => b.kind === kind);
     const hf = found && bandToHeaderFooter(found);
     return hf ? [hf] : [];
   };
-  const pages: PageInfo[] = pdf.pages.map((p) => ({ number: p.number, size: { width: p.width, height: p.height }, scanned: p.lines.length === 0 }));
+  // A page with no text of its own is a picture of paper: it stays a scanned page after it is read.
+  const pages: PageInfo[] = pdf.pages.map((p) => ({ number: p.number, size: { width: p.width, height: p.height }, scanned: p.lines.length === 0 || p.readFromScan === true }));
   // Decision 77: what a PDF result does not compare yet. Data only; the screen words it as decision 83 says. The
   // pictures-and-layout flag was removed in Stage 6 Part E, when pictures and page layout came to be compared.
   const notCompared: 'pdfPagesWithoutText'[] = pdf.pages.some((p) => p.lines.length === 0) ? ['pdfPagesWithoutText'] : [];

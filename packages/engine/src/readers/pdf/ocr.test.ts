@@ -11,6 +11,9 @@ import { drawPageGrey, openPageReader } from './pages.ts';
 import { nodeEnvironment } from './pdfjs-assets.node.ts';
 import { pxToPt, readScannedPage, type OcrEngine, type OcrReading } from './ocr.ts';
 import { createNodeOcrEngine } from './ocr.node.ts';
+import { buildPdf } from './fixture.ts';
+import { readPdf, readPdfText } from './read.ts';
+import type { DocumentModel, Paragraph } from '../../model/document.ts';
 
 /** The scanned pair of the answer key: one word changed between two scans. */
 const PAIR = new URL('../../../../../answer-key/pairs/pdf-09-scanned-text-edited/', import.meta.url);
@@ -18,6 +21,16 @@ const PAIR = new URL('../../../../../answer-key/pairs/pdf-09-scanned-text-edited
 /** The page size of the pair, in points. */
 const PAGE_W = 595;
 const PAGE_H = 842;
+
+/** A reading engine that counts its readings and gives the words it is told to give. */
+function fakeEngine(readings: OcrReading[] = []): OcrEngine & { calls: number } {
+  const engine = {
+    calls: 0,
+    read: async () => { engine.calls++; return readings; },
+    close: async () => {},
+  };
+  return engine;
+}
 
 test('a length in pixels at a dpi is points: 300 pixels at 300 dpi is 72 points', () => {
   assert.equal(pxToPt(300, 300), 72);
@@ -76,4 +89,87 @@ test('the real engine reads the scanned page: Tuesday on the old side, Thursday 
   } finally {
     await engine.close();
   }
+});
+
+// ---------------------------------------------------------------- the reader (Stage 7 Part C, step C2a)
+
+/** The scanned page of the answer key, as bytes. */
+const scan = (name: string) => new Uint8Array(readFileSync(new URL(name, PAIR)));
+
+/** The paragraphs of a PDF's story. */
+const paragraphsOf = (doc: DocumentModel): readonly Paragraph[] => doc.story.filter((b): b is Paragraph => b.kind === 'paragraph');
+
+test('a page with text of its own is never read: the engine is not called at all', async () => {
+  const engine = fakeEngine([{ text: 'Tuesday', confidence0to100: 96, bboxPx: { x0: 0, y0: 0, x1: 10, y1: 10 } }]);
+  const bytes = buildPdf({ pages: [{ texts: [{ text: 'Water to the east side of the village.', x: 72, y: 700 }] }] });
+  const doc = await readPdf(bytes, 'digital.pdf', { ocr: engine });
+  assert.equal(engine.calls, 0, 'the engine was called for a page with text');
+  assert.equal(doc.story.length, 1);
+  assert.equal(doc.story[0]!.placement.readFromScan, undefined);
+  assert.deepEqual(doc.notCompared, []);
+});
+
+test('a page with no text at all is read, and its words become the page\'s text, marked as read from a scan', async () => {
+  const engine = fakeEngine([
+    { text: 'Notice', confidence0to100: 96, bboxPx: { x0: 300, y0: 300, x1: 500, y1: 350 } },
+    { text: 'to', confidence0to100: 88, bboxPx: { x0: 520, y0: 300, x1: 570, y1: 350 } },
+  ]);
+  const doc = await readPdf(scan('old.pdf'), 'scan.pdf', { ocr: engine });
+  assert.equal(engine.calls, 1, 'the scanned page was read once');
+  assert.equal(doc.pages[0]!.scanned, true, 'the page has no text layer of its own');
+  assert.deepEqual(doc.notCompared, [], 'the page was read, so there is nothing left out');
+  const block = paragraphsOf(doc)[0]!;
+  assert.equal(block.placement.readFromScan, true, 'the block says it was read from a scan');
+  const runs = block.inlines.map((inline) => inline.kind === 'text' ? inline : undefined);
+  assert.equal(runs.length, 2, 'one run per word');
+  // The space between the words stands with the word that follows it, so the runs' texts
+  // together are the line's text, as it is for a digital page.
+  assert.deepEqual(runs.map((run) => run!.text), ['Notice', ' to']);
+  assert.deepEqual(runs.map((run) => run!.confidence), [0.96, 0.88], 'every run carries its confidence');
+  assert.ok(runs[0]!.box, 'every run carries its box');
+  assert.equal(paragraphsOf(doc).map((b) => b.inlines.map((i) => i.kind === 'text' ? i.text : '').join('')).join(' '), 'Notice to');
+});
+
+test('the words of a scanned page sit where the digital text of the same page sits: the origin is the bottom left', async () => {
+  // A digital page of the same size, with one line of text at a known place.
+  const digital = await readPdfText(buildPdf({ pages: [{ texts: [{ text: 'Notice to residents', x: 72, y: 700, size: 12 }] }] }));
+  const line = digital.pages[0]!.lines[0]!;
+  assert.equal(line.x, 72, 'the digital line starts at x = 72');
+  assert.equal(line.baseline, 700, 'the digital line\'s baseline is 700 points from the bottom');
+
+  // The same word, read from a picture of a page of the same size: the reading gives its box in
+  // pixels at 300 dpi, from the top left of the drawn page.
+  const size = 12;
+  const px = (points: number) => (points * 300) / 72; // points as pixels at 300 dpi
+  const engine = fakeEngine([{
+    text: 'Notice', confidence0to100: 96,
+    bboxPx: {
+      // The word's box in the page's own coordinates: x 72, its bottom on the baseline 700,
+      // 40 points wide and 12 high. The reading gives it from the top left of the drawn page.
+      x0: px(72), x1: px(72 + 40),
+      y0: px(PAGE_H - 700), y1: px(PAGE_H - 700 + size),
+    },
+  }]);
+  const doc = await readPdf(scan('old.pdf'), 'scan.pdf', { ocr: engine });
+  const run = paragraphsOf(doc)[0]!.inlines[0]!;
+  assert.ok(run.kind === 'text' && run.box, 'the run carries its box');
+  assert.ok(Math.abs(run.box.x - line.x) < 0.01, `the box starts at x = ${run.box.x}, the digital line at ${line.x}`);
+  assert.ok(Math.abs((run.box.y + run.box.height) - line.baseline) < 0.01,
+    `the box ends at y = ${run.box.y + run.box.height}, the digital baseline at ${line.baseline}`);
+});
+
+test('one page is read at a time: the engine is never called while it is busy', async () => {
+  let busy = false;
+  const engine: OcrEngine = {
+    read: async () => {
+      assert.equal(busy, false, 'the engine was called while it was busy');
+      busy = true;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      busy = false;
+      return [];
+    },
+    close: async () => {},
+  };
+  const grey = { width: 10, height: 10, pixels: new Uint8Array(100) };
+  await Promise.all([readScannedPage(engine, grey, 300), readScannedPage(engine, grey, 300)]);
 });

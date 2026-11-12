@@ -34,10 +34,13 @@ import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { ReadRefusal, unsafe } from '../refusal.ts';
 import { FetchBinaryDataFactory, NoFilterFactory, OffscreenCanvasFactory } from './factories.ts';
+import { drawRgba, greyOf, type CanvasFactory, type GreyPage } from './draw.ts';
 import { hash64, hashText, seedOf } from './hash.ts';
 import { splitHeadersFooters } from './layout.ts';
 import { DATA_LOST, groupLines, listenForWarnings, loadPdfJs, mergeStarts, refusalFor, startingLetters, textItems, type Item, type PdfPageText } from './read.ts';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+
+export type { GreyPage } from './draw.ts';
 
 /** The pdf.js version the fast path was checked against (decision 142). */
 export const PDFJS_VERSION = '6.4.299';
@@ -184,12 +187,6 @@ function pdfFailure(error: unknown): unknown {
 
 type PdfJs = Awaited<ReturnType<typeof loadPdfJs>>;
 
-/** pdf.js's canvas factory as the document holds it: ours in a browser worker, its own (Skia) in Node. */
-interface CanvasFactory {
-  create(width: number, height: number): { canvas: OffscreenCanvas; context: OffscreenCanvasRenderingContext2D };
-  destroy(entry: { canvas: OffscreenCanvas; context: OffscreenCanvasRenderingContext2D }): void;
-}
-
 export interface OpenOptions {
   /**
    * The bytes are handed to pdf.js, which takes their buffer (it is detached here). Only for bytes nobody needs
@@ -302,28 +299,12 @@ async function drawPage(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, sca
 
 async function drawPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, scale: number): Promise<Raster> {
   const page = await doc.getPage(number);
-  const viewport = page.getViewport({ scale });
-  const width = Math.max(1, Math.ceil(viewport.width));
-  const height = Math.max(1, Math.ceil(viewport.height));
   const factory = doc.canvasFactory as CanvasFactory;
-  const canvas = factory.create(width, height);
   try {
-    const annotationMode = pdfjs.AnnotationMode.DISABLE;
-    await page.render({ canvas: canvas.canvas as unknown as HTMLCanvasElement, canvasContext: canvas.context as unknown as CanvasRenderingContext2D, viewport, annotationMode }).promise;
-    const { data } = canvas.context.getImageData(0, 0, width, height);
-    return { width, height, data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength) };
+    return await drawRgba(page, factory, scale, pdfjs.AnnotationMode.DISABLE);
   } finally {
-    factory.destroy(canvas);
     page.cleanup();
   }
-}
-
-/** One page drawn in grey: 8 bits a pixel, row by row. */
-export interface GreyPage {
-  readonly width: number;
-  readonly height: number;
-  /** 8-bit grey, row by row: 0 black, 255 white. */
-  readonly pixels: Uint8Array;
 }
 
 /**
@@ -332,12 +313,7 @@ export interface GreyPage {
  * the drawing's luma. Nothing is kept: the caller reads the words and lets the picture go.
  */
 export async function drawPageGrey(reader: PageReader, page: number, dpi: number): Promise<GreyPage> {
-  const raster = await reader.draw(page, dpi / 72);
-  const pixels = new Uint8Array(raster.width * raster.height);
-  for (let i = 0, p = 0; i < pixels.length; i++, p += 4) {
-    pixels[i] = (raster.data[p]! * 77 + raster.data[p + 1]! * 150 + raster.data[p + 2]! * 29) >> 8;
-  }
-  return { width: raster.width, height: raster.height, pixels };
+  return greyOf(await reader.draw(page, dpi / 72));
 }
 
 /** A 32 x 32 grey thumbnail of an RGBA drawing: each cell the rounded average of its pixels' luma. */

@@ -4,8 +4,10 @@
 // Each paired page's images come from its fingerprint (pages.ts): the drawn
 // box on the 72 dpi page (decisions 135 and 142, never the operator list's
 // matrix) and a hash of the decoded pixels (decision 143, compared only
-// within one run). For each paired page where both sides have text (a page
-// without text may be a scan, left to Stage 7):
+// within this run). For each paired page where both sides have text (a page
+// without text of its own is a scan: Stage 7 Part C reads it, and then it
+// gives text cards only, never an Image changed card for its own scan
+// picture, decision 10):
 // 1. The same hash at the same place (within POSITION_TOLERANCE_PT): the same
 //    image, no card.
 // 2. The same hash elsewhere, nearest first: Image resized when its width or

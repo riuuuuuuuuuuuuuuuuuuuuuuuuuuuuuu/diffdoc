@@ -21,7 +21,10 @@ import { MESSAGES } from '../../model/messages.ts';
 import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
 import { BULLET_GAP, BULLET_GLYPHS, BULLET_MIN_LINES, BULLET_PRIVATE_USE, BULLET_SIZE, EDGE_TOLERANCE, LINE_SPLIT_GAP, RAISED_REACH, SAME_LINE, SMALL_TEXT, WORD_GAP } from './thresholds.ts';
 import { toDocument } from './layout.ts';
+import { drawGrey, type CanvasFactory } from './draw.ts';
+import { itemsOfWords, OCR_DPI, readScannedPage, type OcrEngine } from './ocr.ts';
 import type { DocumentModel } from '../../model/document.ts';
+import type { Box } from '../../model/file.ts';
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 export interface PdfLine {
@@ -36,6 +39,21 @@ export interface PdfLine {
   readonly largestSize?: number;
   /** It started with a bullet, now dropped from its text (decision 88). */
   readonly bullet?: true;
+  /**
+   * The line's words, one by one, with the space that stands between them (Stage 7 Part C: a
+   * scanned page's words, each with its box and its confidence). Absent for a digital page,
+   * whose words are one text.
+   */
+  readonly pieces?: readonly LinePiece[];
+}
+
+/** One word of a line: its text (with the space before it, when the line has one) and, for a scanned page, its box and its confidence. */
+export interface LinePiece {
+  readonly text: string;
+  /** Where the word sits on the page, in points, in the page's own coordinates (origin bottom left). */
+  readonly box?: Box;
+  /** 0 to 1: how sure the reader was. */
+  readonly confidence?: number;
 }
 
 export interface PdfPageText {
@@ -48,6 +66,8 @@ export interface PdfPageText {
   readonly rotation: number;
   /** Top to bottom; each line left to right. */
   readonly lines: readonly PdfLine[];
+  /** The page had no text of its own: its lines were read from a picture of the page (OCR-1). */
+  readonly readFromScan?: true;
 }
 
 export interface PdfText {
@@ -68,6 +88,12 @@ export interface ReadPdfOptions {
   readonly onTask?: (task: PdfTask) => void;
   /** For tests: called after each page's text is read. */
   readonly onPage?: (page: number) => void;
+  /**
+   * The reading engine for scanned pages (Stage 7 Part C, decision 2): a page with no text at
+   * all is drawn at 300 dpi in grey and read, and its words become the page's text. Without
+   * an engine, a page with no text is left alone, as it always was.
+   */
+  readonly ocr?: OcrEngine;
 }
 
 /** Properties from the Info dictionary that count (decision 41). Creator, producer and dates never do. */
@@ -83,6 +109,10 @@ export interface Item {
   text: string; x: number; y: number; width: number; size: number;
   /** pdf.js's name for the item's font within the page ("g_d0_f4"); only told apart, never read. */
   font?: string;
+  /** Where the word sits on the page, in points, in the page's own coordinates (origin bottom left): a scanned page's words. */
+  box?: Box;
+  /** 0 to 1: how sure the reader was (a scanned page's words). */
+  confidence?: number;
 }
 
 const BULLET_START = new RegExp(`^[${BULLET_GLYPHS.join('')}]\\s+`, 'u');
@@ -229,15 +259,24 @@ export function groupLines(items: readonly Item[], starts: LetterStarts = starti
     const main = line.filter((i) => i.size === size);
     let text = '';
     let end = -Infinity;
+    const pieces: LinePiece[] = [];
     for (const item of line) {
       const gap = item.x - end;
-      if (text && gap > WORD_GAP * item.size && !text.endsWith(' ') && !item.text.startsWith(' ')) text += ' ';
+      const space = text && gap > WORD_GAP * item.size && !text.endsWith(' ') && !item.text.startsWith(' ') ? ' ' : '';
+      if (space) text += space;
       text += item.text;
+      pieces.push({
+        text: space + item.text,
+        ...(item.box ? { box: item.box } : {}),
+        ...(item.confidence === undefined ? {} : { confidence: item.confidence }),
+      });
       end = Math.max(end, item.x + item.width);
     }
     const first = line[0]!;
     const largestSize = Math.max(size, ...line.filter((i) => i.text.trim()).map((i) => i.size));
-    return { text, x: first.x, baseline: (main[0] ?? first).y, width: end - first.x, fontSize: size, largestSize, ...(bullet ? { bullet: true as const } : {}) };
+    // The words are kept one by one only for a scanned page: a digital page's line is one text.
+    const kept = pieces.some((piece) => piece.box) ? pieces : undefined;
+    return { text, x: first.x, baseline: (main[0] ?? first).y, width: end - first.x, fontSize: size, largestSize, ...(kept ? { pieces: kept } : {}), ...(bullet ? { bullet: true as const } : {}) };
   }).sort((a, b) => b.baseline - a.baseline || a.x - b.x);
 }
 
@@ -352,17 +391,27 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
       options.signal?.throwIfAborted();
       const page = await doc.getPage(n);
       try {
-        const items = await textItems(page);
+        const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = page.view;
+        let items = await textItems(page);
+        // Never skip a page silently (decision 72): a page pdf.js could not fully read refuses the file.
+        if (warnings.take().some((w) => DATA_LOST.test(w))) throw unsafe();
+        let readFromScan = false;
+        // Decision 2: only a page with no text at all is a scanned page, and only such a page is
+        // read. A page with any text of its own is never drawn and never read.
+        if (!items.length && options.ocr) {
+          const grey = await drawGrey(page, doc.canvasFactory as CanvasFactory, OCR_DPI, pdfjs.AnnotationMode.DISABLE);
+          warnings.take(); // the warnings while drawing are not looked at, as in pages.ts's drawPage
+          const words = await readScannedPage(options.ocr, grey, OCR_DPI);
+          items = itemsOfWords(words, y1 - y0);
+          readFromScan = true;
+        }
         for (const item of items) {
           characters += item.text.length;
           if (characters > cap) throw unsafe();
         }
-        // Never skip a page silently (decision 72): a page pdf.js could not fully read refuses the file.
-        if (warnings.take().some((w) => DATA_LOST.test(w))) throw unsafe();
-        const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = page.view;
         pageItems.push(items);
         mergeStarts(starts, startingLetters(items));
-        pages.push({ number: n, width: x1 - x0, height: y1 - y0, rotation: page.rotate, lines: [] });
+        pages.push({ number: n, width: x1 - x0, height: y1 - y0, rotation: page.rotate, lines: [], ...(readFromScan ? { readFromScan: true as const } : {}) });
         options.onPage?.(n);
       } finally {
         page.cleanup();

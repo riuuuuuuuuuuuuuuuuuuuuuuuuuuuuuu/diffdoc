@@ -18,6 +18,7 @@ import type { DocumentModel } from './model/document.ts';
 import { compareText } from './compare/text.ts';
 import { pageCards, pageRows, pairPages, type PagePairing, type PdfPageMap } from './compare/pages.ts';
 import { openPageReader, readPdfPages, type PageEnvironment, type PageFingerprint, type PageReader } from './readers/pdf/pages.ts';
+import type { OcrEngine } from './readers/pdf/ocr.ts';
 import { pagePictureCards, REDRAW_SCALE, type PageDrawer } from './compare/pageImages.ts';
 import { compareProperties } from './compare/properties.ts';
 import { compareSectionLayout } from './compare/sectionLayout.ts';
@@ -60,6 +61,12 @@ export interface CompareHooks {
   readonly pdfPages?: { readonly old: readonly PageFingerprint[]; readonly new: readonly PageFingerprint[] };
   /** Where pdf.js finds its fonts and fallbacks when the pages are read here (Node: pdfjs-assets.node.ts). */
   readonly pageEnvironment?: PageEnvironment;
+  /**
+   * The reading engine for scanned pages (Stage 7 Part C, decision 2): a PDF page with no text
+   * at all is drawn at 300 dpi in grey and read, and its words become the page's text. Without
+   * an engine, such a page is left alone, as it always was.
+   */
+  readonly ocrEngine?: OcrEngine;
   /**
    * A PDF pair with pages to draw (Stage 6 Part E, SPEC decision 145): called before they are drawn, with the result
    * so far (the page cards, the story, headers, footers and properties; no image or Page layout changed card yet,
@@ -173,14 +180,14 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 
 /** Read one side, turning a reader's refusal (damaged, unsafe, password) into a refusal of that file. */
 /** Readers that read in steps, so they can be cancelled between them (PDF, page by page). */
-const ASYNC_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: string, signal?: AbortSignal) => Promise<DocumentModel>>> = {
-  pdf: (bytes, name, signal) => readPdf(bytes, name, signal ? { signal } : {}),
+const ASYNC_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: string, signal?: AbortSignal, ocr?: OcrEngine) => Promise<DocumentModel>>> = {
+  pdf: (bytes, name, signal, ocr) => readPdf(bytes, name, { ...(signal ? { signal } : {}), ...(ocr ? { ocr } : {}) }),
 };
 
-async function readSide(format: FileFormat, file: InputFile, side: 'old' | 'new', signal?: AbortSignal): Promise<DocumentModel | Refusal> {
+async function readSide(format: FileFormat, file: InputFile, side: 'old' | 'new', signal?: AbortSignal, ocr?: OcrEngine): Promise<DocumentModel | Refusal> {
   try {
     const reader = ASYNC_READERS[format];
-    const doc = reader ? await reader(file.bytes, file.name, signal) : readDocument(format, file.bytes, file.name);
+    const doc = reader ? await reader(file.bytes, file.name, signal, ocr) : readDocument(format, file.bytes, file.name);
     // Pairing (locked decision 6) leaves only formats with a reader here.
     if (!doc) throw new Error(`no reader for ${format}`);
     return doc;
@@ -189,6 +196,9 @@ async function readSide(format: FileFormat, file: InputFile, side: 'old' | 'new'
     throw error;
   }
 }
+
+/** Whether any of the document's blocks was read from a picture of a page (Stage 7 Part C). */
+const readFromScan = (doc: DocumentModel): boolean => doc.story.some((block) => block.placement.readFromScan === true);
 
 export function compareFiles(
   oldFile: InputFile, newFile: InputFile, options: CompareOptions = {}, hooks: CompareHooks = {},
@@ -210,9 +220,9 @@ async function run(
 
   if (isRaster(intake.old) && isRaster(intake.new)) return runImages(oldFile, newFile, intake.old, intake.new, options, hooks, progress);
   if (intake.old === 'svg' && intake.new === 'svg') return runSvg(oldFile, newFile, options, hooks);
-  const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal);
+  const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal, hooks.ocrEngine);
   if (oldDoc.kind === 'refused') return oldDoc;
-  const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal);
+  const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal, hooks.ocrEngine);
   if (newDoc.kind === 'refused') return newDoc;
   // PDF pages are paired first (Stage 6 Part C2): an added, removed or moved page is one card.
   // The same bytes are the same pages: nothing to read.
@@ -262,6 +272,8 @@ async function run(
       if (changes.length === 0 && checked) notices.push(MESSAGES.noDifferences);
       if (notCompared.has('notes')) notices.push(MESSAGES.wordNotesNotCompared);
       if (notCompared.has('pdfPagesWithoutText')) notices.push(MESSAGES.pdfPagesWithoutText);
+      // Stage 7 Part C: a file whose text was read from a picture of its pages is a scan.
+      if (readFromScan(oldDoc) || readFromScan(newDoc)) notices.push(MESSAGES.scanned);
     }
     return {
       kind: 'result', changes, fileDetails: { old: oldDoc.details, new: newDoc.details }, notices,

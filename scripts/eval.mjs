@@ -19,12 +19,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureOversizedPdf } from './build-oversized-pdf.mjs';
+import { ensureOcrModel } from './fetch-ocr-model.mjs';
 import { checkFiles } from '../packages/engine/src/index.ts';
 import { score } from './eval-score.mjs';
 // The same call the site makes: every format the front desk accepts has a reader now.
 import { compareFiles } from '../packages/engine/src/compare.ts';
 import { compareSvgDrawings } from '../packages/engine/src/compare/svgPictures.ts';
 import { drawSvgNode } from '../packages/engine/src/readers/svg/draw.node.ts';
+import { createNodeOcrEngine } from '../packages/engine/src/readers/pdf/ocr.node.ts';
 import { useDecoder } from '../packages/engine/src/readers/raster/browser.ts';
 import { sharpDecoder } from '../packages/engine/src/readers/raster/sharp-decoder.node.ts';
 
@@ -61,6 +63,14 @@ const AREA_POSITIONS = new Set(['top left', 'top centre', 'top right', 'middle l
 
 // The oversized PDF is not stored in the repo; build it if it is missing.
 ensureOversizedPdf();
+
+// The English model of the reading (Stage 7 Part C): 10.9 MB, not in the repository. It is
+// fetched when it is missing, and the answer key runs offline once it is there.
+await ensureOcrModel();
+
+// The reading engine for scanned pages (Stage 7 Part C): tesseract.js in Node, one page at a
+// time. It is closed at the end of the run.
+const ocrEngine = createNodeOcrEngine();
 
 const index = JSON.parse(readFileSync(join(keyDir, 'index.json'), 'utf8'));
 const problems = [];
@@ -141,7 +151,11 @@ for (const id of scored.pairs) {
  * matched by id prefix; the longest match wins. Every unscored pair must have one.
  */
 const FOR_LATER = {
-  'pdf-09-': 'Stage 7', 'pdf-10-': 'Stage 7', 'pdf-11-': 'Stage 7', // scanned pages (OCR)
+  // The scanned pairs (Stage 7 Part C, step C2a): the engine reads the pages and the real
+  // change is found, but the reader also reads the speckles of the scan as characters, and
+  // they are false changes. Part D drops the words the reader is not sure of, so these three
+  // wait for Part D.
+  'pdf-09-': 'Stage 7 (waiting for Part D)', 'pdf-10-': 'Stage 7 (waiting for Part D)', 'pdf-11-': 'Stage 7 (waiting for Part D)',
 };
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
 const READ = ['txt', 'md', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg'];
@@ -165,7 +179,7 @@ for (const pair of index.pairs) {
   const intake = checkFiles(oldFile, newFile);
   if (intake.kind === 'refused') outcome = intake;
   else if (READ.includes(intake.old) && READ.includes(intake.new) && !stageFor(pair.id)) {
-    outcome = await compareFiles(oldFile, newFile, exp.options);
+    outcome = await compareFiles(oldFile, newFile, exp.options, { ocrEngine });
     // An SVG pair: the drawing the page would make (Stage 6 Part K, decision 137). The answer key runs in
     // Node, where there is no <img>, so sharp draws it (decision 153). The areas are a view onto the
     // source changes and are never counted (SPEC 3.9).
@@ -204,7 +218,7 @@ const slowLeft = results.filter((x) => x.status === 'slow');
 if (slowLeft.length) console.log(`\nSlow pairs, scored by npm run eval:slow: ${slowLeft.map((x) => x.id).join(', ')}`);
 const later = results.filter((x) => x.status === 'later');
 console.log(`\nNot scored yet: ${later.length} pairs`);
-for (const stage of [...new Set(later.map((x) => x.reason))].sort((a, b) => parseInt(a.slice(6)) - parseInt(b.slice(6)))) {
+for (const stage of [...new Set(later.map((x) => x.reason))].sort((a, b) => (parseInt(a.slice(6)) || 0) - (parseInt(b.slice(6)) || 0))) {
   const ids = later.filter((x) => x.reason === stage).map((x) => x.id);
   console.log(`  ${stage} (${ids.length}): ${ids.join(', ')}`);
 }
@@ -220,6 +234,10 @@ for (const id of scoredNow) {
 
 if (SLOW) console.log(`\nTime: ${results.reduce((t, r) => t + (r.seconds ?? 0), 0).toFixed(1)} s`);
 console.log(`\nMissed changes: ${totalMissed}   False alarms: ${totalFalse}   (${scoredNow.size} ${SLOW ? 'slow ' : ''}pairs scored)`);
+
+// The reading engine is let go before the run ends (PRV-6).
+await ocrEngine.close();
+
 if (failed) {
   console.log('\nEVAL FAILED');
   process.exit(1);

@@ -49,6 +49,15 @@ false alarms (SPEC section 11).
 - `scored.json` lists the pairs `npm run eval` must score: 108 of the 112 (2026-11-10). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
+- The three scanned pairs `pdf-09-scanned-text-edited`,
+  `pdf-10-scanned-unchanged` and `pdf-11-scanned-vs-digital` are **not
+  scored yet** (waiting for Part D). The reading (Stage 7 Part C, step C2a)
+  finds the real change, with the right words and the "Read from a scan"
+  marker, but the reader also reads the speckles of the scan as characters
+  (`|`, `;`, `:`), and each of them is a false change. Part D drops the words
+  the reader is not sure of. A confidence alone cannot tell them apart: the
+  speckles are read with 46 to 85 per cent confidence and real words with 76
+  to 96. Their `expected.json` files did not change.
 - `scored-slow.json` lists pairs too slow for every commit (`img-22`, two
   50 MP pictures, about 30 s). `npm run eval` leaves them out and
   `npm run eval:slow` scores only them; it must pass before a part is signed

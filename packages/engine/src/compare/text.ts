@@ -32,7 +32,7 @@
 // sameTable and their rows compared by tables.ts; the rest are Table removed
 // and Table added.
 
-import type { BlockStyle, ChangeCard, FormattingProperty, GroupId } from '../model/change.ts';
+import type { BlockStyle, ChangeCard, FormattingProperty, GroupId, Marker } from '../model/change.ts';
 import type { Block, DocumentModel, Heading, ListItem, Paragraph, RunFormat, Table } from '../model/document.ts';
 import type { LocationOfKind } from '../model/location.ts';
 import { normalizeText, onlyMinorDifferences, type CompareOptions } from './options.ts';
@@ -326,6 +326,16 @@ export const SIMPLE: Algorithms = { align: alignSimple, matcher: matcherSimple }
 
 const CHANGED = { paragraph: 'Text changed', heading: 'Heading changed', listItem: 'List item changed' } as const;
 
+/**
+ * The markers of a card (SPEC 3.10): "Read from a scan" when the change came from a reading,
+ * that is, when the words of one of the two sides were read from a picture of a page (Stage 7
+ * Part C, decision 10).
+ */
+function markersOf(from: Para | undefined, to: Para | undefined): { readonly markers?: readonly Marker[] } {
+  const scanned = (p: Para | undefined) => p !== undefined && p.block.placement.readFromScan === true;
+  return scanned(from) || scanned(to) ? { markers: ['Read from a scan'] } : {};
+}
+
 /** The old block's text with its page fields showing the new block's numbers (decision 57). */
 const oldTextFor = (from: Para, to: Para) => (isTable(from) || isTable(to) ? from.text : alignedOldText(text(from).inlines, text(to).inlines));
 
@@ -336,6 +346,7 @@ const textChanged = (from: Para, to: Para, options: CompareOptions, group?: Grou
     significance: onlyMinorDifferences(oldText, to.text) ? 'Minor' : 'Major',
     location: line(to), oldValue: oldText, newValue: to.text,
     detail: { words: diffWords(oldText, to.text, options) },
+    ...markersOf(from, to),
     ...(group ? { group } : {}),
   };
 };
@@ -346,6 +357,7 @@ function movedCard(from: Para, to: Para, group?: GroupId): ChangeCard {
   return {
     type: 'Modified', label: MOVED[text(to).kind], contentType: 'Text', significance: 'Major',
     location: line(to), oldLocation: line(from), oldValue: oldTextFor(from, to), newValue: to.text,
+    ...markersOf(from, to),
     ...(group ? { group } : {}),
   };
 }
@@ -392,6 +404,7 @@ function styleAndFormatting(from: Para, to: Para): ChangeCard[] {
     cards.push({
       type: 'Modified', label: 'Style changed', contentType: 'Formatting', significance: 'Major',
       location: line(to), oldValue: from.text, newValue: to.text, detail: { oldStyle, newStyle },
+      ...markersOf(from, to),
     });
   }
   const oldFormats = charFormats(text(from));
@@ -430,6 +443,7 @@ function styleAndFormatting(from: Para, to: Para): ChangeCard[] {
           type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor',
           location: line(to), oldValue: wording ? from.text : values[0], newValue: wording ? to.text : values[1],
           detail: { property, text },
+          ...markersOf(from, to),
         });
       }
       start = end;
@@ -573,7 +587,7 @@ export function compareText(
       push(g.position - 0.5,
         isTable(p)
           ? { type: 'Removed', label: 'Table removed', contentType: 'Table', significance: 'Major', location: line(p), oldValue: p.text }
-          : { type: 'Removed', label: `${NOUN[text(p).kind]} removed`, contentType: 'Text', significance: 'Major', location: line(p), oldValue: p.text },
+          : { type: 'Removed', label: `${NOUN[text(p).kind]} removed`, contentType: 'Text', significance: 'Major', location: line(p), oldValue: p.text, ...markersOf(p, undefined) },
         p);
     }
     for (const p of g.new) {
@@ -581,7 +595,7 @@ export function compareText(
       push(p.index,
         isTable(p)
           ? { type: 'Added', label: 'Table added', contentType: 'Table', significance: 'Major', location: line(p), newValue: p.text }
-          : { type: 'Added', label: `${NOUN[text(p).kind]} added`, contentType: 'Text', significance: 'Major', location: line(p), newValue: p.text },
+          : { type: 'Added', label: `${NOUN[text(p).kind]} added`, contentType: 'Text', significance: 'Major', location: line(p), newValue: p.text, ...markersOf(undefined, p) },
         undefined, p);
     }
   }
