@@ -1,0 +1,52 @@
+{
+  "id": "pdf-27-low-confidence",
+  "category": "PDF",
+  "specRow": "Blurred scan with one change",
+  "tests": "OCR",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 364732
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 364862
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "markers": [
+        "Read from a scan"
+      ],
+      "oldValue": "Water to the east side of the village will be switched off on Tuesday morning while a broken main is replaced.",
+      "newValue": "Water to the east side of the village will be switched off on Thursday morning while a broken main is replaced.",
+      "wordsRemoved": [
+        "Tuesday"
+      ],
+      "wordsAdded": [
+        "Thursday"
+      ]
+    }
+  ],
+  "notices": [
+    "This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors."
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The same notice, scanned twice with more blur and more speckles than pdf-09, with one word changed. The changed word is read with 95 per cent confidence (Tuesday with 96), so the \"Unsure\" marker does not apply to it and is left unscored; the card is scored without it (plan section 5)."
+  ],
+  "decisions": []
+}

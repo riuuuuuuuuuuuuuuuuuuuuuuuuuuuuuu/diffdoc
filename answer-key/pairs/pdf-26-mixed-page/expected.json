@@ -1,0 +1,52 @@
+{
+  "id": "pdf-26-mixed-page",
+  "category": "PDF",
+  "specRow": "Page with digital text and a scan",
+  "tests": "OCR",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 45720
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 45875
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Water to the east side of the village will be switched off on Tuesday morning while a broken main is replaced.",
+      "newValue": "Water to the east side of the village will be switched off on Thursday morning while a broken main is replaced.",
+      "wordsRemoved": [
+        "Tuesday"
+      ],
+      "wordsAdded": [
+        "Thursday"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Image changed",
+      "contentType": "Image",
+      "location": "Page 1"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
+  "notes": [
+    "The page has text of its own and a picture of a scan. The text is compared as text, and the picture as a picture (SPEC decision 146), so the change in the picture is one Image changed card. The words in the picture are never read."
+  ],
+  "decisions": []
+}

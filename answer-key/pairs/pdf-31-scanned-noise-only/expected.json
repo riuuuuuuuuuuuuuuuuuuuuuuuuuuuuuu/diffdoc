@@ -1,0 +1,34 @@
+{
+  "id": "pdf-31-scanned-noise-only",
+  "category": "PDF",
+  "specRow": "Noisy scan, nothing changed",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 455909
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 455687
+    }
+  },
+  "options": {},
+  "notices": [
+    "This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors."
+  ],
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same text scanned twice with heavier noise than pdf-10: more blur, more grain and more speckles. Nothing changed, so nothing is reported. This is the pair the look-alike list is tuned on (plan section 5)."
+  ],
+  "decisions": []
+}

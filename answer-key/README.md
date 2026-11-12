@@ -1,9 +1,10 @@
 # Answer key
 
-The 112 file pairs of the answer key: 78 find-it, 21 leave-alone and
+The 118 file pairs of the answer key: 83 find-it, 22 leave-alone and
 13 safety. **72 of them trace to a row of SPEC.md section 10** (70 by their
-`specRow` field, 2 named in parentheses inside a row); the other 40 were added
-later, in Stages 4 to 6 and Part R, and are in no section 10 row. The 49 of
+`specRow` field, 2 named in parentheses inside a row); the other 46 were added
+later, in Stages 4 to 6, Part R and Stage 7 Part C, and are in no section 10
+row. The 49 of
 Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
 `pdf-real-01` and `pdf-real-02`, added in Stage 4, `img-14-resolution-changed`,
@@ -37,6 +38,13 @@ Part R (six real photographs with spot-the-difference edits).
 the audit fix of 2026-11-10: a paragraph that moves and is edited, and an SVG
 element that moves and changes; both hold two cards in one group, so the change
 list shows one line with a count (SPEC section 4).
+`pdf-26-mixed-page`, `pdf-27-low-confidence`, `pdf-29-scanned-page-turned`,
+`pdf-30-scanned-pages-added`, `pdf-31-scanned-noise-only` and
+`pdf-32-scan-with-text-layer`, added in Stage 7 Part C, step C3
+(`docs/STAGE7_PLAN.md` section 5): six new scanned pairs, made by the
+generator's own `scan_page` (skew, blur, speckles), the same style as
+`pdf-09`. `pdf-28-too-many-scanned-pages` (51 scanned pages, the refusal)
+belongs to Part F and is not made yet.
 `unsafe-10-svg-external-reference` and `unsafe-12-svg-huge-canvas` are scored
 in Stage 6 Part K1 (SPEC decision 153), when the SVG is drawn. Every SVG pair is
 scored, and no `expected.json` changed in Stage 6 Part K2 (SPEC decision 154),
@@ -46,7 +54,7 @@ areas are a view onto it, so the answer key is the same before and after.
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 108 of the 112 (2026-11-10). It only grows; the
+- `scored.json` lists the pairs `npm run eval` must score: 110 of the 118 (2026-11-12). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
 - The three scanned pairs `pdf-09-scanned-text-edited`,
@@ -58,6 +66,18 @@ false alarms (SPEC section 11).
   the reader is not sure of. A confidence alone cannot tell them apart: the
   speckles are read with 46 to 85 per cent confidence and real words with 76
   to 96. Their `expected.json` files did not change.
+- The four new scanned pairs `pdf-27-low-confidence`,
+  `pdf-29-scanned-page-turned`, `pdf-30-scanned-pages-added` and
+  `pdf-31-scanned-noise-only` (Stage 7 Part C, step C3) are **not scored yet**
+  either (waiting for Part D). The real change is found in `pdf-27`, `pdf-30`
+  and `pdf-31`, but the speckles are read as characters and each of them is a
+  false change, the same as in `pdf-09` to `pdf-11`. In `pdf-29` the page is
+  turned 90 degrees and is not read in the orientation that reads best yet, so
+  the change is not found at all. Their `expected.json` files did not change
+  either.
+- `pdf-26-mixed-page` (a page with digital text and a scanned picture) and
+  `pdf-32-scan-with-text-layer` (a scan that already has a hidden text layer)
+  are **scored**: they pass with 0 missed changes and 0 false alarms.
 - `scored-slow.json` lists pairs too slow for every commit (`img-22`, two
   50 MP pictures, about 30 s). `npm run eval` leaves them out and
   `npm run eval:slow` scores only them; it must pass before a part is signed

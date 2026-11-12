@@ -789,7 +789,8 @@ def flow(blocks, x=72, top=770, bottom=72, width=451, page_h=842):
 
 
 def build_pdf(pages, images=None, title="DiffDoc answer key", resaved=False, page_size=None):
-    """pages: list of op lists. ops: ('text', x, y, font, size, s) or
+    """pages: list of op lists. ops: ('text', x, y, font, size, s),
+    ('text-invisible', x, y, font, size, s) or
     ('image', name, x, y, w, h). images: {name: dict(data, w, h, cs, filter)}.
     resaved: write the objects last to first, as a re-save may (same objects,
     other bytes). page_size: in points, A4 if not given."""
@@ -816,6 +817,10 @@ def build_pdf(pages, images=None, title="DiffDoc answer key", resaved=False, pag
             if op[0] == "text":
                 _, x, y, font, size, s = op
                 content.append(f"BT /{font} {size} Tf {x:.2f} {y:.2f} Td ({pdf_str(s)}) Tj ET")
+            elif op[0] == "text-invisible":
+                # The hidden text layer of a scan: the text is there, and no one sees it.
+                _, x, y, font, size, s = op
+                content.append(f"BT /{font} {size} Tf 3 Tr {x:.2f} {y:.2f} Td ({pdf_str(s)}) Tj ET")
             else:
                 _, name, x, y, w, h = op
                 used.append(name)
@@ -921,11 +926,24 @@ REPORT = [
 # Scanned pages
 # --------------------------------------------------------------------------
 
-def scan_page(ops, seed, dpi=200, angle=0.35):
-    """Render text ops as a noisy greyscale scan and return a page op list + image."""
+# The notice the scanned pairs are made of (pdf-09 to pdf-11 and the new pairs of
+# Stage 7 Part C).
+NOTICE_LETTER = [("h", "Notice to residents"),
+                 ("p", "Water to the east side of the village will be switched off on Tuesday "
+                       "morning while a broken main is replaced."),
+                 ("p", "The work starts at eight and should be finished by noon. Please fill a "
+                       "kettle and a few bottles the evening before."),
+                 ("p", "We are sorry for the trouble and thank you for your patience.")]
+
+
+def scan_render(ops, seed, width_pt, height_pt, dpi=200, angle=0.35, blur=0.7, noise_div=14, speckles=400):
+    """Draw the text ops on a grey sheet and make it look like a scan: skew, blur, noise, speckles.
+
+    The ops are in points, with y from the bottom of the sheet. The sheet is as big as
+    width_pt x height_pt. Returns the picture (Pillow)."""
     rng = random.Random(seed)
     s = dpi / 72
-    w, h = round(A4[0] * s), round(A4[1] * s)
+    w, h = round(width_pt * s), round(height_pt * s)
     img = Image.new("L", (w, h), 248)
     d = ImageDraw.Draw(img)
     fonts = {}
@@ -934,17 +952,50 @@ def scan_page(ops, seed, dpi=200, angle=0.35):
         key = (font, size)
         if key not in fonts:
             fonts[key] = ImageFont.truetype(FONT_SANS_BOLD if font == "F2" else FONT_SANS, round(size * s))
-        d.text((x * s, (A4[1] - y) * s), text, font=fonts[key], fill=25, anchor="ls")
+        d.text((x * s, (height_pt - y) * s), text, font=fonts[key], fill=25, anchor="ls")
     img = img.rotate(angle, resample=Image.BICUBIC, fillcolor=248)
-    img = img.filter(ImageFilter.GaussianBlur(0.7))
-    noise = Image.frombytes("L", (w, h), rng.randbytes(w * h)).point(lambda v: v // 14)
+    img = img.filter(ImageFilter.GaussianBlur(blur))
+    noise = Image.frombytes("L", (w, h), rng.randbytes(w * h)).point(lambda v: v // noise_div)
     img = ImageChops.subtract(img, noise)
     d = ImageDraw.Draw(img)
-    for _ in range(400):
+    for _ in range(speckles):
         px, py = rng.randrange(w), rng.randrange(h)
         d.point((px, py), fill=rng.randrange(80, 200))
-    xobj = {"data": jpeg_bytes(img, 72), "w": w, "h": h, "cs": "DeviceGray", "filter": "DCTDecode"}
-    return [("image", "Scan", 0, 0, A4[0], A4[1])], {"Scan": xobj}
+    return img
+
+
+def scan_xobject(img, quality=72):
+    """The picture as a PDF image: a greyscale JPEG, as a scanner's picture is."""
+    return {"data": jpeg_bytes(img, quality), "w": img.width, "h": img.height,
+            "cs": "DeviceGray", "filter": "DCTDecode"}
+
+
+def scan_page(ops, seed, dpi=200, angle=0.35, blur=0.7, noise_div=14, speckles=400):
+    """Render text ops as a noisy greyscale scan and return a page op list + image."""
+    img = scan_render(ops, seed, A4[0], A4[1], dpi=dpi, angle=angle, blur=blur,
+                      noise_div=noise_div, speckles=speckles)
+    return [("image", "Scan", 0, 0, A4[0], A4[1])], {"Scan": scan_xobject(img)}
+
+
+def scanned_pdf(ops, seed, angle=0.35, **style):
+    """A one-page PDF of a scanned page: the picture of the page, and no text of its own."""
+    page, imgs = scan_page(ops, seed, angle=angle, **style)
+    return build_pdf([page], images=imgs, title="Scanned document")
+
+
+def scanned_pages_pdf(page_ops, seeds, angles):
+    """A PDF of scanned pages: each page is a picture of the page, and no text of its own."""
+    ops, images = [], {}
+    for k, (page, seed) in enumerate(zip(page_ops, seeds), 1):
+        name = f"Scan{k}"
+        images[name] = scan_xobject(scan_render(page, seed, A4[0], A4[1], angle=angles[k - 1]))
+        ops.append([("image", name, 0, 0, A4[0], A4[1])])
+    return build_pdf(ops, images=images, title="Scanned document")
+
+
+def invisible_text(ops):
+    """The text ops as text no one can see: the hidden text layer of a scan."""
+    return [(("text-invisible",) + op[1:]) if op[0] == "text" else op for op in ops]
 
 
 # --------------------------------------------------------------------------
@@ -1249,12 +1300,7 @@ def gen_pdf():
                 "Page added."])
 
     # 9-11. Scans
-    letter = [("h", "Notice to residents"),
-              ("p", "Water to the east side of the village will be switched off on Tuesday "
-                    "morning while a broken main is replaced."),
-              ("p", "The work starts at eight and should be finished by noon. Please fill a "
-                    "kettle and a few bottles the evening before."),
-              ("p", "We are sorry for the trouble and thank you for your patience.")]
+    letter = NOTICE_LETTER
     letter_new = letter[:]
     letter_new[1] = ("p", letter[1][1].replace("Tuesday", "Thursday"))
     lo, _ = flow(letter)
@@ -1281,6 +1327,168 @@ def gen_pdf():
          {"changes": [scan_change], "notices": [SCAN_NOTICE]},
          notes=["Old is a normal digital PDF with a text layer. New is an image-only scan of "
                 "the same layout with one word changed."])
+
+
+# --------------------------------------------------------------------------
+# The new scanned pairs (Stage 7 Part C, docs/STAGE7_PLAN.md section 5)
+# --------------------------------------------------------------------------
+
+def gen_pdf_scans():
+    """The six new scanned pairs of Stage 7 Part C (plan section 5).
+
+    pdf-28 (the refusal) belongs to Part F and is not made here."""
+    cat = "PDF"
+    letter = NOTICE_LETTER
+    letter_new = letter[:]
+    letter_new[1] = ("p", letter[1][1].replace("Tuesday", "Thursday"))
+    lo, _ = flow(letter)
+    ln, _ = flow(letter_new)
+    assert len(lo) == len(ln) == 1
+    # The word that changes, and the change it makes.
+    word_change = dict(oldValue=letter[1][1], newValue=letter_new[1][1],
+                       wordsRemoved=["Tuesday"], wordsAdded=["Thursday"])
+    # A scan with more blur and more speckles than pdf-09's: the words are read, but some of
+    # them (the speckles, and the heading) are read with less certainty.
+    blurred = dict(blur=1.5, speckles=800)
+    # Heavier still, for pdf-31.
+    noisy = dict(blur=1.7, noise_div=11, speckles=1200)
+
+    # pdf-26-mixed-page: a page with digital text and a scanned picture.
+    # The picture is compared as a picture (SPEC decision 146), so a change in it is one
+    # Image changed card. Its words are not read, so they are not compared as words.
+    pic_box = (72, 300, 320, 160)
+
+    def picture_ops(lines, height, size=11):
+        """Text ops inside a picture: y from the bottom of the picture."""
+        ops = []
+        y = height - 20
+        for text, bold in lines:
+            ops.append(("text", 14, y, "F2" if bold else "F1", size, text))
+            y -= size * 1.8
+        return ops
+
+    def scanned_picture(lines, seed, box, angle=0.35):
+        """A scanned-looking picture of the given lines, for the given box."""
+        img = scan_render(picture_ops(lines, box[3]), seed, box[2], box[3], angle=angle)
+        return scan_xobject(img)
+
+    pic_lines = [("Copy of the notice", True),
+                 ("Water will be off on Tuesday", False),
+                 ("while the main is replaced.", False)]
+    pic_lines_new = [pic_lines[0], ("Water will be off on Thursday", False), pic_lines[2]]
+    digital = [("h", "Notice to residents"), ("p", letter[1][1])]
+    digital_new = [("h", "Notice to residents"), ("p", letter_new[1][1])]
+
+    def mixed_page(digital_blocks):
+        pages, _ = flow(digital_blocks)
+        assert len(pages) == 1
+        pages[0].append(("image", "Scan", *pic_box))
+        return pages[0]
+
+    emit("pdf-26-mixed-page", cat, "Page with digital text and a scan", "OCR", "find-it",
+         ("old.pdf", build_pdf([mixed_page(digital)],
+                               images={"Scan": scanned_picture(pic_lines, 21, pic_box)})),
+         ("new.pdf", build_pdf([mixed_page(digital_new)],
+                               images={"Scan": scanned_picture(pic_lines_new, 22, pic_box)})),
+         {"changes": [change("Text changed", "Text", "Page 1", **word_change),
+                      change("Image changed", "Image", "Page 1")]},
+         notes=["The page has text of its own and a picture of a scan. The text is compared as "
+                "text, and the picture as a picture (SPEC decision 146), so the change in the "
+                "picture is one Image changed card. The words in the picture are never read."])
+
+    # pdf-27-low-confidence: a blurred, speckled scan with one real word change.
+    # The "Unsure" marker is left out: the changed word is read with 95 per cent confidence,
+    # so the marker does not apply, and the plan leaves it unscored (plan section 5).
+    emit("pdf-27-low-confidence", cat, "Blurred scan with one change", "OCR", "find-it",
+         ("old.pdf", scanned_pdf(lo[0], 23, 0.35, **blurred)),
+         ("new.pdf", scanned_pdf(ln[0], 24, -0.3, **blurred)),
+         {"changes": [change("Text changed", "Text", "Page 1",
+                             markers=["Read from a scan"], **word_change)],
+          "notices": [SCAN_NOTICE]},
+         notes=["The same notice, scanned twice with more blur and more speckles than "
+                "pdf-09, with one word changed. The changed word is read with 95 per cent "
+                "confidence (Tuesday with 96), so the \"Unsure\" marker does not apply to it "
+                "and is left unscored; the card is scored without it (plan section 5)."])
+
+    # pdf-29-scanned-page-turned: the same scan turned 90 degrees on the new side.
+    turned_img = scan_render(ln[0], 25, A4[0], A4[1], angle=0.35).rotate(-90, expand=True)
+    turned = scan_xobject(turned_img)
+    turned_h = round(A4[0] * turned["h"] / turned["w"], 2)
+    turned_box = (0, round((A4[1] - turned_h) / 2, 2), A4[0], turned_h)
+    emit("pdf-29-scanned-page-turned", cat, "Scan turned 90 degrees", "OCR", "find-it",
+         ("old.pdf", scanned_pdf(lo[0], 25, 0.35)),
+         ("new.pdf", build_pdf([[("image", "Scan", *turned_box)]], images={"Scan": turned},
+                               title="Scanned document")),
+         {"changes": [change("Text changed", "Text", "Page 1",
+                             markers=["Read from a scan"], **word_change)],
+          "notices": [SCAN_NOTICE]},
+         notes=["The new file is the same scan turned 90 degrees, with one word changed. The "
+                "page is the same size in both files, so the page itself did not change. The "
+                "page is read in the orientation that reads best (plan decision 13)."])
+
+    # pdf-30-scanned-pages-added: three scanned pages, one added on the new side.
+    sections = [("Deck", "The deck surface was walked from the north end to the south end "
+                         "and checked for cracks."),
+                ("Steelwork", "The steel girders were examined for rust and the paint was "
+                              "found to be sound."),
+                ("Joints", "Two expansion joints on the eastern approach are worn but still "
+                           "move freely.")]
+    steelwork_new = ("Steelwork", "The steel girders were examined for rust and the paint was "
+                                  "found to be worn.")
+    added = ("Bearings", "The bearings were measured and found to be within the limits set by "
+                         "the original designers.")
+
+    def section_pages(secs):
+        pages = []
+        for title, body in secs:
+            p, _ = flow([("h", title), ("p", body)])
+            assert len(p) == 1
+            pages.append(p[0])
+        return pages
+
+    emit("pdf-30-scanned-pages-added", cat, "Page added to a scan", "OCR", "find-it",
+         ("old.pdf", scanned_pages_pdf(section_pages(sections), [31, 32, 33], [0.35, -0.3, 0.25])),
+         ("new.pdf", scanned_pages_pdf(section_pages([sections[0], steelwork_new, sections[2],
+                                                      added]),
+                                       [31, 34, 33, 35], [0.35, -0.3, 0.25, 0.3])),
+         {"changes": [change("Text changed", "Text", "Page 2",
+                             oldValue=sections[1][1], newValue=steelwork_new[1],
+                             wordsRemoved=["sound"], wordsAdded=["worn"],
+                             markers=["Read from a scan"]),
+                      change("Page added", "Page", "Page 4", newValue=added[0])],
+          "notices": [SCAN_NOTICE]},
+         notes=["Three scanned pages in the old file, four in the new one: a fourth page is "
+                "added at the end, and page 2 is edited as well. Pages 1 and 3 are the same "
+                "scans in both files, so they are the same pages."])
+
+    # pdf-31-scanned-noise-only: the same text scanned twice with heavier noise than pdf-10.
+    emit("pdf-31-scanned-noise-only", cat, "Noisy scan, nothing changed", "Leave it alone",
+         "leave-alone",
+         ("old.pdf", scanned_pdf(lo[0], 41, 0.35, **noisy)),
+         ("new.pdf", scanned_pdf(lo[0], 42, -0.3, **noisy)),
+         {"notices": [SCAN_NOTICE]},
+         notes=["The same text scanned twice with heavier noise than pdf-10: more blur, more "
+                "grain and more speckles. Nothing changed, so nothing is reported. This is the "
+                "pair the look-alike list is tuned on (plan section 5)."])
+
+    # pdf-32-scan-with-text-layer: a scan that already has a hidden text layer.
+    layer_scan = scan_xobject(scan_render(lo[0], 51, A4[0], A4[1], angle=0.35))
+
+    def layered(page_ops):
+        """The picture of the scan, with the text of the page under it, unseen."""
+        return [("image", "Scan", 0, 0, A4[0], A4[1])] + invisible_text(page_ops)
+
+    emit("pdf-32-scan-with-text-layer", cat, "Scan with a hidden text layer", "OCR", "find-it",
+         ("old.pdf", build_pdf([layered(lo[0])], images={"Scan": layer_scan},
+                               title="Scanned document")),
+         ("new.pdf", build_pdf([layered(ln[0])], images={"Scan": layer_scan},
+                               title="Scanned document")),
+         {"changes": [change("Text changed", "Text", "Page 1", **word_change)]},
+         notes=["Both files are scans of the same page with a hidden text layer under the "
+                "picture. One word of the text layer changed; the picture is the same in both "
+                "files. The page has text of its own, so it is not read again, the words are "
+                "not doubled, and the change carries no \"Read from a scan\" marker "
+                "(plan decision 10)."])
 
 
 # --------------------------------------------------------------------------
@@ -2710,12 +2918,13 @@ def main():
     gen_images_real_photos()
     gen_word_pictures()
     gen_word_layout()
-    assert len(INDEX) == 112, len(INDEX)
+    gen_pdf_scans()
+    assert len(INDEX) == 118, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
     (KEY / "index.json").write_text(json.dumps(
-        {"specSection": "SPEC.md section 10 (72 of the 112 pairs); the other 40 are in no section 10 row",
+        {"specSection": "SPEC.md section 10 (72 of the 118 pairs); the other 46 are in no section 10 row",
          "pairCount": len(INDEX), "kinds": kinds,
          "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
     print(f"Wrote {len(INDEX)} pairs: {kinds}")

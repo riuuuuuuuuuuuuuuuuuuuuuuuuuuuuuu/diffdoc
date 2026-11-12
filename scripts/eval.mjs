@@ -156,6 +156,14 @@ const FOR_LATER = {
   // they are false changes. Part D drops the words the reader is not sure of, so these three
   // wait for Part D.
   'pdf-09-': 'Stage 7 (waiting for Part D)', 'pdf-10-': 'Stage 7 (waiting for Part D)', 'pdf-11-': 'Stage 7 (waiting for Part D)',
+  // The new scanned pairs of Part C (step C3, docs/STAGE7_PLAN.md section 5). The real
+  // change is found in pdf-27 and pdf-31, but the speckles of the scan are read as
+  // characters and they are false changes, which Part D drops. pdf-30 is the same: the page
+  // added and the text change are found, and the speckles beside the heading are read as
+  // characters. pdf-29 is a page turned 90 degrees: the page is not read in the orientation
+  // that reads best yet, so the change is not found.
+  'pdf-27-': 'Stage 7 (waiting for Part D)', 'pdf-29-': 'Stage 7 (waiting for Part D)',
+  'pdf-30-': 'Stage 7 (waiting for Part D)', 'pdf-31-': 'Stage 7 (waiting for Part D)',
 };
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
 const READ = ['txt', 'md', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg'];

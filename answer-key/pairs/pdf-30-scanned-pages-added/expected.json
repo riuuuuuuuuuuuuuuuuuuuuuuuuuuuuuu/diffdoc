@@ -1,0 +1,59 @@
+{
+  "id": "pdf-30-scanned-pages-added",
+  "category": "PDF",
+  "specRow": "Page added to a scan",
+  "tests": "OCR",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 1059319
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 1412700
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 2",
+      "oldValue": "The steel girders were examined for rust and the paint was found to be sound.",
+      "newValue": "The steel girders were examined for rust and the paint was found to be worn.",
+      "wordsRemoved": [
+        "sound"
+      ],
+      "wordsAdded": [
+        "worn"
+      ],
+      "markers": [
+        "Read from a scan"
+      ]
+    },
+    {
+      "type": "Added",
+      "label": "Page added",
+      "contentType": "Page",
+      "location": "Page 4",
+      "newValue": "Bearings"
+    }
+  ],
+  "notices": [
+    "This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors."
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 1,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Three scanned pages in the old file, four in the new one: a fourth page is added at the end, and page 2 is edited as well. Pages 1 and 3 are the same scans in both files, so they are the same pages."
+  ],
+  "decisions": []
+}

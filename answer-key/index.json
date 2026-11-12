@@ -1,9 +1,9 @@
 {
-  "specSection": "SPEC.md section 10 (72 of the 112 pairs); the other 40 are in no section 10 row",
-  "pairCount": 112,
+  "specSection": "SPEC.md section 10 (72 of the 118 pairs); the other 46 are in no section 10 row",
+  "pairCount": 118,
   "kinds": {
-    "find-it": 78,
-    "leave-alone": 21,
+    "find-it": 83,
+    "leave-alone": 22,
     "safety": 13
   },
   "pairs": [
@@ -1125,6 +1125,66 @@
       "old": "pairs/docx-19-page-size-not-set/old.docx",
       "new": "pairs/docx-19-page-size-not-set/new.docx",
       "expected": "pairs/docx-19-page-size-not-set/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-26-mixed-page",
+      "category": "PDF",
+      "specRow": "Page with digital text and a scan",
+      "kind": "find-it",
+      "old": "pairs/pdf-26-mixed-page/old.pdf",
+      "new": "pairs/pdf-26-mixed-page/new.pdf",
+      "expected": "pairs/pdf-26-mixed-page/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "pdf-27-low-confidence",
+      "category": "PDF",
+      "specRow": "Blurred scan with one change",
+      "kind": "find-it",
+      "old": "pairs/pdf-27-low-confidence/old.pdf",
+      "new": "pairs/pdf-27-low-confidence/new.pdf",
+      "expected": "pairs/pdf-27-low-confidence/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-29-scanned-page-turned",
+      "category": "PDF",
+      "specRow": "Scan turned 90 degrees",
+      "kind": "find-it",
+      "old": "pairs/pdf-29-scanned-page-turned/old.pdf",
+      "new": "pairs/pdf-29-scanned-page-turned/new.pdf",
+      "expected": "pairs/pdf-29-scanned-page-turned/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-30-scanned-pages-added",
+      "category": "PDF",
+      "specRow": "Page added to a scan",
+      "kind": "find-it",
+      "old": "pairs/pdf-30-scanned-pages-added/old.pdf",
+      "new": "pairs/pdf-30-scanned-pages-added/new.pdf",
+      "expected": "pairs/pdf-30-scanned-pages-added/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "pdf-31-scanned-noise-only",
+      "category": "PDF",
+      "specRow": "Noisy scan, nothing changed",
+      "kind": "leave-alone",
+      "old": "pairs/pdf-31-scanned-noise-only/old.pdf",
+      "new": "pairs/pdf-31-scanned-noise-only/new.pdf",
+      "expected": "pairs/pdf-31-scanned-noise-only/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "pdf-32-scan-with-text-layer",
+      "category": "PDF",
+      "specRow": "Scan with a hidden text layer",
+      "kind": "find-it",
+      "old": "pairs/pdf-32-scan-with-text-layer/old.pdf",
+      "new": "pairs/pdf-32-scan-with-text-layer/new.pdf",
+      "expected": "pairs/pdf-32-scan-with-text-layer/expected.json",
       "changeCount": 1
     }
   ]

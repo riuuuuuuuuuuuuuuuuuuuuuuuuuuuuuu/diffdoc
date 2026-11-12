@@ -1,0 +1,46 @@
+{
+  "id": "pdf-32-scan-with-text-layer",
+  "category": "PDF",
+  "specRow": "Scan with a hidden text layer",
+  "tests": "OCR",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 372257
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 372258
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "Water to the east side of the village will be switched off on Tuesday morning while a broken main is replaced.",
+      "newValue": "Water to the east side of the village will be switched off on Thursday morning while a broken main is replaced.",
+      "wordsRemoved": [
+        "Tuesday"
+      ],
+      "wordsAdded": [
+        "Thursday"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Both files are scans of the same page with a hidden text layer under the picture. One word of the text layer changed; the picture is the same in both files. The page has text of its own, so it is not read again, the words are not doubled, and the change carries no \"Read from a scan\" marker (plan decision 10)."
+  ],
+  "decisions": []
+}
