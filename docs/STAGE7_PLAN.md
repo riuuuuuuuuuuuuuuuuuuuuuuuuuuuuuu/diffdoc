@@ -1,10 +1,19 @@
 # Stage 7 plan: read scanned pages (OCR)
 
-**State (2026-11-10): Part B is built on branch `claude/s7-part-b`, waiting
-for sign-off; the report is `review-shots/s7b.md`.** The plan was written on
-branch `claude/s7-plan` from master (`f3ddc5d`). The owner answered the
-design questions on 2026-11-10; the answers are section 6, and the report of
-the plan is `review-shots/s7-plan.md`.
+**State (2026-11-13): Part C is built on branch `claude/s7-part-c` and Part D
+step D0 (the measurement and the owner's answers) is written down here; Part D
+itself is not built yet.** Part B is built on branch `claude/s7-part-b` and
+accepted (`7d5d692`); the report is `review-shots/s7b.md`. The plan was
+written on branch `claude/s7-plan` from master (`f3ddc5d`). The owner
+answered the design questions on 2026-11-10; the answers are section 6, and
+the report of the plan is `review-shots/s7-plan.md`.
+
+Part D step D0 measured every word the engine reads from the seven scanned
+pairs (`review-shots/s7d-words.md`) and the owner decided the rules on
+2026-11-13 (decisions 15 to 21 and the Part D section). The one thing still
+open is `pdf-31`: with the decided rules it gives one card (the four words
+the new side did not read), marked "Unsure", where its `expected.json` says
+nothing changed.
 
 Part B measured the reading in the browser: it runs under our own policy, in
 Chromium and in Firefox, and the numbers are in the report. Two numbers go
@@ -409,59 +418,133 @@ new pairs are made and scored, and every scored pair in the repository is at
 
 **Goal:** OCR-4 and OCR-5.
 
-- **A word dropped on one side only is never a plain change.** A word read
-  under 40% confidence is dropped from that side's text (it is noise, not a
-  word). The other side still has it, so the text comparer sees a word
-  missing. **That must never give a plain Text removed or Text added:** any
-  change that touches a dropped word is marked **"Unsure"**, so the user knows
-  the reader dropped something there.
-- Words under 70% are kept, so the text lines up, and any change that touches
-  one carries "Unsure" as well.
-- **40 and 70 are starting values.** They are tuned in this part on
-  `pdf-10`, `pdf-27` and `pdf-31` (the two noisy scans and the low-confidence
-  scan), and **the final values go into the SPEC decision**, so they are
-  written down and can be raised after real testing.
-- "Read from a scan" on every change that came from a reading.
-- **The look-alike rule** (the owner's answer, 2026-11-10): when both sides
-  of a word difference were read from a scan, a difference made only of
-  characters that a reader commonly confuses is **not** a change. The list:
-  `O`/`0`, `l`/`1`/`I`, `S`/`5`, `B`/`8`, `rn`/`m`, `cl`/`d`, and a missing or
-  an extra dot or comma. Every other difference is a card, marked "Read from a
-  scan", and "Unsure" when it is a one-letter difference or the word is below
-  70% confidence. A changed digit that is not a look-alike (1500 to 1600) is
-  always reported. Digital text compares exactly as before: the rule applies
-  only when both sides were read from a scan.
-- The list is recorded in the SPEC (a Stage 7 decision) so it can be tuned
-  on `pdf-10` and `pdf-31`.
-- **The pages of two scans are paired by their read text, not by their
-  picture.** The engine pairs the pages of two PDFs by the picture fingerprint
-  of each page (Stage 6 decision 132), and a page with no text of its own has
-  no text for a key: **two scans of the same page have two fingerprints**, so
-  the pages of a pair of scans do not pair and the changes on them are not
-  found (`pdf-30`: the text change on page 2 and the added page 4 are both
-  missed). A scanned page is therefore paired by **the text read from it**,
-  and the read text becomes the page's key. The gap was found in Stage 7 Part
-  C, step C3b, when `pdf-30` was made honest: every page in both files is now
-  its own scan, with its own noise, speckles, skew and blur, like a rescan of
-  the paper.
+**Step D0 (done, 2026-11-13): the measurement.** Every word the engine reads
+from every scanned page of `pdf-09`, `pdf-10`, `pdf-11`, `pdf-27`, `pdf-29`,
+`pdf-30` and `pdf-31`, old side and new side, with its confidence, its box in
+pixels at 300 dpi, the height of the tallest real word of its line and
+whether it has a letter or a digit, marked **REAL** (a word printed on the
+page) or **SPECK** (not printed). The report is `review-shots/s7d-words.md`.
+The 17 pages read the right way up give **689 real words and 30 specks**:
 
-**Files touched:** `compare/words.ts` (the rule and the dropped word), `model/change.ts`
-(the markers), `compare/text.ts` (the markers on the cards), `compare/pages.ts`
-(the pages of two scans are paired by their read text), `docs/SPEC.md` (the
-final cut-offs and the look-alike list).
+| Measure | Real words | Specks |
+| --- | --- | --- |
+| Confidence % | 0 to 97 | 0 to 96 (ten of the thirty are at 70 % or above) |
+| Box width px | 15 to 707 | 1 to 107 |
+| Box height px | 23 to 94 | 2 to 68 |
+| With a letter or a digit | 689 of 689 | 3 of 30 |
+
+The smallest real word is 23 px high and 15 px wide (`a`); the biggest speck
+that is not a smear is 2 x 2 px. The three specks that are not tiny are a
+blot smear read as `hee` (4 %, 107 x 56 px), a dash read as `-` (0 %, 44 x 68
+px) and a smear read as `a` (96 %, 24 x 30 px). A confidence alone cannot
+tell a speck from a word; a size can.
+
+**The rules the owner decided on 2026-11-13** (each one measured, with the
+numbers in `review-shots/s7d-words.md`):
+
+1. **A speck** is a word that is **not printed** on the page. A word is a
+   speck **only when all three are true**: its box is **under 8 px high** and
+   **under 8 px wide** (at 300 dpi), and it has **no letter or digit**. A
+   word with a letter or a digit is never dropped as a speck, and a wide mark
+   (a dash, a minus sign) is never dropped as a speck. Measured: 26 of the
+   30 specks of the seven pairs are caught and **no real word is dropped**.
+2. **The drop.** A word read **under 40 %** confidence is dropped from the
+   text, **but only after the words are grouped into lines and paragraphs**:
+   it keeps its place in the layout (so it can never split a paragraph) and
+   is left out of the text that is compared. A word under **70 %** is kept,
+   and any change that touches it carries **"Unsure"**; so does any change
+   that touches a place where a word was dropped, on either side. A word that
+   one side read and the other did not is **a change, marked "Unsure"** (plan
+   decision 3 stands).
+3. **The letters rule.** Two paragraphs (or the words inside a change) whose
+   letters are the same and only the spaces differ are the same. **Only when
+   at least one of the two sides was read from a scan**: digital text against
+   digital text compares exactly as today, and a real "note book" against
+   "notebook" is still reported there.
+4. **A paragraph one side splits.** One paragraph is also compared with
+   itself and the next one joined, when the letters of the two joined are
+   exactly the letters of the one. The same limit as the letters rule.
+5. **The look-alike list.** `O`/`0`, `l`/`1`/`I`, `S`/`5`, `B`/`8`, and a
+   missing or an extra dot or comma. **A dot or a comma between two digits is
+   never a look-alike** (1.50 against 150, or 1,500 against 1500, is always
+   reported) and **a change from one digit to another digit is never
+   hidden**. `rn`/`m` and `cl`/`d` are off the list: they are real word pairs
+   (morning, cold against cord). The rule applies only when both sides were
+   read from a scan.
+6. **The pages of two scans are paired by their read text, not by their
+   picture** (the gap found in Stage 7 Part C, step C3b: two scans of one
+   page have two fingerprints, so `pdf-30`'s pages do not pair and its text
+   change and its added page are both missed). The owner's rules:
+   - only for scanned pages; digital pages are paired exactly as today;
+   - the pages are paired **in order** (an alignment, like paragraphs), so a
+     page added or removed in the middle does not shift the rest;
+   - two pages pair only when they **share at least half of their words**
+     (measured on `pdf-30`: the right pairs score 0.90 to 1.00 on shared
+     words, the wrong pairs 0.10 to 0.40);
+   - a scanned page with almost no text (under 10 words, a photo or a blank
+     page) is paired by its place in that order, not by its text;
+   - when two pages tie (a form whose pages are almost the same), the one in
+     the same order wins.
+7. **A turned page** is read as it lies; if the **median confidence of its
+   words is under 70 %**, it is read again in the other three orientations
+   and the reading with the highest median wins. Measured: the sixteen pages
+   read the right way up have a median of 95 or 96, the turned page of
+   `pdf-29` has 47 and its three other readings 40 to 43. The page's own
+   `/Rotate` is applied before reading, as today.
+8. "Read from a scan" on every change that came from a reading.
+
+**The measured result of these rules** (step D0, the rules applied to the
+words the engine reads, the engine then doing the layout, the pairing and the
+comparison as usual, the cards scored with the eval's own scoring):
+
+| Pair | Cards | Result |
+| --- | --- | --- |
+| `pdf-09` | 1 (the right change) | 0 missed, 0 false alarms |
+| `pdf-10` | 0 | 0 / 0 |
+| `pdf-11` | 1 (the right change) | 0 / 0 |
+| `pdf-27` | 1 (the right change, with "Unsure") | 0 / 0 once the marker is on |
+| `pdf-29` | 0 until the page is read in the best of the four orientations, then the right change | 0 / 0 with rule 7 |
+| `pdf-30` | 2 (the right text change on page 2 and the added page 4) | 0 / 0 |
+| `pdf-31` | **1**: the four words the new side did not read, marked "Unsure" | **0 missed, 1 false alarm** |
+
+**`pdf-31` is the one thing left.** The new side of `pdf-31` did not read
+"broken main is replaced." at all (the old side read it at 59 to 96 %), so
+the text comparer sees four words missing, and by decision 3 of the plan
+(e2, 2026-11-13) that is a change, marked "Unsure". The answer key's
+`pdf-31` expects nothing changed, so the pair is at 0 missed and 1 false
+alarm until the owner says what should happen: the card is accepted (the
+`expected.json` of `pdf-31` changes) or the change is not reported (a word
+one side read and the other did not is not a change when that side was unsure
+on that line; the new side's line ends in a 0 % speck exactly where the
+words are missing).
+
+**Files touched:** `compare/words.ts` (the look-alike rule and the letters
+rule), `model/change.ts` (the markers), `compare/text.ts` (the markers on the
+cards and the dropped word), `compare/pages.ts` (the pages of two scans are
+paired by their read text), `readers/pdf/ocr.ts` (the speck rule, the drop
+after the layout, the four orientations), `readers/pdf/layout.ts` (the size
+of a scanned page, if the joined-paragraph rule needs it),
+`docs/SPEC.md` (the final cut-offs, the look-alike list, the speck rule, the
+page pairing and the measured numbers).
 
 **Tests:** the look-alike pairs are a unit test, one for each pair on the
-list; a test that digital text is not affected; **a unit test that a word
-dropped under the cut-off on one side only gives a change marked "Unsure" and
-never a plain Text removed or Text added**; `pdf-09`, `pdf-10`, `pdf-27`,
-`pdf-30` and `pdf-31` at 0 / 0.
+list, and one for the digits that are never hidden; a test that digital text
+is not affected by the letters rule or the joined-paragraph rule; **a unit
+test that a word dropped under the cut-off on one side only gives a change
+marked "Unsure" and never a plain Text removed or Text added**; a test that
+a dropped word keeps its place in the layout and never splits a paragraph; a
+test that a speck is a speck (a word with a letter or a digit is never
+dropped as one); `pdf-09`, `pdf-10`, `pdf-11`, `pdf-27`, `pdf-29`, `pdf-30`
+and `pdf-31` at 0 / 0.
 
 **Done when:** the two scans of `pdf-10` give no changes, `pdf-09` gives one
 Text changed with "Read from a scan", `pdf-11` gives one Text changed with
 the digital side and the scan side compared, `pdf-27`'s change is marked
-"Unsure", `pdf-30`'s pages are paired by their read text, so its text change
-and its added page are found, and the tuned cut-offs and the look-alike list
-are in the SPEC decision.
+"Unsure", `pdf-29`'s page is read in the orientation that reads best, so its
+change is found, `pdf-30`'s pages are paired by their read text, so its text
+change and its added page are found, `pdf-31` gives nothing (or the owner has
+decided what its one card means), and the tuned cut-offs, the speck rule, the
+look-alike list and the measured numbers are in the SPEC decision.
 
 **Model: MiniMax M3.1 Flash.**
 
@@ -647,10 +730,76 @@ here.
     and stops `npm run eval` from reading the scans (`review-shots/s7b.md`).
     The browser is not affected: it never loads that package.
 
+15. **Approved by the owner (2026-11-13, Part D step D0).** The
+    **speck rule**: a word is a speck (a mark of the scan, not a word) only
+    when **all three** are true: its box is **under 8 px high** and **under
+    8 px wide** at 300 dpi, and it has **no letter or digit**. A word with a
+    letter or a digit is never dropped as a speck, and a wide mark (a dash, a
+    minus sign) is never dropped as one. Measured on the seven pairs
+    (`review-shots/s7d-words.md`): 26 of the 30 specks are caught and none of
+    the 689 real words is dropped; the smallest real word is 23 px high and
+    15 px wide, the biggest speck that is not a smear is 2 x 2 px; the specks
+    are read with 0 to 96 % confidence and the real words with 0 to 97 %, so a
+    confidence alone cannot tell them apart. The numbers go into the SPEC.
+
+16. **Approved by the owner (2026-11-13).** The **cut-offs stay at 40 % and
+    70 %**, with one change: a word read under 40 % is dropped **after** the
+    words are grouped into lines and paragraphs. It keeps its place in the
+    layout, so it can never split a paragraph, and it is left out of the text
+    that is compared. Any change that touches a word under 70 %, or a place
+    where a word was dropped on either side, is marked **"Unsure"**. A word
+    that one side read and the other did not is **a change, marked "Unsure"**
+    (plan decision 3 stands).
+
+17. **Approved by the owner (2026-11-13).** The **letters rule**: two
+    paragraphs (or the words inside a change) whose letters are the same and
+    only the spaces differ are the same. **Only when at least one of the two
+    sides was read from a scan**: digital text against digital text compares
+    exactly as today. The known limit is recorded in the SPEC and in section 7
+    of this plan: *in scanned text, a change of spacing only is not reported*.
+
+18. **Approved by the owner (2026-11-13).** A **paragraph one side splits**
+    and the other does not is the same paragraph: one paragraph is also
+    compared with itself and the next one joined, when the letters of the two
+    joined are exactly the letters of the one. The same limit as the letters
+    rule (a scanned side). The known limit is recorded in the SPEC and in
+    section 7: *in scanned text, a paragraph split or joined without any other
+    change is not reported*. The cause, measured on `pdf-30` page 1: the
+    layout works out the size of a scanned page differently on the two sides
+    (12.24 pt against 9.12 pt) because one tall word box changes it, and the
+    thresholds of the layout scale with that size.
+
+19. **Approved by the owner (2026-11-13).** The **look-alike list** is cut to
+    single characters: `O`/`0`, `l`/`1`/`I`, `S`/`5`, `B`/`8`, and a missing
+    or an extra dot or comma. `rn`/`m` and `cl`/`d` are off the list (they
+    are real word pairs). **A dot or a comma between two digits is never a
+    look-alike** (1.50 against 150, or 1,500 against 1500, is always
+    reported) and **a change from one digit to another digit is never
+    hidden**. The final list goes into the SPEC.
+
+20. **Approved by the owner (2026-11-13).** The **pages of two scans are
+    paired by their read text**, not by their picture fingerprint, with these
+    rules: only for scanned pages (digital pages are paired exactly as
+    today); the pages are paired **in order** (an alignment, like
+    paragraphs), so a page added or removed in the middle does not shift the
+    rest; two pages pair only when they **share at least half of their
+    words** (measured on `pdf-30`: the right pairs score 0.90 to 1.00, the
+    wrong pairs 0.10 to 0.40); a scanned page with under 10 words is paired
+    by its place in that order, not by its text; when two pages tie, the one
+    in the same order wins. The measured scores go into the SPEC.
+
+21. **Approved by the owner (2026-11-13).** A **turned page** is read as it
+    lies, and if the **median confidence of its words is under 70 %** it is
+    read again in the other three orientations; the reading with the highest
+    median wins. Measured: the sixteen pages read the right way up have a
+    median of 95 or 96, the turned page of `pdf-29` has 47 and its three
+    other readings 40 to 43. The page's own `/Rotate` is applied before
+    reading, as today. The measured numbers go into the SPEC.
+
 **To be recorded as SPEC Stage 7 decisions** (numbered on from 154): the
-engine and its licence, the detection rule, the confidence cut-offs, the
-look-alike list, the limit and its refusal message, the progress line, the
-removal of the temporary notice, the markers on the cards, and the policy
+engine and its licence, the detection rule, the confidence cut-offs,
+the look-alike list, the limit and its refusal message, the progress line,
+the removal of the temporary notice, the markers on the cards, and the policy
 change.
 
 ---
@@ -670,12 +819,21 @@ change.
 - Handwriting is not read (SPEC section 9).
 - The reading is only as good as the scan: a bad photocopy reads badly, and
   the changes it makes are marked "Unsure" or dropped.
-- The look-alike rule (decision 12) hides a difference made only of letters
-  that look alike, when both sides came from a scan. A real change between two
-  such letters is not reported.
+- The look-alike rule (decision 12, cut down by decision 19) hides a
+  difference made only of letters that look alike, when both sides came from a
+  scan. A real change between two such letters is not reported. A digit
+  against another digit is never hidden, and a dot or a comma between two
+  digits is never a look-alike.
+- In scanned text, **a change of spacing only is not reported** (decision 17):
+  two paragraphs whose letters are the same and only the spaces differ are
+  the same. Digital text is not affected.
+- In scanned text, **a paragraph split or joined without any other change is
+  not reported** (decision 18). Digital text is not affected.
 - A word the reader dropped (under the cut-off) is not a change of its own:
   the change it makes is marked "Unsure" instead of being a plain Text added
   or Text removed.
+- A word that one side read and the other did not is a change, marked
+  "Unsure" (decision 16): the reader may simply have missed it.
 - A file with more than 50 scanned pages is refused, not compared.
 - The engine and the English model (about 15 MB) are downloaded from our own
   site the first time a scanned page is read, and kept by the browser for
