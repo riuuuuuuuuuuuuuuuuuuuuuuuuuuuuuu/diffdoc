@@ -3,7 +3,7 @@
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { MESSAGES, checkFiles, detectFormat, readFile, type InputFile, type PagesProgress, type Refusal } from '@diffdoc/engine';
 import { comparer, formatSize } from './comparer.ts';
-import { PAGE_SHARE, WORD_PICTURES_FROM, WORD_PICTURES_SHARE, pagesFraction, type PagesSeen } from './pageProgress.ts';
+import { WORD_PICTURES_FROM, WORD_PICTURES_SHARE, comparisonFraction, pagesFraction, scansFraction, type PagesSeen } from './pageProgress.ts';
 import type { Shown } from './Result.tsx';
 import { CloseIcon, FileIcon, ImageIcon, PenIcon, ShieldIcon, SwapIcon, UploadIcon } from './icons.tsx';
 
@@ -43,8 +43,13 @@ export interface Stopped { readonly message: string; readonly file?: Side | 'bot
 type Phase =
   | { readonly kind: 'idle' }
   | { readonly kind: 'reading' }
-  /** `reading`: while a PDF pair's pages are read, MESSAGES.readingPage; during a Word pair's picture step, MESSAGES.comparingPictures. */
-  | { readonly kind: 'comparing'; readonly fraction: number; readonly reading?: string }
+  /**
+   * `reading`: while a PDF pair's pages are read, MESSAGES.readingPage; while the scanned pages are
+   * read, MESSAGES.readingScans; during a Word pair's picture step, MESSAGES.comparingPictures.
+   * `scans`: the scanned pages that are being read (Stage 7 Part E, decision 14): how many there are,
+   * so the site can say how long the reading may take.
+   */
+  | { readonly kind: 'comparing'; readonly fraction: number; readonly reading?: string; readonly scans?: { readonly pages: number } }
   /** Every message shown here is an engine MESSAGES string, word for word. */
   | { readonly kind: 'stopped'; readonly message: string; readonly file?: Side | 'both' };
 
@@ -151,22 +156,31 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
    * page N of M"), then the text is compared. The bar gives the page reading PAGE_SHARE of its length. When pages
    * must be drawn as pictures (Part E, decision 145), the result so far is shown first, with its picture progress
    * (`shown.pending`), and the whole result replaces it. `early.current` is the result so far on screen.
+   *
+   * The scanned pages are read in a step of their own (Stage 7 Part E, decision 14): the worker says how many
+   * there are before the first one is read, so the site can say how long the reading may take, and then counts
+   * the pages ("Reading pages: N of M").
    */
   const comparePdf = (oldFile: Chosen, newFile: Chosen, early: { current: Shown | undefined }) => {
     const seen: PagesSeen = {};
     const onPages = ({ file, page, pages: of }: PagesProgress) => {
       seen[file] = { page, pages: of };
       setPhase((p) => (p.kind === 'comparing'
-        ? { kind: 'comparing', fraction: pagesFraction(seen, p.fraction), reading: MESSAGES.readingPage(page, of, file) } : p));
+        ? { ...p, fraction: pagesFraction(seen, p.fraction), reading: MESSAGES.readingPage(page, of, file) } : p));
     };
     const showSoFar = (next: Shown) => {
       onResult(next, early.current);
       early.current = next;
     };
     return comparer.compare({ name: oldFile.input.name, blob: oldFile.file }, { name: newFile.input.name, blob: newFile.file }, {},
-      (fraction) => setPhase((p) => (p.kind === 'comparing' ? { kind: 'comparing', fraction: PAGE_SHARE + (1 - PAGE_SHARE) * fraction } : p)),
+      (fraction) => setPhase((p) => (p.kind === 'comparing'
+        ? { kind: 'comparing', fraction: comparisonFraction(fraction, p.scans !== undefined), ...(p.scans ? { scans: p.scans } : {}) } : p)),
       {
         assetBase: PDFJS_ASSETS, onPages,
+        // The reading of the scanned pages (decision 14): the number of them first, then the count.
+        onScans: ({ pages }) => setPhase((p) => (p.kind === 'comparing' ? { ...p, scans: { pages } } : p)),
+        onScanProgress: ({ done, pages }) => setPhase((p) => (p.kind === 'comparing'
+          ? { ...p, fraction: scansFraction(done, pages), reading: MESSAGES.readingScans(done, pages) } : p)),
         onEarly: (result, pending) => showSoFar({ ...result, pending }),
         onPictures: (pending) => { if (early.current) showSoFar({ ...early.current, pending }); },
       });
@@ -261,6 +275,8 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
 
       {phase.kind === 'comparing' ? (
         <div className="progress">
+          {/* Stage 7 Part E, decision 14: how long the reading of the scanned pages may take, said before it starts. */}
+          {phase.scans && <p className="progress__notice" role="status">{MESSAGES.readingMayTake(phase.scans.pages)}</p>}
           <div className="progress__row">
             <span id="progress-label">{phase.reading ?? 'Comparing your files…'}</span>
             <span aria-hidden="true">{Math.round(phase.fraction * 100)}%</span>

@@ -57,6 +57,12 @@ export interface OcrEngine {
   close(): Promise<void>;
 }
 
+/**
+ * Reads a picture of a scanned page (Stage 7 Part C2b): the pool's one engine, which reads one
+ * page at a time. In a page worker it is the way to ask the pool to read the picture.
+ */
+export type ReadScan = (grey: GreyImage) => Promise<OcrReading[]>;
+
 /** A length in pixels at `dpi` as points (1/72 inch): x 72 / dpi. */
 export function pxToPt(px: number, dpi: number): number {
   return (px * 72) / dpi;

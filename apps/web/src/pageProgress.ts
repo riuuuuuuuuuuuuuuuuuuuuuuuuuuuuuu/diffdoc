@@ -5,6 +5,30 @@ import type { PagesProgress } from '@diffdoc/engine';
 /** The share of the progress bar for reading a PDF pair's pages; the text comparison takes the rest. */
 export const PAGE_SHARE = 0.8;
 
+/**
+ * The share of the progress bar for reading the scanned pages (Stage 7 Part E, decision 14): the
+ * pages of the pair take PAGE_SHARE, the reading of the scanned pages takes this, and the text
+ * comparison takes the rest.
+ */
+export const SCAN_SHARE = 0.1;
+
+/**
+ * The bar's fraction while the scanned pages are read: the pages are read, so the bar is at
+ * PAGE_SHARE, and the reading takes its own share of what is left.
+ */
+export function scansFraction(done: number, pages: number): number {
+  return PAGE_SHARE + SCAN_SHARE * (pages > 0 ? done / pages : 0);
+}
+
+/**
+ * The bar's fraction while the text is compared: after the pages, and after the reading of the
+ * scanned pages when there were any.
+ */
+export function comparisonFraction(fraction: number, withScans: boolean): number {
+  const from = withScans ? PAGE_SHARE + SCAN_SHARE : PAGE_SHARE;
+  return from + (1 - from) * fraction;
+}
+
 /** The last progress of each file, once its first message has come. */
 export type PagesSeen = Partial<Record<PagesProgress['file'], { readonly page: number; readonly pages: number }>>;
 

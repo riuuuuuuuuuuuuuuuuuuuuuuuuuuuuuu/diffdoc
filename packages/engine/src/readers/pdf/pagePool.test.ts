@@ -288,6 +288,29 @@ test('a page with no text of its own is read by the pool\'s one engine, one page
   }
 });
 
+test('the number of scanned pages is known before the first one is read (Stage 7 Part E, decision 14)', async () => {
+  const file = new Blob([fixture('textless')]);
+  const order: string[] = [];
+  let planned = 0;
+  const engine = {
+    read: async () => {
+      order.push('read');
+      return [{ text: 'Notice', confidence0to100: 95, bboxPx: { x0: 10, y0: 20, x1: 90, y1: 50 } }];
+    },
+    close: async () => {},
+  };
+  const result = await readPairPages(file, file, {
+    createPort: (readScan) => inThreadPort(env, readScan), workers: 2, ocr: engine,
+    onScans: ({ pages }) => { order.push(`scans ${pages}`); planned = pages; },
+    onScanProgress: ({ done, pages }) => order.push(`progress ${done} of ${pages}`),
+  });
+  assert.equal(planned, 2, 'both pages of the pair are scanned');
+  assert.equal(order[0], 'scans 2', 'the number of scanned pages is said before the first reading');
+  assert.ok(order.indexOf('scans 2') < order.indexOf('read'), 'the reading comes after the count');
+  assert.ok(order.includes('progress 1 of 2') && order.includes('progress 2 of 2'), 'the pages are counted');
+  assert.ok(result.old[0]!.scannedItems, 'the words are on the page');
+});
+
 test('without an engine a page with no text of its own is left alone, as it always was', async () => {
   const file = new Blob([fixture('textless')]);
   const result = await readPairPages(file, file, { createPort: (readScan) => inThreadPort(env, readScan), workers: 1 });

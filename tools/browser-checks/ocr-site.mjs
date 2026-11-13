@@ -7,15 +7,16 @@
 // - the summary counts them;
 // - the quiet notices are the ones the answer key expects (the scan notice, and never the temporary
 //   "some pages have no text" notice, which is gone now the pages are read);
+// - the markers of the cards ("Read from a scan", "Unsure") are shown as words, in the change list
+//   and in the views, and a card marked "Unsure" says why (Stage 7 Part E, decision 14);
+// - the site says how long the reading of the scanned pages may take, before it starts, and counts
+//   the pages it reads ("Reading pages: N of M");
 // - the OCR engine's files come from our own site: a digital PDF pair asks for no /tesseract/ file at
 //   all, and a scanned pair asks only for ours;
 // - no request leaves our origin, there is no policy violation, and no console or page error;
 // - Cancel during a scan stops the comparison;
-// - the time to the result and the renderer's peak memory (pdf-09 and pdf-30).
-//
-// The markers on the cards ("Read from a scan", "Unsure") are not on the screen yet: Part E of the
-// plan shows them. The scan notice stands in for the first of them: it is there only when a page was
-// read from a scan.
+// - the time to the result and the renderer's peak memory (pdf-09 and pdf-30);
+// - the same at 390 px (no sideways scroll) and in dark mode.
 //
 // Usage:
 //   npm run build && node tools/browser-checks/ocr-site.mjs
@@ -30,7 +31,7 @@ import { preview } from 'vite';
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const [v] = args.splice(i, 2).slice(1); return v; };
 const dist = resolve(option('--dist', 'apps/web/dist'));
-const out = resolve(option('--out', 'review-shots/s7c2b'));
+const out = resolve(option('--out', 'review-shots/s7e'));
 const only = option('--only', undefined);
 if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
 const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
@@ -55,6 +56,34 @@ const DIGITAL = 'pdf-01-text-edited';
  * decision 10), so nothing of the OCR engine is fetched for that pair.
  */
 const READ = new Set(SCANNED.filter((id) => id !== 'pdf-32-scan-with-text-layer'));
+/**
+ * The scanned pages of each pair: the pages of the two files that have no text of their own, so
+ * they are read from a picture of themselves. It is the number the site says the reading will take
+ * (Stage 7 Part E, decision 14), and the M of "Reading pages: N of M".
+ */
+const SCANNED_PAGES = {
+  'pdf-09-scanned-text-edited': 2,
+  'pdf-10-scanned-unchanged': 2,
+  'pdf-11-scanned-vs-digital': 1,
+  'pdf-27-low-confidence': 2,
+  'pdf-29-scanned-page-turned': 2,
+  'pdf-30-scanned-pages-added': 7,
+  'pdf-32-scan-with-text-layer': 0,
+};
+/**
+ * What the site says before the reading starts, for each pair: the number of scanned pages and
+ * the measured 13.5 s a page (SPEC decision 156), rounded up to whole minutes.
+ */
+const TIME_NOTICE = {
+  'pdf-09-scanned-text-edited': 'Reading 2 scanned pages may take about 1 minute.',
+  'pdf-10-scanned-unchanged': 'Reading 2 scanned pages may take about 1 minute.',
+  'pdf-11-scanned-vs-digital': 'Reading 1 scanned page may take about 1 minute.',
+  'pdf-27-low-confidence': 'Reading 2 scanned pages may take about 1 minute.',
+  'pdf-29-scanned-page-turned': 'Reading 2 scanned pages may take about 1 minute.',
+  'pdf-30-scanned-pages-added': 'Reading 7 scanned pages may take about 2 minutes.',
+};
+/** The reason a card marked "Unsure" gives (SPEC decision 155 (b)). */
+const UNSURE_REASON = 'This part of the scan was hard to read.';
 /** The pairs whose time to the result and peak memory are reported. */
 const MEASURED = ['pdf-09-scanned-text-edited', 'pdf-30-scanned-pages-added'];
 
@@ -85,9 +114,9 @@ function rendererMiB() {
 const expected = (id) => JSON.parse(readFileSync(join(pairs, id, 'expected.json'), 'utf8'));
 
 /** Open the site with two files chosen. `compare` clicks Compare Files. */
-async function open(browser, id) {
+async function open(browser, id, { phone = false, dark = false } = {}) {
   const dir = join(pairs, id);
-  const context = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+  const context = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1400, height: 1000 }, colorScheme: dark ? 'dark' : 'light' });
   const page = await context.newPage();
   const errors = [], outside = [], requests = [], dialogs = [];
   /** Set when the OCR engine's files are asked for: the reading has started. */
@@ -103,18 +132,42 @@ async function open(browser, id) {
   });
   await page.addInitScript(() => { window.__v = []; document.addEventListener('securitypolicyviolation', (e) => window.__v.push(`${e.violatedDirective} ${e.blockedURI}`)); });
   await page.goto(origin + '/');
+  // What the progress area said while the comparison ran (Stage 7 Part E, decision 14): the time the
+  // reading may take, and the line that counts the pages.
+  await page.evaluate(() => {
+    window.__seen = { notice: [], line: [], noticeAt: 0 };
+    const read = () => {
+      const notice = document.querySelector('.progress__notice')?.textContent?.trim();
+      if (notice && !window.__seen.notice.includes(notice)) {
+        window.__seen.notice.push(notice);
+        window.__seen.noticeAt = Date.now();
+      }
+      const line = document.getElementById('progress-label')?.textContent?.trim();
+      if (line && !window.__seen.line.includes(line)) window.__seen.line.push(line);
+    };
+    new MutationObserver(read).observe(document.body, { childList: true, subtree: true, characterData: true });
+    read();
+  });
   const inputs = page.locator('input[type=file]');
   await inputs.nth(0).setInputFiles(join(dir, 'old.pdf'));
   await inputs.nth(1).setInputFiles(join(dir, 'new.pdf'));
   return { context, page, errors, outside, requests, dialogs, ocrStarted: () => started };
 }
 
-/** The cards of the change list: their label and where they are. */
+/** The cards of the change list: their label, where they are, and their markers. */
 async function listCards(page) {
   return page.locator('.changes__list > li').evaluateAll((list) => list.map((li) => ({
     label: li.querySelector('.change__label')?.textContent?.trim() ?? '',
     where: li.querySelector('.change__where')?.textContent?.trim() ?? '',
+    markers: Array.from(li.querySelectorAll('.change__markers .marker')).map((m) => m.textContent?.trim() ?? ''),
+    reason: li.querySelector('.change__reason')?.textContent?.trim() ?? '',
   })));
+}
+
+/** The markers the views show on the paragraphs (the words, without the order). */
+async function viewMarkers(page) {
+  const words = await page.locator('.para__text .marker').allTextContents();
+  return [...new Set(words.map((w) => w.trim()))].sort();
 }
 
 /** The summary line and the notices of the result. */
@@ -138,6 +191,11 @@ try {
     const sampler = setInterval(() => { peak = Math.max(peak, rendererMiB()); }, 200);
     const started = Date.now();
     await page.getByRole('button', { name: 'Compare Files' }).click();
+    if (SCANNED_PAGES[id] > 0) {
+      // The reading as the user sees it: the time it may take, and the line that counts the pages.
+      await page.waitForFunction(() => document.getElementById('progress-label')?.textContent?.startsWith('Reading pages:'), undefined, { timeout: 300000 }).catch(() => {});
+      if (await page.locator('.progress__notice').count()) await page.screenshot({ path: join(out, 'progress.png') });
+    }
     await page.waitForSelector('main.results', { timeout: 900000 });
     const shown = Date.now() - started;
     clearInterval(sampler);
@@ -147,6 +205,37 @@ try {
     const wanted = (exp.changes ?? []).map((c) => `${c.label} ${c.location}`).sort();
     check(JSON.stringify(got) === JSON.stringify(wanted),
       `${id}: the change list is ${JSON.stringify(got)}${JSON.stringify(got) === JSON.stringify(wanted) ? '' : `, expected ${JSON.stringify(wanted)}`}`);
+    // The markers of the cards (Stage 7 Part E, decision 14): the words the answer key expects.
+    const gotMarkers = cards.map((c) => `${c.label} ${c.where.split(' → ').pop()}: ${c.markers.join(', ') || 'none'}`).sort();
+    const wantedMarkers = (exp.changes ?? []).map((c) => `${c.label} ${c.location}: ${(c.markers ?? []).join(', ') || 'none'}`).sort();
+    check(JSON.stringify(gotMarkers) === JSON.stringify(wantedMarkers),
+      `${id}: the markers are ${JSON.stringify(gotMarkers)}${JSON.stringify(gotMarkers) === JSON.stringify(wantedMarkers) ? '' : `, expected ${JSON.stringify(wantedMarkers)}`}`);
+    // A card marked "Unsure" says why, in one short line; a card that is not marked does not.
+    const unsure = cards.filter((c) => c.markers.includes('Unsure'));
+    check(unsure.every((c) => c.reason === UNSURE_REASON), `${id}: every "Unsure" card says why (${unsure.map((c) => c.reason).join(' | ')})`);
+    check(cards.filter((c) => !c.markers.includes('Unsure')).every((c) => !c.reason), `${id}: no other card says why`);
+    // The views show the same markers on the paragraphs the cards are about.
+    const wantedWords = [...new Set((exp.changes ?? []).flatMap((c) => c.markers ?? []))].sort();
+    const sideWords = await viewMarkers(page);
+    check(JSON.stringify(sideWords) === JSON.stringify(wantedWords), `${id}: the markers in Side by Side are ${JSON.stringify(sideWords)}, expected ${JSON.stringify(wantedWords)}`);
+    const tabs = (await page.getByRole('tab').allTextContents()).map((t) => t.trim());
+    if (tabs.includes('Redline')) {
+      await page.getByRole('tab', { name: 'Redline' }).click();
+      const redlineWords = await viewMarkers(page);
+      check(JSON.stringify(redlineWords) === JSON.stringify(wantedWords), `${id}: the markers in Redline are ${JSON.stringify(redlineWords)}, expected ${JSON.stringify(wantedWords)}`);
+      await page.getByRole('tab', { name: 'Side by Side' }).click();
+    }
+    // What the progress area said while the pages were read (decision 14).
+    const seen = await page.evaluate(() => window.__seen);
+    const pages = SCANNED_PAGES[id];
+    if (pages > 0) {
+      check(seen.notice.includes(TIME_NOTICE[id]), `${id}: the site said "${seen.notice.join(' | ') || 'nothing about the time'}" (expected "${TIME_NOTICE[id]}")`);
+      const counted = seen.line.filter((l) => l.startsWith('Reading pages:'));
+      check(counted.length > 0 && counted.at(-1) === `Reading pages: ${pages} of ${pages}`,
+        `${id}: the progress line counted the pages: "${counted.join(' | ') || 'nothing'}"`);
+    } else {
+      check(!seen.notice.length, `${id}: no time is promised when there is nothing to read (${seen.notice.join(' | ')})`);
+    }
     const total = exp.summary?.total ?? 0;
     // A result with changes has a summary line; a result without them says what the engine says.
     check(total === 0
@@ -172,7 +261,8 @@ try {
     const violations = await page.evaluate(() => window.__v);
     check(!violations.length, `${id}: no policy violation (${JSON.stringify(violations)})`);
     if (MEASURED.includes(id)) {
-      console.log(`     ${id}: the result is on screen after ${(shown / 1000).toFixed(1)} s; the renderer: ${before} MiB before, ${peak} MiB at the peak`);
+      const reading = seen.noticeAt ? ((Date.now() - seen.noticeAt) / 1000).toFixed(1) : '?';
+      console.log(`     ${id}: the result is on screen after ${(shown / 1000).toFixed(1)} s; the reading of the scanned pages took ${reading} s; the renderer: ${before} MiB before, ${peak} MiB at the peak`);
     }
     await page.screenshot({ path: join(out, `${id}.png`), fullPage: true });
     await context.close();
@@ -195,6 +285,23 @@ try {
     check(alert === 'Comparison cancelled. Nothing was uploaded.', `cancel during a scan: the site says "${alert}"`);
     check(!errors.length && !outside.length, `cancel during a scan: no console or page error, no request outside our own origin`);
     console.log(`     the OCR engine was loading when the cancel was clicked (${requests.filter((u) => u.includes('/tesseract/')).length} file(s) asked for)`);
+    await context.close();
+  }
+  // ---- the phone and dark mode ----
+  for (const [tag, opts] of [['phone', { phone: true }], ['dark', { dark: true }]]) {
+    const id = 'pdf-27-low-confidence';
+    const { context, page, errors, outside } = await open(browser, id, opts);
+    await page.getByRole('button', { name: 'Compare Files' }).click();
+    await page.waitForSelector('main.results', { timeout: 900000 });
+    const width = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+    check(width[0] <= width[1], `${tag}: no sideways page scroll (${width[0]} <= ${width[1]})`);
+    // The markers are on the screen here too.
+    const markers = await viewMarkers(page);
+    check(markers.includes('Unsure') && markers.includes('Read from a scan'), `${tag}: the markers are shown (${JSON.stringify(markers)})`);
+    const cards = await listCards(page);
+    check(cards.some((c) => c.reason === UNSURE_REASON), `${tag}: the "Unsure" card says why`);
+    check(!errors.length && !outside.length, `${tag}: no console or page error, no request outside our own origin`);
+    await page.screenshot({ path: join(out, `${tag}.png`), fullPage: true });
     await context.close();
   }
 } finally {

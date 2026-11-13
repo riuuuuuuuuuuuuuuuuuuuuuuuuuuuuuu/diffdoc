@@ -57,6 +57,13 @@ export interface PdfPagesOptions {
   readonly assetBase: string;
   readonly onPages?: (progress: PagesProgress) => void;
   /**
+   * The scanned pages that are about to be read (Stage 7 Part E, decision 14): how many there are,
+   * before the first one is read, so the site can say how long the reading may take.
+   */
+  readonly onScans?: (info: { readonly pages: number }) => void;
+  /** The scanned pages read so far, of how many. */
+  readonly onScanProgress?: (progress: { readonly done: number; readonly pages: number }) => void;
+  /**
    * The result so far, before the pages are drawn and compared as pictures: the page cards, the text and the rest, no
    * image or Page layout changed card yet. Called at most once, and only when there are pages to draw; the promise
    * then resolves with the whole result, or `cancelled` if the user leaves first.
@@ -77,6 +84,8 @@ type Running =
   | {
     readonly kind: 'compare'; readonly id: number; readonly finish: (outcome: RunOutcome) => void; readonly onProgress: (fraction: number) => void;
     readonly onPages?: ((progress: PagesProgress) => void) | undefined;
+    readonly onScans?: ((info: { readonly pages: number }) => void) | undefined;
+    readonly onScanProgress?: ((progress: { readonly done: number; readonly pages: number }) => void) | undefined;
     readonly onEarly?: ((early: EarlyResult, progress: PicturesProgress) => void) | undefined;
     readonly onPictures?: ((progress: PicturesProgress) => void) | undefined;
     readonly onWordPictures?: ((progress: WordPicturesProgress) => void) | undefined;
@@ -140,6 +149,8 @@ export class ComparisonWorker {
         id,
         onProgress,
         onPages: pages?.onPages,
+        onScans: pages?.onScans,
+        onScanProgress: pages?.onScanProgress,
         onEarly: pages?.onEarly,
         onPictures: pages?.onPictures,
         onWordPictures: pdf && 'onWordPictures' in pdf ? pdf.onWordPictures : undefined,
@@ -313,6 +324,8 @@ export class ComparisonWorker {
       }
       if (message.type === 'progress') running.onProgress(message.fraction);
       else if (message.type === 'pages-progress') running.onPages?.({ file: message.file, page: message.page, pages: message.pages });
+      else if (message.type === 'scans') running.onScans?.({ pages: message.pages });
+      else if (message.type === 'scan-progress') running.onScanProgress?.({ done: message.done, pages: message.pages });
       else if (message.type === 'early') {
         running.onEarly?.({ ...message.outcome, ...(message.view ? { view: message.view } : {}), ...(message.pdfPages ? { pdfPages: message.pdfPages } : {}) }, { done: 0, pairs: message.pairs });
       } else if (message.type === 'pictures-progress') running.onPictures?.({ done: message.done, pairs: message.pairs });

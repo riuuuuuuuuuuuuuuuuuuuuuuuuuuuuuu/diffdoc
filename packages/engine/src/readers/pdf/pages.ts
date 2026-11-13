@@ -34,11 +34,11 @@ import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { ReadRefusal, unsafe } from '../refusal.ts';
 import { FetchBinaryDataFactory, NoFilterFactory, OffscreenCanvasFactory } from './factories.ts';
-import { drawRgba, greyOf, type CanvasFactory, type GreyPage } from './draw.ts';
+import { drawGrey, drawRgba, greyOf, type CanvasFactory, type GreyPage } from './draw.ts';
 import { hash64, hashText, seedOf } from './hash.ts';
 import { splitHeadersFooters } from './layout.ts';
 import { DATA_LOST, groupLines, listenForWarnings, loadPdfJs, mergeStarts, refusalFor, startingLetters, textItems, type Item, type PdfPageText } from './read.ts';
-import { itemsOfWords, OCR_DPI, wordsOfScannedPage, type GreyImage, type OcrReading } from './ocr.ts';
+import { itemsOfWords, OCR_DPI, wordsOfScannedPage, type ReadScan } from './ocr.ts';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 export type { GreyPage } from './draw.ts';
@@ -109,10 +109,17 @@ export interface PageRead {
   readonly toDrawn: readonly number[];
   readonly items: readonly Item[];
   /**
-   * The words of a page that was read from a scan (Stage 7 Part C2b): the page had no text of
-   * its own, so it was drawn at 300 dpi in grey and read. They are kept apart from `items`, so
-   * the page's own text (and with it the page's picture key) stays what it was: a page read
-   * from a scan gives text cards only, never an Image changed card for its own picture.
+   * The page has no text of its own, so it is a scan (decision 2): it is read from a picture of
+   * the page. The reading is a step of its own (Stage 7 Part E, decision 14): the pages of a pair
+   * are read first, so the number of scanned pages is known before the reading starts, and the
+   * site can say how long it may take. The words are on the page's fingerprint (`scannedItems`).
+   */
+  readonly scanned?: boolean;
+  /**
+   * The words of a page that was read from a scan (Stage 7 Part C2b, Part E): the page had no
+   * text of its own, so it was drawn at 300 dpi in grey and read. They are kept apart from
+   * `items`, so the page's own text (and with it the page's picture key) stays what it was: a
+   * page read from a scan gives text cards only, never an Image changed card for its own picture.
    */
   readonly scannedItems?: readonly Item[];
   /** Grey, row by row, THUMBNAIL_SIZE x THUMBNAIL_SIZE: each cell the average of its part of the drawn page. */
@@ -165,6 +172,13 @@ export interface PageReader {
    * canvas is let go and the page cleaned up before it returns.
    */
   draw(page: number, scale: number): Promise<Raster>;
+  /**
+   * A scanned page read from a picture of itself (Stage 7 Part C2b, Part E): the page is drawn at 300 dpi
+   * in grey and the words are read from the picture, by the engine the caller gives (the pool's one engine,
+   * decision 9). The page is read as it lies, and turned and read again when the reader is unsure of it
+   * (decision 21). Nothing is kept: the picture is let go as soon as it has been read.
+   */
+  scan(page: number, readScan: ReadScan): Promise<readonly Item[]>;
   close(): Promise<void>;
 }
 
@@ -203,11 +217,6 @@ export interface OpenOptions {
    * afterwards, such as a file a page worker was sent. Otherwise pdf.js gets a copy.
    */
   readonly take?: boolean;
-  /**
-   * Reads a picture of a scanned page (Stage 7 Part C2b): the pool's one engine, which reads one
-   * page at a time. Without it, a page with no text of its own is left alone, as it always was.
-   */
-  readonly readScan?: (grey: GreyImage) => Promise<OcrReading[]>;
 }
 
 export async function openPageReader(bytes: Uint8Array, env: PageEnvironment, open: OpenOptions = {}): Promise<PageReader> {
@@ -232,8 +241,9 @@ export async function openPageReader(bytes: Uint8Array, env: PageEnvironment, op
   return {
     pageCount: doc.numPages,
     optionsKey: optionsKeyOf(options),
-    read: (page, path = 'auto') => readPage(pdfjs, doc, page, path, open.readScan).catch((error: unknown) => { throw pdfFailure(error); }),
+    read: (page, path = 'auto') => readPage(pdfjs, doc, page, path).catch((error: unknown) => { throw pdfFailure(error); }),
     draw: (page, scale) => drawPage(pdfjs, doc, page, scale).catch((error: unknown) => { throw pdfFailure(error); }),
+    scan: (page, readScan) => scanPage(pdfjs, doc, page, readScan).catch((error: unknown) => { throw pdfFailure(error); }),
     close: () => task.destroy(),
   };
 }
@@ -254,16 +264,16 @@ export const damaged = (warning: string) => DATA_LOST.test(warning) && !/Worker 
  * worker reads one page at a time, so they are that page's own. (Several ports in one thread, as in a browser
  * without nested workers, share them: a damage warning still refuses the pair, but may name the other file.)
  */
-async function readPage(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, path: ImagePath, readScan?: (grey: GreyImage) => Promise<OcrReading[]>): Promise<PageRead> {
+async function readPage(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, path: ImagePath): Promise<PageRead> {
   const warnings = listenForWarnings();
   try {
-    return await readPageListened(pdfjs, doc, number, path, warnings, readScan);
+    return await readPageListened(pdfjs, doc, number, path, warnings);
   } finally {
     warnings.stop();
   }
 }
 
-async function readPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, path: ImagePath, warnings: { take(): string[] }, readScan?: (grey: GreyImage) => Promise<OcrReading[]>): Promise<PageRead> {
+async function readPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, path: ImagePath, warnings: { take(): string[] }): Promise<PageRead> {
   const page = await doc.getPage(number);
   const viewport = page.getViewport({ scale: 1 });
   const width = Math.max(1, Math.ceil(viewport.width));
@@ -275,22 +285,10 @@ async function readPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: num
     const items = await textItems(page);
     if (warnings.take().some(damaged)) throw unsafe();
     const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = page.view;
-    // A page with no text of its own is a scan (decision 2): it is drawn at 300 dpi in grey and
-    // read (Stage 7 Part C2b). The picture is let go as soon as it has been read.
-    let scannedItems: readonly Item[] | undefined;
-    if (!items.length && readScan) {
-      const read = await wordsOfScannedPage(
-        y1 - y0,
-        async (turn) => {
-          const rotation = turn ? (page.rotate + turn) % 360 : undefined;
-          const grey = greyOf(await drawRgba(page, factory, OCR_DPI / 72, annotationMode, rotation));
-          // The height of the picture, in points: the words are turned over in it.
-          return { grey, height: turn ? page.getViewport({ scale: 1, rotation }).height : y1 - y0 };
-        },
-        readScan,
-      );
-      scannedItems = itemsOfWords(read.words, read.height);
-    }
+    // A page with no text of its own is a scan (decision 2): it is read from a picture of the page.
+    // The reading is a step of its own (Stage 7 Part E, decision 14): the pages of a pair are read
+    // first, so the number of scanned pages is known before the reading starts.
+    const scanned = items.length === 0;
     // The slow path asked for: operator list first, then the drawing, as decision 142 describes it.
     const listed = path === 'slow' ? await listedImages(pdfjs, page, annotationMode) : undefined;
     page.imageCoordinates = null; // pdf.js records boxes only on a page's first recorded drawing
@@ -308,10 +306,37 @@ async function readPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: num
     }
     return {
       number, width: x1 - x0, height: y1 - y0, rotation: page.rotate, toDrawn: [...viewport.transform], items, thumbnail, images, slowPath: !fast, largestImageBytes,
-      ...(scannedItems ? { scannedItems } : {}),
+      ...(scanned ? { scanned: true } : {}),
     };
   } finally {
     factory.destroy(canvas);
+    page.cleanup();
+  }
+}
+
+/**
+ * A scanned page read from a picture of itself (Stage 7 Part C2b, Part E): the page is drawn at
+ * 300 dpi in grey and the words are read from the picture, by the engine the caller gives (the
+ * pool's one engine, decision 9). The page is read as it lies, and turned and read again when the
+ * reader is unsure of it (decision 21). The picture is let go as soon as it has been read.
+ */
+async function scanPage(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, readScan: ReadScan): Promise<readonly Item[]> {
+  const page = await doc.getPage(number);
+  const factory = doc.canvasFactory as CanvasFactory;
+  const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = page.view;
+  try {
+    const read = await wordsOfScannedPage(
+      y1 - y0,
+      async (turn) => {
+        const rotation = turn ? (page.rotate + turn) % 360 : undefined;
+        const grey = await drawGrey(page, factory, OCR_DPI, pdfjs.AnnotationMode.DISABLE, rotation);
+        // The height of the picture, in points: the words are turned over in it.
+        return { grey, height: turn ? page.getViewport({ scale: 1, rotation }).height : y1 - y0 };
+      },
+      readScan,
+    );
+    return itemsOfWords(read.words, read.height);
+  } finally {
     page.cleanup();
   }
 }

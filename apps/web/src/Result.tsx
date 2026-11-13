@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, summarize, summaryLine,
-  type ChangeCard, type PicturesProgress, type Raster, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow,
+  type ChangeCard, type Marker, type PicturesProgress, type Raster, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
@@ -134,8 +134,38 @@ function Crops({ card }: { card: AreaCard }) {
 /** Notices that say what is not compared (decisions 64 and 83): shown as quiet information, apart from the other messages. */
 const INFO_NOTICES: ReadonlySet<string> = new Set([
   MESSAGES.wordNotesNotCompared,
-  MESSAGES.pdfPagesWithoutText, // decision 83
 ]);
+
+/**
+ * The temporary notice about pages without text (decision 83). The pages are read from a scan now
+ * (Stage 7 Part E, decision 14), so the site never shows it: the message and its flag stay in the
+ * engine until the answer key's `pdf-15`, which expects this notice, is changed (Stage 7 Part F).
+ */
+const GONE_NOTICES: ReadonlySet<string> = new Set([
+  MESSAGES.pdfPagesWithoutText,
+]);
+
+/**
+ * The markers of a card (SPEC 3.10), as words: "Read from a scan" and "Unsure". Never colour alone
+ * (UI-5). A card marked "Unsure" says why, in one short line.
+ */
+function Markers({ markers }: { markers: readonly Marker[] }) {
+  if (!markers.length) return null;
+  return (
+    <span className="markers">
+      {markers.map((marker) => <span key={marker} className="marker">{marker}</span>)}
+    </span>
+  );
+}
+
+/** The markers of the cards that touch a paragraph, in the order they first appear. */
+function markersOf(changes: readonly ChangeCard[], indexes: readonly number[]): Marker[] {
+  const out: Marker[] = [];
+  for (const index of indexes) {
+    for (const marker of changes[index]?.markers ?? []) if (!out.includes(marker)) out.push(marker);
+  }
+  return out;
+}
 
 /**
  * The progress line while a PDF's pages are drawn and compared as pictures (Stage 6 Part E, decision 145): the cards
@@ -208,8 +238,8 @@ const elementId = (p: ViewParagraph, side: 'old' | 'new') => p.id ?? `${side}-${
 /** A move's other place: "Line 12" for text, the card's own location wording for Word. */
 const otherPlace = (p: ViewParagraph) => p.otherPlace ?? lineName(p.otherLine ?? 0);
 
-function Paragraph({ p, side, current, oldLine = false }: {
-  p: ViewParagraph; side: 'old' | 'new'; current: number | undefined; oldLine?: boolean;
+function Paragraph({ p, side, current, oldLine = false, markers = [] }: {
+  p: ViewParagraph; side: 'old' | 'new'; current: number | undefined; oldLine?: boolean; markers?: readonly Marker[];
 }) {
   let body: ReactNode = p.text;
   let tag: string | undefined;
@@ -237,6 +267,7 @@ function Paragraph({ p, side, current, oldLine = false }: {
       <LineNumber p={p} old={oldLine} />
       <div className="para__text">
         {tag && <span className="para__tag">{tag}</span>}
+        <Markers markers={markers} />
         {body}
       </div>
     </div>
@@ -244,13 +275,16 @@ function Paragraph({ p, side, current, oldLine = false }: {
 }
 
 /** Redline: a Text changed paragraph drawn once, with every word in place. */
-function RedlineParagraph({ p, current }: { p: ViewParagraph; current: number | undefined }) {
-  if (p.mark !== 'changed' || p.picture) return <Paragraph p={p} side="new" current={current} />;
+function RedlineParagraph({ p, current, markers = [] }: { p: ViewParagraph; current: number | undefined; markers?: readonly Marker[] }) {
+  if (p.mark !== 'changed' || p.picture) return <Paragraph p={p} side="new" current={current} markers={markers} />;
   const isCurrent = current !== undefined && p.changes.includes(current);
   return (
     <div id={elementId(p, 'new')} className={`para${isCurrent ? ' para--current' : ''}`}>
       <LineNumber p={p} />
-      <div className="para__text"><Words words={p.words ?? []} side="both" /></div>
+      <div className="para__text">
+        <Markers markers={markers} />
+        <Words words={p.words ?? []} side="both" />
+      </div>
     </div>
   );
 }
@@ -336,8 +370,8 @@ function SideBySide({ rows, current, shown }: { rows: readonly Row[]; current: n
         }
         return (
           <div key={`${row.kind === 'new' ? '' : elementId(row.old, 'old')}-${row.kind === 'old' ? '' : elementId(row.new, 'new')}`} className="sbs__row">
-            <div className="sbs__cell">{row.kind === 'new' ? null : <Paragraph p={row.old} side="old" current={current} />}</div>
-            <div className="sbs__cell">{row.kind === 'old' ? null : <Paragraph p={row.new} side="new" current={current} />}</div>
+            <div className="sbs__cell">{row.kind === 'new' ? null : <Paragraph p={row.old} side="old" current={current} markers={markersOf(shown.changes, row.old.changes)} />}</div>
+            <div className="sbs__cell">{row.kind === 'old' ? null : <Paragraph p={row.new} side="new" current={current} markers={markersOf(shown.changes, row.new.changes)} />}</div>
           </div>
         );
       })}
@@ -358,7 +392,7 @@ function RedlineBand({ b, current }: { b: ViewBand; current: number | undefined 
   );
 }
 
-function Redline({ rows, current }: { rows: readonly Row[]; current: number | undefined }) {
+function Redline({ rows, current, changes }: { rows: readonly Row[]; current: number | undefined; changes: readonly ChangeCard[] }) {
   // VIEW-2: one column, in row order. An edit shows once, with every word in place. Line numbers are
   // the new file's; a paragraph only the old file has is labelled "old line N". A table is one grid in
   // the new order, with a removed row in a dashed box marked "old row N".
@@ -377,11 +411,11 @@ function Redline({ rows, current }: { rows: readonly Row[]; current: number | un
           );
         }
         return row.kind === 'old'
-          ? <Paragraph key={`o${elementId(row.old, 'old')}`} p={row.old} side="old" current={current} oldLine />
+          ? <Paragraph key={`o${elementId(row.old, 'old')}`} p={row.old} side="old" current={current} oldLine markers={markersOf(changes, row.old.changes)} />
           : row.kind === 'pair' && row.new.picture && row.new.mark === 'changed'
             // A changed Word picture: the old placeholder struck through, then the new one (decision 149).
             ? <div key={`p${elementId(row.new, 'new')}`}><Paragraph p={row.old} side="old" current={current} oldLine /><Paragraph p={row.new} side="new" current={current} /></div>
-            : <RedlineParagraph key={`n${elementId(row.new, 'new')}`} p={row.new} current={current} />;
+            : <RedlineParagraph key={`n${elementId(row.new, 'new')}`} p={row.new} current={current} markers={markersOf(changes, row.new.changes)} />;
       })}
     </div>
   );
@@ -424,6 +458,8 @@ function ChangeButton({ card, index, current, go }: { card: ChangeCard; index: n
       <span className="visually-hidden">{card.type}: </span>
       <span className="change__label">{card.label}</span>
       <span className="change__where">{cardWhere(card)}</span>
+      {card.markers?.length ? <span className="change__markers"><Markers markers={card.markers} /></span> : null}
+      {card.markers?.includes(MESSAGES.markerUnsure) ? <span className="change__reason">{MESSAGES.unsureReason}</span> : null}
       {detail && <span className="change__detail">{detail}</span>}
       {isArea(card) && <Crops card={card} />}
     </button>
@@ -701,7 +737,7 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
 
   // Decision 64: what a Word result does not compare. Quiet information, never a change and never counted.
   const info = shown.notices.filter((m) => INFO_NOTICES.has(m));
-  const notices = shown.notices.filter((m) => !INFO_NOTICES.has(m)
+  const notices = shown.notices.filter((m) => !INFO_NOTICES.has(m) && !GONE_NOTICES.has(m)
     && (changes.length > 0 || (m !== MESSAGES.identical && m !== MESSAGES.noDifferences)));
   const verdict = shown.notices.find((m) => m === MESSAGES.identical || m === MESSAGES.noDifferences);
   const infoLines = info.length > 0 && (
@@ -775,7 +811,7 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
               {pageView || svgSourceView || svgPictureView || (shown.view ? (tab === 'side'
                 ? <SideBySide rows={shown.view.rows} current={current} shown={shown} />
-                : <Redline rows={shown.view.rows} current={current} />) : pictureView)}
+                : <Redline rows={shown.view.rows} current={current} changes={changes} />) : pictureView)}
             </div>
           </section>
         </div>

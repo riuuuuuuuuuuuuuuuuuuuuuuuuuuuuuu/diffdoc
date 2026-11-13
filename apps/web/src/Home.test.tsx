@@ -45,6 +45,59 @@ describe('Home: which path a PDF pair takes', () => {
   });
 });
 
+describe('Home: the reading of the scanned pages (Stage 7 Part E, decision 14)', () => {
+  /** A PDF pair whose comparison runs until the test ends it. */
+  async function start() {
+    let finish!: (outcome: { kind: 'cancelled' }) => void;
+    compare.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
+    render(<Home files={files} setFiles={() => {}} onResult={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
+    const [, , , , pdf] = compare.mock.calls[0]! as [unknown, unknown, unknown, unknown, {
+      onScans: (info: { pages: number }) => void;
+      onScanProgress: (progress: { done: number; pages: number }) => void;
+    }];
+    return { scans: pdf.onScans, progress: pdf.onScanProgress, finish: () => act(() => finish({ kind: 'cancelled' })) };
+  }
+  const bar = () => Number(screen.getByRole('progressbar').getAttribute('aria-valuenow'));
+
+  it('says how long the reading may take before it starts, and only when there are pages to read', async () => {
+    const run = await start();
+    expect(screen.queryByText(/may take about/)).toBeNull();
+    act(() => run.scans({ pages: 4 }));
+    expect(screen.getByText('Reading 4 scanned pages may take about 1 minute.')).toBeTruthy();
+    // The time comes from the measured seconds a scanned page takes to read (SPEC decision 155).
+    expect(MESSAGES.readingMayTake(4)).toBe('Reading 4 scanned pages may take about 1 minute.');
+    expect(MESSAGES.readingMayTake(1)).toBe('Reading 1 scanned page may take about 1 minute.');
+    expect(MESSAGES.readingMayTake(50)).toBe('Reading 50 scanned pages may take about 12 minutes.');
+    run.finish();
+  });
+
+  it('counts the pages it reads, in the style of the page reading line', async () => {
+    const run = await start();
+    act(() => run.scans({ pages: 4 }));
+    const seen: number[] = [];
+    for (let done = 0; done <= 4; done++) {
+      act(() => run.progress({ done, pages: 4 }));
+      expect(screen.getByText(`Reading pages: ${done} of 4`)).toBeTruthy();
+      seen.push(bar());
+    }
+    // The bar moves with the pages and never goes back.
+    expect(seen).toEqual([80, 83, 85, 88, 90]);
+    run.finish();
+  });
+
+  it('Cancel stays there while the pages are read, and stops the comparison', async () => {
+    const run = await start();
+    act(() => run.scans({ pages: 4 }));
+    act(() => run.progress({ done: 1, pages: 4 }));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    run.finish();
+    await waitFor(() => expect(screen.getByText(MESSAGES.cancelled)).toBeTruthy());
+  });
+});
+
 describe('Home: a comparison that failed inside the engine', () => {
   it('shows the plain section 8 message, never the engine\'s own words (a page worker that stopped, R6)', async () => {
     compare.mockResolvedValueOnce({ kind: 'failed', error: 'A page worker stopped: Out of memory' });

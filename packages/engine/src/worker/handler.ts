@@ -83,6 +83,10 @@ function readPages(
       lastSent[side] = now;
       post({ type: 'pages-progress', id, file: side, page: done, pages });
     },
+    // The reading of the scanned pages (Stage 7 Part E, decision 14): the site is told how many
+    // there are before the first one is read, and how many have been read since.
+    onScans: ({ pages }) => post({ type: 'scans', id, pages }),
+    onScanProgress: ({ done, pages }) => post({ type: 'scan-progress', id, done, pages }),
   });
 }
 

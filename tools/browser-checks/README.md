@@ -283,7 +283,7 @@ It exits with code 1 if a check fails.
 
 ## The scanned pages read in the browser
 
-`ocr-site.mjs` (Stage 7 Part C2b) serves the built site with `vite preview`
+`ocr-site.mjs` (Stage 7 Part C2b, and Part E) serves the built site with `vite preview`
 (the policy as an HTTP header) and puts the **scanned pairs of the answer key**
 through the real site: `pdf-09`, `pdf-10`, `pdf-11`, `pdf-27`, `pdf-29`,
 `pdf-30` and `pdf-32`, and one digital pair (`pdf-01`). It checks that the
@@ -294,14 +294,23 @@ our own site (a pair whose pages are read asks for them; a digital pair and
 `pdf-32`, whose pages have a text layer, ask for none), that no request leaves
 our origin, that there is no policy violation and no console or page error, and
 that Cancel during a scan stops the comparison. It prints the time to the
-result and the renderer's peak memory for `pdf-09` and `pdf-30`. Screenshots go
-to `--out` (default `review-shots/s7c2b`).
+result, the time the reading of the scanned pages took and the renderer's peak
+memory for `pdf-09` and `pdf-30`.
+
+It also checks what Stage 7 Part E added: the **markers** of the cards ("Read from
+a scan", "Unsure") are shown as words, in the change list and on the paragraphs in
+Side by Side and in Redline, a card marked "Unsure" says why ("This part of the
+scan was hard to read."), the site says **how long the reading may take** before it
+starts ("Reading 2 scanned pages may take about 1 minute.") and the progress line
+**counts the pages** ("Reading pages: 1 of 7"). The same is checked at 390 px (no
+sideways scroll) and in dark mode. Screenshots go to `--out` (default
+`review-shots/s7e`).
 
     npm run build
     node tools/browser-checks/ocr-site.mjs
+    node tools/browser-checks/ocr-site.mjs --only pdf-27-low-confidence
 
-The markers on the cards ("Read from a scan", "Unsure") are not on the screen
-yet: Part E of the plan shows them. It exits with code 1 if a check fails.
+It exits with code 1 if a check fails.
 
 ## The OCR engine in the browser
 

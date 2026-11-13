@@ -41,7 +41,11 @@ export const MESSAGES = {
   unsafe: "This file couldn't be opened safely, so DiffDoc stopped.",
   identical: 'These two files are identical.',
   noDifferences: 'No differences found.',
-  /** Decision 83: shown when a page of either PDF has no text. TEMPORARY: removed in Stage 7, when scans are read. */
+  /**
+   * Decision 83: shown when a page of either PDF has no text. TEMPORARY: the pages are read from
+   * Stage 7 on, so the site never shows this (Stage 7 Part E, decision 14); the message and its
+   * flag go when the answer key's `pdf-15`, which expects this notice, is changed (Stage 7 Part F).
+   */
   pdfPagesWithoutText: 'Some pages in these files have no text to read, so they may be scans. Those pages aren\'t compared yet.',
   /** Decision 64: shown on Word results with notes, comments or text boxes, which are never compared (decision 52). */
   wordNotesNotCompared: "Notes, comments and text boxes inside Word files aren't compared.",
@@ -99,7 +103,46 @@ export const MESSAGES = {
   /** Decision 154: an element that moved, named in the source view: the other place, in words. */
   svgMovedTo: (place: string) => `Moved to ${place}`,
   svgMovedFrom: (place: string) => `Moved from ${place}`,
+  /**
+   * Stage 7 Part E, decision 14: the markers of a card (SPEC 3.10), word for word. The cards
+   * carry them as words, never as colour alone (UI-5).
+   */
+  markerReadFromScan: 'Read from a scan',
+  markerUnsure: 'Unsure',
+  /** Stage 7 Part E: why a card is marked "Unsure": one short line, in plain words. */
+  unsureReason: 'This part of the scan was hard to read.',
+  /**
+   * Stage 7 Part E, decision 14: the progress line while the scanned pages are read. It counts the
+   * pages: "Reading pages: N of M", M being the number of scanned pages to read.
+   */
+  readingScans: (done: number, pages: number) => `Reading pages: ${done} of ${pages}` as const,
+  /**
+   * Stage 7 Part E, decision 14: how long the reading may take, said before it starts. The minutes
+   * come from the measured time one scanned page takes to read (SECONDS_PER_SCANNED_PAGE).
+   */
+  readingMayTake: (pages: number) => {
+    const minutes = scanMinutes(pages);
+    return `Reading ${pages} scanned ${pages === 1 ? 'page' : 'pages'} may take about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
+  },
 } as const;
+
+/**
+ * Stage 7 Part E, decision 14: the measured time one scanned page takes to read, in seconds.
+ *
+ * Measured in Stage 7 Part B (review-shots/s7b.md) in Chromium on the built site: two files of 50
+ * scanned pages each (100 pages of about 480 words), read at 300 dpi in grey, one page at a time:
+ * 1,351,052 ms of reading, 13.5 s a page. It is the dense case, so the time the site says is an
+ * upper bound and never a promise that is too small.
+ */
+export const SECONDS_PER_SCANNED_PAGE = 13.5;
+
+/**
+ * The minutes the reading of `pages` scanned pages may take, from the measured time a page takes
+ * (SECONDS_PER_SCANNED_PAGE), rounded up: never less than a minute.
+ */
+export function scanMinutes(pages: number): number {
+  return Math.max(1, Math.ceil((pages * SECONDS_PER_SCANNED_PAGE) / 60));
+}
 
 type Text<T> = T extends (...args: never[]) => infer R ? R : T;
 type MessageText<K extends keyof typeof MESSAGES> = Text<(typeof MESSAGES)[K]>;

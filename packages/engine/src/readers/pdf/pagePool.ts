@@ -28,7 +28,8 @@ import { ReadRefusal } from '../refusal.ts';
 import { MESSAGES, type RefusalMessage } from '../../model/messages.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { openPageReader, pageFingerprints, type PageEnvironment, type PageFingerprint, type PageRead, type PageReader } from './pages.ts';
-import type { GreyImage, OcrEngine, OcrReading } from './ocr.ts';
+import type { OcrEngine, OcrReading, ReadScan } from './ocr.ts';
+import type { Item } from './read.ts';
 
 export type Side = 'old' | 'new';
 
@@ -36,7 +37,7 @@ export type Side = 'old' | 'new';
  * Reads a picture of a scanned page (Stage 7 Part C2b): the pool's one engine, which reads one
  * page at a time. The grey picture is in the page worker's pixels; the words come back to it.
  */
-export type ReadScan = (grey: GreyImage) => Promise<OcrReading[]>;
+export type { ReadScan };
 
 export const MAX_PAGE_WORKERS = 4;
 /** A decoded image this big makes the pair "large" (decision 144): 16 MB, about a 4 MP colour or 5.3 MP grey page. */
@@ -53,6 +54,12 @@ export interface PagePort {
    * this port cannot read a picture, and then a page with no text of its own is left alone.
    */
   readScan?: ReadScan;
+  /**
+   * Reads a scanned page from a picture of itself (Stage 7 Part E, decision 14): the page is drawn
+   * at 300 dpi in grey and the words come from the pool's one engine. Absent when this port
+   * cannot draw a page for the reading.
+   */
+  scan?: (side: Side, page: number) => Promise<readonly Item[]>;
   /** Stops it at once and lets go of everything it holds. */
   terminate(): void;
 }
@@ -81,9 +88,16 @@ export interface PairPagesOptions {
   /**
    * The reading engine of scanned pages (Stage 7 Part C2b, decision 9): one engine for the whole
    * pool, so only one copy of the core and the model is in memory. Its files are fetched when
-   * the first scanned page is found, and it is let go when the pages are read (or the run ends).
+   * the first scanned page is read, and it is let go when the pages are read (or the run ends).
    */
   readonly ocr?: OcrEngine;
+  /**
+   * The scanned pages that are about to be read (Stage 7 Part E, decision 14): how many there
+   * are, before the first one is read, so the site can say how long the reading may take.
+   */
+  readonly onScans?: (info: { readonly pages: number }) => void;
+  /** The scanned pages read so far, of how many (Stage 7 Part E, decision 14). */
+  readonly onScanProgress?: (progress: { readonly done: number; readonly pages: number }) => void;
 }
 
 export interface PairPages {
@@ -222,11 +236,43 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
           await open(port, side);
           await readOne(port, side, page);
         }
-        // No pages of this file left to hand out: close it before opening the other one.
+        // No pages of this file left to hand out: close it before opening the other file.
         if (opened.get(port)?.delete(side)) await guard(side, port.close(side));
       }
     }));
     signal?.throwIfAborted();
+    // The reading of the scanned pages (Stage 7 Part E, decision 14): the pages of both files are
+    // read first, so the number of scanned pages is known before the first one is read, and the site
+    // can say how long the reading may take. One page at a time (decision 9), the old file first.
+    const scannedOf = (side: Side) => reads[side].flatMap((read) => (read?.scanned ? [read.number] : []));
+    const toRead: { readonly side: Side; readonly page: number }[] = [
+      ...scannedOf('old').map((page) => ({ side: 'old' as const, page })),
+      ...scannedOf('new').map((page) => ({ side: 'new' as const, page })),
+    ];
+    if (toRead.length && engine) {
+      options.onScans?.({ pages: toRead.length });
+      let done = 0;
+      for (const side of ['old', 'new'] as const) {
+        const pages = toRead.flatMap((entry) => (entry.side === side ? [entry.page] : []));
+        if (!pages.length) continue;
+        await Promise.all(ports.map(async (port, k) => {
+          const mine = pages.filter((_, i) => i % ports.length === k);
+          if (!mine.length) return;
+          await open(port, side);
+          try {
+            for (const page of mine) {
+              if (!port.scan) throw new Error('This pool cannot read a picture of a scanned page.');
+              const items = await port.scan(side, page);
+              reads[side][page - 1] = { ...reads[side][page - 1]!, scannedItems: items };
+              options.onScanProgress?.({ done: ++done, pages: toRead.length });
+            }
+          } finally {
+            // The file is closed again, so a worker never holds both files at once.
+            if (opened.get(port)?.delete(side)) await guard(side, port.close(side));
+          }
+        }));
+      }
+    }
     return { old: pageFingerprints(reads.old), new: pageFingerprints(reads.new), workers, optionsKey: [...keys][0]! };
   } catch (error) {
     throw signal?.aborted ? abortError() : error;
@@ -246,7 +292,7 @@ export function inThreadPort(env: PageEnvironment, readScan?: ReadScan): PagePor
   const readers = new Map<Side, PageReader>();
   return {
     async open(side, file) {
-      const reader = await openPageReader(await readBlob(file), env, { take: true, ...(readScan ? { readScan } : {}) });
+      const reader = await openPageReader(await readBlob(file), env, { take: true });
       readers.set(side, reader);
       return { pageCount: reader.pageCount, optionsKey: reader.optionsKey };
     },
@@ -256,7 +302,7 @@ export function inThreadPort(env: PageEnvironment, readScan?: ReadScan): PagePor
       readers.delete(side);
       await reader?.close();
     },
-    ...(readScan ? { readScan } : {}),
+    ...(readScan ? { readScan, scan: (side: Side, page: number) => readers.get(side)!.scan(page, readScan) } : {}),
     terminate() {
       for (const reader of readers.values()) void reader.close();
       readers.clear();
@@ -289,6 +335,8 @@ export type ToPageWorker =
   /** A Blob is sent as a reference to the same data, not a copy of it. */
   | { readonly id: number; readonly type: 'open'; readonly side: Side; readonly file: Blob; readonly assetBase: string; readonly canReadScan: boolean }
   | { readonly id: number; readonly type: 'read'; readonly side: Side; readonly page: number }
+  /** A scanned page is read from a picture of itself (Stage 7 Part E): the worker draws it at 300 dpi in grey and the pool reads the picture. */
+  | { readonly id: number; readonly type: 'scan'; readonly side: Side; readonly page: number }
   | { readonly id: number; readonly type: 'close'; readonly side: Side }
   | OcrReply;
 
@@ -352,7 +400,7 @@ export function workerPort(worker: PageWorkerLike, assetBase: string, readScan?:
     open: (side, file) => send({ type: 'open', side, file, assetBase, canReadScan: readScan !== undefined }),
     read: (side, page) => send({ type: 'read', side, page }),
     close: (side) => send({ type: 'close', side }),
-    ...(readScan ? { readScan } : {}),
+    ...(readScan ? { readScan, scan: (side: Side, page: number) => send<readonly Item[]>({ type: 'scan', side, page }) } : {}),
     terminate: () => { worker.terminate(); failAll(new DOMException('The page worker was stopped.', 'AbortError')); },
   };
 }
@@ -392,6 +440,11 @@ export function servePageWorker(environment: (assetBase: string) => PageEnvironm
       } else if (message.type === 'read') {
         const read = await port!.read(message.side, message.page);
         post({ id: message.id, ok: true, result: read }, [read.thumbnail.buffer as ArrayBuffer]);
+      } else if (message.type === 'scan') {
+        // A scanned page (Stage 7 Part E): the worker draws it at 300 dpi in grey and the pool reads
+        // the picture. The words come back as the page's items.
+        if (!port?.scan) throw new Error('This page worker cannot read a picture of a scanned page.');
+        post({ id: message.id, ok: true, result: await port.scan(message.side, message.page) }, []);
       } else {
         await port?.close(message.side);
         post({ id: message.id, ok: true, result: undefined }, []);

@@ -118,6 +118,13 @@ export type FromWorker =
   | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo; readonly pdfPages?: PdfPageMap }
   /** Pages of one file read so far ("Reading page N of M", MESSAGES.readingPage): a `pages` request, or a `compare` request with PDF Blobs. */
   | { readonly type: 'pages-progress'; readonly id: number; readonly file: 'old' | 'new'; readonly page: number; readonly pages: number }
+  /**
+   * The scanned pages that are about to be read (Stage 7 Part E, decision 14): how many there are,
+   * before the first one is read, so the site can say how long the reading may take.
+   */
+  | { readonly type: 'scans'; readonly id: number; readonly pages: number }
+  /** The scanned pages read so far, of how many ("Reading pages: N of M", MESSAGES.readingScans). */
+  | { readonly type: 'scan-progress'; readonly id: number; readonly done: number; readonly pages: number }
   | { readonly type: 'pages'; readonly id: number; readonly outcome: PagesOutcome }
   /**
    * A PDF pair's result so far, before its pages are drawn and compared as pictures (Stage 6 Part E, decision 145):

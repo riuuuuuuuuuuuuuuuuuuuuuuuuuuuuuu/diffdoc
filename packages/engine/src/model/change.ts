@@ -10,12 +10,16 @@ import type {
 } from './catalogue.ts';
 import type { LocationOfKind } from './location.ts';
 import type { Box, Raster } from './file.ts';
+import { MESSAGES } from './messages.ts';
 
 /** SPEC section 4. Minor changes are what the "ignore minor differences" switches hide. */
 export type Significance = 'Major' | 'Minor';
 
-/** SPEC 3.10. */
-export type Marker = 'Read from a scan' | 'Unsure';
+/**
+ * SPEC 3.10. The words of the markers are the MESSAGES entries (Stage 7 Part E), so the card and
+ * the site always say the same thing.
+ */
+export type Marker = typeof MESSAGES.markerReadFromScan | typeof MESSAGES.markerUnsure;
 
 /** Changes that belong together share a group id (RES-4). Display only: groups never change the summary. */
 export type GroupId = string & { readonly __brand: 'GroupId' };

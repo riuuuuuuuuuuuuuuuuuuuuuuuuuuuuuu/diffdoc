@@ -1,12 +1,18 @@
 # Stage 7 plan: read scanned pages (OCR)
 
-**State (2026-11-13): Part C is built on branch `claude/s7-part-c` and Part D
-step D0 (the measurement and the owner's answers) is written down here; Part D
-itself is not built yet.** Part B is built on branch `claude/s7-part-b` and
+**State (2026-11-13): Part E is built on branch `claude/s7-part-e` (the report is
+`review-shots/s7e.md`, the SPEC decisions 155 to 158); Part C, step C2b (the reading
+in the browser) and Part D are built too.** Part B is built on branch `claude/s7-part-b` and
 accepted (`7d5d692`); the report is `review-shots/s7b.md`. The plan was
 written on branch `claude/s7-plan` from master (`f3ddc5d`). The owner
 answered the design questions on 2026-11-10; the answers are section 6, and
 the report of the plan is `review-shots/s7-plan.md`.
+
+**What Part E changed in the engine:** for the count of scanned pages to be known before
+the reading starts (decision 14), the reading is now a step of its own: the pages of a
+pair are read first, the pages with no text of their own are counted, and then they are
+read, one at a time, by the pool's one engine (decision 9). The page worker still draws
+the page at 300 dpi in grey and the pool still reads the picture.
 
 Part D step D0 measured every word the engine reads from the seven scanned
 pairs (`review-shots/s7d-words.md`) and the owner decided the rules on

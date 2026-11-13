@@ -235,6 +235,8 @@ button.dropzone:disabled { cursor: progress; }
   margin: 28px auto 0;
 }
 .progress__row { display: flex; justify-content: space-between; width: 100%; font-weight: 500; }
+/* Stage 7 Part E, decision 14: how long the reading of the scanned pages may take. */
+.progress__notice { margin: 0; text-align: center; color: var(--muted); font-size: 0.95rem; }
 .progress__track { width: 100%; height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; }
 .progress__fill { height: 100%; background: var(--primary); transition: width 0.15s; }
 
@@ -391,6 +393,20 @@ button.dropzone:disabled { cursor: progress; }
 .change__where { color: var(--subtle); font-size: 0.82rem; overflow-wrap: anywhere; }
 /* Style and formatting changes: what changed, since the document view draws no mark (3.2). */
 .change__detail { grid-column: 2; color: var(--text); font-size: 0.82rem; overflow-wrap: anywhere; }
+/* Stage 7 Part E, decision 14: the markers of a card, as words (SPEC 3.10): never colour alone (UI-5). */
+.change__markers { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.change__reason { grid-column: 2; color: var(--muted); font-size: 0.82rem; overflow-wrap: anywhere; }
+.markers { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.marker {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
 /* Decision 128(c): several Metadata changed cards are one row that opens to its fields, indented under it. */
 .change-group__head { grid-template-columns: 26px minmax(0, 1fr) auto; }
 .change-group__head .change__where { grid-column: 2; }

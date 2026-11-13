@@ -51,10 +51,12 @@ describe('notices (decisions 64 and 83)', () => {
     expect(screen.queryByText(MESSAGES.pdfPagesWithoutText)).toBeNull();
   });
 
-  it('a PDF result with a page without text shows the no-text notice only', async () => {
+  it('a PDF result with a page without text shows no notice about it (Stage 7 Part E, decision 14)', async () => {
+    // The pages are read from a scan now, so the temporary notice of decision 83 is never shown.
     const { container } = show(await asFormat('pdf', [MESSAGES.pdfPagesWithoutText], [2, 2]));
-    expect(screen.getByText(MESSAGES.pdfPagesWithoutText)).toBeTruthy();
-    expect(container.querySelectorAll('.info-notes li').length).toBe(1);
+    expect(screen.queryByText(MESSAGES.pdfPagesWithoutText)).toBeNull();
+    expect(container.querySelector('.info-notes')).toBeNull();
+    expect(container.querySelector('.message')).toBeNull();
   });
 
   it('TXT and Markdown results show no notice', async () => {
@@ -128,6 +130,66 @@ describe('Word pictures (Stage 6 Part G, decision 149)', () => {
     expect(container.querySelector('#new-i1')!.className).toContain('para--current');
     // Redline shows a changed picture's old placeholder struck through, then the new one.
     expect(container.querySelector('#old-i1 del')).toBeTruthy();
+  });
+});
+
+describe('the markers of a scanned card (Stage 7 Part E, SPEC 3.10)', () => {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+
+  /** A Text changed card that came from a reading, with the markers the engine gives it. */
+  const scanned = (markers: ChangeCard['markers']): ChangeCard => ({
+    type: 'Modified', label: 'Text changed', contentType: 'Text', significance: 'Major', location: { kind: 'line', line: 3 },
+    markers, detail: { words: [{ op: 'removed', text: 'Tuesday' }, { op: 'added', text: 'Thursday' }] },
+  } as ChangeCard);
+  /** The result of a scanned pair: the card, and the paragraph it is on. */
+  const scan = (markers: ChangeCard['markers']): Shown => ({
+    kind: 'result', changes: [scanned(markers)], notices: [MESSAGES.scanned],
+    fileDetails: {
+      old: { name: 'old.pdf', sizeBytes: 120_000, format: 'pdf', pageCount: 1 },
+      new: { name: 'new.pdf', sizeBytes: 130_000, format: 'pdf', pageCount: 1 },
+    },
+    view: {
+      kind: 'word',
+      rows: [{ kind: 'pair',
+        old: { id: 'old-b0', line: 3, text: 'The water is off on Tuesday morning.', mark: 'changed', changes: [0], words: [{ op: 'removed', text: 'Tuesday' }] },
+        new: { id: 'new-b0', line: 3, text: 'The water is off on Thursday morning.', mark: 'changed', changes: [0], words: [{ op: 'added', text: 'Thursday' }] } }],
+      targets: ['new-b0'],
+    },
+  } as Shown);
+  const list = () => within(screen.getByRole('complementary', { name: 'Changes' }).querySelector('ol')!).getAllByRole('button');
+
+  it('shows "Read from a scan" as words on the card, and says why a card is "Unsure"', () => {
+    show(scan(['Read from a scan']));
+    expect(list()[0]!.querySelector('.change__markers')?.textContent).toBe('Read from a scan');
+    expect(within(list()[0]!).queryByText('Unsure')).toBeNull();
+  });
+
+  it('an "Unsure" card says why, in one short line', () => {
+    show(scan(['Read from a scan', 'Unsure']));
+    const card = list()[0]!;
+    expect(card.querySelector('.change__markers')?.textContent).toBe('Read from a scanUnsure');
+    expect(card.querySelector('.change__reason')?.textContent).toBe('This part of the scan was hard to read.');
+    expect(MESSAGES.unsureReason).toBe('This part of the scan was hard to read.');
+  });
+
+  it('a card with no markers shows none', () => {
+    show(scan(undefined));
+    expect(list()[0]!.querySelector('.change__markers')).toBeNull();
+    expect(list()[0]!.querySelector('.change__reason')).toBeNull();
+  });
+
+  it('shows the markers on the paragraph in Side by Side and in Redline', () => {
+    const { container } = show(scan(['Read from a scan', 'Unsure']));
+    const markers = () => Array.from(container.querySelectorAll('.para__text .marker')).map((m) => m.textContent);
+    expect(markers()).toEqual(['Read from a scan', 'Unsure', 'Read from a scan', 'Unsure']);
+    fireEvent.click(screen.getByRole('tab', { name: 'Redline' }));
+    expect(markers()).toEqual(['Read from a scan', 'Unsure']);
+  });
+
+  it('the scan notice is shown for a scanned file', () => {
+    show(scan(['Read from a scan']));
+    expect(screen.getByText(MESSAGES.scanned)).toBeTruthy();
   });
 });
 
