@@ -25,9 +25,12 @@ export interface GreyPage {
 /**
  * One page drawn at `scale`, read back as RGBA. Annotations are never drawn (decision 131).
  * The canvas is let go before this returns; the page itself is the caller's to clean up.
+ * `rotation` turns the page: left out, the page is drawn as it is stored (its own /Rotate
+ * applied, as pdf.js does it); given, the page is drawn turned that many degrees further
+ * (decision 21: a page that is turned on the paper).
  */
-export async function drawRgba(page: PDFPageProxy, factory: CanvasFactory, scale: number, annotationMode: number): Promise<Raster> {
-  const viewport = page.getViewport({ scale });
+export async function drawRgba(page: PDFPageProxy, factory: CanvasFactory, scale: number, annotationMode: number, rotation?: number): Promise<Raster> {
+  const viewport = page.getViewport({ scale, ...(rotation === undefined ? {} : { rotation }) });
   const width = Math.max(1, Math.ceil(viewport.width));
   const height = Math.max(1, Math.ceil(viewport.height));
   const canvas = factory.create(width, height);
@@ -52,8 +55,8 @@ export function greyOf(raster: Raster): GreyPage {
 /**
  * One page drawn at `dpi` and turned into grey (Stage 7 Part C, step C1: the picture the
  * reading engine reads). The page is drawn the way drawPage draws it, at `dpi / 72`, and
- * the pixels are the drawing's luma.
+ * the pixels are the drawing's luma. `rotation` turns the page (decision 21).
  */
-export async function drawGrey(page: PDFPageProxy, factory: CanvasFactory, dpi: number, annotationMode: number): Promise<GreyPage> {
-  return greyOf(await drawRgba(page, factory, dpi / 72, annotationMode));
+export async function drawGrey(page: PDFPageProxy, factory: CanvasFactory, dpi: number, annotationMode: number, rotation?: number): Promise<GreyPage> {
+  return greyOf(await drawRgba(page, factory, dpi / 72, annotationMode, rotation));
 }

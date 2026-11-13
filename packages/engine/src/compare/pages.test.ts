@@ -247,3 +247,74 @@ test('a short slide whose words differ only by punctuation at their ends pairs w
   assert.deepEqual([s.moved, s.added, s.removed], [[], [3], []]);
   assert.ok(s.paired.includes('2-2'));
 });
+
+// ---------------------------------------------------------------- the pages of two scans (decision 20)
+
+/** The pages of a scan, with the text they were read from. */
+const readText = (pages: PageKeys[], texts: readonly string[]) =>
+  new Map(pages.map((p, k) => [p.number, { scanned: true, text: texts[k]! }]));
+
+/** The pages of two scans, paired by the text they were read from. */
+const scans = (oldPages: PageKeys[], oldTexts: readonly string[], newPages: PageKeys[], newTexts: readonly string[]) => {
+  const pairing = pairPages(oldPages, newPages, {}, { old: readText(oldPages, oldTexts), new: readText(newPages, newTexts) });
+  return {
+    paired: pairing.pairs.map((p) => `${p.old}-${p.new}`),
+    added: pairing.added,
+    removed: pairing.removed,
+  };
+};
+
+/** The words of `pdf-30`'s pages, as the two sides read them. */
+const DECK = 'Deck The deck surface was walked from the north end to the south end and checked for cracks.';
+const STEEL = 'Steelwork The steel girders were examined for rust and the paint was found to be sound.';
+const JOINTS = 'Joints Two expansion joints on the eastern approach are worn but still move freely.';
+const WORN = 'Steelwork The steel girders were examined for rust and the paint was found to be worn.';
+const BEARINGS = 'Bearings The bearings were measured and found to be within the limits set by the original designers.';
+
+test('the pages of two scans pair by the text they were read from: 1-1, 2-2, 3-3, and the new page 4 is added', () => {
+  // Two scans of the same three pages, with different pictures: the pictures cannot pair them.
+  const old = pages('', '', '');
+  const fresh = pages('', '', '', '');
+  const s = scans(old, [DECK, STEEL, JOINTS], fresh, [DECK, STEEL, JOINTS, BEARINGS]);
+  assert.deepEqual(s.paired, ['1-1', '2-2', '3-3']);
+  assert.deepEqual(s.added, [4]);
+  assert.deepEqual(s.removed, []);
+});
+
+test('a page added in the middle of a scan does not shift the pages after it', () => {
+  const old = pages('', '', '');
+  const fresh = pages('', '', '', '');
+  const s = scans(old, [DECK, STEEL, JOINTS], fresh, [DECK, BEARINGS, STEEL, JOINTS]);
+  assert.deepEqual(s.paired, ['1-1', '2-3', '3-4'], 'the pages after the added one keep their own');
+  assert.deepEqual(s.added, [2]);
+  assert.deepEqual(s.removed, []);
+});
+
+test('a page of five words is paired by its place: it has too few words to trust', () => {
+  const old = pages('', '');
+  const fresh = pages('', '');
+  const s = scans(old, [DECK, 'one two three four five'], fresh, [DECK, 'six seven eight nine ten']);
+  assert.deepEqual(s.paired, ['1-1', '2-2']);
+  assert.deepEqual(s.added, []);
+  assert.deepEqual(s.removed, []);
+});
+
+test('two near-identical pages pair in order', () => {
+  const old = pages('', '', '');
+  const fresh = pages('', '');
+  const near = (text: string) => text.replace('rust', 'rust and dust');
+  const s = scans(old, [WORDS[0]!, STEEL, JOINTS], fresh, [near(STEEL), JOINTS]);
+  assert.deepEqual(s.paired, ['2-1', '3-2']);
+  assert.deepEqual(s.added, []);
+  assert.deepEqual(s.removed, [1]);
+});
+
+test('the pages of two digital PDFs are paired exactly as they always were', () => {
+  const old = pages(A, B, C);
+  const fresh = pages(A, B, C);
+  assert.deepEqual(summary(old, fresh), { moved: [], paired: ['1-1', '2-2', '3-3'], added: [], removed: [] });
+  // The same pair, with the pages marked as read: they are still paired by their own text.
+  const read = new Map(old.map((p) => [p.number, { scanned: false, text: p.text }]));
+  const pairing = pairPages(old, fresh, {}, { old: read, new: read });
+  assert.deepEqual(pairing.pairs.map((p) => `${p.old}-${p.new}`), ['1-1', '2-2', '3-3']);
+});

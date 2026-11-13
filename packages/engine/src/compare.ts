@@ -15,8 +15,8 @@ import { swapsSides } from './readers/raster/orientation.ts';
 import type { OpenedPicture } from './readers/raster/picture.ts';
 import { ReadRefusal } from './readers/refusal.ts';
 import type { DocumentModel } from './model/document.ts';
-import { compareText } from './compare/text.ts';
-import { pageCards, pageRows, pairPages, type PagePairing, type PdfPageMap } from './compare/pages.ts';
+import { compareText, isTextBlock, textOf } from './compare/text.ts';
+import { pageCards, pageRows, pairPages, type PagePairing, type PageReadings, type PdfPageMap } from './compare/pages.ts';
 import { openPageReader, readPdfPages, type PageEnvironment, type PageFingerprint, type PageReader } from './readers/pdf/pages.ts';
 import type { OcrEngine } from './readers/pdf/ocr.ts';
 import { pagePictureCards, REDRAW_SCALE, type PageDrawer } from './compare/pageImages.ts';
@@ -94,8 +94,22 @@ const NO_ASSETS: PageEnvironment = {};
 interface PdfPages { readonly old: readonly PageFingerprint[]; readonly new: readonly PageFingerprint[] }
 
 /** A PDF pair's pages, read and paired (SPEC Stage 6 decision 133), or the refusal of the file that could not be read. */
+/**
+ * What the page pairing needs of the pages of a document (Stage 7 Part D, decision 20): the
+ * pages that were read from a scan, and the text they were read from.
+ */
+function pageReadings(doc: DocumentModel): PageReadings {
+  const out = new Map<number, { scanned: boolean; text: string }>();
+  for (const page of doc.pages) {
+    const text = doc.story.filter(isTextBlock).filter((b) => b.placement.page === page.number).map(textOf).join(' ');
+    out.set(page.number, { scanned: page.scanned, text });
+  }
+  return out;
+}
+
 async function pdfPagePairing(
   oldFile: InputFile, newFile: InputFile, options: CompareOptions, hooks: CompareHooks,
+  oldDoc: DocumentModel, newDoc: DocumentModel,
 ): Promise<{ pairing: PagePairing; pages: PdfPages } | Refusal> {
   let pages = hooks.pdfPages;
   if (!pages) {
@@ -114,7 +128,10 @@ async function pdfPagePairing(
     if ('kind' in newPages) return newPages;
     pages = { old: oldPages, new: newPages };
   }
-  return { pairing: pairPages(pages.old, pages.new, options), pages };
+  return {
+    pairing: pairPages(pages.old, pages.new, options, { old: pageReadings(oldDoc), new: pageReadings(newDoc) }),
+    pages,
+  };
 }
 
 /**
@@ -227,7 +244,8 @@ async function run(
   // PDF pages are paired first (Stage 6 Part C2): an added, removed or moved page is one card.
   // The same bytes are the same pages: nothing to read.
   const identical = sameBytes(oldFile.bytes, newFile.bytes);
-  const paired = intake.old === 'pdf' && intake.new === 'pdf' && !identical ? await pdfPagePairing(oldFile, newFile, options, hooks) : undefined;
+  const paired = intake.old === 'pdf' && intake.new === 'pdf' && !identical
+    ? await pdfPagePairing(oldFile, newFile, options, hooks, oldDoc, newDoc) : undefined;
   if (paired && 'kind' in paired) return paired;
   const pairing = paired?.pairing;
   hooks.onDocuments?.(oldDoc, newDoc);

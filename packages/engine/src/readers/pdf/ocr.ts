@@ -155,12 +155,23 @@ function linesOfWords(words: readonly OcrWord[]): OcrWord[][] {
   return lines.sort((a, b) => a.top - b.top).map((line) => line.words.map((entry) => entry.word));
 }
 
-/** The middle number of a list of numbers. */
+/**
+ * The middle number of a list of numbers.
+ */
 const medianOf = (values: readonly number[]): number | undefined => {
   if (!values.length) return undefined;
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)]!;
 };
+
+/**
+ * The median confidence of the words the reader gave (Stage 7 Part D, decision 21): 0 to 1.
+ * A page the reader is sure of has a median of 95 or so; a page read upside down has one
+ * around 47.
+ */
+export function medianConfidence(words: readonly OcrWord[]): number {
+  return medianOf(words.map((word) => word.confidence)) ?? 0;
+}
 
 /**
  * A word box much taller than the other words of its line is not that word's height: it is the

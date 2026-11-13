@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isSpeck, itemsOfWords, readScannedPage, type OcrEngine, type OcrReading, type OcrWord } from './ocr.ts';
 import { readPdf } from './read.ts';
+import { createNodeOcrEngine } from './ocr.node.ts';
 import type { DocumentModel, Paragraph } from '../../model/document.ts';
 
 /** The scanned pair of the answer key: one word changed between two scans. */
@@ -121,4 +122,59 @@ test('the size of a scanned page is the same on both sides of a pair', () => {
   const old = itemsOfWords(words(16.32), PAGE_H)[0]!.size;
   const newSide = itemsOfWords(words(8.88), PAGE_H)[0]!.size;
   assert.equal(old, newSide, 'the tall box does not make the two sides differ');
+});
+
+// ---------------------------------------------------------------- the turned page (decision 21)
+
+/** A reading engine that counts its readings and gives the words it is told to give. */
+const counting = (readings: readonly (readonly OcrReading[])[], calls: number[]): OcrEngine => ({
+  read: async () => {
+    const at = calls.length;
+    calls.push(at);
+    return [...(readings[at] ?? readings[readings.length - 1] ?? [])];
+  },
+  close: async () => {},
+});
+
+/** The words of a reading: one word, with the confidence and the box. */
+const oneWord = (text: string, confidence: number): OcrReading[] => [
+  { text, confidence0to100: confidence, bboxPx: { x0: 300, y0: 300, x1: 500, y1: 350 } },
+];
+
+test('a page the reader is sure of is read once only', async () => {
+  const calls: number[] = [];
+  const engine = counting([oneWord('Water', 95)], calls);
+  const bytes = new Uint8Array(readFileSync(new URL('old.pdf', PAIR)));
+  const doc = await readPdf(bytes, 'scan.pdf', { ocr: engine });
+  assert.equal(calls.length, 1, 'the page was read once');
+  assert.equal(paragraphsOf(doc)[0]!.inlines.map((i) => i.kind === 'text' ? i.text : '').join(''), 'Water');
+});
+
+test('a page the reader is unsure of is read again turned, and the best reading wins', async () => {
+  const calls: number[] = [];
+  // The first reading (the page as it lies) is the unsure one; the readings of the turned
+  // page are the sure ones.
+  const engine = counting([oneWord('sideways', 47), oneWord('Water', 96), oneWord('Water', 96), oneWord('Water', 96)], calls);
+  const bytes = new Uint8Array(readFileSync(new URL('old.pdf', PAIR)));
+  const doc = await readPdf(bytes, 'scan.pdf', { ocr: engine });
+  assert.equal(calls.length, 4, 'the page was read as it lies and turned 90, 180 and 270 degrees');
+  assert.equal(paragraphsOf(doc)[0]!.inlines.map((i) => i.kind === 'text' ? i.text : '').join(''), 'Water',
+    'the reading with the best median wins');
+});
+
+test('the real engine reads a page that was turned in the orientation that reads best', async () => {
+  // The new side of `pdf-29`: the same scan turned 90 degrees. Read as it lies the reader is
+  // not sure of it (a median of 47), so it is read again turned, and the reading that reads
+  // best (the median of 96) is the one the page gets.
+  const turned = new URL('../../../../../answer-key/pairs/pdf-29-scanned-page-turned/', import.meta.url);
+  const bytes = new Uint8Array(readFileSync(new URL('new.pdf', turned)));
+  const engine = createNodeOcrEngine();
+  try {
+    const doc = await readPdf(bytes, 'scan.pdf', { ocr: engine });
+    const text = paragraphsOf(doc).map((b) => b.inlines.map((i) => i.kind === 'text' ? i.text : '').join('')).join(' ');
+    assert.ok(text.includes('Thursday'), `the page is read upright: ${JSON.stringify(text.slice(0, 60))}`);
+    assert.ok(!text.includes('sideways'), 'the reading as it lies is not used');
+  } finally {
+    await engine.close();
+  }
 });

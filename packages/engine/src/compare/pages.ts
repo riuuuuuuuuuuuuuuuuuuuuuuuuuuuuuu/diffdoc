@@ -74,9 +74,16 @@ interface Keyed {
   readonly words: readonly string[];
 }
 
-function keyed(pages: readonly PageKeys[], options: CompareOptions): Keyed[] {
+/**
+ * Each page's key: the text it is paired by. A page that was read from a scan is paired by
+ * the text it was read from (decision 20): two scans of one page have two pictures, so the
+ * picture cannot pair them. A page that was not read is paired as it always was: by its own
+ * text, or by its picture when it has no text.
+ */
+function keyed(pages: readonly PageKeys[], options: CompareOptions, readings?: PageReadings): Keyed[] {
   return pages.map((p) => {
-    const text = normalizeText(p.text, options).trim();
+    const read = readings?.get(p.number);
+    const text = normalizeText(read?.scanned ? read.text : p.text, options).trim();
     if (text) return { number: p.number, key: `t\u0000${text}`, words: text.split(/\s+/) };
     return { number: p.number, key: `p\u0000${hash64(p.thumbnail)}\u0000${p.images.map((i) => i.hash).join(',')}`, words: [] };
   });
@@ -130,9 +137,27 @@ export function containment(page: ReadonlySet<string>, other: readonly ReadonlyS
   return found / page.size;
 }
 
-export function pairPages(oldPages: readonly PageKeys[], newPages: readonly PageKeys[], options: CompareOptions = {}): PagePairing {
-  const a = keyed(oldPages, options);
-  const b = keyed(newPages, options);
+/**
+ * What the page pairing needs of a page that was read from a scan (Stage 7 Part D, decision 20):
+ * the text the page was read from. A page that was read is paired by that text, not by the
+ * picture of the page: two scans of one page have two pictures.
+ */
+export interface PageReading {
+  /** The page was read from a picture of a page: it is paired by the text it was read from. */
+  readonly scanned: boolean;
+  /** The text the page was read from: the words of the page, as the reader gave them. */
+  readonly text: string;
+}
+
+/** The pages of a document, by their number. */
+export type PageReadings = ReadonlyMap<number, PageReading>;
+
+export function pairPages(
+  oldPages: readonly PageKeys[], newPages: readonly PageKeys[], options: CompareOptions = {},
+  read?: { readonly old: PageReadings; readonly new: PageReadings },
+): PagePairing {
+  const a = keyed(oldPages, options, read?.old);
+  const b = keyed(newPages, options, read?.new);
   const pairs: PagePair[] = [];
   const pairedOld = new Set<Keyed>();
   const pairedNew = new Set<Keyed>();

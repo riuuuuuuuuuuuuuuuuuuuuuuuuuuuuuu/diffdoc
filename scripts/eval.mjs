@@ -151,19 +151,15 @@ for (const id of scored.pairs) {
  * matched by id prefix; the longest match wins. Every unscored pair must have one.
  */
 const FOR_LATER = {
-  // The scanned pairs (Stage 7 Part D, step D2a): the speck rule (decision 15), the drop of a
-  // word the reader is not sure of, after the layout (decision 16), the look-alike list
-  // (decision 19), the letters rule (decision 17) and the split rule (decision 18) are built,
-  // and pdf-09, pdf-10, pdf-11 and pdf-27 are scored.
+  // The scanned pairs (Stage 7 Part D): the speck rule (decision 15), the drop of a word the
+  // reader is not sure of, after the layout (decision 16), the look-alike list (decision 19),
+  // the letters rule (decision 17), the split rule (decision 18), the pages of two scans paired
+  // by their read text (decision 20) and the turned page (decision 21) are built, and pdf-09,
+  // pdf-10, pdf-11, pdf-27, pdf-29 and pdf-30 are scored.
   //
   // pdf-31 gives the four words the new side did not read, marked "Unsure": the one card the
   // owner accepts, so the pair stays unscored.
   'pdf-31-': 'Stage 7 (one card, accepted by the owner)',
-  // pdf-29 is a page turned 90 degrees: the page is not read in the orientation that reads best
-  // yet (decision 21), so the change is not found. pdf-30's pages do not pair yet: they are
-  // paired by the picture of the page, not by the text they were read from (decision 20).
-  'pdf-29-': 'Stage 7 (waiting for the four orientations, decision 21)',
-  'pdf-30-': 'Stage 7 (waiting for the pages to pair by their read text, decision 20)',
 };
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
 const READ = ['txt', 'md', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg'];
