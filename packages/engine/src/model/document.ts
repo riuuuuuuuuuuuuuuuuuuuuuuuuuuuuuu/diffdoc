@@ -28,6 +28,12 @@ export interface TextRun {
   readonly box?: Box;
   /** 0 to 1, for text read from a scan (OCR-2). Low values become the "Unsure" marker. */
   readonly confidence?: number;
+  /**
+   * The word was read with less confidence than the cut-off, so it is left out of the text
+   * that is compared (Stage 7 Part D, decision 16). It keeps its place in the layout, so it
+   * can never split a paragraph. Its text is empty.
+   */
+  readonly dropped?: true;
 }
 
 /**

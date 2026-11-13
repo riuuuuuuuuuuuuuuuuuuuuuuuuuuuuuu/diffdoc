@@ -8,14 +8,23 @@
 //
 // The boxes the engine gives are in pixels, at the resolution the page was drawn at; the
 // layout code of the engine works in points, so every box is turned into points here
-// (x 72 / dpi). No word is dropped here: dropping a word the reader is not sure of is Part D's
-// work.
+// (x 72 / dpi). A speck of the scan is dropped here, before the layout (Part D, decision 15);
+// a word the reader is not sure of is dropped after the layout, in layout.ts (decision 16).
 
 import type { Box } from '../../model/file.ts';
 import type { Item } from './read.ts';
 
 /** The resolution a scanned page is drawn at and read in (decision 9: 300 dpi, in grey). */
 export const OCR_DPI = 300;
+
+/**
+ * A speck is a mark of the scan, not a word (decision 15). Its box is under this many pixels
+ * high and under this many pixels wide at 300 dpi, and it has no letter or digit. A word
+ * with a letter or a digit is never dropped as a speck, and a wide mark (a dash, a minus
+ * sign) is never dropped as one. Measured on the seven scanned pairs: 26 of the 30 specks
+ * are caught and none of the 689 real words is dropped.
+ */
+export const SPECK_MAX_PX = 8;
 
 /** One word read from a scan. */
 export interface OcrWord {
@@ -72,12 +81,26 @@ export function oneReadingAtATime(engine: OcrEngine, grey: GreyImage): Promise<O
 }
 
 /**
+ * Whether a word the reader gave is a speck: a mark of the scan, not a word (decision 15).
+ * Its box is under 8 pixels high and under 8 pixels wide at 300 dpi, and it has no letter or
+ * digit. A confidence cannot tell a speck from a word (they are read with 0 to 96 %), but a
+ * size can.
+ */
+export function isSpeck(reading: OcrReading): boolean {
+  const { x0, y0, x1, y1 } = reading.bboxPx;
+  if (x1 - x0 >= SPECK_MAX_PX || y1 - y0 >= SPECK_MAX_PX) return false;
+  return !/[\p{L}\p{N}]/u.test(reading.text);
+}
+
+/**
  * The words of a scanned page, in points. Every word the engine gives comes back, with its
- * confidence turned into 0 to 1 and its box turned into points. Nothing is dropped here.
+ * confidence turned into 0 to 1 and its box turned into points. The specks are dropped here,
+ * before the layout (decision 15); a word the reader is not sure of is dropped after the
+ * layout (decision 16), in layout.ts.
  */
 export async function readScannedPage(engine: OcrEngine, grey: GreyImage, dpi: number): Promise<OcrWord[]> {
   const readings = await oneReadingAtATime(engine, grey);
-  return readings.map((reading) => ({
+  return readings.filter((reading) => !isSpeck(reading)).map((reading) => ({
     text: reading.text,
     confidence: reading.confidence0to100 / 100,
     box: {
@@ -140,6 +163,27 @@ const medianOf = (values: readonly number[]): number | undefined => {
 };
 
 /**
+ * A word box much taller than the other words of its line is not that word's height: it is the
+ * reader's box of a mark of the scan, or of a word it read badly (measured on `pdf-30` page 1:
+ * the word "walked" is read with a box 68 pixels high on one side and 37 on the other, and
+ * "checked" with a box 54 pixels high on both). Such a box is left out of the line's height.
+ */
+const OUTLIER = 1.4;
+
+/**
+ * The height of the tallest word of a line of a scanned page, the boxes that are outliers left
+ * out. A line of text is about as tall as the font it is written in, which is what the layout's
+ * thresholds are shares of.
+ */
+function tallestWordOf(line: readonly OcrWord[]): number {
+  if (!line.length) return 0;
+  const heights = line.map((word) => word.box.height).sort((a, b) => a - b);
+  const middle = heights[Math.floor(heights.length / 2)]!;
+  const kept = line.filter((word) => word.box.height <= middle * OUTLIER);
+  return Math.max(...(kept.length ? kept : line).map((word) => word.box.height));
+}
+
+/**
  * The words of a scanned page as the layout code's items: the same convention as the digital
  * text of a PDF (points, the origin at the page's bottom left corner, y up), so the lines and
  * the paragraphs are found by the same code and with the same thresholds. Each item carries
@@ -147,13 +191,14 @@ const medianOf = (values: readonly number[]): number | undefined => {
  *
  * Every word of a line gets the line's baseline, and every word of the page gets the page's
  * size: the size of a digital page's text is the font size, and a reading knows no font size,
- * only the height of the ink. The page's size is the height of a typical line's ink, so that
- * every line of the page has one size and the layout code does not read a change of size
- * where there is none.
+ * only the height of the ink. The page's size is the **median of the heights of its lines'
+ * tallest words** (decision 18's cause: one tall word box must not move the size, or the two
+ * sides of a pair get different sizes and the layout's thresholds, which scale with the size,
+ * split the paragraphs differently).
  */
 export function itemsOfWords(words: readonly OcrWord[], pageHeight: number): Item[] {
   const lines = linesOfWords(words);
-  const size = medianOf(lines.map((line) => Math.max(...line.map((word) => word.box.height)))) ?? 12;
+  const size = medianOf(lines.map((line) => tallestWordOf(line))) ?? 12;
   const items: Item[] = [];
   for (const line of lines) {
     // The baseline of the line: where most of its words end.

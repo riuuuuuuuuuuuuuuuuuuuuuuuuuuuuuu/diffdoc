@@ -18,6 +18,7 @@
 //    formatting are guessed from a PDF (decision 74).
 
 import type { Block, DocumentModel, HeaderFooter, Inline, PageInfo, RunFormat } from '../../model/document.ts';
+import { READING_CUTOFFS } from '../../model/limits.ts';
 import type { LinePiece, PdfLine, PdfPageText, PdfText } from './read.ts';
 import {
   COLUMN_GAP, DEFAULT_STEP, FULL_LINE, HEADER_BAND, HEADER_MIN_PAGES, HEADER_SHARE, INDENT, MIN_COLUMN_LINES, MIN_STEPS,
@@ -25,6 +26,14 @@ import {
 } from './thresholds.ts';
 
 const PLAIN: RunFormat = { bold: false, italic: false, underline: false };
+
+/**
+ * Whether a word of a scanned page is dropped from the text that is compared (Stage 7 Part D,
+ * decision 16): the reader was less sure of it than the cut-off. It keeps its place in the
+ * layout, so it never splits a paragraph.
+ */
+const dropped = (piece: LinePiece): boolean =>
+  piece.confidence !== undefined && piece.confidence < READING_CUTOFFS.dropBelow;
 
 const median = (values: readonly number[]) => {
   if (!values.length) return undefined;
@@ -366,9 +375,15 @@ export function toDocument(pdf: PdfText, name: string, sizeBytes: number): Docum
     const scanned = readFromScan.get(p.page) === true;
     const inlines: Inline[] = p.pieces
       ? p.pieces.map((piece) => ({
-        kind: 'text' as const, text: piece.text, format: PLAIN,
+        kind: 'text' as const,
+        // A word read with less confidence than the cut-off is left out of the text that is
+        // compared (decision 16). It keeps its place in the layout, so it can never split a
+        // paragraph: the layout has already been made when the word is dropped.
+        text: dropped(piece) ? '' : piece.text,
+        format: PLAIN,
         ...(piece.box ? { box: piece.box } : {}),
         ...(piece.confidence === undefined ? {} : { confidence: piece.confidence }),
+        ...(dropped(piece) ? { dropped: true as const } : {}),
       }))
       : [{ kind: 'text', text: p.text, format: PLAIN }];
     return { kind: 'paragraph', inlines, placement: { page: p.page, ...(scanned ? { readFromScan: true } : {}) } };

@@ -32,11 +32,13 @@
 // sameTable and their rows compared by tables.ts; the rest are Table removed
 // and Table added.
 
-import type { BlockStyle, ChangeCard, FormattingProperty, GroupId, Marker } from '../model/change.ts';
+import type { BlockStyle, ChangeCard, FormattingProperty, GroupId, Marker, WordPart } from '../model/change.ts';
 import type { Block, DocumentModel, Heading, ListItem, Paragraph, RunFormat, Table } from '../model/document.ts';
 import type { LocationOfKind } from '../model/location.ts';
+import type { Box } from '../model/file.ts';
+import { READING_CUTOFFS } from '../model/limits.ts';
 import { normalizeText, onlyMinorDifferences, type CompareOptions } from './options.ts';
-import { diffWords, tokenize } from './words.ts';
+import { changedWords, diffWords, lookAlike, tokenize } from './words.ts';
 import { align, alignSimple } from './align.ts';
 import type { PagePairing } from './pages.ts';
 import { compareTableRows, sameTable, tableText } from './tables.ts';
@@ -336,17 +338,129 @@ function markersOf(from: Para | undefined, to: Para | undefined): { readonly mar
   return scanned(from) || scanned(to) ? { markers: ['Read from a scan'] } : {};
 }
 
+// ---------------------------------------------------------------- the reading's markers
+
+/** A word of a block, with the confidence and the box the reader gave it. */
+interface ReadWord {
+  readonly text: string;
+  readonly confidence?: number;
+  readonly box?: Box;
+  readonly dropped?: boolean;
+}
+
+/** The words of a block: a block read from a scan holds one word each, a digital block one run. */
+const readWords = (block: TextBlock): readonly ReadWord[] =>
+  block.inlines.flatMap((inline) => inline.kind === 'text'
+    ? [{
+      text: inline.text,
+      ...(inline.confidence === undefined ? {} : { confidence: inline.confidence }),
+      ...(inline.box ? { box: inline.box } : {}),
+      ...(inline.dropped ? { dropped: true } : {}),
+    }]
+    : []);
+
+/** The words of a block that hold each of its tokens: a word's punctuation is a token of its own. */
+function wordsByToken(words: readonly ReadWord[]): Map<string, readonly ReadWord[]> {
+  const out = new Map<string, ReadWord[]>();
+  for (const word of words) {
+    for (const token of tokenize(word.text)) {
+      if (/^\s+$/u.test(token)) continue;
+      const list = out.get(token);
+      if (list) list.push(word);
+      else out.set(token, [word]);
+    }
+  }
+  return out;
+}
+
+/** Two boxes are the same place when they overlap. */
+const boxesOverlap = (a: Box, b: Box): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/**
+ * Whether a change touches a word the reader was not sure of (Stage 7 Part D, decision 16):
+ * a word read with less confidence than the cut-off, or a place where a word was dropped on
+ * either side. The change may be the reader's fault, so the card is marked "Unsure".
+ */
+function touchesUnsure(from: Para, to: Para, parts: readonly WordPart[]): boolean {
+  if (isTable(from) || isTable(to)) return false;
+  const oldWords = readWords(text(from));
+  const newWords = readWords(text(to));
+  const oldByToken = wordsByToken(oldWords);
+  const newByToken = wordsByToken(newWords);
+  const removed = changedWords(parts, 'removed').flatMap((token) => oldByToken.get(token) ?? []);
+  const added = changedWords(parts, 'added').flatMap((token) => newByToken.get(token) ?? []);
+  // A word the reader was not sure of.
+  if ([...removed, ...added].some((word) => (word.confidence ?? 1) < READING_CUTOFFS.unsureBelow)) return true;
+  // A place where a word was dropped: the word is not in the text, but it is on the page.
+  const droppedOld = oldWords.filter((word) => word.dropped);
+  const droppedNew = newWords.filter((word) => word.dropped);
+  if (droppedOld.some((word) => word.box && added.some((other) => other.box && boxesOverlap(word.box!, other.box!)))) return true;
+  if (droppedNew.some((word) => word.box && removed.some((other) => other.box && boxesOverlap(word.box!, other.box!)))) return true;
+  return false;
+}
+
+/**
+ * The markers of a text change: "Read from a scan" when the change came from a reading, and
+ * "Unsure" when it touches a word the reader was not sure of (decision 16).
+ */
+function markersOfChange(from: Para, to: Para, parts: readonly WordPart[]): { readonly markers?: readonly Marker[] } {
+  const scanned = from.block.placement.readFromScan === true || to.block.placement.readFromScan === true;
+  if (!scanned) return {};
+  const markers: Marker[] = ['Read from a scan'];
+  if (touchesUnsure(from, to, parts)) markers.push('Unsure');
+  return { markers };
+}
+
+/**
+ * The markers of a block that is added or removed as a whole: "Read from a scan" when it was
+ * read from a picture of a page, and "Unsure" when it touches a word the reader was not sure
+ * of (decision 16): a word read with less confidence than the cut-off, or a place where a word
+ * was dropped.
+ */
+function markersOfBlock(p: Para): { readonly markers?: readonly Marker[] } {
+  if (isTable(p) || p.block.placement.readFromScan !== true) return {};
+  const words = readWords(text(p));
+  const unsure = words.some((word) => word.dropped || (word.confidence ?? 1) < READING_CUTOFFS.unsureBelow);
+  return { markers: unsure ? ['Read from a scan', 'Unsure'] : ['Read from a scan'] };
+}
+
+/**
+ * Whether a block is one the reader emptied: every word of it was dropped (decision 16), so
+ * it has no text. It is not a change of its own.
+ */
+function droppedAway(p: Para): boolean {
+  if (isTable(p) || p.block.placement.readFromScan !== true) return false;
+  return !textOf(text(p)).trim();
+}
+
+/**
+ * Whether two blocks are the same text: both read from a scan, and their texts differ only
+ * by characters a reader confuses (Stage 7 Part D, decision 19). Such a difference is not
+ * reported: `O` against `0` is no change, but a digit against another digit is, and so is
+ * 1.50 against 150.
+ */
+function sameByLookAlike(from: Para, to: Para): boolean {
+  if (isTable(from) || isTable(to)) return false;
+  if (from.block.placement.readFromScan !== true || to.block.placement.readFromScan !== true) return false;
+  return lookAlike(textOf(text(from)), textOf(text(to)));
+}
+
 /** The old block's text with its page fields showing the new block's numbers (decision 57). */
 const oldTextFor = (from: Para, to: Para) => (isTable(from) || isTable(to) ? from.text : alignedOldText(text(from).inlines, text(to).inlines));
 
-const textChanged = (from: Para, to: Para, options: CompareOptions, group?: GroupId): ChangeCard => {
+const textChanged = (from: Para, to: Para, options: CompareOptions, group?: GroupId): ChangeCard | undefined => {
   const oldText = oldTextFor(from, to);
+  const parts = diffWords(oldText, to.text, options);
+  // The look-alike rule (decision 19): two texts read from scans that differ only by
+  // characters a reader confuses are the same text, so there is no change to report.
+  if (sameByLookAlike(from, to)) return undefined;
   return {
     type: 'Modified', label: CHANGED[text(to).kind], contentType: 'Text',
     significance: onlyMinorDifferences(oldText, to.text) ? 'Minor' : 'Major',
     location: line(to), oldValue: oldText, newValue: to.text,
-    detail: { words: diffWords(oldText, to.text, options) },
-    ...markersOf(from, to),
+    detail: { words: parts },
+    ...markersOfChange(from, to, parts),
     ...(group ? { group } : {}),
   };
 };
@@ -552,7 +666,8 @@ export function compareText(
       const to = bestMatch(from, paired);
       if (!to) continue;
       paired.add(from).add(to);
-      push(to.index, textChanged(from, to, options), from, to);
+      const card = textChanged(from, to, options);
+      if (card) push(to.index, card, from, to);
       for (const card of styleAndFormatting(from, to)) push(to.index, card, from, to);
     }
   }
@@ -574,28 +689,43 @@ export function compareText(
       // Both cards describe one paragraph, so they share a group (RES-4). Display only: both still count.
       const group = `moved-${to.index}` as GroupId;
       push(to.index, movedCard(from, to, group), from, to);
-      push(to.index, textChanged(from, to, options, group), from, to);
+      const card = textChanged(from, to, options, group);
+      if (card) push(to.index, card, from, to);
       for (const card of styleAndFormatting(from, to)) push(to.index, { ...card, group } as ChangeCard, from, to);
     }
   }
   progress(0.9);
 
-  // 5. What is left was removed or added.
+  // 4b. The look-alike rule (Stage 7 Part D, decision 19): two paragraphs read from scans
+  // that differ only by characters a reader confuses are the same paragraph, so there is no
+  // card. The paragraphs that share no word never paired in step 3, so they are paired here.
+  for (const g of gaps) {
+    for (const from of g.old.filter((p) => !moved.has(p) && !paired.has(p) && !isTable(p))) {
+      const to = g.new.find((p) => !moved.has(p) && !paired.has(p) && !isTable(p) && sameByLookAlike(from, p));
+      if (!to) continue;
+      paired.add(from).add(to);
+    }
+  }
+
+  // 5. What is left was removed or added. A paragraph whose every word the reader dropped
+  // (decision 16) has no text: it is not a change of its own.
   for (const g of gaps) {
     for (const p of g.old) {
       if (moved.has(p) || paired.has(p)) continue;
+      if (droppedAway(p)) continue;
       push(g.position - 0.5,
         isTable(p)
           ? { type: 'Removed', label: 'Table removed', contentType: 'Table', significance: 'Major', location: line(p), oldValue: p.text }
-          : { type: 'Removed', label: `${NOUN[text(p).kind]} removed`, contentType: 'Text', significance: 'Major', location: line(p), oldValue: p.text, ...markersOf(p, undefined) },
+          : { type: 'Removed', label: `${NOUN[text(p).kind]} removed`, contentType: 'Text', significance: 'Major', location: line(p), oldValue: p.text, ...markersOfBlock(p) },
         p);
     }
     for (const p of g.new) {
       if (moved.has(p) || paired.has(p)) continue;
+      if (droppedAway(p)) continue;
       push(p.index,
         isTable(p)
           ? { type: 'Added', label: 'Table added', contentType: 'Table', significance: 'Major', location: line(p), newValue: p.text }
-          : { type: 'Added', label: `${NOUN[text(p).kind]} added`, contentType: 'Text', significance: 'Major', location: line(p), newValue: p.text, ...markersOf(undefined, p) },
+          : { type: 'Added', label: `${NOUN[text(p).kind]} added`, contentType: 'Text', significance: 'Major', location: line(p), newValue: p.text, ...markersOfBlock(p) },
         undefined, p);
     }
   }

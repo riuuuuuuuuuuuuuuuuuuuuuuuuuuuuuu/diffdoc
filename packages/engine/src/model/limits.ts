@@ -38,3 +38,19 @@ export const LIMITS = {
   /** Characters of text a PDF may hold; more is refused as unsafe (SPEC Stage 4 decision 67). */
   pdfMaxTextCharacters: 20_000_000,
 } as const;
+
+/**
+ * The reading's cut-offs (Stage 7 Part D, decisions 15 and 16): how sure the reader must be
+ * of a word for it to be in the text that is compared, and how sure for a change that
+ * touches it to be taken at face value.
+ *
+ * - `dropBelow`: a word read with less confidence than this is left out of the text, but it
+ *   keeps its place in the layout (decision 16). It is dropped after the layout, so it can
+ *   never split a paragraph.
+ * - `unsureBelow`: a word read with less confidence than this is kept, and any change that
+ *   touches it carries the "Unsure" marker.
+ */
+export const READING_CUTOFFS = {
+  dropBelow: 0.4,
+  unsureBelow: 0.7,
+} as const;

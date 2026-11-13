@@ -151,19 +151,21 @@ for (const id of scored.pairs) {
  * matched by id prefix; the longest match wins. Every unscored pair must have one.
  */
 const FOR_LATER = {
-  // The scanned pairs (Stage 7 Part C, step C2a): the engine reads the pages and the real
-  // change is found, but the reader also reads the speckles of the scan as characters, and
-  // they are false changes. Part D drops the words the reader is not sure of, so these three
-  // wait for Part D.
-  'pdf-09-': 'Stage 7 (waiting for Part D)', 'pdf-10-': 'Stage 7 (waiting for Part D)', 'pdf-11-': 'Stage 7 (waiting for Part D)',
-  // The new scanned pairs of Part C (step C3, docs/STAGE7_PLAN.md section 5). The real
-  // change is found in pdf-27 and pdf-31, but the speckles of the scan are read as
-  // characters and they are false changes, which Part D drops. pdf-30 is the same: the page
-  // added and the text change are found, and the speckles beside the heading are read as
-  // characters. pdf-29 is a page turned 90 degrees: the page is not read in the orientation
-  // that reads best yet, so the change is not found.
-  'pdf-27-': 'Stage 7 (waiting for Part D)', 'pdf-29-': 'Stage 7 (waiting for Part D)',
-  'pdf-30-': 'Stage 7 (waiting for Part D)', 'pdf-31-': 'Stage 7 (waiting for Part D)',
+  // The scanned pairs (Stage 7 Part D, step D1): the speck rule (decision 15), the drop of a
+  // word the reader is not sure of, after the layout (decision 16) and the look-alike list
+  // (decision 19) are built, and pdf-09 and pdf-11 are scored.
+  //
+  // pdf-10 and pdf-27 still give one card each: the same letters with the spaces in another
+  // place, which the letters rule (decision 17) hides. pdf-31 gives the four words the new
+  // side did not read (the one card the owner accepts) and three more of that kind.
+  'pdf-10-': 'Stage 7 (waiting for the letters rule, decision 17)',
+  'pdf-27-': 'Stage 7 (waiting for the letters rule, decision 17)',
+  'pdf-31-': 'Stage 7 (waiting for the letters rule, decision 17)',
+  // pdf-29 is a page turned 90 degrees: the page is not read in the orientation that reads best
+  // yet (decision 21), so the change is not found. pdf-30's pages do not pair yet: they are
+  // paired by the picture of the page, not by the text they were read from (decision 20).
+  'pdf-29-': 'Stage 7 (waiting for the four orientations, decision 21)',
+  'pdf-30-': 'Stage 7 (waiting for the pages to pair by their read text, decision 20)',
 };
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
 const READ = ['txt', 'md', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg'];

@@ -74,3 +74,62 @@ function slide(parts: WordPart[], k: number, text: string, prev: string, next: s
 export function changedWords(parts: readonly WordPart[], op: 'added' | 'removed'): string[] {
   return parts.filter((p) => p.op === op).flatMap((p) => tokenize(p.text).filter((t) => !isSpace(t)));
 }
+
+// ---------------------------------------------------------------- the look-alike rule
+
+/**
+ * The groups of characters a reader of a scan confuses (Stage 7 Part D, decision 19):
+ * `O`/`0`, `l`/`1`/`I`, `S`/`5` and `B`/`8`. `rn`/`m` and `cl`/`d` are off the list: they are
+ * real word pairs (morning, cold against cord).
+ */
+const LOOK_ALIKE: readonly (readonly string[])[] = [['O', '0'], ['l', '1', 'I'], ['S', '5'], ['B', '8']];
+
+const isDigit = (c: string): boolean => c >= '0' && c <= '9';
+
+/**
+ * Two characters a reader confuses: the same one, or two of one group. A digit against
+ * another digit is never hidden (decision 19): 5 against 6 is a change.
+ */
+function alikeChars(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (isDigit(a) && isDigit(b)) return false;
+  return LOOK_ALIKE.some((group) => group.includes(a) && group.includes(b));
+}
+
+/**
+ * Whether two texts differ only by characters a reader of a scan confuses: the same length
+ * with only such differences, or one with a dot or a comma more or less. A dot or a comma
+ * between two digits is never a look-alike (1.50 against 150, 1,500 against 1500), so those
+ * are always reported (decision 19).
+ *
+ * The rule applies only when both sides were read from a scan; the caller decides that.
+ */
+export function lookAlike(a: string, b: string): boolean {
+  if (a === b) return false;
+  if (a.length === b.length) {
+    for (let i = 0; i < a.length; i++) if (!alikeChars(a[i]!, b[i]!)) return false;
+    return true;
+  }
+  if (a.length + 1 === b.length) return oneDotOrCommaMore(a, b);
+  if (b.length + 1 === a.length) return oneDotOrCommaMore(b, a);
+  return false;
+}
+
+/**
+ * The longer of two texts has one character more, and it is a dot or a comma: it is not
+ * between two digits, and the rest of the two texts is the same, letter for letter.
+ */
+function oneDotOrCommaMore(long: string, short: string): boolean {
+  for (let at = 0; at <= short.length; at++) {
+    const extra = long[at];
+    if (extra !== '.' && extra !== ',') continue;
+    const before = at > 0 ? long[at - 1]! : '';
+    const after = long[at + 1] ?? '';
+    if (isDigit(before) && isDigit(after)) continue; // a dot or a comma between two digits
+    let alike = true;
+    for (let i = 0; i < at && alike; i++) alike = alikeChars(long[i]!, short[i]!);
+    for (let i = at; alike && i < short.length; i++) alike = alikeChars(long[i + 1]!, short[i]!);
+    if (alike) return true;
+  }
+  return false;
+}
