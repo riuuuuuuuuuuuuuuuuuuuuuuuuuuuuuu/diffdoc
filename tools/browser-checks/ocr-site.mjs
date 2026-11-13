@@ -135,7 +135,7 @@ async function open(browser, id, { phone = false, dark = false } = {}) {
   // What the progress area said while the comparison ran (Stage 7 Part E, decision 14): the time the
   // reading may take, and the line that counts the pages.
   await page.evaluate(() => {
-    window.__seen = { notice: [], line: [], noticeAt: 0 };
+    window.__seen = { notice: [], line: [], bar: [], noticeAt: 0 };
     const read = () => {
       const notice = document.querySelector('.progress__notice')?.textContent?.trim();
       if (notice && !window.__seen.notice.includes(notice)) {
@@ -144,6 +144,9 @@ async function open(browser, id, { phone = false, dark = false } = {}) {
       }
       const line = document.getElementById('progress-label')?.textContent?.trim();
       if (line && !window.__seen.line.includes(line)) window.__seen.line.push(line);
+      // Every line of the progress area, with the bar's percent at the time it was shown.
+      const percent = document.querySelector('.progress__track')?.getAttribute('aria-valuenow') ?? '';
+      if (line && window.__seen.bar.at(-1)?.line !== line) window.__seen.bar.push({ line, percent });
     };
     new MutationObserver(read).observe(document.body, { childList: true, subtree: true, characterData: true });
     read();
@@ -228,11 +231,18 @@ try {
     // What the progress area said while the pages were read (decision 14).
     const seen = await page.evaluate(() => window.__seen);
     const pages = SCANNED_PAGES[id];
+    // The bar next to every line of the reading: the bar follows the reading (Stage 7 Part E follow-up).
+    const reading = seen.bar.filter((b) => b.line.startsWith('Reading pages:'));
+    if (reading.length) {
+      console.log(`     ${id}: the bar next to each reading line: ${reading.map((b) => `${b.line} (${b.percent}%)`).join(' | ')}`);
+    }
     if (pages > 0) {
       check(seen.notice.includes(TIME_NOTICE[id]), `${id}: the site said "${seen.notice.join(' | ') || 'nothing about the time'}" (expected "${TIME_NOTICE[id]}")`);
-      const counted = seen.line.filter((l) => l.startsWith('Reading pages:'));
-      check(counted.length > 0 && counted.at(-1) === `Reading pages: ${pages} of ${pages}`,
-        `${id}: the progress line counted the pages: "${counted.join(' | ') || 'nothing'}"`);
+      check(reading.length > 0 && reading.at(-1)?.line === `Reading pages: ${pages} of ${pages}`,
+        `${id}: the progress line counted the pages: "${reading.map((b) => b.line).join(' | ') || 'nothing'}"`);
+      // The bar is never past the half while the first scanned page is being read.
+      const first = reading.find((b) => b.line === `Reading pages: 1 of ${pages}`);
+      check(!!first && Number(first.percent) <= 50, `${id}: the bar is ${first?.percent}% while the first page is read (never past 50%)`);
     } else {
       check(!seen.notice.length, `${id}: no time is promised when there is nothing to read (${seen.notice.join(' | ')})`);
     }
@@ -269,7 +279,8 @@ try {
   }
 
   // ---- Cancel during a scan ----
-  {
+  // With --only, only that pair is run: the extra checks below are for the whole run.
+  if (!only) {
     const id = 'pdf-30-scanned-pages-added';
     const { context, page, errors, outside, requests, ocrStarted } = await open(browser, id);
     await page.getByRole('button', { name: 'Compare Files' }).click();
@@ -286,7 +297,6 @@ try {
     check(!errors.length && !outside.length, `cancel during a scan: no console or page error, no request outside our own origin`);
     console.log(`     the OCR engine was loading when the cancel was clicked (${requests.filter((u) => u.includes('/tesseract/')).length} file(s) asked for)`);
     await context.close();
-  }
   // ---- the phone and dark mode ----
   for (const [tag, opts] of [['phone', { phone: true }], ['dark', { dark: true }]]) {
     const id = 'pdf-27-low-confidence';
@@ -303,6 +313,7 @@ try {
     check(!errors.length && !outside.length, `${tag}: no console or page error, no request outside our own origin`);
     await page.screenshot({ path: join(out, `${tag}.png`), fullPage: true });
     await context.close();
+  }
   }
 } finally {
   await browser.close();

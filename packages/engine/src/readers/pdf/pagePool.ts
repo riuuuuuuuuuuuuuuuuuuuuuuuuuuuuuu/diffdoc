@@ -29,7 +29,6 @@ import { MESSAGES, type RefusalMessage } from '../../model/messages.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { openPageReader, pageFingerprints, type PageEnvironment, type PageFingerprint, type PageRead, type PageReader } from './pages.ts';
 import type { OcrEngine, OcrReading, ReadScan } from './ocr.ts';
-import type { Item } from './read.ts';
 
 export type Side = 'old' | 'new';
 
@@ -55,11 +54,11 @@ export interface PagePort {
    */
   readScan?: ReadScan;
   /**
-   * Reads a scanned page from a picture of itself (Stage 7 Part E, decision 14): the page is drawn
-   * at 300 dpi in grey and the words come from the pool's one engine. Absent when this port
-   * cannot draw a page for the reading.
+   * The pages that have no text of their own (decision 2): the scanned pages. The quick pass of
+   * Stage 7 Part E follow-up: only the text is asked of each page, so the count of the scanned
+   * pages is known before the pages are read.
    */
-  scan?: (side: Side, page: number) => Promise<readonly Item[]>;
+  textlessPages?: (side: Side) => Promise<readonly number[]>;
   /** Stops it at once and lets go of everything it holds. */
   terminate(): void;
 }
@@ -143,9 +142,13 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
   const { signal } = options;
   signal?.throwIfAborted();
   // One engine for the whole pool (decision 9): the workers take turns with it, and only one
-  // reading runs at a time. The engine's files are fetched when the first scanned page is found.
+  // reading runs at a time. The engine's files are fetched when the first scanned page is read.
   const engine = options.ocr;
   let chain: Promise<unknown> = Promise.resolve();
+  /** The scanned pages read so far: the pool counts them, so the site can count them too. */
+  let readScans = 0;
+  /** The scanned pages there are, known after the quick pass (Stage 7 Part E follow-up). */
+  let toRead = 0;
   const readScan: ReadScan | undefined = engine
     ? (grey) => {
       const next = chain.then(() => engine.read(grey));
@@ -199,6 +202,10 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
     if (characters[side] > cap) throw new PageRefusal(MESSAGES.unsafe, side);
     done[side]++;
     options.onProgress?.({ side, done: done[side], pages: counts[side]! });
+    // A page that was read from a scan (Stage 7 Part E follow-up): the site counts the pages of the
+    // reading. It is the page that counts, not the reading: a page read again turned (decision 21)
+    // is still one page.
+    if (read.scannedItems) options.onScanProgress?.({ done: ++readScans, pages: toRead });
   };
   const add = () => {
     if (stopped) throw abortError(); // never a port after the pool has stopped: nothing would terminate it
@@ -215,6 +222,28 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
     const first = add();
     const second = limit > 1 ? add() : first;
     if (limit === 1) next.new = 1;
+    // The quick pass (Stage 7 Part E follow-up): the pages that have no text of their own (the scanned
+    // ones, decision 2) are found before the pages are read, so the count of them is known before the
+    // reading starts (decision 14) and the reading of the scans overlaps the reading of the pages, as
+    // it did in Part C2b. Only the text is asked of each page: no drawing, no fingerprint.
+    const quick = async (side: Side, port: PagePort) => {
+      await open(port, side);
+      const pages = (await port.textlessPages?.(side)) ?? [];
+      toRead += pages.length;
+      return pages;
+    };
+    if (limit > 1) {
+      await Promise.all([quick('old', first), quick('new', second)]);
+    } else {
+      // One worker: it holds one file at a time, so the new file is asked after the old one is closed.
+      await quick('old', first);
+      if (opened.get(first)?.delete('old')) await guard('old', first.close('old'));
+      await quick('new', first);
+      if (opened.get(first)?.delete('new')) await guard('new', first.close('new'));
+    }
+    // The count of the scanned pages, before the first one is read: the site says how long the
+    // reading may take (decision 14).
+    options.onScans?.({ pages: toRead });
     await Promise.all((limit > 1 ? ['old', 'new'] as const : ['old'] as const).map(async (side) => {
       const port = side === 'old' ? first : second;
       await open(port, side);
@@ -241,38 +270,6 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
       }
     }));
     signal?.throwIfAborted();
-    // The reading of the scanned pages (Stage 7 Part E, decision 14): the pages of both files are
-    // read first, so the number of scanned pages is known before the first one is read, and the site
-    // can say how long the reading may take. One page at a time (decision 9), the old file first.
-    const scannedOf = (side: Side) => reads[side].flatMap((read) => (read?.scanned ? [read.number] : []));
-    const toRead: { readonly side: Side; readonly page: number }[] = [
-      ...scannedOf('old').map((page) => ({ side: 'old' as const, page })),
-      ...scannedOf('new').map((page) => ({ side: 'new' as const, page })),
-    ];
-    if (toRead.length && engine) {
-      options.onScans?.({ pages: toRead.length });
-      let done = 0;
-      for (const side of ['old', 'new'] as const) {
-        const pages = toRead.flatMap((entry) => (entry.side === side ? [entry.page] : []));
-        if (!pages.length) continue;
-        await Promise.all(ports.map(async (port, k) => {
-          const mine = pages.filter((_, i) => i % ports.length === k);
-          if (!mine.length) return;
-          await open(port, side);
-          try {
-            for (const page of mine) {
-              if (!port.scan) throw new Error('This pool cannot read a picture of a scanned page.');
-              const items = await port.scan(side, page);
-              reads[side][page - 1] = { ...reads[side][page - 1]!, scannedItems: items };
-              options.onScanProgress?.({ done: ++done, pages: toRead.length });
-            }
-          } finally {
-            // The file is closed again, so a worker never holds both files at once.
-            if (opened.get(port)?.delete(side)) await guard(side, port.close(side));
-          }
-        }));
-      }
-    }
     return { old: pageFingerprints(reads.old), new: pageFingerprints(reads.new), workers, optionsKey: [...keys][0]! };
   } catch (error) {
     throw signal?.aborted ? abortError() : error;
@@ -292,7 +289,7 @@ export function inThreadPort(env: PageEnvironment, readScan?: ReadScan): PagePor
   const readers = new Map<Side, PageReader>();
   return {
     async open(side, file) {
-      const reader = await openPageReader(await readBlob(file), env, { take: true });
+      const reader = await openPageReader(await readBlob(file), env, { take: true, ...(readScan ? { readScan } : {}) });
       readers.set(side, reader);
       return { pageCount: reader.pageCount, optionsKey: reader.optionsKey };
     },
@@ -302,7 +299,8 @@ export function inThreadPort(env: PageEnvironment, readScan?: ReadScan): PagePor
       readers.delete(side);
       await reader?.close();
     },
-    ...(readScan ? { readScan, scan: (side: Side, page: number) => readers.get(side)!.scan(page, readScan) } : {}),
+    ...(readScan ? { readScan } : {}),
+    textlessPages: (side) => readers.get(side)!.textlessPages(),
     terminate() {
       for (const reader of readers.values()) void reader.close();
       readers.clear();
@@ -335,8 +333,8 @@ export type ToPageWorker =
   /** A Blob is sent as a reference to the same data, not a copy of it. */
   | { readonly id: number; readonly type: 'open'; readonly side: Side; readonly file: Blob; readonly assetBase: string; readonly canReadScan: boolean }
   | { readonly id: number; readonly type: 'read'; readonly side: Side; readonly page: number }
-  /** A scanned page is read from a picture of itself (Stage 7 Part E): the worker draws it at 300 dpi in grey and the pool reads the picture. */
-  | { readonly id: number; readonly type: 'scan'; readonly side: Side; readonly page: number }
+  /** The quick pass (Stage 7 Part E follow-up): the pages that have no text of their own. */
+  | { readonly id: number; readonly type: 'textless'; readonly side: Side }
   | { readonly id: number; readonly type: 'close'; readonly side: Side }
   | OcrReply;
 
@@ -400,7 +398,8 @@ export function workerPort(worker: PageWorkerLike, assetBase: string, readScan?:
     open: (side, file) => send({ type: 'open', side, file, assetBase, canReadScan: readScan !== undefined }),
     read: (side, page) => send({ type: 'read', side, page }),
     close: (side) => send({ type: 'close', side }),
-    ...(readScan ? { readScan, scan: (side: Side, page: number) => send<readonly Item[]>({ type: 'scan', side, page }) } : {}),
+    ...(readScan ? { readScan } : {}),
+    textlessPages: (side) => send<readonly number[]>({ type: 'textless', side }),
     terminate: () => { worker.terminate(); failAll(new DOMException('The page worker was stopped.', 'AbortError')); },
   };
 }
@@ -440,11 +439,10 @@ export function servePageWorker(environment: (assetBase: string) => PageEnvironm
       } else if (message.type === 'read') {
         const read = await port!.read(message.side, message.page);
         post({ id: message.id, ok: true, result: read }, [read.thumbnail.buffer as ArrayBuffer]);
-      } else if (message.type === 'scan') {
-        // A scanned page (Stage 7 Part E): the worker draws it at 300 dpi in grey and the pool reads
-        // the picture. The words come back as the page's items.
-        if (!port?.scan) throw new Error('This page worker cannot read a picture of a scanned page.');
-        post({ id: message.id, ok: true, result: await port.scan(message.side, message.page) }, []);
+      } else if (message.type === 'textless') {
+        // The quick pass (Stage 7 Part E follow-up): the pages that have no text of their own.
+        if (!port) throw new Error('This page worker has no file open.');
+        post({ id: message.id, ok: true, result: await port.textlessPages?.(message.side) ?? [] }, []);
       } else {
         await port?.close(message.side);
         post({ id: message.id, ok: true, result: undefined }, []);

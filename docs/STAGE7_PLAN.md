@@ -8,11 +8,13 @@ written on branch `claude/s7-plan` from master (`f3ddc5d`). The owner
 answered the design questions on 2026-11-10; the answers are section 6, and
 the report of the plan is `review-shots/s7-plan.md`.
 
-**What Part E changed in the engine:** for the count of scanned pages to be known before
-the reading starts (decision 14), the reading is now a step of its own: the pages of a
-pair are read first, the pages with no text of their own are counted, and then they are
-read, one at a time, by the pool's one engine (decision 9). The page worker still draws
-the page at 300 dpi in grey and the pool still reads the picture.
+**What Part E changed in the engine:** the count of the scanned pages is found by a **quick
+pass** before the pages are read: each page is asked whether it has text of its own, and
+nothing else (no drawing, no fingerprint). Then the pages are read as they always were
+(Part C2b): a page with no text of its own is read from a picture of itself, in the page
+worker, at 300 dpi in grey, and the pool's one engine reads the pictures one at a time
+(decision 9), so the reading overlaps the reading of the pages. The bar follows the reading
+(SPEC decision 157 (a)).
 
 Part D step D0 measured every word the engine reads from the seven scanned
 pairs (`review-shots/s7d-words.md`) and the owner decided the rules on

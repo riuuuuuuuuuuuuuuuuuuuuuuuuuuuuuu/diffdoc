@@ -311,6 +311,26 @@ test('the number of scanned pages is known before the first one is read (Stage 7
   assert.ok(result.old[0]!.scannedItems, 'the words are on the page');
 });
 
+test('the count is found by a quick pass, before any page is read (Stage 7 Part E follow-up)', async () => {
+  const events: string[] = [];
+  const createPort = (): PagePort => ({
+    open: async () => ({ pageCount: 2, optionsKey: 'same' }),
+    read: async (side, page) => {
+      events.push(`read ${side} ${page}`);
+      return { number: page, width: 612, height: 792, rotation: 0, toDrawn: [1, 0, 0, -1, 0, 792], items: [], thumbnail: new Uint8Array(1024), images: [], slowPath: false, largestImageBytes: 0 };
+    },
+    // The quick pass: the pages that have no text of their own, and nothing else.
+    textlessPages: async (side) => { events.push(`textless ${side}`); return side === 'old' ? [1] : []; },
+    close: async () => {},
+    terminate: () => {},
+  });
+  const planned: number[] = [];
+  await readPairPages(OLD, NEW, { createPort, workers: 1, onScans: ({ pages }) => planned.push(pages) });
+  assert.deepEqual(planned, [1], 'the count of the scanned pages is one');
+  assert.equal(events[0], 'textless old', 'the quick pass comes before the reading of any page');
+  assert.ok(events.indexOf('textless old') < events.indexOf('read old 1'), 'the quick pass comes first');
+});
+
 test('without an engine a page with no text of its own is left alone, as it always was', async () => {
   const file = new Blob([fixture('textless')]);
   const result = await readPairPages(file, file, { createPort: (readScan) => inThreadPort(env, readScan), workers: 1 });

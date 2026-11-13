@@ -297,20 +297,22 @@ that Cancel during a scan stops the comparison. It prints the time to the
 result, the time the reading of the scanned pages took and the renderer's peak
 memory for `pdf-09` and `pdf-30`.
 
-It also checks what Stage 7 Part E added: the **markers** of the cards ("Read from
-a scan", "Unsure") are shown as words, in the change list and on the paragraphs in
-Side by Side and in Redline, a card marked "Unsure" says why ("This part of the
-scan was hard to read."), the site says **how long the reading may take** before it
-starts ("Reading 2 scanned pages may take about 1 minute.") and the progress line
-**counts the pages** ("Reading pages: 1 of 7"). The same is checked at 390 px (no
-sideways scroll) and in dark mode. Screenshots go to `--out` (default
-`review-shots/s7e`).
+It also checks what Stage 7 Part E added: the **markers** of the cards ("Read from a scan",
+"Unsure") are shown as words, in the change list and on the paragraphs in Side by Side and
+in Redline, a card marked "Unsure" says why ("This part of the scan was hard to read."),
+the site says **how long the reading may take** before it starts ("Reading 2 scanned pages
+may take about 1 minute.") and the progress line **counts the pages** ("Reading pages:
+1 of 7"). It prints **the bar's percent next to every line of the reading**, and checks that
+the bar is never past the half while the first scanned page is being read. The same is
+checked at 390 px (no sideways scroll) and in dark mode. Screenshots go to `--out`
+(default `review-shots/s7e`).
 
     npm run build
     node tools/browser-checks/ocr-site.mjs
     node tools/browser-checks/ocr-site.mjs --only pdf-27-low-confidence
 
-It exits with code 1 if a check fails.
+With `--only`, only that pair is run (the cancel, phone and dark checks are for the whole
+run). It exits with code 1 if a check fails.
 
 ## The OCR engine in the browser
 

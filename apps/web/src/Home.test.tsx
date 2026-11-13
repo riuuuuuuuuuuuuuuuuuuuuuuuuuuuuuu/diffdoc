@@ -49,16 +49,17 @@ describe('Home: the reading of the scanned pages (Stage 7 Part E, decision 14)',
   /** A PDF pair whose comparison runs until the test ends it. */
   async function start() {
     let finish!: (outcome: { kind: 'cancelled' }) => void;
+    compare.mockClear();
     compare.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
     render(<Home files={files} setFiles={() => {}} onResult={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
     await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
-    const [, , , , pdf] = compare.mock.calls[0]! as [unknown, unknown, unknown, unknown, {
+    const [, , , fraction, pdf] = compare.mock.calls[0]! as [unknown, unknown, unknown, (f: number) => void, {
       onScans: (info: { pages: number }) => void;
       onScanProgress: (progress: { done: number; pages: number }) => void;
     }];
-    return { scans: pdf.onScans, progress: pdf.onScanProgress, finish: () => act(() => finish({ kind: 'cancelled' })) };
+    return { scans: pdf.onScans, progress: pdf.onScanProgress, fraction, finish: () => act(() => finish({ kind: 'cancelled' })) };
   }
   const bar = () => Number(screen.getByRole('progressbar').getAttribute('aria-valuenow'));
 
@@ -74,6 +75,13 @@ describe('Home: the reading of the scanned pages (Stage 7 Part E, decision 14)',
     run.finish();
   });
 
+  it('promises no time when the pair has no scanned pages to read', async () => {
+    const run = await start();
+    act(() => run.scans({ pages: 0 }));
+    expect(screen.queryByText(/may take about/)).toBeNull();
+    run.finish();
+  });
+
   it('counts the pages it reads, in the style of the page reading line', async () => {
     const run = await start();
     act(() => run.scans({ pages: 4 }));
@@ -83,8 +91,29 @@ describe('Home: the reading of the scanned pages (Stage 7 Part E, decision 14)',
       expect(screen.getByText(`Reading pages: ${done} of 4`)).toBeTruthy();
       seen.push(bar());
     }
-    // The bar moves with the pages and never goes back.
-    expect(seen).toEqual([80, 83, 85, 88, 90]);
+    // The bar moves with the reading: each page read moves it by an equal share, up to near the end.
+    expect(seen).toEqual([5, 27, 50, 73, 95]);
+    run.finish();
+  });
+
+  it('the bar is never past the half while the first scanned page is being read', async () => {
+    for (const pages of [1, 2, 7, 50]) {
+      const run = await start();
+      act(() => run.scans({ pages }));
+      act(() => run.progress({ done: 1, pages }));
+      expect(screen.getByText(`Reading pages: 1 of ${pages}`)).toBeTruthy();
+      expect(bar()).toBeLessThanOrEqual(50);
+      run.finish();
+      await waitFor(() => expect(screen.getByText(MESSAGES.cancelled)).toBeTruthy());
+      cleanup();
+    }
+  });
+
+  it('the bar of a pair with no scanned pages is the reading of the pages, as before', async () => {
+    const run = await start();
+    // The pages of a pair take 0.8 of the bar, and the text comparison the rest.
+    act(() => run.fraction(0.4));
+    expect(bar()).toBe(88);
     run.finish();
   });
 
