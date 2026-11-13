@@ -281,6 +281,23 @@ try {
   // ---- Cancel during a scan ----
   // With --only, only that pair is run: the extra checks below are for the whole run.
   if (!only) {
+    // ---- the refusal of a file with too many scanned pages (Stage 7 Part F) ----
+    // The limit is checked before any page is read, so no reading engine is asked for: the
+    // site asks for no /tesseract/ file at all.
+    {
+      const id = 'pdf-28-too-many-scanned-pages';
+      const { context, page, errors, outside, requests } = await open(browser, id);
+      await page.getByRole('button', { name: 'Compare Files' }).click();
+      await page.waitForSelector('[role=alert]', { timeout: 300000 });
+      const alert = (await page.locator('[role=alert]').first().textContent())?.replace(/\s+/g, ' ').trim() ?? '';
+      check(alert === 'This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages.',
+        `pdf-28: the site says "${alert}"`);
+      const tesseract = requests.filter((u) => u.includes('/tesseract/'));
+      check(tesseract.length === 0, `pdf-28: no /tesseract/ file is asked for when the file is refused (${tesseract.length})`);
+      check(!errors.length && !outside.length, `pdf-28: no console or page error, no request outside our own origin`);
+      await page.screenshot({ path: join(out, `${id}.png`), fullPage: true });
+      await context.close();
+    }
     const id = 'pdf-30-scanned-pages-added';
     const { context, page, errors, outside, requests, ocrStarted } = await open(browser, id);
     await page.getByRole('button', { name: 'Compare Files' }).click();

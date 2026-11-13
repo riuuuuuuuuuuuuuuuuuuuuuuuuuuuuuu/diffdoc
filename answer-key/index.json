@@ -1,10 +1,10 @@
 {
-  "specSection": "SPEC.md section 10 (72 of the 118 pairs); the other 46 are in no section 10 row",
-  "pairCount": 118,
+  "specSection": "SPEC.md section 10 (79 of the 119 pairs); the other 40 are in no section 10 row",
+  "pairCount": 119,
   "kinds": {
     "find-it": 83,
     "leave-alone": 22,
-    "safety": 13
+    "safety": 14
   },
   "pairs": [
     {
@@ -1186,6 +1186,16 @@
       "new": "pairs/pdf-32-scan-with-text-layer/new.pdf",
       "expected": "pairs/pdf-32-scan-with-text-layer/expected.json",
       "changeCount": 1
+    },
+    {
+      "id": "pdf-28-too-many-scanned-pages",
+      "category": "PDF",
+      "specRow": "Too many scanned pages",
+      "kind": "safety",
+      "old": "pairs/pdf-28-too-many-scanned-pages/old.pdf",
+      "new": "pairs/pdf-28-too-many-scanned-pages/new.pdf",
+      "expected": "pairs/pdf-28-too-many-scanned-pages/expected.json",
+      "changeCount": 0
     }
   ]
 }

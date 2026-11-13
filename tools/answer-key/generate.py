@@ -1285,10 +1285,10 @@ def gen_pdf():
                 "differ, the pages do not."])
     emit("pdf-15-blank-page-added", cat, "Blank page added", "Pages", "find-it",
          ("old.pdf", build_pdf(paged(three))), ("new.pdf", build_pdf(paged(three)[:1] + [[]] + paged(three)[1:])),
-         {"changes": [change("Page added", "Page", "Page 2")],
-          "notices": ["Some pages in these files have no text to read, so they may be scans. Those pages aren't compared yet."]},
+         {"changes": [change("Page added", "Page", "Page 2")]},
          notes=["A page with nothing on it is inserted after page 1. It has no text, so its card "
-                "has no value, and the no-text notice of SPEC decision 83 is shown."])
+                "has no value. The no-text notice of SPEC decision 83 is gone (Stage 7 Part F): "
+                "the pages are read from a scan now."])
     joints_edited = (sections[2][0], sections[2][1].replace("at night with one lane closed",
                                                             "at night with both lanes closed"))
     emit("pdf-23-edited-page-in-run", cat, "Edited page between equal pages", "Pages", "find-it",
@@ -2974,6 +2974,39 @@ def gen_word_layout():
          decisions=["Stage 6 decision 150"])
 
 
+def gen_pdf_scans_limit():
+    """pdf-28: the refusal of a file with more scanned pages than the limit (Stage 7 Part F).
+
+    The limit is 50 scanned pages a file (plan decision 5), and a file over it is refused
+    before anything is read, with the wording the owner approved (plan decision 13).
+    """
+    cat = "PDF"
+    # A small page, so 51 scans of it stay small in the repository.
+    small = (200, 260)
+
+    def many_scans(count, seed, angle=0.35):
+        """`count` scanned pages: each its own picture of its own small sheet."""
+        pages, images = [], {}
+        for k in range(1, count + 1):
+            name = f"Scan{k}"
+            ops = [("text", 20, 200, "F2", 14, f"Sheet {k}"),
+                   ("text", 20, 170, "F1", 10, "Record of the works")]
+            images[name] = scan_xobject(scan_render(ops, seed + k, small[0], small[1],
+                                                     dpi=100, angle=angle))
+            pages.append([("image", name, 0, 0, small[0], small[1])])
+        return build_pdf(pages, images=images, title="Scanned document", page_size=small)
+
+    emit("pdf-28-too-many-scanned-pages", cat, "Too many scanned pages", "Limits", "safety",
+         ("old.pdf", many_scans(51, 61, 0.35)), ("new.pdf", many_scans(51, 71, -0.3)),
+         {"outcome": "refuse", "file": "old",
+          "message": "This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages."},
+         notes=["51 scanned pages in each file, one over the limit of 50 a file (plan "
+                "decision 5). The file is refused before any page is drawn or read, so the "
+                "reading engine is never asked for its files. The old file is the one named, "
+                "because the old file is checked first (plan decision 13)."],
+         decisions=["Stage 7 decision 5"])
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -2995,12 +3028,13 @@ def main():
     gen_word_pictures()
     gen_word_layout()
     gen_pdf_scans()
-    assert len(INDEX) == 118, len(INDEX)
+    gen_pdf_scans_limit()
+    assert len(INDEX) == 119, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
     (KEY / "index.json").write_text(json.dumps(
-        {"specSection": "SPEC.md section 10 (72 of the 118 pairs); the other 46 are in no section 10 row",
+        {"specSection": "SPEC.md section 10 (79 of the 119 pairs); the other 40 are in no section 10 row",
          "pairCount": len(INDEX), "kinds": kinds,
          "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
     print(f"Wrote {len(INDEX)} pairs: {kinds}")

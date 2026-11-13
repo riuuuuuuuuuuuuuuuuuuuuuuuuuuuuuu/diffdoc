@@ -302,7 +302,6 @@ async function run(
     else {
       if (changes.length === 0 && checked) notices.push(MESSAGES.noDifferences);
       if (notCompared.has('notes')) notices.push(MESSAGES.wordNotesNotCompared);
-      if (notCompared.has('pdfPagesWithoutText')) notices.push(MESSAGES.pdfPagesWithoutText);
       // Stage 7 Part C: a file whose text was read from a picture of its pages is a scan.
       if (readFromScan(oldDoc) || readFromScan(newDoc)) notices.push(MESSAGES.scanned);
     }

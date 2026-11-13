@@ -1,9 +1,9 @@
 # Answer key
 
-The 118 file pairs of the answer key: 83 find-it, 22 leave-alone and
-13 safety. **72 of them trace to a row of SPEC.md section 10** (70 by their
-`specRow` field, 2 named in parentheses inside a row); the other 46 were added
-later, in Stages 4 to 6, Part R and Stage 7 Part C, and are in no section 10
+The 119 file pairs of the answer key: 83 find-it, 22 leave-alone and
+14 safety. **79 of them trace to a row of SPEC.md section 10** (77 by their
+`specRow` field, 2 named in parentheses inside a row); the other 40 were added
+later, in Stages 4 to 6, Part R and Stage 7, and are in no section 10
 row. The 49 of
 Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
@@ -46,8 +46,9 @@ generator's own `scan_page` (skew, blur, speckles), the same style as
 `pdf-09`. Two of them were made honest again in step C3b: `pdf-27` (the
 changed word is now read below the cut-off) and `pdf-30` (every page in both
 files is now its own scan, like a real rescan).
-`pdf-28-too-many-scanned-pages` (51 scanned pages, the refusal)
-belongs to Part F and is not made yet.
+`pdf-28-too-many-scanned-pages` (51 scanned pages, the refusal), added in
+Stage 7 Part F (`docs/STAGE7_PLAN.md` section 5): the file is refused before
+any page is read, with the wording the owner approved.
 `unsafe-10-svg-external-reference` and `unsafe-12-svg-huge-canvas` are scored
 in Stage 6 Part K1 (SPEC decision 153), when the SVG is drawn. Every SVG pair is
 scored, and no `expected.json` changed in Stage 6 Part K2 (SPEC decision 154),
@@ -57,47 +58,27 @@ areas are a view onto it, so the answer key is the same before and after.
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 110 of the 118 (2026-11-12). It only grows; the
+- `scored.json` lists the pairs `npm run eval` must score: 117 of the 119 (2026-11-13). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
-- The three scanned pairs `pdf-09-scanned-text-edited`,
-  `pdf-10-scanned-unchanged` and `pdf-11-scanned-vs-digital` are **not
-  scored yet** (waiting for Part D). The reading (Stage 7 Part C, step C2a)
-  finds the real change, with the right words and the "Read from a scan"
-  marker, but the reader also reads the speckles of the scan as characters
-  (`|`, `;`, `:`), and each of them is a false change. Part D drops the words
-  the reader is not sure of. A confidence alone cannot tell them apart: the
-  speckles are read with 46 to 85 per cent confidence and real words with 76
-  to 96. Their `expected.json` files did not change.
-- The four new scanned pairs `pdf-27-low-confidence`,
-  `pdf-29-scanned-page-turned`, `pdf-30-scanned-pages-added` and
-  `pdf-31-scanned-noise-only` (Stage 7 Part C, step C3) are **not scored yet**
-  either (waiting for Part D).
-  - `pdf-27` is the low-confidence pair: the changed word lies under a blot on
-    the paper, so the reader is not sure of it. The real engine
-    (`createNodeOcrEngine`) reads it with **48 per cent** confidence on the old
-    side (`Tuesday`) and **59 per cent** on the new one (`Thursday`), both
-    under the 70 per cent cut-off, so its `expected.json` now carries **both**
-    markers on the change, "Read from a scan" and "Unsure" (that file changed
-    in Stage 7 Part C, step C3b). The rest of the page is read as before: 55 of
-    the 62 words on the old side and 55 of the 64 on the new one are above 85
-    per cent.
-  - `pdf-30` is the pair of two rescans: **every page in both files is now its
-    own scan**, with its own noise, speckles, skew and blur, so pages 1 and 3
-    are the same pages but no longer the same picture, as a rescan of the paper
-    is. The engine pairs the pages of two PDFs by the picture fingerprint of
-    each page, and two scans of one page have two fingerprints, so the pages do
-    not pair and the change on page 2 is not found. **The gap Part D closes:
-    scanned pages must be paired by their read text, not by their picture
-    fingerprint.** The `expected.json` of `pdf-30` did not change: it still
-    says what the pair should give once the pages pair (plan section 5).
-  - The speckles are read as characters and each of them is a false change, the
-    same as in `pdf-09` to `pdf-11`; Part D drops the words the reader is not
-    sure of. In `pdf-29` the page is turned 90 degrees and is not read in the
-    orientation that reads best yet, so the change is not found at all.
-- `pdf-26-mixed-page` (a page with digital text and a scanned picture) and
-  `pdf-32-scan-with-text-layer` (a scan that already has a hidden text layer)
-  are **scored**: they pass with 0 missed changes and 0 false alarms.
+- The scanned pairs of Stage 7 are **scored** (Stage 7 Parts C and D, 2026-11-13):
+  `pdf-09-scanned-text-edited`, `pdf-10-scanned-unchanged`,
+  `pdf-11-scanned-vs-digital`, `pdf-26-mixed-page` (a page with digital text and
+  a scanned picture), `pdf-27-low-confidence`, `pdf-29-scanned-page-turned`,
+  `pdf-30-scanned-pages-added`, `pdf-32-scan-with-text-layer` (a scan that
+  already has a hidden text layer) and `pdf-28-too-many-scanned-pages` (the
+  refusal of a file with 51 scanned pages). They pass with 0 missed changes and
+  0 false alarms. Their `expected.json` files did not change, except
+  `pdf-27`'s (it carries **both** markers, "Read from a scan" and "Unsure",
+  changed in Stage 7 Part C, step C3b: the changed word lies under a blot on
+  the paper, so the reader is not sure of it; the real engine reads it with 48
+  per cent confidence on the old side and 59 on the new one, both under the 70
+  per cent cut-off).
+- **One scanned pair is not scored:** `pdf-31-scanned-noise-only` (the same
+  text scanned twice with heavier noise than `pdf-10`). With the decided rules
+  it gives **one** card, marked "Unsure", for the four words the new side did
+  not read. The owner has accepted that card as the right answer, so the pair
+  stays out of `scored.json` until the key says so.
 - `scored-slow.json` lists pairs too slow for every commit (`img-22`, two
   50 MP pictures, about 30 s). `npm run eval` leaves them out and
   `npm run eval:slow` scores only them; it must pass before a part is signed

@@ -137,15 +137,6 @@ const INFO_NOTICES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The temporary notice about pages without text (decision 83). The pages are read from a scan now
- * (Stage 7 Part E, decision 14), so the site never shows it: the message and its flag stay in the
- * engine until the answer key's `pdf-15`, which expects this notice, is changed (Stage 7 Part F).
- */
-const GONE_NOTICES: ReadonlySet<string> = new Set([
-  MESSAGES.pdfPagesWithoutText,
-]);
-
-/**
  * The markers of a card (SPEC 3.10), as words: "Read from a scan" and "Unsure". Never colour alone
  * (UI-5). A card marked "Unsure" says why, in one short line.
  */
@@ -737,7 +728,7 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
 
   // Decision 64: what a Word result does not compare. Quiet information, never a change and never counted.
   const info = shown.notices.filter((m) => INFO_NOTICES.has(m));
-  const notices = shown.notices.filter((m) => !INFO_NOTICES.has(m) && !GONE_NOTICES.has(m)
+  const notices = shown.notices.filter((m) => !INFO_NOTICES.has(m)
     && (changes.length > 0 || (m !== MESSAGES.identical && m !== MESSAGES.noDifferences)));
   const verdict = shown.notices.find((m) => m === MESSAGES.identical || m === MESSAGES.noDifferences);
   const infoLines = info.length > 0 && (

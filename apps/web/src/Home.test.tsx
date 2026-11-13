@@ -237,3 +237,19 @@ describe('Home: the progress line of a Word pair\'s picture step (decision 149 (
     await waitFor(() => expect(screen.getByText(MESSAGES.cancelled)).toBeTruthy());
   });
 });
+
+describe('Home: the About page (Stage 7 Part F)', () => {
+  it('lists every known limit of reading scanned pages, in plain words', () => {
+    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
+    const about = container.querySelector('#about');
+    expect(about).toBeTruthy();
+    const lines = Array.from(about!.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '');
+    expect(lines).toEqual([...MESSAGES.knownLimits]);
+    expect(lines.length).toBe(16);
+  });
+
+  it('the top bar\'s About link points at the section with the limits', () => {
+    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
+    expect(container.querySelector('#about h2')?.textContent).toBe('What DiffDoc does not compare yet');
+  });
+});

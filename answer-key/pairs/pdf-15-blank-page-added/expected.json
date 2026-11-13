@@ -23,9 +23,6 @@
       "location": "Page 2"
     }
   ],
-  "notices": [
-    "Some pages in these files have no text to read, so they may be scans. Those pages aren't compared yet."
-  ],
   "outcome": "compare",
   "unscored": [],
   "summary": {
@@ -35,7 +32,7 @@
     "modified": 0
   },
   "notes": [
-    "A page with nothing on it is inserted after page 1. It has no text, so its card has no value, and the no-text notice of SPEC decision 83 is shown."
+    "A page with nothing on it is inserted after page 1. It has no text, so its card has no value. The no-text notice of SPEC decision 83 is gone (Stage 7 Part F): the pages are read from a scan now."
   ],
   "decisions": []
 }

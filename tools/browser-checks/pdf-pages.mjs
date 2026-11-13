@@ -175,7 +175,10 @@ try {
 
   // 4: Cancel during a long read (the biggest pair present), memory before, at the peak and after.
   {
-    const [name, o, n] = bigPresent.find(([k]) => k === 'A300') ?? ['pdf-large-cancel'];
+    // The pair must be slow to read but within the limits. The 300-page scan pair (A300) is
+    // refused now: Stage 7 Part F's limit is 50 scanned pages a file (SPEC decision 161), so
+    // the 300-page text pair of make-pdfs.ts is used.
+    const [name, o, n] = ['pdf-large-cancel'];
     const s = await session();
     await choose(s.page, o ?? join(cancelPair, 'old.pdf'), n ?? join(cancelPair, 'new.pdf'));
     await s.page.waitForTimeout(1000);

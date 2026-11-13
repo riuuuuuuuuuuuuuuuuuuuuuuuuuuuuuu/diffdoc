@@ -1,12 +1,21 @@
 # Stage 7 plan: read scanned pages (OCR)
 
-**State (2026-11-13): Part E is built on branch `claude/s7-part-e` (the report is
-`review-shots/s7e.md`, the SPEC decisions 155 to 158); Part C, step C2b (the reading
-in the browser) and Part D are built too.** Part B is built on branch `claude/s7-part-b` and
-accepted (`7d5d692`); the report is `review-shots/s7b.md`. The plan was
-written on branch `claude/s7-plan` from master (`f3ddc5d`). The owner
-answered the design questions on 2026-11-10; the answers are section 6, and
-the report of the plan is `review-shots/s7-plan.md`.
+**State (2026-11-13): Stage 7 is done.** All five parts are built, and the last one (Part F:
+the limits, the refusal and the known limits) is on branch `claude/s7-part-f` (the report is
+`review-shots/s7f.md`, the SPEC decisions 155 to 163). Part E is on branch `claude/s7-part-e`
+(the report is `review-shots/s7e.md`); Part C, step C2b (the reading in the browser) and Part D
+are built too. Part B is built on branch `claude/s7-part-b` and accepted (`7d5d692`); the report
+is `review-shots/s7b.md`. The plan was written on branch `claude/s7-plan` from master
+(`f3ddc5d`). The owner answered the design questions on 2026-11-10; the answers are section 6,
+and the report of the plan is `review-shots/s7-plan.md`.
+
+**What Part F built:** the limit of 50 scanned pages a file, checked before any page is drawn
+or read, with the wording the owner approved ("This PDF has 51 scanned pages. DiffDoc reads up
+to 50 scanned pages."), and the answer key's `pdf-28` (51 scanned pages) scored; the temporary
+notice of decision 83 gone from the engine as well as from the site (the answer key's `pdf-15`
+changes by removing that one notice, and nothing else changes); the known limits of section 7
+on the site's About section, in plain words, through `MESSAGES.knownLimits`; and the docs (the
+SPEC decisions 159 to 163, the OCR rows of SPEC section 10, the ROADMAP and this state line).
 
 **What Part E changed in the engine:** the count of the scanned pages is found by a **quick
 pass** before the pages are read: each page is asked whether it has text of its own, and

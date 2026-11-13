@@ -393,6 +393,11 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
     const pageItems: Item[][] = [];
     const starts = new Map<string, number[]>();
     warnings.take(); // what pdf.js said while opening the file does not concern any page
+    // Stage 7 Part F: the pages with no text of their own (the scanned pages, decision 2). They
+    // are found first, so the limit of 50 scanned pages a file (decision 5) can be checked before
+    // any page is drawn or read. Their pages are kept open until they are read.
+    const scannedPages: number[] = [];
+    const scannedProxies = new Map<number, PDFPageProxy>();
     for (let n = 1; n <= doc.numPages; n++) {
       options.signal?.throwIfAborted();
       const page = await doc.getPage(n);
@@ -413,11 +418,14 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
         if (!items.length && scanned) {
           items = scanned;
           readFromScan = true;
-        } else if (!items.length && options.ocr) {
-          const words = await readPageWords(options.ocr, page, doc.canvasFactory as CanvasFactory, pdfjs.AnnotationMode.DISABLE, y1 - y0);
-          warnings.take(); // the warnings while drawing are not looked at, as in pages.ts's drawPage
-          items = itemsOfWords(words.words, words.height);
-          readFromScan = true;
+        } else if (!items.length) {
+          // A scanned page: it is read below, after the limit has been checked.
+          scannedPages.push(n);
+          scannedProxies.set(n, page);
+          pages.push({ number: n, width: x1 - x0, height: y1 - y0, rotation: page.rotate, lines: [] });
+          pageItems.push([]);
+          options.onPage?.(n);
+          continue;
         }
         for (const item of items) {
           characters += item.text.length;
@@ -427,6 +435,33 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
         mergeStarts(starts, startingLetters(items));
         pages.push({ number: n, width: x1 - x0, height: y1 - y0, rotation: page.rotate, lines: [], ...(readFromScan ? { readFromScan: true as const } : {}) });
         options.onPage?.(n);
+      } finally {
+        if (!scannedProxies.has(n)) page.cleanup();
+      }
+    }
+    // The limit of 50 scanned pages a file (decision 5): the file is refused before any page is
+    // drawn or read, so no page is silently skipped. The wording is the owner's (plan decision 13).
+    if (scannedPages.length > LIMITS.scannedPages) {
+      throw new ReadRefusal(MESSAGES.tooManyScannedPages(scannedPages.length));
+    }
+    // The scanned pages are read now: the words of a page read from a picture are its text.
+    for (const n of scannedPages) {
+      options.signal?.throwIfAborted();
+      const page = scannedProxies.get(n)!;
+      try {
+        const [, y0 = 0, , y1 = 0] = page.view;
+        if (options.ocr) {
+          const words = await readPageWords(options.ocr, page, doc.canvasFactory as CanvasFactory, pdfjs.AnnotationMode.DISABLE, y1 - y0);
+          warnings.take(); // the warnings while drawing are not looked at, as in pages.ts's drawPage
+          const items = itemsOfWords(words.words, words.height);
+          for (const item of items) {
+            characters += item.text.length;
+            if (characters > cap) throw unsafe();
+          }
+          pageItems[n - 1] = items;
+          mergeStarts(starts, startingLetters(items));
+          pages[n - 1] = { ...pages[n - 1]!, readFromScan: true };
+        }
       } finally {
         page.cleanup();
       }

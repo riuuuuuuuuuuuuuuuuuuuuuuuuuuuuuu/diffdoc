@@ -1,0 +1,29 @@
+{
+  "id": "pdf-28-too-many-scanned-pages",
+  "category": "PDF",
+  "specRow": "Too many scanned pages",
+  "tests": "Limits",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 710062
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 711546
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "51 scanned pages in each file, one over the limit of 50 a file (plan decision 5). The file is refused before any page is drawn or read, so the reading engine is never asked for its files. The old file is the one named, because the old file is checked first (plan decision 13)."
+  ],
+  "decisions": [
+    "Stage 7 decision 5"
+  ]
+}

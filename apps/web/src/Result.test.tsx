@@ -48,13 +48,13 @@ describe('notices (decisions 64 and 83)', () => {
     const { container } = show(await asFormat('pdf', [], [2, 2]));
     expect(screen.queryByText(/Pictures and page layout in PDF files/)).toBeNull();
     expect(container.querySelector('.info-notes')).toBeNull();
-    expect(screen.queryByText(MESSAGES.pdfPagesWithoutText)).toBeNull();
   });
 
-  it('a PDF result with a page without text shows no notice about it (Stage 7 Part E, decision 14)', async () => {
-    // The pages are read from a scan now, so the temporary notice of decision 83 is never shown.
-    const { container } = show(await asFormat('pdf', [MESSAGES.pdfPagesWithoutText], [2, 2]));
-    expect(screen.queryByText(MESSAGES.pdfPagesWithoutText)).toBeNull();
+  it('a PDF result shows no notice about pages without text (Stage 7 Part F)', async () => {
+    // The pages are read from a scan now, so the temporary notice of decision 83 is gone from the
+    // engine as well as from the site.
+    const { container } = show(await asFormat('pdf', [], [2, 2]));
+    expect(screen.queryByText(/no text to read/)).toBeNull();
     expect(container.querySelector('.info-notes')).toBeNull();
     expect(container.querySelector('.message')).toBeNull();
   });

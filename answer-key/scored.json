@@ -116,6 +116,7 @@
     "pdf-10-scanned-unchanged",
     "pdf-27-low-confidence",
     "pdf-29-scanned-page-turned",
-    "pdf-30-scanned-pages-added"
+    "pdf-30-scanned-pages-added",
+    "pdf-28-too-many-scanned-pages"
   ]
 }

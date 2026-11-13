@@ -351,11 +351,11 @@ test('page numbers counting up are no change', async () => {
 
 // ---- Step 7: honest notices, as data (decision 77)
 
-test('notice flags: a page with no text sets no-text, which changes no count; pictures-and-layout is gone (Part E)', async () => {
+test('notice flags: a page with no text sets no flag now (Stage 7 Part F): the pages are read from a scan', async () => {
   const a = pdf(page(['Text.']), { texts: [] });
   const b = pdf(page(['Text edited.']), { texts: [] });
   const outcome = await compare(a, b);
-  assert.deepEqual(outcome.notCompared, ['pdfPagesWithoutText']);
+  assert.equal(outcome.notCompared, undefined);
   assert.deepEqual(summarize(outcome.changes), { total: 1, added: 0, removed: 0, modified: 1 });
   const plain = await compare(pdf(page(['Text.'])), pdf(page(['Other text.'])));
   assert.equal(plain.notCompared, undefined);
@@ -371,16 +371,16 @@ test('cancel stops a PDF comparison while it reads', async () => {
   await assert.rejects(pending, (e) => e instanceof Error && e.name === 'AbortError');
 });
 
-test('the PDF notice (decision 83): no-text when a page has none; never on identical files; the pictures-and-layout notice is gone (Part E)', async () => {
+test('the PDF notice (decision 83) is gone in Stage 7 Part F: the pages are read from a scan', async () => {
   const a = pdf(page(['Text.']), { texts: [] });
   const b = pdf(page(['Text edited.']), { texts: [] });
   const both = await compare(a, b);
-  assert.deepEqual(both.notices, [MESSAGES.pdfPagesWithoutText]);
+  assert.deepEqual(both.notices, []);
   assert.equal(both.changes.length, 1);
   const nothing = await compare(pdf(page(['Same words.'])), buildPdf({ info: '/Producer (other)', pages: [page(['Same words.'])] }));
   assert.deepEqual(nothing.notices, [MESSAGES.noDifferences]);
   const same = pdf(page(['Same.']), { texts: [] });
   assert.deepEqual((await compare(same, same)).notices, [MESSAGES.identical]);
   assert.equal('pdfPicturesAndLayoutNotCompared' in MESSAGES, false);
-  assert.equal(MESSAGES.pdfPagesWithoutText, "Some pages in these files have no text to read, so they may be scans. Those pages aren't compared yet.");
+  assert.equal('pdfPagesWithoutText' in MESSAGES, false);
 });

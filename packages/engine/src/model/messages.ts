@@ -42,11 +42,11 @@ export const MESSAGES = {
   identical: 'These two files are identical.',
   noDifferences: 'No differences found.',
   /**
-   * Decision 83: shown when a page of either PDF has no text. TEMPORARY: the pages are read from
-   * Stage 7 on, so the site never shows this (Stage 7 Part E, decision 14); the message and its
-   * flag go when the answer key's `pdf-15`, which expects this notice, is changed (Stage 7 Part F).
+   * Stage 7 Part F: the refusal of a file with more scanned pages than the limit (decision 5).
+   * The wording was approved by the owner on 2026-11-10 (plan decision 13).
    */
-  pdfPagesWithoutText: 'Some pages in these files have no text to read, so they may be scans. Those pages aren\'t compared yet.',
+  tooManyScannedPages: (pages: number) =>
+    `This PDF has ${pages} scanned pages. DiffDoc reads up to ${LIMITS.scannedPages} scanned pages.` as const,
   /** Decision 64: shown on Word results with notes, comments or text boxes, which are never compared (decision 52). */
   wordNotesNotCompared: "Notes, comments and text boxes inside Word files aren't compared.",
   get reducedSize() {
@@ -124,6 +124,31 @@ export const MESSAGES = {
     const minutes = scanMinutes(pages);
     return `Reading ${pages} scanned ${pages === 1 ? 'page' : 'pages'} may take about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
   },
+  /**
+   * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
+   * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so
+   * raising a limit changes the line with it (locked decision 5).
+   */
+  get knownLimits(): readonly string[] {
+    return [
+      'Scanned pages are read in English only. A page in another language is not read.',
+      'A page with both text and a picture is not read. The picture is compared as a picture, and its words are never compared as words.',
+      'A PDF page that already has a text layer is not read again, so a scan with a bad text layer stays a bad text layer.',
+      'A scan inside a Word file is not read.',
+      'Handwriting is not read.',
+      'The reading is only as good as the scan: a bad photocopy reads badly, and the changes it makes are marked "Unsure" or left out.',
+      'When both sides were read from a scan, a difference made only of letters that look alike (O and 0, l, 1 and I, S and 5, B and 8, a missing or an extra dot or comma) is not reported. A digit against another digit is always reported.',
+      'In scanned text, a change of spacing only is not reported.',
+      'In scanned text, a paragraph split or joined without any other change is not reported.',
+      'A word the reader was not sure of is not a change of its own: the change it makes is marked "Unsure" instead of being a plain addition or removal.',
+      'A word that one side read and the other did not is a change, marked "Unsure": the reader may simply have missed it.',
+      `A file with more than ${LIMITS.scannedPages} scanned pages is refused, not compared.`,
+      'The reading engine and the English model (about 15 MB) are downloaded from our own site the first time a scanned page is read, and the browser keeps them for next time.',
+      'The reading runs one page at a time, so it is slower than a reading on a server would be. Only one reading engine runs at a time, so the page workers take turns with it.',
+      'Firefox and Safari have not been checked yet. Only Chromium was.',
+      'A phone reads the pages more slowly than a laptop. It has not been measured yet.',
+    ];
+  },
 } as const;
 
 /**
@@ -149,9 +174,9 @@ type MessageText<K extends keyof typeof MESSAGES> = Text<(typeof MESSAGES)[K]>;
 
 /** Why a comparison stopped before producing a result. */
 export type RefusalMessage = MessageText<
-  | 'fileTooLarge' | 'tooManyPages' | 'tooManyPagesWord' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
+  | 'fileTooLarge' | 'tooManyPages' | 'tooManyPagesWord' | 'tooManyScannedPages' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
   | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe' | 'browserAltersPictures' | 'fileUnreadable'
 >;
 
 /** Shown alongside a result. */
-export type NoticeMessage = MessageText<'identical' | 'noDifferences' | 'reducedSize' | 'animatedFirstFrame' | 'scanned' | 'wordNotesNotCompared' | 'pdfPagesWithoutText'>;
+export type NoticeMessage = MessageText<'identical' | 'noDifferences' | 'reducedSize' | 'animatedFirstFrame' | 'scanned' | 'wordNotesNotCompared'>;

@@ -34,3 +34,18 @@ test('changing a limit changes the message (locked decision 5)', () => {
     Object.assign(limits, saved);
   }
 });
+
+test('the refusal of a file with too many scanned pages (Stage 7 Part F)', () => {
+  assert.equal(MESSAGES.tooManyScannedPages(51), 'This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages.');
+  assert.equal(MESSAGES.tooManyScannedPages(82), 'This PDF has 82 scanned pages. DiffDoc reads up to 50 scanned pages.');
+});
+
+test('the known limits of reading scanned pages are one line each, and name the limit (Stage 7 Part F)', () => {
+  const limits = MESSAGES.knownLimits;
+  assert.equal(limits.length, 16);
+  assert.ok(limits.every((line) => line.length > 0 && line.endsWith('.')));
+  assert.ok(limits.some((line) => line.includes(`${LIMITS.scannedPages} scanned pages`)));
+  // The plain words of the plan's section 7, in its order.
+  assert.ok(limits[0]!.includes('English only'));
+  assert.ok(limits[11]!.includes('refused'));
+});

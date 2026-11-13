@@ -149,6 +149,8 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
   let readScans = 0;
   /** The scanned pages there are, known after the quick pass (Stage 7 Part E follow-up). */
   let toRead = 0;
+  /** The scanned pages of each file, known after the quick pass: the limit is per file (decision 5). */
+  const scanned: Record<Side, number> = { old: 0, new: 0 };
   const readScan: ReadScan | undefined = engine
     ? (grey) => {
       const next = chain.then(() => engine.read(grey));
@@ -230,6 +232,7 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
       await open(port, side);
       const pages = (await port.textlessPages?.(side)) ?? [];
       toRead += pages.length;
+      scanned[side] = pages.length;
       return pages;
     };
     if (limit > 1) {
@@ -240,6 +243,12 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
       if (opened.get(first)?.delete('old')) await guard('old', first.close('old'));
       await quick('new', first);
       if (opened.get(first)?.delete('new')) await guard('new', first.close('new'));
+    }
+    // The limit of 50 scanned pages a file (decision 5): the file is refused now, before any page is
+    // drawn or read, so no page is silently skipped and no reading engine is even asked for. The
+    // old file is checked first, so the same pair always refuses the same side.
+    for (const side of ['old', 'new'] as const) {
+      if (scanned[side] > LIMITS.scannedPages) throw new PageRefusal(MESSAGES.tooManyScannedPages(scanned[side]), side);
     }
     // The count of the scanned pages, before the first one is read: the site says how long the
     // reading may take (decision 14).

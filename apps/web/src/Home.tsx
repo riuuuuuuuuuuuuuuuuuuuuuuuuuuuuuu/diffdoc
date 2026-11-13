@@ -324,6 +324,14 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
       </section>
 
       <p className="tagline">Fast. Private. Works with documents, images and SVG.</p>
+
+      {/* The About page (Stage 7 Part F): what DiffDoc does not compare yet, in plain words. */}
+      <section className="about" id="about" aria-labelledby="about-title">
+        <h2 id="about-title">What DiffDoc does not compare yet</h2>
+        <ul className="about__list">
+          {MESSAGES.knownLimits.map((limit) => <li key={limit}>{limit}</li>)}
+        </ul>
+      </section>
     </main>
   );
 }

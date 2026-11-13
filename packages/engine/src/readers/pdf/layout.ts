@@ -17,7 +17,7 @@
 //    page is the page where it starts. Every block is a plain paragraph: no headings, lists or
 //    formatting are guessed from a PDF (decision 74).
 
-import type { Block, DocumentModel, HeaderFooter, Inline, PageInfo, RunFormat } from '../../model/document.ts';
+import type { Block, DocumentModel, HeaderFooter, Inline, NotCompared, PageInfo, RunFormat } from '../../model/document.ts';
 import { READING_CUTOFFS } from '../../model/limits.ts';
 import type { LinePiece, PdfLine, PdfPageText, PdfText } from './read.ts';
 import {
@@ -395,9 +395,9 @@ export function toDocument(pdf: PdfText, name: string, sizeBytes: number): Docum
   };
   // A page with no text of its own is a picture of paper: it stays a scanned page after it is read.
   const pages: PageInfo[] = pdf.pages.map((p) => ({ number: p.number, size: { width: p.width, height: p.height }, scanned: p.lines.length === 0 || p.readFromScan === true }));
-  // Decision 77: what a PDF result does not compare yet. Data only; the screen words it as decision 83 says. The
-  // pictures-and-layout flag was removed in Stage 6 Part E, when pictures and page layout came to be compared.
-  const notCompared: 'pdfPagesWithoutText'[] = pdf.pages.some((p) => p.lines.length === 0) ? ['pdfPagesWithoutText'] : [];
+  // Decision 77: what a PDF result does not compare yet. Data only. The pages-without-text flag
+  // was removed in Stage 7 Part F: the pages are read from a scan now, so nothing is left out.
+  const notCompared: NotCompared[] = [];
   return {
     kind: 'document', format: 'pdf',
     details: { name, sizeBytes, format: 'pdf', pageCount: pdf.pageCount },
