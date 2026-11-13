@@ -5,7 +5,8 @@
 
 import { handleRequest, type PagePorts } from './handler.ts';
 import { browserEnvironment } from '../readers/pdf/pages.ts';
-import { inThreadPort, workerPort, type PageWorkerLike } from '../readers/pdf/pagePool.ts';
+import { inThreadPort, workerPort, type PageWorkerLike, type ReadScan } from '../readers/pdf/pagePool.ts';
+import { createBrowserOcrEngine } from '../readers/pdf/ocr.browser.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 
 const scope = self as unknown as {
@@ -16,10 +17,14 @@ const scope = self as unknown as {
 // PDF pages are read by page workers started from this worker (decision 144). They end with it, so
 // terminating this worker (Cancel, client.ts) stops them too. A browser that cannot start a worker
 // from a worker reads the pages here instead.
-const pagePorts: PagePorts = (assetBase) => (typeof Worker === 'function'
-  ? () => workerPort(new Worker(new URL('./pages.worker.ts', import.meta.url), { type: 'module' }) as unknown as PageWorkerLike, assetBase)
-  : () => inThreadPort(browserEnvironment(assetBase)));
+const pagePorts: PagePorts = (assetBase) => (readScan?: ReadScan) => (typeof Worker === 'function'
+  ? workerPort(new Worker(new URL('./pages.worker.ts', import.meta.url), { type: 'module' }) as unknown as PageWorkerLike, assetBase, readScan)
+  : inThreadPort(browserEnvironment(assetBase), readScan));
 
 scope.onmessage = (event) => {
-  void handleRequest(event.data, (message, transfer) => scope.postMessage(message, transfer ?? []), undefined, pagePorts);
+  // The reading engine of scanned pages (Stage 7 Part C2b): one engine for the whole pool, and its
+  // files are fetched only when the first scanned page is found. The pool lets it go when the pages
+  // are read, and when the run is cancelled.
+  const ocr = createBrowserOcrEngine();
+  void handleRequest(event.data, (message, transfer) => scope.postMessage(message, transfer ?? []), undefined, pagePorts, browserEnvironment, ocr);
 };

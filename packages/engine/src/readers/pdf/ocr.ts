@@ -81,6 +81,25 @@ export function oneReadingAtATime(engine: OcrEngine, grey: GreyImage): Promise<O
 }
 
 /**
+ * The words of a reading, in points. Every word the engine gives comes back, with its
+ * confidence turned into 0 to 1 and its box turned into points. The specks are dropped here,
+ * before the layout (decision 15); a word the reader is not sure of is dropped after the
+ * layout (decision 16), in layout.ts.
+ */
+export function wordsOfReadings(readings: readonly OcrReading[], dpi: number): OcrWord[] {
+  return readings.filter((reading) => !isSpeck(reading)).map((reading) => ({
+    text: reading.text,
+    confidence: reading.confidence0to100 / 100,
+    box: {
+      x: pxToPt(reading.bboxPx.x0, dpi),
+      y: pxToPt(reading.bboxPx.y0, dpi),
+      width: pxToPt(reading.bboxPx.x1 - reading.bboxPx.x0, dpi),
+      height: pxToPt(reading.bboxPx.y1 - reading.bboxPx.y0, dpi),
+    },
+  }));
+}
+
+/**
  * Whether a word the reader gave is a speck: a mark of the scan, not a word (decision 15).
  * Its box is under 8 pixels high and under 8 pixels wide at 300 dpi, and it has no letter or
  * digit. A confidence cannot tell a speck from a word (they are read with 0 to 96 %), but a
@@ -99,17 +118,52 @@ export function isSpeck(reading: OcrReading): boolean {
  * layout (decision 16), in layout.ts.
  */
 export async function readScannedPage(engine: OcrEngine, grey: GreyImage, dpi: number): Promise<OcrWord[]> {
-  const readings = await oneReadingAtATime(engine, grey);
-  return readings.filter((reading) => !isSpeck(reading)).map((reading) => ({
-    text: reading.text,
-    confidence: reading.confidence0to100 / 100,
-    box: {
-      x: pxToPt(reading.bboxPx.x0, dpi),
-      y: pxToPt(reading.bboxPx.y0, dpi),
-      width: pxToPt(reading.bboxPx.x1 - reading.bboxPx.x0, dpi),
-      height: pxToPt(reading.bboxPx.y1 - reading.bboxPx.y0, dpi),
-    },
-  }));
+  return wordsOfReadings(await oneReadingAtATime(engine, grey), dpi);
+}
+
+/**
+ * The median confidence under which a page is read again turned (decision 21): a page the
+ * reader is sure of has a median of 95 or so; a page read upside down has one around 47.
+ */
+export const UNSURE_MEDIAN = 0.7;
+
+/** A scanned page drawn for the reading: its grey picture and the height of that picture, in points. */
+export interface ScannedDrawing {
+  readonly grey: GreyImage;
+  /** The height of the picture the words were read from: the layout turns them over in it. */
+  readonly height: number;
+}
+
+/**
+ * The words of a scanned page, read as it lies and, when the reader is unsure of it, turned
+ * (decision 21): the page is read again turned 90, 180 and 270 degrees, and the reading with
+ * the best median wins.
+ *
+ * The drawing and the reading are given, so the same rule is used wherever the reading runs:
+ * in Node (the answer key) the page is drawn and read in the same thread, and in the browser
+ * (Stage 7 Part C2b) the page worker draws the page and the pool reads it, one page at a time.
+ *
+ * The words keep the place they have in the picture they were read from: a page read turned is
+ * laid out as it was read, upright, and not as the picture is stored.
+ */
+export async function wordsOfScannedPage(
+  storedHeight: number,
+  draw: (turn: number) => Promise<ScannedDrawing>,
+  read: (grey: GreyImage) => Promise<OcrReading[]>,
+): Promise<{ readonly words: OcrWord[]; readonly height: number }> {
+  const one = async (turn: number): Promise<{ words: OcrWord[]; height: number }> => {
+    const drawn = await draw(turn);
+    const words = wordsOfReadings(await read(drawn.grey), OCR_DPI);
+    return { words, height: drawn.height };
+  };
+  const first = await one(0);
+  if (medianConfidence(first.words) >= UNSURE_MEDIAN) return first;
+  let best = first;
+  for (const turn of [90, 180, 270]) {
+    const other = await one(turn);
+    if (medianConfidence(other.words) > medianConfidence(best.words)) best = other;
+  }
+  return best;
 }
 
 /**

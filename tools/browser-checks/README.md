@@ -281,6 +281,28 @@ Screenshots go to `--out` (default `review-shots/s6h`).
 
 It exits with code 1 if a check fails.
 
+## The scanned pages read in the browser
+
+`ocr-site.mjs` (Stage 7 Part C2b) serves the built site with `vite preview`
+(the policy as an HTTP header) and puts the **scanned pairs of the answer key**
+through the real site: `pdf-09`, `pdf-10`, `pdf-11`, `pdf-27`, `pdf-29`,
+`pdf-30` and `pdf-32`, and one digital pair (`pdf-01`). It checks that the
+change list holds the cards the answer key expects and nothing else, that the
+summary counts them, that the scan notice is there (and that the temporary
+notice about pages without text is gone), that the OCR engine's files come from
+our own site (a pair whose pages are read asks for them; a digital pair and
+`pdf-32`, whose pages have a text layer, ask for none), that no request leaves
+our origin, that there is no policy violation and no console or page error, and
+that Cancel during a scan stops the comparison. It prints the time to the
+result and the renderer's peak memory for `pdf-09` and `pdf-30`. Screenshots go
+to `--out` (default `review-shots/s7c2b`).
+
+    npm run build
+    node tools/browser-checks/ocr-site.mjs
+
+The markers on the cards ("Read from a scan", "Unsure") are not on the screen
+yet: Part E of the plan shows them. It exits with code 1 if a check fails.
+
 ## The OCR engine in the browser
 
 `ocr-spike.mjs` (Stage 7 Part B) is the spike that proved the reading runs

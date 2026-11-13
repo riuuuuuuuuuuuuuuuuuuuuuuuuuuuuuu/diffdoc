@@ -4,7 +4,7 @@ import { checkFiles, type InputFile } from './intake/intake.ts';
 import { readTxt } from './readers/txt/read.ts';
 import { readMd } from './readers/md/read.ts';
 import { readDocx } from './readers/docx/read.ts';
-import { readPdf } from './readers/pdf/read.ts';
+import { readPdf, type Item } from './readers/pdf/read.ts';
 import { readPng } from './readers/png/read.ts';
 import { readJpg } from './readers/jpg/read.ts';
 import { readWebp } from './readers/webp/read.ts';
@@ -197,14 +197,16 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 
 /** Read one side, turning a reader's refusal (damaged, unsafe, password) into a refusal of that file. */
 /** Readers that read in steps, so they can be cancelled between them (PDF, page by page). */
-const ASYNC_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: string, signal?: AbortSignal, ocr?: OcrEngine) => Promise<DocumentModel>>> = {
-  pdf: (bytes, name, signal, ocr) => readPdf(bytes, name, { ...(signal ? { signal } : {}), ...(ocr ? { ocr } : {}) }),
+const ASYNC_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: string, signal?: AbortSignal, ocr?: OcrEngine, scanned?: ReadonlyMap<number, Item[]>) => Promise<DocumentModel>>> = {
+  pdf: (bytes, name, signal, ocr, scanned) => readPdf(bytes, name, { ...(signal ? { signal } : {}), ...(ocr ? { ocr } : {}), ...(scanned ? { scanned } : {}) }),
 };
 
-async function readSide(format: FileFormat, file: InputFile, side: 'old' | 'new', signal?: AbortSignal, ocr?: OcrEngine): Promise<DocumentModel | Refusal> {
+async function readSide(
+  format: FileFormat, file: InputFile, side: 'old' | 'new', signal?: AbortSignal, ocr?: OcrEngine, scanned?: ReadonlyMap<number, Item[]>,
+): Promise<DocumentModel | Refusal> {
   try {
     const reader = ASYNC_READERS[format];
-    const doc = reader ? await reader(file.bytes, file.name, signal, ocr) : readDocument(format, file.bytes, file.name);
+    const doc = reader ? await reader(file.bytes, file.name, signal, ocr, scanned) : readDocument(format, file.bytes, file.name);
     // Pairing (locked decision 6) leaves only formats with a reader here.
     if (!doc) throw new Error(`no reader for ${format}`);
     return doc;
@@ -212,6 +214,17 @@ async function readSide(format: FileFormat, file: InputFile, side: 'old' | 'new'
     if (error instanceof ReadRefusal) return { kind: 'refused', file: side, message: error.refusal };
     throw error;
   }
+}
+
+/**
+ * The words of the pages that were read from a scan (Stage 7 Part C2b): the page workers drew the
+ * scanned pages and had the pool read them, one page at a time, and the words are on the page's
+ * fingerprint. They are the page's text, so the story has them and the page is not read again.
+ */
+function scannedWords(pages: readonly PageFingerprint[] | undefined): Map<number, Item[]> {
+  const out = new Map<number, Item[]>();
+  for (const page of pages ?? []) if (page.scannedItems) out.set(page.number, [...page.scannedItems]);
+  return out;
 }
 
 /** Whether any of the document's blocks was read from a picture of a page (Stage 7 Part C). */
@@ -237,9 +250,9 @@ async function run(
 
   if (isRaster(intake.old) && isRaster(intake.new)) return runImages(oldFile, newFile, intake.old, intake.new, options, hooks, progress);
   if (intake.old === 'svg' && intake.new === 'svg') return runSvg(oldFile, newFile, options, hooks);
-  const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal, hooks.ocrEngine);
+  const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal, hooks.ocrEngine, scannedWords(hooks.pdfPages?.old));
   if (oldDoc.kind === 'refused') return oldDoc;
-  const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal, hooks.ocrEngine);
+  const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal, hooks.ocrEngine, scannedWords(hooks.pdfPages?.new));
   if (newDoc.kind === 'refused') return newDoc;
   // PDF pages are paired first (Stage 6 Part C2): an added, removed or moved page is one card.
   // The same bytes are the same pages: nothing to read.

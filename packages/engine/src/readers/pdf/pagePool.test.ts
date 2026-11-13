@@ -189,7 +189,7 @@ test('a page worker is sent the Blob, reads its own bytes and hands them to pdf.
   const read: ArrayBuffer[] = [];
   const spied = { size: OLD.size, arrayBuffer: async () => { const b = await OLD.arrayBuffer(); read.push(b); return b; } } as unknown as Blob;
   const serve = servePageWorker(() => env, () => {});
-  await serve({ id: 1, type: 'open', side: 'old', file: spied, assetBase: 'unused/' });
+  await serve({ id: 1, type: 'open', side: 'old', file: spied, assetBase: 'unused/', canReadScan: false });
   assert.equal(read.length, 1, 'read once');
   assert.equal(read[0]!.byteLength, 0, 'handed to pdf.js, not copied');
 });
@@ -261,4 +261,48 @@ test('the comparison worker answers a pages request with progress, then the fing
   const progress = sent.filter((m) => m.type === 'pages-progress');
   assert.ok(progress.some((m) => m.type === 'pages-progress' && m.file === 'new' && m.page === 9 && m.pages === 9), 'the last page of each file is always reported');
   assert.equal(MESSAGES.readingPage(120, 300, 'old'), 'Reading page 120 of 300 (old file)');
+});
+
+test('a page with no text of its own is read by the pool\'s one engine, one page at a time (decision 9)', async () => {
+  const file = new Blob([fixture('textless')]);
+  let running = 0, most = 0, readings = 0, closed = 0;
+  const engine = {
+    read: async () => {
+      running++; readings++; most = Math.max(most, running);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      running--;
+      return [{ text: 'Notice', confidence0to100: 95, bboxPx: { x0: 10, y0: 20, x1: 90, y1: 50 } }];
+    },
+    close: async () => { closed++; },
+  };
+  const result = await readPairPages(file, file, { createPort: (readScan) => inThreadPort(env, readScan), workers: 2, ocr: engine });
+  assert.equal(readings, 2, 'both pages are read');
+  assert.equal(most, 1, 'one reading at a time');
+  assert.equal(closed, 1, 'the engine is let go when the pages are read');
+  for (const page of result.old) {
+    assert.ok(page.scannedItems, 'the page carries the words it was read from');
+    assert.equal(page.scannedItems!.length, 1);
+    assert.equal(page.scannedItems![0]!.text, 'Notice');
+    assert.equal(page.scannedItems![0]!.confidence, 0.95);
+    assert.equal(page.text, '', 'the page\'s own text is still empty: a page read from a scan gives text cards only');
+  }
+});
+
+test('without an engine a page with no text of its own is left alone, as it always was', async () => {
+  const file = new Blob([fixture('textless')]);
+  const result = await readPairPages(file, file, { createPort: (readScan) => inThreadPort(env, readScan), workers: 1 });
+  assert.equal(result.old[0]!.scannedItems, undefined);
+  assert.equal(result.old[0]!.text, '');
+});
+
+test('across the worker boundary the page worker asks the pool to read the picture, and gets the words', async () => {
+  const file = new Blob([fixture('textless')]);
+  const asked: number[] = [];
+  const engine = {
+    read: async () => { asked.push(1); return [{ text: 'Notice', confidence0to100: 95, bboxPx: { x0: 10, y0: 20, x1: 90, y1: 50 } }]; },
+    close: async () => {},
+  };
+  const result = await readPairPages(file, file, { createPort: (readScan) => workerPort(fakeWorker(), 'unused/', readScan), workers: 1, ocr: engine });
+  assert.equal(asked.length, 2, 'both pages are read');
+  assert.equal(result.old[0]!.scannedItems?.[0]?.text, 'Notice');
 });

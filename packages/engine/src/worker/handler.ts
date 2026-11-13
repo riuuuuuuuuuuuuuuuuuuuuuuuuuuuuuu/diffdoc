@@ -6,8 +6,9 @@ import { compareSvgDrawings } from '../compare/svgPictures.ts';
 import { buildDocumentView } from '../view/document.ts';
 import { buildWordView } from '../view/word.ts';
 import { pictureInfo, uprightPictures } from './pictures.ts';
-import { PageRefusal, readBlob, readPairPages, type PagePort, type PairPages, type Side } from '../readers/pdf/pagePool.ts';
+import { PageRefusal, readBlob, readPairPages, type PagePort, type PairPages, type ReadScan, type Side } from '../readers/pdf/pagePool.ts';
 import { browserEnvironment, openPageReader, type PageEnvironment } from '../readers/pdf/pages.ts';
+import type { OcrEngine } from '../readers/pdf/ocr.ts';
 import { REDRAW_SCALE } from '../compare/pageImages.ts';
 import type { PdfPageMap } from '../compare/pages.ts';
 import type { Raster } from '../model/file.ts';
@@ -62,12 +63,12 @@ let svgMapping: { readonly old: SvgMapping; readonly new: SvgMapping } | undefin
  * reader now (Stage 6 Part K2, decision 154).
  */
 /** Makes the page workers of a `pages` request: real workers in the browser, in-thread ones in tests. */
-export type PagePorts = (assetBase: string) => () => PagePort;
+export type PagePorts = (assetBase: string) => (readScan?: ReadScan) => PagePort;
 
 /** Reads a PDF pair's pages with the page workers, sending `pages-progress`. The pool terminates its workers at the end. */
 function readPages(
   id: number, oldFile: Blob, newFile: Blob, assetBase: string | undefined, workers: number | undefined,
-  post: (message: FromWorker, transfer?: Transferable[]) => void, ports: PagePorts | undefined,
+  post: (message: FromWorker, transfer?: Transferable[]) => void, ports: PagePorts | undefined, ocr: OcrEngine | undefined,
 ): Promise<PairPages> {
   if (!ports || assetBase === undefined) return Promise.reject(new Error('no page workers'));
   const lastSent = { old: -Infinity, new: -Infinity };
@@ -75,6 +76,7 @@ function readPages(
     createPort: ports(assetBase),
     hardwareConcurrency: navigator.hardwareConcurrency,
     ...(workers ? { workers } : {}),
+    ...(ocr ? { ocr } : {}),
     onProgress: ({ side, done, pages }) => {
       const now = Date.now();
       if (done < pages && now - lastSent[side] < PROGRESS_INTERVAL_MS) return;
@@ -95,11 +97,14 @@ async function bytesOf(file: Blob, side: Side): Promise<Uint8Array> {
 
 /** A PDF pair's page fingerprints (Stage 6 Part C1). Nothing is kept. */
 async function handlePages(
-  request: Extract<ToWorker, { type: 'pages' }>, post: (message: FromWorker, transfer?: Transferable[]) => void, ports: PagePorts | undefined,
+  request: Extract<ToWorker, { type: 'pages' }>, post: (message: FromWorker, transfer?: Transferable[]) => void,
+  ports: PagePorts | undefined,
 ): Promise<void> {
   const { id } = request;
   try {
-    const result = await readPages(id, request.old, request.new, request.assetBase, request.workers, post, ports);
+    // The page list of the page views: the pages are read, but a scanned page is not read again
+    // (decision 2): the words of a scan are the story's, and the story is built by the comparison.
+    const result = await readPages(id, request.old, request.new, request.assetBase, request.workers, post, ports, undefined);
     const thumbnails = [...result.old, ...result.new].map((p) => p.thumbnail.buffer as ArrayBuffer);
     post({ type: 'pages', id, outcome: { kind: 'pages', old: result.old, new: result.new, workers: result.workers } }, thumbnails);
   } catch (error) {
@@ -146,6 +151,7 @@ async function handleDraw(
 export async function handleRequest(
   request: ToWorker, post: (message: FromWorker, transfer?: Transferable[]) => void, compare: typeof compareFiles = compareFiles,
   pagePorts?: PagePorts, environment: (assetBase: string) => PageEnvironment = browserEnvironment,
+  ocr?: OcrEngine,
 ): Promise<void> {
   const { id } = request;
   if (request.type === 'draw') {
@@ -195,7 +201,7 @@ export async function handleRequest(
       // are the bytes read here, once each, for the text comparison. They are dropped when this request ends.
       if (!('blob' in request.old && 'blob' in request.new)) throw new Error('both files must be Blobs');
       try {
-        pdfPages = await readPages(id, request.old.blob, request.new.blob, request.assetBase, undefined, post, pagePorts);
+        pdfPages = await readPages(id, request.old.blob, request.new.blob, request.assetBase, undefined, post, pagePorts, ocr);
         oldFile = { name: request.old.name, bytes: await bytesOf(request.old.blob, 'old') };
         newFile = { name: request.new.name, bytes: await bytesOf(request.new.blob, 'new') };
       } catch (error) {

@@ -28,8 +28,15 @@ import { ReadRefusal } from '../refusal.ts';
 import { MESSAGES, type RefusalMessage } from '../../model/messages.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { openPageReader, pageFingerprints, type PageEnvironment, type PageFingerprint, type PageRead, type PageReader } from './pages.ts';
+import type { GreyImage, OcrEngine, OcrReading } from './ocr.ts';
 
 export type Side = 'old' | 'new';
+
+/**
+ * Reads a picture of a scanned page (Stage 7 Part C2b): the pool's one engine, which reads one
+ * page at a time. The grey picture is in the page worker's pixels; the words come back to it.
+ */
+export type ReadScan = (grey: GreyImage) => Promise<OcrReading[]>;
 
 export const MAX_PAGE_WORKERS = 4;
 /** A decoded image this big makes the pair "large" (decision 144): 16 MB, about a 4 MP colour or 5.3 MP grey page. */
@@ -41,6 +48,11 @@ export interface PagePort {
   open(side: Side, file: Blob): Promise<{ readonly pageCount: number; readonly optionsKey: string }>;
   read(side: Side, page: number): Promise<PageRead>;
   close(side: Side): Promise<void>;
+  /**
+   * Reads a picture of a scanned page (Stage 7 Part C2b): the pool's one engine. Absent when
+   * this port cannot read a picture, and then a page with no text of its own is left alone.
+   */
+  readScan?: ReadScan;
   /** Stops it at once and lets go of everything it holds. */
   terminate(): void;
 }
@@ -53,7 +65,11 @@ export interface PageProgress {
 }
 
 export interface PairPagesOptions {
-  readonly createPort: () => PagePort;
+  /**
+   * Makes a worker. It is given the way to read a picture of a scanned page (Stage 7 Part C2b):
+   * the pool's one engine, which reads one page at a time.
+   */
+  readonly createPort: (readScan?: ReadScan) => PagePort;
   /** navigator.hardwareConcurrency. */
   readonly hardwareConcurrency?: number;
   /** For tests: this many workers, whatever the rule says. */
@@ -62,6 +78,12 @@ export interface PairPagesOptions {
   readonly onProgress?: (progress: PageProgress) => void;
   /** For tests: a lower character cap than LIMITS.pdfMaxTextCharacters. */
   readonly maxCharacters?: number;
+  /**
+   * The reading engine of scanned pages (Stage 7 Part C2b, decision 9): one engine for the whole
+   * pool, so only one copy of the core and the model is in memory. Its files are fetched when
+   * the first scanned page is found, and it is let go when the pages are read (or the run ends).
+   */
+  readonly ocr?: OcrEngine;
 }
 
 export interface PairPages {
@@ -106,6 +128,17 @@ export async function readBlob(file: Blob): Promise<Uint8Array> {
 export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairPagesOptions): Promise<PairPages> {
   const { signal } = options;
   signal?.throwIfAborted();
+  // One engine for the whole pool (decision 9): the workers take turns with it, and only one
+  // reading runs at a time. The engine's files are fetched when the first scanned page is found.
+  const engine = options.ocr;
+  let chain: Promise<unknown> = Promise.resolve();
+  const readScan: ReadScan | undefined = engine
+    ? (grey) => {
+      const next = chain.then(() => engine.read(grey));
+      chain = next.catch(() => undefined);
+      return next;
+    }
+    : undefined;
   const files: Record<Side, Blob> = { old: oldFile, new: newFile };
   const ports: PagePort[] = [];
   let stopped = false;
@@ -155,7 +188,7 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
   };
   const add = () => {
     if (stopped) throw abortError(); // never a port after the pool has stopped: nothing would terminate it
-    const port = options.createPort();
+    const port = options.createPort(readScan);
     ports.push(port);
     return port;
   };
@@ -200,6 +233,8 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
   } finally {
     signal?.removeEventListener('abort', onAbort);
     stopAll();
+    // The engine is let go when the pages are read, and when the run is cancelled (decision 9).
+    await engine?.close().catch(() => undefined);
   }
 }
 
@@ -207,11 +242,11 @@ export async function readPairPages(oldFile: Blob, newFile: Blob, options: PairP
  * A worker in this thread: Node tests, a page worker serving its port, and a browser that cannot start a worker
  * from a worker. Each open reads the file's bytes from its Blob, once, and pdf.js takes them without a copy.
  */
-export function inThreadPort(env: PageEnvironment): PagePort {
+export function inThreadPort(env: PageEnvironment, readScan?: ReadScan): PagePort {
   const readers = new Map<Side, PageReader>();
   return {
     async open(side, file) {
-      const reader = await openPageReader(await readBlob(file), env, { take: true });
+      const reader = await openPageReader(await readBlob(file), env, { take: true, ...(readScan ? { readScan } : {}) });
       readers.set(side, reader);
       return { pageCount: reader.pageCount, optionsKey: reader.optionsKey };
     },
@@ -221,6 +256,7 @@ export function inThreadPort(env: PageEnvironment): PagePort {
       readers.delete(side);
       await reader?.close();
     },
+    ...(readScan ? { readScan } : {}),
     terminate() {
       for (const reader of readers.values()) void reader.close();
       readers.clear();
@@ -230,16 +266,36 @@ export function inThreadPort(env: PageEnvironment): PagePort {
 
 // ---------------------------------------------------------------- across a worker boundary
 
+/**
+ * A page worker asks the pool to read a picture of a scanned page (Stage 7 Part C2b): the pool
+ * holds the one engine, and the workers take turns with it. The pixels are transferred, not copied.
+ */
+export interface OcrRequest {
+  readonly type: 'ocr-request';
+  readonly id: number;
+  readonly width: number;
+  readonly height: number;
+  /** The grey pixels, row by row. */
+  readonly pixels: ArrayBuffer;
+}
+
+/** The pool's answer: the words the reader found, or why there are none. */
+export type OcrReply =
+  | { readonly id: number; readonly type: 'ocr-reply'; readonly ok: true; readonly words: readonly OcrReading[] }
+  | { readonly id: number; readonly type: 'ocr-reply'; readonly ok: false; readonly error: string };
+
 /** Messages to a page worker (pages.worker.ts). */
 export type ToPageWorker =
   /** A Blob is sent as a reference to the same data, not a copy of it. */
-  | { readonly id: number; readonly type: 'open'; readonly side: Side; readonly file: Blob; readonly assetBase: string }
+  | { readonly id: number; readonly type: 'open'; readonly side: Side; readonly file: Blob; readonly assetBase: string; readonly canReadScan: boolean }
   | { readonly id: number; readonly type: 'read'; readonly side: Side; readonly page: number }
-  | { readonly id: number; readonly type: 'close'; readonly side: Side };
+  | { readonly id: number; readonly type: 'close'; readonly side: Side }
+  | OcrReply;
 
 export type FromPageWorker =
   | { readonly id: number; readonly ok: true; readonly result: unknown }
-  | { readonly id: number; readonly ok: false; readonly error: string; readonly refusal?: RefusalMessage };
+  | { readonly id: number; readonly ok: false; readonly error: string; readonly refusal?: RefusalMessage }
+  | OcrRequest;
 
 /** The parts of a browser Worker a port needs. */
 export interface PageWorkerLike {
@@ -251,14 +307,31 @@ export interface PageWorkerLike {
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
 
+/** Whether a message from a page worker is a request to read a picture of a scanned page. */
+const isOcrRequest = (data: FromPageWorker): data is OcrRequest => 'type' in data && data.type === 'ocr-request';
+
 /** A port around a page worker in another thread. */
-export function workerPort(worker: PageWorkerLike, assetBase: string): PagePort {
+export function workerPort(worker: PageWorkerLike, assetBase: string, readScan?: ReadScan): PagePort {
   let nextId = 1;
   const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
   /** Set once the worker failed or was stopped: every request after it fails at once. */
   let failure: unknown;
   const failAll = (error: unknown) => { failure ??= error; for (const w of waiting.values()) w.reject(error); waiting.clear(); };
+  /** The reading of a picture of a scanned page, for the pool's one engine (Stage 7 Part C2b). */
+  const answerOcr = async (request: OcrRequest) => {
+    if (!readScan) {
+      worker.postMessage({ id: request.id, type: 'ocr-reply', ok: false, error: 'This pool has no reading engine.' }, []);
+      return;
+    }
+    try {
+      const words = await readScan({ width: request.width, height: request.height, pixels: new Uint8Array(request.pixels) });
+      worker.postMessage({ id: request.id, type: 'ocr-reply', ok: true, words }, []);
+    } catch (error) {
+      worker.postMessage({ id: request.id, type: 'ocr-reply', ok: false, error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) }, []);
+    }
+  };
   worker.onmessage = ({ data }) => {
+    if (isOcrRequest(data)) { void answerOcr(data); return; }
     const w = waiting.get(data.id);
     if (!w) return;
     waiting.delete(data.id);
@@ -276,20 +349,45 @@ export function workerPort(worker: PageWorkerLike, assetBase: string): PagePort 
     worker.postMessage({ ...message, id } as ToPageWorker, transfer);
   });
   return {
-    open: (side, file) => send({ type: 'open', side, file, assetBase }),
+    open: (side, file) => send({ type: 'open', side, file, assetBase, canReadScan: readScan !== undefined }),
     read: (side, page) => send({ type: 'read', side, page }),
     close: (side) => send({ type: 'close', side }),
+    ...(readScan ? { readScan } : {}),
     terminate: () => { worker.terminate(); failAll(new DOMException('The page worker was stopped.', 'AbortError')); },
   };
 }
 
-/** The page worker's side: answers a port's messages with an in-thread port of its own. */
+/**
+ * The page worker's side: answers a port's messages with an in-thread port of its own.
+ *
+ * A picture of a scanned page is read by the pool's one engine (Stage 7 Part C2b, decision 9):
+ * the page worker draws the page and asks the pool to read it, and the workers take turns.
+ */
 export function servePageWorker(environment: (assetBase: string) => PageEnvironment, post: (message: FromPageWorker, transfer: Transferable[]) => void) {
   let port: PagePort | undefined;
+  let nextOcrId = 1;
+  const pending = new Map<number, { resolve: (words: OcrReading[]) => void; reject: (error: unknown) => void }>();
+  /** Asks the pool to read a picture of a scanned page, and waits for its answer. */
+  const askPool: ReadScan = (grey) => new Promise<OcrReading[]>((resolve, reject) => {
+    const id = nextOcrId++;
+    const pixels = grey.pixels.buffer as ArrayBuffer;
+    pending.set(id, { resolve, reject });
+    post({ type: 'ocr-request', id, width: grey.width, height: grey.height, pixels }, [pixels]);
+  });
   return async (message: ToPageWorker) => {
+    if (message.type === 'ocr-reply') {
+      const waiting = pending.get(message.id);
+      if (!waiting) return;
+      pending.delete(message.id);
+      if (message.ok) waiting.resolve([...message.words]);
+      else waiting.reject(new Error(message.error));
+      return;
+    }
     try {
       if (message.type === 'open') {
-        port ??= inThreadPort(environment(message.assetBase)); // reads the Blob itself; pdf.js takes the bytes, no copy
+        // The pool says whether it can read a picture of a scanned page (Stage 7 Part C2b): only
+        // then does this worker ask it to.
+        port ??= inThreadPort(environment(message.assetBase), message.canReadScan ? askPool : undefined); // reads the Blob itself; pdf.js takes the bytes, no copy
         post({ id: message.id, ok: true, result: await port.open(message.side, message.file) }, []);
       } else if (message.type === 'read') {
         const read = await port!.read(message.side, message.page);

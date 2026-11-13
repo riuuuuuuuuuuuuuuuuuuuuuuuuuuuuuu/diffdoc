@@ -22,7 +22,7 @@ import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
 import { BULLET_GAP, BULLET_GLYPHS, BULLET_MIN_LINES, BULLET_PRIVATE_USE, BULLET_SIZE, EDGE_TOLERANCE, LINE_SPLIT_GAP, RAISED_REACH, SAME_LINE, SMALL_TEXT, WORD_GAP } from './thresholds.ts';
 import { toDocument } from './layout.ts';
 import { drawGrey, type CanvasFactory } from './draw.ts';
-import { itemsOfWords, medianConfidence, OCR_DPI, readScannedPage, type OcrEngine, type OcrWord } from './ocr.ts';
+import { itemsOfWords, OCR_DPI, oneReadingAtATime, wordsOfScannedPage, type GreyImage, type OcrEngine, type OcrWord } from './ocr.ts';
 import type { DocumentModel } from '../../model/document.ts';
 import type { Box } from '../../model/file.ts';
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -94,6 +94,12 @@ export interface ReadPdfOptions {
    * an engine, a page with no text is left alone, as it always was.
    */
   readonly ocr?: OcrEngine;
+  /**
+   * The words of the pages that were read from a scan, by page number (Stage 7 Part C2b: the
+   * browser's page workers draw a scanned page and have the pool read it, one page at a time).
+   * These words are the page's text, and the page is not drawn or read again.
+   */
+  readonly scanned?: ReadonlyMap<number, Item[]>;
 }
 
 /** Properties from the Info dictionary that count (decision 41). Creator, producer and dates never do. */
@@ -398,10 +404,19 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
         let readFromScan = false;
         // Decision 2: only a page with no text at all is a scanned page, and only such a page is
         // read. A page with any text of its own is never drawn and never read.
-        if (!items.length && options.ocr) {
-          const read = await readPageWords(options.ocr, page, doc.canvasFactory as CanvasFactory, pdfjs.AnnotationMode.DISABLE, y1 - y0);
+        //
+        // Stage 7 Part C2b: in the browser the page was already read by a page worker, which
+        // drew the page and had the pool read it. Its words come with the page's fingerprint
+        // and are used as they are: the page is not drawn or read again here. Without them
+        // (Node, the answer key) the page is drawn and read here, by the engine that is given.
+        const scanned = options.scanned?.get(n);
+        if (!items.length && scanned) {
+          items = scanned;
+          readFromScan = true;
+        } else if (!items.length && options.ocr) {
+          const words = await readPageWords(options.ocr, page, doc.canvasFactory as CanvasFactory, pdfjs.AnnotationMode.DISABLE, y1 - y0);
           warnings.take(); // the warnings while drawing are not looked at, as in pages.ts's drawPage
-          items = itemsOfWords(read.words, read.height);
+          items = itemsOfWords(words.words, words.height);
           readFromScan = true;
         }
         for (const item of items) {
@@ -428,12 +443,11 @@ export async function readPdfText(bytes: Uint8Array, options: ReadPdfOptions = {
 
 /**
  * The words of a scanned page (Stage 7 Part D, decision 21): the page is read as it lies, and
- * when the reader is not sure of it (the median of its words' confidence under UNSURE), the
+ * when the reader is not sure of it (the median of its words' confidence under UNSURE_MEDIAN), the
  * page is read again turned 90, 180 and 270 degrees, and the reading with the best median
  * wins. The page's own /Rotate is applied first, as it always was. Only a page the reader is
  * unsure of pays for the extra readings.
  */
-export const UNSURE_MEDIAN = 0.7;
 
 /** The words of a scanned page, and the height of the picture they were read from (points). */
 interface PageWords {
@@ -450,22 +464,18 @@ interface PageWords {
 async function readPageWords(
   ocr: OcrEngine, page: PDFPageProxy, factory: CanvasFactory, annotationMode: number, storedHeight: number,
 ): Promise<PageWords> {
-  const read = async (turn: number): Promise<PageWords> => {
-    const rotation = turn ? (page.rotate + turn) % 360 : undefined;
-    const grey = await drawGrey(page, factory, OCR_DPI, annotationMode, rotation);
-    const words = await readScannedPage(ocr, grey, OCR_DPI);
-    // The height of the picture, in points: the words are turned over in it.
-    const height = turn ? page.getViewport({ scale: 1, rotation }).height : storedHeight;
-    return { words, height };
-  };
-  const words = await read(0);
-  if (medianConfidence(words.words) >= UNSURE_MEDIAN) return words;
-  let best = words;
-  for (const turn of [90, 180, 270]) {
-    const other = await read(turn);
-    if (medianConfidence(other.words) > medianConfidence(best.words)) best = other;
-  }
-  return best;
+  return wordsOfScannedPage(
+    storedHeight,
+    async (turn) => {
+      const rotation = turn ? (page.rotate + turn) % 360 : undefined;
+      const grey = await drawGrey(page, factory, OCR_DPI, annotationMode, rotation);
+      // The height of the picture, in points: the words are turned over in it.
+      const height = turn ? page.getViewport({ scale: 1, rotation }).height : storedHeight;
+      return { grey, height };
+    },
+    // One reading at a time (decision 9): the engine's own turn.
+    (grey: GreyImage) => oneReadingAtATime(ocr, grey),
+  );
 }
 
 /** Reads a PDF into the shared language (Part C2): paragraphs in one story, headers, footers, properties. */

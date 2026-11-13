@@ -186,3 +186,16 @@ test('PDF is on the site, and PDF pairs only with PDF (decision 81)', async () =
     assert.deepEqual(await compareFiles(other, good), { kind: 'refused', file: 'both', message: MESSAGES.cannotPair }, other.name);
   }
 });
+
+test('the words a page worker read are the page\'s text (Stage 7 Part C2b)', async () => {
+  const bytes = new Uint8Array(readFileSync(new URL('page-fixtures/textless.pdf', import.meta.url)));
+  const pdf = await readPdfText(bytes, {
+    scanned: new Map([[1, [{
+      text: 'Notice to residents', x: 72, y: 700, width: 120, size: 12, confidence: 0.55,
+      box: { x: 72, y: 700, width: 120, height: 12 },
+    }]]]),
+  });
+  assert.equal(pdf.pages[0]!.readFromScan, true, 'the page says it was read from a scan');
+  assert.deepEqual(pdf.pages[0]!.lines.map((l) => l.text), ['Notice to residents'], 'the words the page worker read are the page\'s text');
+  assert.equal(pdf.pages[0]!.lines[0]!.pieces?.[0]?.confidence, 0.55, 'how sure the reader was rides along with the words');
+});
