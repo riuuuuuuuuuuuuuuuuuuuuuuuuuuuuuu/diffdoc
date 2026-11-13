@@ -112,6 +112,8 @@
     "pdf-26-mixed-page",
     "pdf-32-scan-with-text-layer",
     "pdf-09-scanned-text-edited",
-    "pdf-11-scanned-vs-digital"
+    "pdf-11-scanned-vs-digital",
+    "pdf-10-scanned-unchanged",
+    "pdf-27-low-confidence"
   ]
 }

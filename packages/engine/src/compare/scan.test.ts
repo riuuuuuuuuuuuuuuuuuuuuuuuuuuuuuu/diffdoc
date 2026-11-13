@@ -159,3 +159,80 @@ test('digital text is untouched by the look-alike rule for the digits too', () =
   assert.equal(compare(digitalDoc([['The total is 1.50 due']]), digitalDoc([['The total is 150 due']])).length, 1);
   assert.equal(compare(digitalDoc([['The total is 5 due']]), digitalDoc([['The total is 6 due']])).length, 1);
 });
+
+// ---------------------------------------------------------------- the letters rule (decision 17)
+
+test('whilea against while a in two scans is no change', () => {
+  const cards = compare(
+    scanDoc([[{ text: 'whilea', confidence: 0.96, x: 100 }]]),
+    scanDoc([[{ text: 'while', confidence: 0.96, x: 100 }, { text: 'a', confidence: 0.96, x: 140 }]]),
+  );
+  assert.deepEqual(cards, [], 'the same letters with the spaces in another place are the same text');
+});
+
+test('note book against notebook in two digital documents is still a change', () => {
+  const cards = compare(digitalDoc([['note book']]), digitalDoc([['notebook']]));
+  assert.deepEqual(cards.map((card) => card.label), ['Paragraph removed', 'Paragraph added'],
+    'digital text compares exactly as it always did: the spaces are a change');
+  assert.deepEqual(markers(cards[0]), [], 'and it carries no marker');
+});
+
+test('a scan against a digital document with only the spaces different is no change', () => {
+  const cards = compare(
+    digitalDoc([['note book']]),
+    scanDoc([[{ text: 'notebook', confidence: 0.96, x: 100 }]]),
+  );
+  assert.deepEqual(cards, [], 'one side was read from a scan, so the letters rule applies');
+});
+
+// ---------------------------------------------------------------- the split rule (decision 18)
+
+test('a paragraph split on one side and kept whole on the other is one paragraph, and no change', () => {
+  const cards = compare(
+    scanDoc([[{ text: 'checked for', confidence: 0.96, x: 100 }], [{ text: 'cracks.', confidence: 0.96, x: 100 }]]),
+    scanDoc([[{ text: 'checked for cracks.', confidence: 0.96, x: 100 }]]),
+  );
+  assert.deepEqual(cards, [], 'the two paragraphs joined are the paragraph on the other side');
+});
+
+test('a paragraph split on the other side and kept whole on this one is one paragraph, and no change', () => {
+  const cards = compare(
+    scanDoc([[{ text: 'checked for cracks.', confidence: 0.96, x: 100 }]]),
+    scanDoc([[{ text: 'checked for', confidence: 0.96, x: 100 }], [{ text: 'cracks.', confidence: 0.96, x: 100 }]]),
+  );
+  assert.deepEqual(cards, [], 'the rule works in both directions');
+});
+
+test('a paragraph split on one side with a word changed inside it is one Text changed', () => {
+  const cards = compare(
+    scanDoc([[{ text: 'The deck was checked for', confidence: 0.96, x: 100 }], [{ text: 'cracks.', confidence: 0.96, x: 100 }]]),
+    scanDoc([[{ text: 'The deck was looked for cracks.', confidence: 0.96, x: 100 }]]),
+  );
+  assert.equal(cards.length, 1, 'one Text changed');
+  assert.equal(cards[0]!.label, 'Text changed');
+  assert.deepEqual(changedWords(wordsOf(cards[0]), 'removed'), ['checked'], 'the word that changed');
+  assert.deepEqual(changedWords(wordsOf(cards[0]), 'added'), ['looked']);
+  assert.equal(cards[0]!.oldValue, 'The deck was checked for cracks.', 'the two paragraphs are one');
+  assert.equal(cards[0]!.newValue, 'The deck was looked for cracks.');
+});
+
+test('a paragraph split on the other side with a word changed inside it is one Text changed', () => {
+  const cards = compare(
+    scanDoc([[{ text: 'The deck was looked for cracks.', confidence: 0.96, x: 100 }]]),
+    scanDoc([[{ text: 'The deck was checked for', confidence: 0.96, x: 100 }], [{ text: 'cracks.', confidence: 0.96, x: 100 }]]),
+  );
+  assert.equal(cards.length, 1, 'one Text changed');
+  assert.deepEqual(changedWords(wordsOf(cards[0]), 'removed'), ['looked']);
+  assert.deepEqual(changedWords(wordsOf(cards[0]), 'added'), ['checked']);
+  assert.equal(cards[0]!.oldValue, 'The deck was looked for cracks.');
+  assert.equal(cards[0]!.newValue, 'The deck was checked for cracks.');
+});
+
+test('two paragraphs that share words are not joined: the split rule needs the other side', () => {
+  const cards = compare(
+    scanDoc([[{ text: 'Notice to residents', confidence: 0.96, x: 100 }], [{ text: 'Water to the east side', confidence: 0.96, x: 100 }]]),
+    scanDoc([[{ text: 'Water to the east side', confidence: 0.96, x: 100 }]]),
+  );
+  assert.deepEqual(cards.map((card) => card.label), ['Paragraph removed'],
+    'the two paragraphs stay two: only the second has a partner');
+});

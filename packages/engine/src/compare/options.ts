@@ -30,6 +30,15 @@ export function normalizeText(text: string, options: CompareOptions): string {
 
 const ALL_MINOR: CompareOptions = { ignoreSpacing: true, ignoreCapitals: true, ignorePunctuation: true };
 
+/**
+ * A text's letters: the same text with every space taken out (Stage 7 Part D, decision 17).
+ * Two texts whose letters are the same and whose spaces differ are the same text, when at
+ * least one of the two sides was read from a scan.
+ */
+export function lettersOf(text: string, options: CompareOptions): string {
+  return normalizeText(text, options).replace(/\s+/gu, '');
+}
+
 /** A change is Minor when only spacing, capitals or punctuation differ (SPEC section 4). */
 export function onlyMinorDifferences(a: string, b: string): boolean {
   return normalizeText(a, ALL_MINOR) === normalizeText(b, ALL_MINOR);

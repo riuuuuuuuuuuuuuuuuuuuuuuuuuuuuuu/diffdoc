@@ -37,7 +37,7 @@ import type { Block, DocumentModel, Heading, ListItem, Paragraph, RunFormat, Tab
 import type { LocationOfKind } from '../model/location.ts';
 import type { Box } from '../model/file.ts';
 import { READING_CUTOFFS } from '../model/limits.ts';
-import { normalizeText, onlyMinorDifferences, type CompareOptions } from './options.ts';
+import { normalizeText, onlyMinorDifferences, lettersOf, type CompareOptions } from './options.ts';
 import { changedWords, diffWords, lookAlike, tokenize } from './words.ts';
 import { align, alignSimple } from './align.ts';
 import type { PagePairing } from './pages.ts';
@@ -76,6 +76,8 @@ interface Para {
   readonly index: number;
   readonly text: string;
   readonly key: string;
+  /** The text's letters: the same text with every space taken out (decision 17). */
+  readonly letters: string;
   readonly line: number;
   /** How often each word appears, as the switches see them, and how many words there are. */
   readonly words: ReadonlyMap<string, number>;
@@ -112,11 +114,11 @@ function paragraphs(story: readonly Block[], options: CompareOptions): Para[] {
       if (block.kind === 'table') {
         const text = tableText(block);
         const key = blockKey(block, options);
-        return { block, tableNumber: ++tables, index, text, key, line: block.placement.line ?? 0, words: new Map(), wordCount: 0, ranks: new Int32Array(0) };
+        return { block, tableNumber: ++tables, index, text, key, letters: lettersOf(text, options), line: block.placement.line ?? 0, words: new Map(), wordCount: 0, ranks: new Int32Array(0) };
       }
       const text = textOf(block);
       const key = blockKey(block, options);
-      return { block, index, text, key, line: block.placement.line ?? 0, ...countWords(key), ranks: new Int32Array(0) };
+      return { block, index, text, key, letters: lettersOf(text, options), line: block.placement.line ?? 0, ...countWords(key), ranks: new Int32Array(0) };
     });
 }
 
@@ -378,6 +380,22 @@ const boxesOverlap = (a: Box, b: Box): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /**
+ * The words of a block that a changed word touches. The word is one of the block's words, or
+ * - when the reading lost the spaces between words - several of them joined: the words whose
+ * letters are in it.
+ */
+function wordsTouched(words: readonly ReadWord[], byToken: ReadonlyMap<string, readonly ReadWord[]>, token: string): readonly ReadWord[] {
+  const exact = byToken.get(token);
+  if (exact) return exact;
+  const letters = token.replace(/[^\p{L}\p{N}]/gu, '');
+  if (letters.length < 2) return [];
+  return words.filter((word) => {
+    const own = word.text.replace(/[^\p{L}\p{N}]/gu, '');
+    return own.length > 1 && letters.includes(own);
+  });
+}
+
+/**
  * Whether a change touches a word the reader was not sure of (Stage 7 Part D, decision 16):
  * a word read with less confidence than the cut-off, or a place where a word was dropped on
  * either side. The change may be the reader's fault, so the card is marked "Unsure".
@@ -388,8 +406,8 @@ function touchesUnsure(from: Para, to: Para, parts: readonly WordPart[]): boolea
   const newWords = readWords(text(to));
   const oldByToken = wordsByToken(oldWords);
   const newByToken = wordsByToken(newWords);
-  const removed = changedWords(parts, 'removed').flatMap((token) => oldByToken.get(token) ?? []);
-  const added = changedWords(parts, 'added').flatMap((token) => newByToken.get(token) ?? []);
+  const removed = changedWords(parts, 'removed').flatMap((token) => wordsTouched(oldWords, oldByToken, token));
+  const added = changedWords(parts, 'added').flatMap((token) => wordsTouched(newWords, newByToken, token));
   // A word the reader was not sure of.
   if ([...removed, ...added].some((word) => (word.confidence ?? 1) < READING_CUTOFFS.unsureBelow)) return true;
   // A place where a word was dropped: the word is not in the text, but it is on the page.
@@ -445,6 +463,86 @@ function sameByLookAlike(from: Para, to: Para): boolean {
   if (from.block.placement.readFromScan !== true || to.block.placement.readFromScan !== true) return false;
   return lookAlike(textOf(text(from)), textOf(text(to)));
 }
+
+// ---------------------------------------------------------------- the split rule (decision 18)
+
+/**
+ * Two paragraphs of one side joined into one (Stage 7 Part D, decision 18): the words of both,
+ * with a space between them, and the place of the first.
+ */
+function joinedPara(from: Para, to: Para, options: CompareOptions): Para {
+  const first = text(from).inlines;
+  const second = text(to).inlines;
+  const last = first[first.length - 1];
+  const head = second[0];
+  const space = last && head && last.kind === 'text' && head.kind === 'text'
+    && !last.text.endsWith(' ') && !head.text.startsWith(' ')
+    ? [{ kind: 'text' as const, text: ' ', format: last.format }]
+    : [];
+  const block = { ...text(from), inlines: [...first, ...space, ...second] };
+  const joined = textOf(block);
+  const key = blockKey(block, options);
+  return {
+    block, index: from.index, text: joined, key, letters: lettersOf(joined, options), line: from.line,
+    ...countWords(key), ranks: new Int32Array(0),
+  };
+}
+
+/**
+ * Whether two neighbouring paragraphs of one side are one paragraph that the other side kept
+ * whole (Stage 7 Part D, decision 18): the two joined are the same as one paragraph on the
+ * other side. The same letters, or the joined fits the other side better by words than either
+ * of its parts does.
+ */
+function isOneParagraph(
+  first: Para, next: Para, other: readonly Para[], letters: ReadonlySet<string>, options: CompareOptions,
+): boolean {
+  const joined = joinedPara(first, next, options);
+  // The same letters (decision 17's rule): the two joined are the paragraph on the other side.
+  if (letters.has(joined.letters)) return true;
+  // The best match by words: the joined must fit the other side better than its parts do, or
+  // two paragraphs that happen to share words would be joined.
+  let best = 0;
+  let bestOfParts = 0;
+  for (const p of other) {
+    const together = similarity(joined, p);
+    if (together > best) best = together;
+    const one = similarity(first, p);
+    const two = similarity(next, p);
+    if (one > bestOfParts) bestOfParts = one;
+    if (two > bestOfParts) bestOfParts = two;
+  }
+  return best >= SAME_PARAGRAPH && best > bestOfParts;
+}
+
+/**
+ * The split rule (Stage 7 Part D, decision 18): a paragraph that one side split into two is
+ * one paragraph again when the two joined are the same as one paragraph on the other side.
+ * The same way for both sides.
+ */
+function joinSplits(side: readonly Para[], other: readonly Para[], options: CompareOptions): Para[] {
+  const letters = new Set(other.map((p) => p.letters));
+  const out: Para[] = [];
+  for (let i = 0; i < side.length; i++) {
+    const first = side[i]!;
+    const next = side[i + 1];
+    if (next && !isTable(first) && !isTable(next) && isOneParagraph(first, next, other, letters, options)) {
+      out.push(joinedPara(first, next, options));
+      i++;
+      continue;
+    }
+    out.push(first);
+  }
+  return out;
+}
+
+/**
+ * The letters rule (Stage 7 Part D, decision 17): two paragraphs whose letters are the same
+ * and only the spaces differ are the same. It applies only when at least one of the two sides
+ * was read from a scan: digital text against digital text compares exactly as it always did.
+ */
+const scannedSide = (a: readonly Para[], b: readonly Para[]): boolean =>
+  a.some((p) => p.block.placement.readFromScan === true) || b.some((p) => p.block.placement.readFromScan === true);
 
 /** The old block's text with its page fields showing the new block's numbers (decision 57). */
 const oldTextFor = (from: Para, to: Para) => (isTable(from) || isTable(to) ? from.text : alignedOldText(text(from).inlines, text(to).inlines));
@@ -603,15 +701,23 @@ export function compareText(
   let a = paragraphs(oldDoc.story, options);
   let b = paragraphs(newDoc.story, options);
   if (pages) [a, b] = onPairedPages(a, b, pages);
+  // Stage 7 Part D: the letters rule (decision 17) and the split rule (decision 18) apply only
+  // when at least one of the two sides was read from a scan. Digital text against digital text
+  // compares exactly as it always did.
+  const scanned = scannedSide(a, b);
+  if (scanned) [a, b] = [joinSplits(a, b, options), joinSplits(b, a, options)];
   rankWords([...a, ...b].filter((p) => !isTable(p)));
   progress(0.1);
 
-  // 1. Anchors and gaps.
+  // 1. Anchors and gaps. The paragraphs are lined up by their letters when a side was read from
+  // a scan (decision 17): two paragraphs whose letters are the same and only the spaces differ
+  // are the same paragraph, so they are anchors and no card is written for them.
+  const keyOf = scanned ? (p: Para) => p.letters : (p: Para) => p.key;
   const gaps: Gap[] = [];
   let i = 0;
   let j = 0;
   const anchors: [Para, Para][] = [];
-  for (const [oi, nj] of [...algorithms.align(a.map((p) => p.key), b.map((p) => p.key)), [a.length, b.length] as const]) {
+  for (const [oi, nj] of [...algorithms.align(a.map(keyOf), b.map(keyOf)), [a.length, b.length] as const]) {
     if (oi > i || nj > j) gaps.push({ old: a.slice(i, oi), new: b.slice(j, nj), position: j });
     if (oi < a.length && nj < b.length) anchors.push([a[oi]!, b[nj]!]);
     i = oi + 1;

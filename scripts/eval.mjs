@@ -151,16 +151,14 @@ for (const id of scored.pairs) {
  * matched by id prefix; the longest match wins. Every unscored pair must have one.
  */
 const FOR_LATER = {
-  // The scanned pairs (Stage 7 Part D, step D1): the speck rule (decision 15), the drop of a
-  // word the reader is not sure of, after the layout (decision 16) and the look-alike list
-  // (decision 19) are built, and pdf-09 and pdf-11 are scored.
+  // The scanned pairs (Stage 7 Part D, step D2a): the speck rule (decision 15), the drop of a
+  // word the reader is not sure of, after the layout (decision 16), the look-alike list
+  // (decision 19), the letters rule (decision 17) and the split rule (decision 18) are built,
+  // and pdf-09, pdf-10, pdf-11 and pdf-27 are scored.
   //
-  // pdf-10 and pdf-27 still give one card each: the same letters with the spaces in another
-  // place, which the letters rule (decision 17) hides. pdf-31 gives the four words the new
-  // side did not read (the one card the owner accepts) and three more of that kind.
-  'pdf-10-': 'Stage 7 (waiting for the letters rule, decision 17)',
-  'pdf-27-': 'Stage 7 (waiting for the letters rule, decision 17)',
-  'pdf-31-': 'Stage 7 (waiting for the letters rule, decision 17)',
+  // pdf-31 gives the four words the new side did not read, marked "Unsure": the one card the
+  // owner accepts, so the pair stays unscored.
+  'pdf-31-': 'Stage 7 (one card, accepted by the owner)',
   // pdf-29 is a page turned 90 degrees: the page is not read in the orientation that reads best
   // yet (decision 21), so the change is not found. pdf-30's pages do not pair yet: they are
   // paired by the picture of the page, not by the text they were read from (decision 20).
