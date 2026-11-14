@@ -1,10 +1,8 @@
 # Stage 8 plan: make the results smart and easy to move through
 
-**State (2026-11-14): the plan is merged to master (`0d6f944`); Part B is built on branch
-`claude/s8-part-b` (report `review-shots/s8b.md`), waiting for the owner. Part C1 is built on branch
-`claude/s8-part-c1` (report `review-shots/s8c1.md`): the repeated-replacement group is in the engine
-(SPEC decision 167). Part C2 is built on branch `claude/s8-part-c2` (report `review-shots/s8c2.md`):
-the switches are in the engine (SPEC decisions 168 and 169).** The plan was written on branch `claude/s8-plan` from master (`57cd131`). The owner answered the design questions on
+**State (2026-11-14): Part B and Part C1 are merged to master (`bc114bb`); Part C2 is built on branch
+`claude/s8-part-c2` (report `review-shots/s8c2.md`): the switches are in the engine (SPEC decisions
+168 and 169).** The plan was written on branch `claude/s8-plan` from master (`57cd131`). The owner answered the design questions on
 2026-11-14; the answers are section 6, and the report of the plan is `review-shots/s8-plan.md`.
 
 This plan follows `docs/ROADMAP.md` Stage 8 and the SPEC. Where it changes a SPEC rule, the

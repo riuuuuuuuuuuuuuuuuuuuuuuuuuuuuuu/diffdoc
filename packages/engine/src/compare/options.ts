@@ -29,6 +29,16 @@ export interface CompareOptions {
 const isDigit = (c: string): boolean => c >= '0' && c <= '9';
 
 /**
+ * Whether a mark sits between two digits: the text before it ends with a digit and the text
+ * after it starts with one (Stage 8 plan decision 6). Such a mark is part of the number and is
+ * never ignored.
+ */
+export function markBetweenDigits(before: string, after: string): boolean {
+  return before.length > 0 && after.length > 0
+    && isDigit(before[before.length - 1]!) && isDigit(after[0]!);
+}
+
+/**
  * A dot or a comma between two digits is never ignored (Stage 8 plan decision 6): "1.5" against
  * "15" and "1,000" against "1000" are changes, because the mark is part of the number. Every
  * other mark is dropped, as before.
@@ -37,7 +47,7 @@ function keepDigitPunctuation(mark: string, at: number, whole: string): string {
   if (mark !== '.' && mark !== ',') return '';
   const before = at > 0 ? whole[at - 1]! : '';
   const after = at + 1 < whole.length ? whole[at + 1]! : '';
-  return isDigit(before) && isDigit(after) ? mark : '';
+  return markBetweenDigits(before, after) ? mark : '';
 }
 
 /** Text as the switches see it. Two texts with the same key are not a change. */

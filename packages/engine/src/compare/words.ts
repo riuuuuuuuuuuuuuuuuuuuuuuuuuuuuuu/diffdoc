@@ -3,7 +3,7 @@
 
 import { diffArrays } from 'diff';
 import type { WordPart } from '../model/change.ts';
-import { normalizeText, type CompareOptions } from './options.ts';
+import { markBetweenDigits, normalizeText, type CompareOptions } from './options.ts';
 
 /** Words, single punctuation marks and runs of whitespace, in order. */
 export function tokenize(text: string): string[] {
@@ -12,13 +12,39 @@ export function tokenize(text: string): string[] {
 
 const isSpace = (token: string) => /^\s+$/u.test(token);
 
+/**
+ * A mark between two digits gets a key of its own (Stage 8 plan decision 6): the mark is part of
+ * the number, so a dot that became a comma is a change, and a dot that stayed a dot is not. The
+ * mark itself is in the key, so the two marks are not the same.
+ */
+const DIGIT_MARK = '\u0002';
+
+/** One token of a text, with the key the diff compares by. */
+interface Item {
+  /** The token as it is written. */
+  readonly token: string;
+  /** The text as the switches see it. */
+  readonly key: string;
+}
+
+/**
+ * The tokens of a text, each with the key the diff compares by: the text as the switches see
+ * it, except for a dot or a comma between two digits, which keeps a key of its own.
+ */
+function items(text: string, options: CompareOptions): Item[] {
+  const tokens = tokenize(text);
+  return tokens.map((token, at) => {
+    const betweenDigits = options.ignorePunctuation && (token === '.' || token === ',')
+      && markBetweenDigits(tokens[at - 1] ?? '', tokens[at + 1] ?? '');
+    return { token, key: betweenDigits ? `${DIGIT_MARK}${token}` : normalizeText(token, options) };
+  });
+}
+
 export function diffWords(oldText: string, newText: string, options: CompareOptions): WordPart[] {
-  const comparator = (a: string, b: string) =>
-    options.ignoreSpacing && isSpace(a) && isSpace(b) ? true : normalizeText(a, options) === normalizeText(b, options);
   const parts: WordPart[] = [];
-  for (const change of diffArrays(tokenize(oldText), tokenize(newText), { comparator })) {
+  for (const change of diffArrays(items(oldText, options), items(newText, options), { comparator: (a, b) => a.key === b.key })) {
     const op = change.added ? 'added' : change.removed ? 'removed' : 'same';
-    const text = change.value.join('');
+    const text = change.value.map((item) => item.token).join('');
     const last = parts.at(-1);
     if (last && last.op === op) parts[parts.length - 1] = { op, text: last.text + text };
     else parts.push({ op, text });

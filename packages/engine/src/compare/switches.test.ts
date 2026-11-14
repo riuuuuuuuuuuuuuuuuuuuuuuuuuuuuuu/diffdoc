@@ -146,3 +146,48 @@ test('the switches reach the text of a scanned page', () => {
   assert.deepEqual(compareText(old, neu).map(brief), ['Text changed @ Page 1']);
   assert.deepEqual(compareText(old, neu, { ignoreCapitals: true }), []);
 });
+
+// ---- a mark between two digits, at the token level ----
+
+/** The three marks that change, and the words of the card they make. */
+const MARK_CASES: readonly (readonly [string, string, string, string])[] = [
+  // The mark before, the mark after, the words that went, the words that came.
+  ['1.5', '1,5', '.', ','],
+  ['1,000', '1.000', ',', '.'],
+  ['2.50', '2,50', '.', ','],
+];
+
+test('a mark between two digits is a change in the body, and the card marks it', () => {
+  for (const [before, after, gone, came] of MARK_CASES) {
+    const cards = compareText(
+      doc([p(1, run(`The rate rose to ${before} per cent.`))]),
+      doc([p(1, run(`The rate rose to ${after} per cent.`))]),
+      { ignorePunctuation: true },
+    );
+    assert.equal(cards.length, 1, `${before} against ${after}: one card`);
+    const [card] = cards;
+    assert.equal(card?.label, 'Text changed', `${before} against ${after}`);
+    assert.equal(card?.significance, 'Major', `${before} against ${after}: Major`);
+    const words = card?.label === 'Text changed' ? card.detail.words : [];
+    assert.deepEqual(changedWords(words, 'removed'), [gone], `${before} against ${after}: the mark that went`);
+    assert.deepEqual(changedWords(words, 'added'), [came], `${before} against ${after}: the mark that came`);
+  }
+});
+
+test('a mark between two digits is a change in a table cell, and the card marks it', () => {
+  for (const [before, after, , ] of MARK_CASES) {
+    const cards = compareText(
+      doc([table(1, ['Item', 'Cost'], ['Boots', before])]),
+      doc([table(1, ['Item', 'Cost'], ['Boots', after])]),
+      { ignorePunctuation: true },
+    );
+    assert.equal(cards.length, 1, `${before} against ${after}: one card`);
+    const [card] = cards;
+    assert.equal(card?.label, 'Table row changed', `${before} against ${after}`);
+    assert.equal(card?.significance, 'Major', `${before} against ${after}: Major`);
+    const detail = card?.label === 'Table row changed' ? card.detail : undefined;
+    assert.deepEqual(detail?.cells, [{
+      column: 2, header: 'Cost', oldValue: before, newValue: after,
+    }], `${before} against ${after}: the cell that changed`);
+  }
+});
