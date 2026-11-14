@@ -114,13 +114,14 @@ test('(e) Image shifted, scaled and rotated: dx, dy, percent, degrees and direct
 });
 
 test('(g) the optional group field (Stage 8 Part B): cards of one name must be one group, and nothing else', async () => {
-  // text-08 and text-11 are real pairs of the answer key; the engine does not group swaps yet
-  // (Stage 8 Part C), so the groups are put on in-memory copies of its cards here.
+  // text-08 and text-11 are real pairs of the answer key; the engine groups the repeated
+  // swaps now (Stage 8 Part C1), so the groups are put on (and taken off) in-memory copies
+  // of its cards here.
   const { exp, outcome } = await run('text-08-repeated-swap');
   const withGroup = (changes, id) => changes.map((c) => ({ ...c, group: id }));
   assert.deepEqual(score(exp, { ...outcome, changes: withGroup(outcome.changes, 'g1') }), { missed: 0, falseAlarms: 0, notes: [] });
   // No group at all: one miss, and no false alarm (the cards themselves are right).
-  const none = score(exp, outcome);
+  const none = score(exp, { ...outcome, changes: outcome.changes.map(({ group, ...c }) => c) });
   assert.deepEqual([none.missed, none.falseAlarms], [1, 0]);
   assert.ok(none.notes.some((n) => n.startsWith('GROUP "Q4 to Q1"')));
   // One card left out of the group.

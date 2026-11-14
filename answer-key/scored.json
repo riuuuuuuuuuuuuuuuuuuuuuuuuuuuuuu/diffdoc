@@ -117,6 +117,11 @@
     "pdf-27-low-confidence",
     "pdf-29-scanned-page-turned",
     "pdf-30-scanned-pages-added",
-    "pdf-28-too-many-scanned-pages"
+    "pdf-28-too-many-scanned-pages",
+    "text-07-hundred-changes",
+    "text-08-repeated-swap",
+    "text-11-lookalike-swaps",
+    "docx-20-repeated-swap",
+    "pdf-33-repeated-swap"
   ]
 }

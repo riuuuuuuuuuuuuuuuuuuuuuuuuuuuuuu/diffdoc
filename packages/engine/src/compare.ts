@@ -28,6 +28,7 @@ import { comparePictureFacts } from './compare/picture.ts';
 import { compareSvg } from './compare/svg.ts';
 import { svgCanvasSize, svgDrawingSize, svgDrawingText, svgMapping } from './compare/svgPictures.ts';
 import { compareImagePixels, regroupImagePixels } from './compare/image.ts';
+import { groupRepeatedSwaps } from './compare/repeated.ts';
 import type { PictureComparison } from './compare/pictures/compare.ts';
 import type { CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
@@ -306,7 +307,10 @@ async function run(
       if (readFromScan(oldDoc) || readFromScan(newDoc)) notices.push(MESSAGES.scanned);
     }
     return {
-      kind: 'result', changes, fileDetails: { old: oldDoc.details, new: newDoc.details }, notices,
+      kind: 'result',
+      // The repeated-replacement group (Stage 8 Part C, decision 167): a last pass over the cards.
+      changes: groupRepeatedSwaps(changes, options),
+      fileDetails: { old: oldDoc.details, new: newDoc.details }, notices,
       ...(pdfFlags.length && !identical ? { notCompared: pdfFlags } : {}),
     };
   };
@@ -374,7 +378,8 @@ function runSvg(oldFile: InputFile, newFile: InputFile, options: CompareOptions,
   if (newSvg.kind === 'refused') return newSvg;
   const identical = sameBytes(oldFile.bytes, newFile.bytes);
   const compared = identical ? undefined : compareSvg(oldSvg, newSvg, options, () => hooks.signal?.throwIfAborted());
-  const changes = compared?.cards ?? [];
+  // The repeated-replacement group (Stage 8 Part C, decision 167), as in every other format.
+  const changes = compared ? groupRepeatedSwaps(compared.cards, options) : [];
   const notices: NoticeMessage[] = [];
   if (identical) notices.push(MESSAGES.identical);
   else if (changes.length === 0) notices.push(MESSAGES.noDifferences);

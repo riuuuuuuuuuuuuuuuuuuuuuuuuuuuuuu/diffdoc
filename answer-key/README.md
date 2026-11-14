@@ -71,8 +71,9 @@ areas are a view onto it, so the answer key is the same before and after.
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 117 of the 131 (2026-11-14; the 12
-  Stage 8 pairs wait for Part C, and `pdf-31` and `img-22` are below). It only grows; the
+- `scored.json` lists the pairs `npm run eval` must score: 122 of the 131 (2026-11-14; five of the
+  12 Stage 8 pairs are scored since Part C1, the other seven wait for the switches of Part C, and
+  `pdf-31` and `img-22` are below). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
 - The scanned pairs of Stage 7 are **scored** (Stage 7 Parts C and D, 2026-11-13):

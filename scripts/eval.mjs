@@ -175,17 +175,15 @@ const FOR_LATER = {
   // The twelve pairs of docs/STAGE8_PLAN.md section 5, made in Stage 8 Part B. Part C builds what
   // they need (the repeated-replacement group, ignoreFormatting, punctuation between digits kept)
   // and moves them to answer-key/scored.json.
-  'text-07-hundred-changes': 'Stage 8 Part C',
-  'text-08-repeated-swap': 'Stage 8 Part C',
+  //
+  // Part C1 built the repeated-replacement group, so text-07, text-08, text-11, docx-20 and
+  // pdf-33 are scored. The rest wait for the switches of Part C.
   'text-09-punctuation-only': 'Stage 8 Part C',
   'text-10-spacing-and-real-edit': 'Stage 8 Part C',
-  'text-11-lookalike-swaps': 'Stage 8 Part C',
   'text-12-capitals-and-real-edit': 'Stage 8 Part C',
   'text-13-punctuation-between-digits': 'Stage 8 Part C',
   'md-04-formatting-only': 'Stage 8 Part C',
-  'docx-20-repeated-swap': 'Stage 8 Part C',
   'docx-21-formatting-only': 'Stage 8 Part C',
-  'pdf-33-repeated-swap': 'Stage 8 Part C',
   'img-35-noise-and-small-edit': 'Stage 8 Part C',
 };
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
