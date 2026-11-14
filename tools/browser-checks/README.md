@@ -149,6 +149,24 @@ drag of the selected picture, which stopped the picture after 10 px.
 
 It exits with code 1 if a check fails.
 
+## The slider keeps focus
+
+`slider-focus.mjs` (Stage 8 Part B, plan decision 11) serves the built site
+with `vite preview` (the Content-Security-Policy as a header), compares the
+real `img-04` pair, focuses the sensitivity slider and moves it with the
+keyboard (End, ArrowLeft, Home), so the result goes from no card to many and
+back: 0 cards at 84 (the default), 29 at 100, 39 at 98, 0 at 84, 29 at 100,
+0 at 0. After every move the slider must hold that value, the list that count,
+and focus must still be on the same slider element. At 1400 px and at 390 px.
+It also checks the policy header, that no request leaves our origin, and that
+there is no policy violation and no console or page error. Screenshots go to
+`--out` (default `review-shots/s8b`).
+
+    npm run build
+    node tools/browser-checks/slider-focus.mjs
+
+It exits with code 1 if a check fails.
+
 ## The security policy as a header
 
 `csp-header.mjs` (Stage 6 Part B2) serves the built site with `vite preview`,
