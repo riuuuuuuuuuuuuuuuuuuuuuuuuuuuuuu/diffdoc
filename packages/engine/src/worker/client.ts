@@ -12,6 +12,7 @@ import type { ComparisonResult, Refusal } from '../model/result.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
 import type { DrawnOutcome, DrawRequest, FromWorker, PagesOutcome, PictureInfo, SvgAreasOutcome, ToWorker } from './protocol.ts';
 import type { PdfPageMap } from '../compare/pages.ts';
+import type { HiddenCounts } from '../compare.ts';
 
 /** The parts of a browser Worker this client uses. */
 export interface WorkerLike {
@@ -47,6 +48,20 @@ export type DrawnRun = DrawnOutcome | { readonly kind: 'dropped' } | { readonly 
 
 /** What a `compareSvgPictures` call resolves with. `dropped`: a newer call, a new comparison or a release replaced it. */
 export type SvgAreasRun = SvgAreasOutcome | { readonly kind: 'dropped' } | { readonly kind: 'failed'; readonly error: string };
+
+/**
+ * What a `recompare` call resolves with (Stage 8 Part C3, SPEC decision 170). `recompared`: the result with the
+ * options asked for (or the refusal of a file that could not be drawn any more) and the hidden counts. `dropped`:
+ * a newer call, a new comparison, Cancel or a release replaced it, or nothing is kept, and its answer is never used.
+ */
+export type RecompareRun =
+  | {
+    readonly kind: 'recompared';
+    readonly outcome: Refusal | (ComparisonResult & { readonly view?: DocumentView | WordView; readonly pdfPages?: PdfPageMap });
+    readonly hidden: HiddenCounts;
+  }
+  | { readonly kind: 'dropped' }
+  | { readonly kind: 'failed'; readonly error: string };
 
 /** Page pairs drawn and compared as pictures so far, of `pairs` (MESSAGES.checkingPictures). */
 export interface PicturesProgress { readonly done: number; readonly pairs: number }
@@ -108,6 +123,10 @@ export class ComparisonWorker {
   private svgPictures: { readonly id: number; readonly finish: (outcome: SvgAreasRun) => void } | undefined;
   /** The worker holds an image comparison's pictures and difference map for the slider (PRV-6). */
   private holdsPictures = false;
+  /** A comparison again from the kept files in flight, if any (decision 170). A newer one replaces it. */
+  private recomparing: { readonly id: number; readonly finish: (outcome: RecompareRun) => void; readonly onProgress: (fraction: number) => void } | undefined;
+  /** The worker holds a document or SVG comparison's files as read, for `recompare` (decision 170, PRV-6). */
+  private holdsFiles = false;
   private nextId = 1;
   private readonly createWorker: () => WorkerLike;
 
@@ -128,7 +147,10 @@ export class ComparisonWorker {
     pdf?: PdfPagesOptions | CompareProgressOptions,
   ): Promise<RunOutcome> {
     const pages = pdf && 'assetBase' in pdf ? pdf : undefined;
-    this.cancel();
+    // The worker drops the files it kept when this request arrives (decision 170), so it is not ended for them.
+    this.stopRunning();
+    this.dropRecomparing();
+    this.holdsFiles = false;
     this.dropRegrouping();
     this.dropDrawing();
     this.dropSvgPictures();
@@ -175,7 +197,9 @@ export class ComparisonWorker {
   readPages(
     oldFile: Blob, newFile: Blob, assetBase: string, onProgress: (progress: PagesProgress) => void = () => {}, workers?: number,
   ): Promise<PagesRun> {
-    this.cancel();
+    this.stopRunning();
+    this.dropRecomparing();
+    this.holdsFiles = false;
     this.dropRegrouping();
     this.dropDrawing();
     this.dropSvgPictures();
@@ -201,6 +225,25 @@ export class ComparisonWorker {
     return new Promise((resolve) => {
       this.regrouping = { id, finish: (outcome) => { this.regrouping = undefined; resolve(outcome); } };
       worker.postMessage({ type: 'regroup', id, sensitivity }, []);
+    });
+  }
+
+  /**
+   * The last document or SVG comparison again with other options (Stage 8 Part C3, SPEC decision 170), from the
+   * files the worker kept: nothing is read again and no scanned page is read again. The answer carries the hidden
+   * counts: for each switch that is on, how many changes come back when only that switch is turned off. Only the
+   * latest call is answered: a newer call replaces this one, and so do a new comparison, Cancel and a release
+   * (each resolves `dropped`), so an older answer arriving late is never used. Resolves `dropped` at once when
+   * nothing is kept or a comparison is running.
+   */
+  recompare(options: CompareOptions, onProgress: (fraction: number) => void = () => {}): Promise<RecompareRun> {
+    this.dropRecomparing();
+    if (!this.worker || !this.holdsFiles || this.running) return Promise.resolve({ kind: 'dropped' });
+    const id = this.nextId++;
+    const worker = this.worker;
+    return new Promise<RecompareRun>((resolve) => {
+      this.recomparing = { id, onProgress, finish: (outcome) => { this.recomparing = undefined; resolve(outcome); } };
+      worker.postMessage({ type: 'recompare', id, options }, []);
     });
   }
 
@@ -238,12 +281,13 @@ export class ComparisonWorker {
   }
 
   /**
-   * The result was closed: let go of what the slider kept (PRV-6). The worker is ended, which is the only
-   * release a browser guarantees; the next comparison makes a fresh one. Documents keep nothing, so their
-   * worker stays.
+   * The result was closed (New Comparison): let go of what the slider kept and of the files kept for the switches
+   * (PRV-6, decision 170). The worker is ended, which is the only release a browser guarantees; the next comparison
+   * makes a fresh one. A worker that keeps nothing stays.
    */
   release(): void {
     this.dropRegrouping();
+    this.dropRecomparing();
     this.dropSvgPictures();
     // A page still being drawn for the page views is stopped: its pixels are not wanted any more.
     const drawing = this.drawing !== undefined;
@@ -254,14 +298,27 @@ export class ComparisonWorker {
       this.holdsPictures = false;
       return;
     }
-    if (!this.holdsPictures || this.running) return;
+    if (!(this.holdsPictures || this.holdsFiles) || this.running) return;
     this.holdsPictures = false;
+    this.holdsFiles = false;
     this.worker?.terminate();
     this.worker = undefined;
   }
 
-  /** Stop the running comparison, if any. Its promise resolves with { kind: 'cancelled' }. */
+  /**
+   * Cancel (decision 170 (d)). A comparison running (the first comparison of a pair) is stopped: the worker is ended
+   * and its promise resolves with { kind: 'cancelled' }; it had kept nothing yet, and the files of the comparison
+   * before it were already let go when it started (PRV-6). A comparison again from the kept files is only no longer
+   * waited for: it resolves `dropped`, its answer is never used, the kept files stay and the result shown stays, so
+   * the switches still work.
+   */
   cancel(): void {
+    this.dropRecomparing();
+    this.stopRunning();
+  }
+
+  /** Stop the running comparison, if any. Its promise resolves with { kind: 'cancelled' }. */
+  private stopRunning(): void {
     this.dropRegrouping();
     this.dropDrawing();
     this.dropSvgPictures();
@@ -276,8 +333,13 @@ export class ComparisonWorker {
   dispose(): void {
     this.cancel();
     this.holdsPictures = false;
+    this.holdsFiles = false;
     this.worker?.terminate();
     this.worker = undefined;
+  }
+
+  private dropRecomparing(): void {
+    this.recomparing?.finish({ kind: 'dropped' });
   }
 
   private dropRegrouping(): void {
@@ -300,6 +362,18 @@ export class ComparisonWorker {
       const regrouping = this.regrouping;
       if (regrouping && message.id === regrouping.id) {
         regrouping.finish(message.type === 'done' && message.outcome.kind === 'result' ? message.outcome : undefined);
+        return;
+      }
+      const recomparing = this.recomparing;
+      if (recomparing && message.id === recomparing.id) {
+        if (message.type === 'progress') recomparing.onProgress(message.fraction);
+        else if (message.type === 'recompared') {
+          const { outcome, view, pdfPages, hidden } = message;
+          recomparing.finish({
+            kind: 'recompared', hidden,
+            outcome: outcome.kind === 'result' ? { ...outcome, ...(view ? { view } : {}), ...(pdfPages ? { pdfPages } : {}) } : outcome,
+          });
+        } else if (message.type === 'failed') recomparing.finish({ kind: 'failed', error: message.error });
         return;
       }
       const drawing = this.drawing;
@@ -333,6 +407,7 @@ export class ComparisonWorker {
       else if (message.type === 'done') {
         const { outcome, view, pictures, pdfPages } = message;
         this.holdsPictures = outcome.kind === 'result' && !view && (RASTER_FORMATS as readonly string[]).includes(outcome.fileDetails.old.format);
+        this.holdsFiles = message.keeps === true;
         running.finish(outcome.kind === 'result' && (view || pictures || pdfPages)
           ? { ...outcome, ...(view ? { view } : {}), ...(pictures ? { pictures } : {}), ...(pdfPages ? { pdfPages } : {}) } : outcome);
       }
@@ -340,6 +415,8 @@ export class ComparisonWorker {
     };
     worker.onerror = (event) => {
       this.dropRegrouping();
+      this.recomparing?.finish({ kind: 'failed', error: event.message });
+      this.holdsFiles = false;
       this.drawing?.finish({ kind: 'failed', error: event.message });
       this.holdsPictures = false;
       this.worker?.terminate();

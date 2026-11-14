@@ -138,7 +138,20 @@ export interface PagePictureOptions extends PageImageOptions {
    * page and the new box on the new page (Part F, SPEC decision 148: the page views show them). Never part of the card.
    */
   readonly onBox?: (card: ChangeCard, side: 'old' | 'new', page: number, box: Box) => void;
+  /**
+   * What the drawn page pairs showed, by pair, kept between the comparisons of the same two files (Stage 8 Part C3,
+   * SPEC decision 170): a pair whose answers are here is not drawn again. The answers of this comparison are added
+   * to it. Left out, nothing is kept.
+   */
+  readonly drawn?: Map<string, DrawnPair>;
 }
+
+/**
+ * What one drawn page pair showed: for each suspect image pair (in the order of `matchPageImages`), whether its
+ * crops differ, and, once it was checked, whether the page's layout differs. Both depend only on the two pages
+ * and the sensitivity, never on the switches.
+ */
+export interface DrawnPair { readonly suspects: readonly boolean[]; readonly layout?: boolean }
 
 /** The pages a card is on: its own page, and the old page of a removed or moved one. */
 function pagesWithCards(cards: readonly ChangeCard[]): { old: Set<number>; new: Set<number> } {
@@ -193,28 +206,48 @@ export async function pagePictureCards(
     const resized = [...match.resized];
     let changed = false;
     if (draw) {
-      checkCancel();
-      const drawing = await (opened ??= drawer());
-      const oldPage = await drawing.draw('old', pair.old);
-      const newPage = await drawing.draw('new', pair.new);
-      for (const [o, n] of match.suspects) {
+      // A pair drawn by an earlier comparison of the same files is not drawn again (decision 170).
+      const key = `${pair.old}/${pair.new}`;
+      const known = options.drawn?.get(key);
+      let drawnPages: { readonly old: Raster; readonly new: Raster } | undefined;
+      const drawPair = async () => {
+        if (drawnPages) return drawnPages;
         checkCancel();
-        const { findings } = comparePictures(cropBox(oldPage, o), cropBox(newPage, n), {
-          ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}), checkCancel,
+        const drawing = await (opened ??= drawer());
+        const oldPage = await drawing.draw('old', pair.old);
+        const newPage = await drawing.draw('new', pair.new);
+        return (drawnPages = { old: oldPage, new: newPage });
+      };
+      let suspects = known?.suspects;
+      if (!suspects) {
+        const pages = await drawPair();
+        suspects = match.suspects.map(([o, n]) => {
+          checkCancel();
+          return comparePictures(cropBox(pages.old, o), cropBox(pages.new, n), {
+            ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}), checkCancel,
+          }).findings.length > 0;
         });
-        if (findings.length) {
+      }
+      match.suspects.forEach(([o, n], i) => {
+        if (suspects[i]) {
           changed = true;
           add(pair.new, n, { type: 'Modified', label: 'Image changed', contentType: 'Image', significance: 'Major', location: at(pair.new) });
         } else if (!sameSize(o, n)) resized.push([o, n]);
         else if (!samePlace(o, n)) moved.push([o, n]);
-      }
+      });
+      let layoutResult = known?.layout;
       // Masks the drawings in place: the crops above are done with them.
       if (layout === 'draw' && !changed && !moved.length && !resized.length) {
-        checkCancel();
-        if (layoutDiffers(oldPage, newPage, from, to, REDRAW_SCALE, {
-          ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}), checkCancel,
-        })) add(pair.new, { x: -1, y: -1, width: 0, height: 0 }, layoutCard(pair.new));
+        if (layoutResult === undefined) {
+          const pages = await drawPair();
+          checkCancel();
+          layoutResult = layoutDiffers(pages.old, pages.new, from, to, REDRAW_SCALE, {
+            ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}), checkCancel,
+          });
+        }
+        if (layoutResult) add(pair.new, { x: -1, y: -1, width: 0, height: 0 }, layoutCard(pair.new));
       }
+      options.drawn?.set(key, { suspects, ...(layoutResult !== undefined ? { layout: layoutResult } : {}) });
       options.onPair?.(++drawnPairs, toDraw);
     }
     if (layout === 'size' && !changed && !moved.length && !resized.length) {

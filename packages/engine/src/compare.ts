@@ -19,7 +19,7 @@ import { compareText, isTextBlock, textOf } from './compare/text.ts';
 import { pageCards, pageRows, pairPages, type PagePairing, type PageReadings, type PdfPageMap } from './compare/pages.ts';
 import { openPageReader, readPdfPages, type PageEnvironment, type PageFingerprint, type PageReader } from './readers/pdf/pages.ts';
 import type { OcrEngine } from './readers/pdf/ocr.ts';
-import { pagePictureCards, REDRAW_SCALE, type PageDrawer } from './compare/pageImages.ts';
+import { pagePictureCards, REDRAW_SCALE, type DrawnPair, type PageDrawer } from './compare/pageImages.ts';
 import { compareProperties } from './compare/properties.ts';
 import { compareSectionLayout } from './compare/sectionLayout.ts';
 import { compareHeadersFooters } from './compare/headers.ts';
@@ -87,6 +87,59 @@ export interface CompareHooks {
    * over the step, one step per pair.
    */
   readonly onWordPictures?: (done: number, pairs: number) => void;
+  /**
+   * Called once a document or SVG comparison is done (TXT, MD, Word, PDF, SVG; Stage 8 Part C3, SPEC decision 170),
+   * with a function that compares the same two files again with other options from what this comparison read:
+   * nothing is read again and no scanned page is read again. The function holds both files as read until it is
+   * dropped (PRV-6). Not called for a refusal, nor for images (they have `onRegroup`).
+   */
+  readonly onRecompare?: (recompare: Recompare) => void;
+}
+
+/** What a comparison again from the kept files may report on, beside its result. */
+export interface RecompareHooks {
+  readonly onProgress?: (fraction: number) => void;
+  readonly signal?: AbortSignal;
+  readonly onDocuments?: (oldDoc: DocumentModel, newDoc: DocumentModel) => void;
+  readonly onPdfPages?: (map: PdfPageMap) => void;
+}
+
+/** The same two files compared again with other options, from what the first comparison read (decision 170). */
+export type Recompare = (options: CompareOptions, hooks?: RecompareHooks) => Promise<ComparisonOutcome>;
+
+/** The switches (NAV-7, Stage 8 plan decision 5), in the order the hidden counts list them. */
+export const SWITCHES = ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'] as const;
+export type Switch = (typeof SWITCHES)[number];
+
+/**
+ * For each switch that is on: how many changes come back when only that switch is turned off and the other
+ * options stay as they are (SPEC decision 170). The number is the count of change cards of the comparison with
+ * that one switch off, less the count of change cards of the comparison with the options as given, and never
+ * below 0 (a difference below 0 is reported as 0); a switch that is off has no entry.
+ */
+export type HiddenCounts = Partial<Record<Switch, number>>;
+
+/**
+ * The hidden counts of `options` (decision 170): one more comparison from the kept files for each switch that
+ * is on. `shown` is the number of change cards of the comparison with `options` itself. `onProgress` goes from
+ * 0 to 1 over the extra comparisons.
+ */
+export async function hiddenCounts(
+  recompare: Recompare, options: CompareOptions, shown: number, hooks: Pick<RecompareHooks, 'signal' | 'onProgress'> = {},
+): Promise<HiddenCounts> {
+  const on = SWITCHES.filter((s) => options[s] === true);
+  const out: HiddenCounts = {};
+  for (const [i, name] of on.entries()) {
+    const without: Record<string, unknown> = { ...options };
+    delete without[name];
+    const off = await recompare(without as CompareOptions, {
+      ...(hooks.signal ? { signal: hooks.signal } : {}),
+      onProgress: (f) => hooks.onProgress?.((i + f) / on.length),
+    });
+    // Never below 0 (decision 170 (b)): a switch never "hides" a negative number of changes.
+    if (off.kind === 'result') out[name] = Math.max(0, off.changes.length - shown);
+  }
+  return out;
 }
 
 /** Without a page environment, pdf.js finds no standard fonts: text is read the same, drawings use its fallback font. */
@@ -108,31 +161,51 @@ function pageReadings(doc: DocumentModel): PageReadings {
   return out;
 }
 
-async function pdfPagePairing(
-  oldFile: InputFile, newFile: InputFile, options: CompareOptions, hooks: CompareHooks,
-  oldDoc: DocumentModel, newDoc: DocumentModel,
-): Promise<{ pairing: PagePairing; pages: PdfPages } | Refusal> {
-  let pages = hooks.pdfPages;
-  if (!pages) {
-    const env = hooks.pageEnvironment ?? NO_ASSETS;
-    const read = async (file: InputFile, side: 'old' | 'new') => {
-      try {
-        return await readPdfPages(file.bytes, env, hooks.signal ? { signal: hooks.signal } : {});
-      } catch (error) {
-        if (error instanceof ReadRefusal) return { kind: 'refused', file: side, message: error.refusal } as const;
-        throw error;
-      }
-    };
-    const oldPages = await read(oldFile, 'old');
-    if ('kind' in oldPages) return oldPages;
-    const newPages = await read(newFile, 'new');
-    if ('kind' in newPages) return newPages;
-    pages = { old: oldPages, new: newPages };
-  }
-  return {
-    pairing: pairPages(pages.old, pages.new, options, { old: pageReadings(oldDoc), new: pageReadings(newDoc) }),
-    pages,
+/**
+ * A PDF pair's pages: the fingerprints the page workers read, or, without them, read here one at a time. The
+ * pairing of the pages depends on the options and is made for each comparison (`compareDocuments`).
+ */
+async function readPdfPagePair(oldFile: InputFile, newFile: InputFile, hooks: CompareHooks): Promise<PdfPages | Refusal> {
+  if (hooks.pdfPages) return hooks.pdfPages;
+  const env = hooks.pageEnvironment ?? NO_ASSETS;
+  const read = async (file: InputFile, side: 'old' | 'new') => {
+    try {
+      return await readPdfPages(file.bytes, env, hooks.signal ? { signal: hooks.signal } : {});
+    } catch (error) {
+      if (error instanceof ReadRefusal) return { kind: 'refused', file: side, message: error.refusal } as const;
+      throw error;
+    }
   };
+  const oldPages = await read(oldFile, 'old');
+  if ('kind' in oldPages) return oldPages;
+  const newPages = await read(newFile, 'new');
+  if ('kind' in newPages) return newPages;
+  return { old: oldPages, new: newPages };
+}
+
+/**
+ * What a document comparison read, kept for comparing the same two files again with other options (Stage 8 Part
+ * C3, SPEC decision 170): both files as read (a scanned page's words with them), a PDF pair's pages, and what the
+ * pictures showed once they were decoded or drawn, by sensitivity. Nothing in it depends on the switches.
+ */
+interface ReadDocuments {
+  readonly oldFile: InputFile;
+  readonly newFile: InputFile;
+  readonly oldDoc: DocumentModel;
+  readonly newDoc: DocumentModel;
+  readonly identical: boolean;
+  /** A PDF pair that is not the same bytes: its pages, read once. */
+  readonly pages?: PdfPages;
+  readonly wordPictures: Map<string, Map<string, boolean>>;
+  readonly pagePictures: Map<string, Map<string, DrawnPair>>;
+}
+
+/** The kept answers of the pictures at the options' sensitivity. */
+function memoFor<T>(memos: Map<string, Map<string, T>>, options: CompareOptions): Map<string, T> {
+  const key = String(options.sensitivity ?? '');
+  let memo = memos.get(key);
+  if (!memo) memos.set(key, (memo = new Map()));
+  return memo;
 }
 
 /**
@@ -142,7 +215,7 @@ async function pdfPagePairing(
  */
 async function pdfPictureCards(
   oldFile: InputFile, newFile: InputFile, paired: { pairing: PagePairing; pages: PdfPages }, story: readonly ChangeCard[],
-  options: CompareOptions, hooks: CompareHooks, onPlan: (pairs: number) => void,
+  options: CompareOptions, hooks: CompareHooks, onPlan: (pairs: number) => void, drawn: Map<string, DrawnPair>,
   onBox?: (card: ChangeCard, side: 'old' | 'new', page: number, box: Box) => void,
 ): Promise<ChangeCard[] | Refusal> {
   const env = hooks.pageEnvironment ?? NO_ASSETS;
@@ -156,6 +229,7 @@ async function pdfPictureCards(
       checkCancel: () => hooks.signal?.throwIfAborted(),
       otherCards: story,
       onPlan,
+      drawn,
       ...(onBox ? { onBox } : {}),
       ...(hooks.onPagePictures ? { onPair: hooks.onPagePictures } : {}),
     });
@@ -255,12 +329,41 @@ async function run(
   if (oldDoc.kind === 'refused') return oldDoc;
   const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal, hooks.ocrEngine, scannedWords(hooks.pdfPages?.new));
   if (newDoc.kind === 'refused') return newDoc;
-  // PDF pages are paired first (Stage 6 Part C2): an added, removed or moved page is one card.
   // The same bytes are the same pages: nothing to read.
   const identical = sameBytes(oldFile.bytes, newFile.bytes);
-  const paired = intake.old === 'pdf' && intake.new === 'pdf' && !identical
-    ? await pdfPagePairing(oldFile, newFile, options, hooks, oldDoc, newDoc) : undefined;
-  if (paired && 'kind' in paired) return paired;
+  let pages: PdfPages | undefined;
+  if (intake.old === 'pdf' && intake.new === 'pdf' && !identical) {
+    const readPages = await readPdfPagePair(oldFile, newFile, hooks);
+    if ('kind' in readPages) return readPages;
+    pages = readPages;
+  }
+  const read: ReadDocuments = {
+    oldFile, newFile, oldDoc, newDoc, identical, ...(pages ? { pages } : {}), wordPictures: new Map(), pagePictures: new Map(),
+  };
+  const outcome = await compareDocuments(read, options, hooks, progress);
+  // Decision 170: the files as read are kept for comparing them again with other options, nothing read again.
+  if (outcome.kind === 'result' && hooks.onRecompare) {
+    const env = hooks.pageEnvironment;
+    hooks.onRecompare((again, more = {}) => compareDocuments(
+      read, again, { ...more, ...(env ? { pageEnvironment: env } : {}) },
+      (f) => { more.signal?.throwIfAborted(); more.onProgress?.(f); },
+    ));
+  }
+  return outcome;
+}
+
+/**
+ * The comparison of two documents already read, with `options`: the first comparison, and every comparison again
+ * from the kept files (decision 170). Everything here depends only on what was read and on the options.
+ */
+async function compareDocuments(
+  read: ReadDocuments, options: CompareOptions, hooks: CompareHooks, progress: (fraction: number) => void,
+): Promise<ComparisonOutcome> {
+  const { oldFile, newFile, oldDoc, newDoc, identical } = read;
+  // PDF pages are paired first (Stage 6 Part C2): an added, removed or moved page is one card.
+  const paired = read.pages
+    ? { pairing: pairPages(read.pages.old, read.pages.new, options, { old: pageReadings(oldDoc), new: pageReadings(newDoc) }), pages: read.pages }
+    : undefined;
   const pairing = paired?.pairing;
   hooks.onDocuments?.(oldDoc, newDoc);
   progress(0.2);
@@ -270,6 +373,7 @@ async function run(
   try {
     wordPictures = await compareDocImages(oldDoc, newDoc, options, {
       checkCancel: () => hooks.signal?.throwIfAborted(),
+      known: memoFor(read.wordPictures, options),
       onPair: (done, pairs) => {
         progress((2 * pairs + done) / (10 * pairs)); // 0.2 to 0.3, exactly 0.3 at the end
         hooks.onWordPictures?.(done, pairs);
@@ -321,7 +425,7 @@ async function run(
   if (isPdf) hooks.onPdfPages?.({ rows, boxes: [] });
   const boxes = new Map<ChangeCard, { side: 'old' | 'new'; page: number; box: Box }[]>();
   const pictures = paired
-    ? await pdfPictureCards(oldFile, newFile, paired, story, options, hooks, early, (card, side, page, box) => boxes.set(card, [...(boxes.get(card) ?? []), { side, page, box }]))
+    ? await pdfPictureCards(oldFile, newFile, paired, story, options, hooks, early, memoFor(read.pagePictures, options), (card, side, page, box) => boxes.set(card, [...(boxes.get(card) ?? []), { side, page, box }]))
     : [];
   if ('kind' in pictures) return pictures;
   progress(1);
@@ -377,7 +481,23 @@ function runSvg(oldFile: InputFile, newFile: InputFile, options: CompareOptions,
   const newSvg = read(newFile, 'new');
   if (newSvg.kind === 'refused') return newSvg;
   const identical = sameBytes(oldFile.bytes, newFile.bytes);
-  const compared = identical ? undefined : compareSvg(oldSvg, newSvg, options, () => hooks.signal?.throwIfAborted());
+  const outcome = compareSvgFiles(oldSvg, newSvg, identical, options, hooks.signal);
+  // Decision 170: the two cleaned files are kept for comparing them again with other options.
+  hooks.onRecompare?.(async (again, more = {}) => {
+    more.signal?.throwIfAborted();
+    more.onProgress?.(0);
+    const next = compareSvgFiles(oldSvg, newSvg, identical, again, more.signal);
+    more.onProgress?.(1);
+    return next;
+  });
+  return outcome;
+}
+
+/** Two SVG files already read and cleaned, compared with `options` (the first comparison, and every one again). */
+function compareSvgFiles(
+  oldSvg: SvgModel, newSvg: SvgModel, identical: boolean, options: CompareOptions, signal: AbortSignal | undefined,
+): ComparisonResult {
+  const compared = identical ? undefined : compareSvg(oldSvg, newSvg, options, () => signal?.throwIfAborted());
   // The repeated-replacement group (Stage 8 Part C, decision 167), as in every other format.
   const changes = compared ? groupRepeatedSwaps(compared.cards, options) : [];
   const notices: NoticeMessage[] = [];

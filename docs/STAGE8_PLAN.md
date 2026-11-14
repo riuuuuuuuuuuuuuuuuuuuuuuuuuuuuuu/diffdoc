@@ -1,8 +1,8 @@
 # Stage 8 plan: make the results smart and easy to move through
 
-**State (2026-11-14): Part B and Part C1 are merged to master (`bc114bb`); Part C2 is built on branch
-`claude/s8-part-c2` (report `review-shots/s8c2.md`): the switches are in the engine (SPEC decisions
-168 and 169).** The plan was written on branch `claude/s8-plan` from master (`57cd131`). The owner answered the design questions on
+**State (2026-11-14): Part B, Part C1 and Part C2 are on master (`948f0e9`); Part C3 is built on branch
+`claude/s8-part-c3` (report `review-shots/s8c3.md`): the comparison again from the kept files, with
+the hidden counts (SPEC decision 170).** The plan was written on branch `claude/s8-plan` from master (`57cd131`). The owner answered the design questions on
 2026-11-14; the answers are section 6, and the report of the plan is `review-shots/s8-plan.md`.
 
 This plan follows `docs/ROADMAP.md` Stage 8 and the SPEC. Where it changes a SPEC rule, the
@@ -336,6 +336,11 @@ The owner answered the questions on 2026-11-14; the answers are as written here.
 - The search is plain text: no patterns, no whole-word option, not across a page break inside a
   PDF paragraph that the reader did not join.
 - A switch takes as long as a compare (seconds on a 300-page pair) because it compares again.
+- A switch on a 300-page Word file re-compares in about the time of the first comparison, plus one
+  comparison per switch that is on for the hidden counts (Part C3 measured 20 to 54 s in Node). Part D
+  shows progress and Cancel for a re-compare; Stage 10 makes it faster.
+- An older re-compare runs to its end in the worker: a newer one, or Cancel, only stops waiting for its
+  answer (which is never used), so its time is still spent.
 - The filters do not hide marks in the document views; only the list, the counts under it, the
   stepping and Raw Changes follow them.
 - Pixel noise on PDF pages, Word pictures and SVG drawings has no control; only image files have

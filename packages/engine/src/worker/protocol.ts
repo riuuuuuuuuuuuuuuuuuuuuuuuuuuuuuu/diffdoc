@@ -8,6 +8,7 @@ import type { RefusalMessage } from '../model/messages.ts';
 import type { PageFingerprint } from '../readers/pdf/pages.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
 import type { PdfPageMap } from '../compare/pages.ts';
+import type { HiddenCounts } from '../compare.ts';
 
 /**
  * A move of the plane: the point (x, y) goes to (a x - b y + tx, b x + a y + ty). Shift, scale and rotation
@@ -54,6 +55,12 @@ export type ToWorker =
   }
   /** The last image comparison again at another sensitivity, from the difference map the worker kept (plan 3.12). Answered with `done`, or `failed` when nothing is kept. */
   | { readonly type: 'regroup'; readonly id: number; readonly sensitivity: number }
+  /**
+   * The last document or SVG comparison again with other options, from the files the worker kept (Stage 8 Part
+   * C3, SPEC decision 170): nothing is read again and no scanned page is read again. Answered with `progress`
+   * messages, then `recompared`, or `failed` when nothing is kept.
+   */
+  | { readonly type: 'recompare'; readonly id: number; readonly options: CompareOptions }
   /**
    * The page fingerprints of a PDF pair (Stage 6 Part C1, decisions 142 to 145). Answered with `pages-progress`
    * messages, then `pages` or `failed`. `assetBase` is the site's folder of pdf.js files ("https://…/pdfjs/").
@@ -115,7 +122,14 @@ export type FromWorker =
   | { readonly type: 'progress'; readonly id: number; readonly fraction: number }
   /** `view` is what the document views draw: TXT and Markdown (DocumentView) or Word (WordView). `pictures` is what the picture views draw with: images only. */
   /** `pdfPages`: a PDF result's page list and image boxes, for the page views (Part F). */
-  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo; readonly pdfPages?: PdfPageMap }
+  /** `keeps`: the worker kept the files of this comparison for a `recompare` request (decision 170). */
+  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo; readonly pdfPages?: PdfPageMap; readonly keeps?: true }
+  /**
+   * The answer to a `recompare` request (decision 170): the result with the options asked for, laid out for the
+   * views like `done`, and the hidden counts (for each switch that is on, how many changes come back when only
+   * that switch is turned off).
+   */
+  | { readonly type: 'recompared'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pdfPages?: PdfPageMap; readonly hidden: HiddenCounts }
   /** Pages of one file read so far ("Reading page N of M", MESSAGES.readingPage): a `pages` request, or a `compare` request with PDF Blobs. */
   | { readonly type: 'pages-progress'; readonly id: number; readonly file: 'old' | 'new'; readonly page: number; readonly pages: number }
   /**

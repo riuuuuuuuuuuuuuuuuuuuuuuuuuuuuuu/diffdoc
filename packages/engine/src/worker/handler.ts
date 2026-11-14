@@ -1,7 +1,8 @@
 // The worker's side of the protocol, kept apart from the worker global so it
 // can be tested without a browser.
 
-import { compareFiles } from '../compare.ts';
+import { compareFiles, hiddenCounts, SWITCHES, type Recompare } from '../compare.ts';
+import type { CompareOptions } from '../compare/options.ts';
 import { compareSvgDrawings } from '../compare/svgPictures.ts';
 import { buildDocumentView } from '../view/document.ts';
 import { buildWordView } from '../view/word.ts';
@@ -47,8 +48,65 @@ function areaBuffers(areas: readonly AreaCard[]): ArrayBuffer[] {
  */
 let kept: ((sensitivity: number) => ComparisonResult) | undefined;
 
+/**
+ * The files of the last document or SVG comparison, as read, kept for a `recompare` request (Stage 8 Part C3,
+ * SPEC decision 170), with the options of that comparison's views. Dropped when a new comparison starts, and by
+ * `releaseKept`; the page ends the worker on Cancel and when the result closes (PRV-6, client.ts).
+ */
+let keptFiles: Recompare | undefined;
+
 export function releaseKept(): void {
   kept = undefined;
+  keptFiles = undefined;
+}
+
+/** Whether the worker holds the files of a comparison for a `recompare` request (for tests). */
+export function holdsFiles(): boolean {
+  return keptFiles !== undefined;
+}
+
+/** The document views of a result (PERF-1: the page never parses a file): Word and PDF, or TXT and Markdown. */
+function viewOf(docs: readonly [DocumentModel, DocumentModel] | undefined, outcome: ComparisonOutcome, options: CompareOptions) {
+  if (!docs || outcome.kind !== 'result') return undefined;
+  const [oldDoc, newDoc] = docs;
+  return oldDoc.format === 'docx' || oldDoc.format === 'pdf'
+    ? buildWordView(oldDoc, newDoc, outcome.changes, options)
+    : buildDocumentView(oldDoc, newDoc, outcome.changes, options);
+}
+
+/**
+ * A `recompare` request (decision 170): the kept files compared again with the options asked for, then once more
+ * for each switch that is on, for the hidden counts. Progress goes from 0 to 1 over all of them.
+ */
+async function handleRecompare(request: Extract<ToWorker, { type: 'recompare' }>, post: (message: FromWorker, transfer?: Transferable[]) => void): Promise<void> {
+  const { id, options } = request;
+  try {
+    const recompare = keptFiles;
+    if (!recompare) throw new Error('nothing kept to compare again');
+    const runs = 1 + SWITCHES.filter((s) => options[s] === true).length;
+    let lastSent = -Infinity;
+    const onProgress = (fraction: number) => {
+      const now = Date.now();
+      if (fraction < 1 && now - lastSent < PROGRESS_INTERVAL_MS) return;
+      lastSent = now;
+      post({ type: 'progress', id, fraction });
+    };
+    let docs: [DocumentModel, DocumentModel] | undefined;
+    let pageMap: PdfPageMap | undefined;
+    const outcome = await recompare(options, {
+      onProgress: (f) => onProgress(f / runs),
+      onDocuments: (oldDoc, newDoc) => { docs = [oldDoc, newDoc]; },
+      onPdfPages: (map) => { pageMap = map; },
+    });
+    const hidden = outcome.kind === 'result'
+      ? await hiddenCounts(recompare, options, outcome.changes.length, { onProgress: (f) => onProgress((1 + f * (runs - 1)) / runs) })
+      : {};
+    onProgress(1);
+    const view = viewOf(docs, outcome, options);
+    post({ type: 'recompared', id, outcome, hidden, ...(view ? { view } : {}), ...(pageMap ? { pdfPages: pageMap } : {}) });
+  } catch (error) {
+    post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
+  }
 }
 
 /**
@@ -178,6 +236,10 @@ export async function handleRequest(
     await handlePages(request, post, pagePorts);
     return;
   }
+  if (request.type === 'recompare') {
+    await handleRecompare(request, post);
+    return;
+  }
   if (request.type === 'regroup') {
     try {
       if (!kept) throw new Error('nothing kept to regroup');
@@ -256,21 +318,21 @@ export async function handleRequest(
           pictures = { ...pictureInfo(oldPicture, newPicture, comparison), ...(upright ? { upright } : {}) };
         },
         onRegroup: (regroup) => { kept = regroup; },
+        // Decision 170: the files as read, for comparing them again with other options.
+        onRecompare: (recompare) => { keptFiles = recompare; },
       },
     );
     if (outcome.kind === 'result' && outcome.pictureDraw) {
       // The drawing the page has to make (decision 137); its mapping is kept for the pixels it sends back.
       svgMapping = { old: outcome.pictureDraw.oldMapping, new: outcome.pictureDraw.newMapping };
     }
-    if (outcome.kind === 'result' && docs) {
-      // Laid out here too, so the page never parses a file (PERF-1).
-      const [oldDoc, newDoc] = docs;
-      const view = oldDoc.format === 'docx' || oldDoc.format === 'pdf'
-        ? buildWordView(oldDoc, newDoc, outcome.changes, request.options)
-        : buildDocumentView(oldDoc, newDoc, outcome.changes, request.options);
-      post({ type: 'done', id, outcome, view, ...(pageMap ? { pdfPages: pageMap } : {}) });
+    const keeps = keptFiles !== undefined ? { keeps: true as const } : {};
+    // Laid out here too, so the page never parses a file (PERF-1).
+    const view = viewOf(docs, outcome, request.options);
+    if (view) {
+      post({ type: 'done', id, outcome, view, ...(pageMap ? { pdfPages: pageMap } : {}), ...keeps });
     } else {
-      post({ type: 'done', id, outcome, ...(pictures ? { pictures } : {}) }, [...cropBuffers(outcome), ...uprightBuffers(pictures)]);
+      post({ type: 'done', id, outcome, ...(pictures ? { pictures } : {}), ...keeps }, [...cropBuffers(outcome), ...uprightBuffers(pictures)]);
     }
   } catch (error) {
     post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });

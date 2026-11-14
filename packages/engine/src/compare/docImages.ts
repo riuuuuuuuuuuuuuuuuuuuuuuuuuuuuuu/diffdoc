@@ -190,6 +190,12 @@ export interface DocImageOptions {
    * pairs and a pair already compared in another band are not counted.
    */
   readonly onPair?: (done: number, pairs: number) => void;
+  /**
+   * The answers of the pairs already decoded and compared, by pair, kept between the comparisons of the same two
+   * files (Stage 8 Part C3, SPEC decision 170): a pair found here is not decoded again, and is not counted for the
+   * progress line. The answers of this comparison are added to it. Left out, nothing is kept.
+   */
+  readonly known?: Map<string, boolean>;
 }
 
 /** A pair step 3 decodes: two pictures the Stage 5 readers can open. */
@@ -200,8 +206,8 @@ const pairKey = (f: Pair) => `${f.old.key}\u0001${f.new.key}`;
 
 /** Step 3 for a whole comparison: each decoded pair once, counted for the progress line. */
 function comparer(found: readonly Found[], options: DocImageOptions) {
-  const pairs = new Set(found.filter(decodes).map(pairKey)).size;
-  const known = new Map<string, boolean>();
+  const known = options.known ?? new Map<string, boolean>();
+  const pairs = new Set(found.filter(decodes).map(pairKey).filter((key) => !known.has(key))).size;
   let done = 0;
   if (pairs > 0) options.onPair?.(0, pairs);
   return async (f: Pair): Promise<boolean> => {

@@ -340,6 +340,8 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 
 **Speed.** Show the first changes quickly, keep long lists smooth, load heavy tools only when needed, and set clear limits for phones. Before a heavy job on a phone (above about 100 pages or 25 megapixels; locked decision 5), show "This is a big comparison for a phone and may take a few minutes." with Continue and Cancel (spec section 8). Comparing two 300-page Word files with about 15,000 blocks takes about 6 seconds on the development machine; make it faster and check it on a phone. Serve pdf.js character maps from our own site if needed, and check the PDF reader in the browser worker in Firefox and Safari.
 
+A switch on a 300-page Word file re-compares in about the time of the first comparison, plus one comparison per switch that is on (Stage 8 Part C3 measured 20 to 54 s); an older re-compare runs to its end. Part D shows progress and Cancel for a re-compare; Stage 10 makes it faster.
+
 **Speed, pictures (Stage 5 Part C known miss).** Reading a 50 megapixel PNG takes about 10 s in Node (decode about 5.9 s, reduction about 4.5 s), so a 50 megapixel pair takes about 23 s against the 12 s of the Stage 5 plan (section 3.13); make PNG decoding and reduction faster.
 
 **Speed, pictures (Stage 5 Part D known miss).** Alignment takes about 1 to 2.5 s for a 12 MP pair against the 0.5 s of the Stage 5 plan (section 3.13); make it faster.
