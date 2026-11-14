@@ -122,6 +122,13 @@
     "text-08-repeated-swap",
     "text-11-lookalike-swaps",
     "docx-20-repeated-swap",
-    "pdf-33-repeated-swap"
+    "pdf-33-repeated-swap",
+    "text-09-punctuation-only",
+    "text-10-spacing-and-real-edit",
+    "text-12-capitals-and-real-edit",
+    "text-13-punctuation-between-digits",
+    "md-04-formatting-only",
+    "docx-21-formatting-only",
+    "img-35-noise-and-small-edit"
   ]
 }

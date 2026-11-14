@@ -606,8 +606,12 @@ function charFormats(block: TextBlock): (RunFormat | undefined)[] {
  * font, size and colour they carry the property's own old and new values:
  * "#FF0000" or "automatic" for colour, "11 pt" for size, the font's name,
  * and "default" for a font or size the file does not set (decision 53).
+ *
+ * The formatting-only switch (Stage 8 plan decision 5): with it on, no
+ * Formatting changed card is written. A Style changed card stays: it is Major,
+ * and it is not a formatting-only change.
  */
-function styleAndFormatting(from: Para, to: Para): ChangeCard[] {
+function styleAndFormatting(from: Para, to: Para, options: CompareOptions): ChangeCard[] {
   const cards: ChangeCard[] = [];
   if (isTable(from) || isTable(to)) return cards; // formatting in cells is not reported (decision 55)
   const oldStyle = styleOf(text(from));
@@ -619,6 +623,7 @@ function styleAndFormatting(from: Para, to: Para): ChangeCard[] {
       ...markersOf(from, to),
     });
   }
+  if (options.ignoreFormatting) return cards;
   const oldFormats = charFormats(text(from));
   const newFormats = charFormats(text(to));
   // Characters of the new text whose format differs from the old, per property: the old and new value.
@@ -731,7 +736,7 @@ export function compareText(
     found.push({ order, card: withRef(card, { ...(from ? { old: from.index } : {}), ...(to ? { new: to.index } : {}), ...rows }) });
 
   // Anchors have the same words, but may differ in kind of block or formatting (3.2).
-  for (const [from, to] of anchors) for (const card of styleAndFormatting(from, to)) push(to.index, card, from, to);
+  for (const [from, to] of anchors) for (const card of styleAndFormatting(from, to, options)) push(to.index, card, from, to);
 
   // 2. Moves: the same paragraph, unchanged, in a different place.
   const unmatchedNew = new Map<string, Para[]>();
@@ -748,7 +753,7 @@ export function compareText(
     if (!to) continue;
     used.set(from.key, n + 1);
     moved.add(from).add(to);
-    const extra = styleAndFormatting(from, to);
+    const extra = styleAndFormatting(from, to, options);
     const group = extra.length ? `moved-${to.index}` as GroupId : undefined;
     push(to.index, movedCard(from, to, group), from, to);
     for (const card of extra) push(to.index, { ...card, ...(group ? { group } : {}) } as ChangeCard, from, to);
@@ -774,7 +779,7 @@ export function compareText(
       paired.add(from).add(to);
       const card = textChanged(from, to, options);
       if (card) push(to.index, card, from, to);
-      for (const card of styleAndFormatting(from, to)) push(to.index, card, from, to);
+      for (const card of styleAndFormatting(from, to, options)) push(to.index, card, from, to);
     }
   }
 
@@ -797,7 +802,7 @@ export function compareText(
       push(to.index, movedCard(from, to, group), from, to);
       const card = textChanged(from, to, options, group);
       if (card) push(to.index, card, from, to);
-      for (const card of styleAndFormatting(from, to)) push(to.index, { ...card, group } as ChangeCard, from, to);
+      for (const card of styleAndFormatting(from, to, options)) push(to.index, { ...card, group } as ChangeCard, from, to);
     }
   }
   progress(0.9);

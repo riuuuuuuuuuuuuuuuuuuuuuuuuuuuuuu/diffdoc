@@ -60,8 +60,10 @@ swaps that are not in it), the ignore switches each with a real change that
 must still be found or a leave-alone pair, and a real photo saved again with
 one small edit. They are the first pairs to use `group` and the option
 `ignoreFormatting`. Their `expected.json` files are written from the edit the
-generator makes, never from what the engine gives. They wait in `FOR_LATER`
-(`scripts/eval.mjs`) until Stage 8 Part C builds what they need and scores them.
+generator makes, never from what the engine gives. They waited in `FOR_LATER`
+(`scripts/eval.mjs`) until Stage 8 Part C built what they need and scored them:
+Part C1 built the repeated-replacement group (five pairs) and Part C2 built
+the switches (the other seven).
 `unsafe-10-svg-external-reference` and `unsafe-12-svg-huge-canvas` are scored
 in Stage 6 Part K1 (SPEC decision 153), when the SVG is drawn. Every SVG pair is
 scored, and no `expected.json` changed in Stage 6 Part K2 (SPEC decision 154),
@@ -71,8 +73,8 @@ areas are a view onto it, so the answer key is the same before and after.
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 122 of the 131 (2026-11-14; five of the
-  12 Stage 8 pairs are scored since Part C1, the other seven wait for the switches of Part C, and
+- `scored.json` lists the pairs `npm run eval` must score: 129 of the 131 (2026-11-14; the
+  12 Stage 8 pairs are scored since Part C2, the switches are built, and
   `pdf-31` and `img-22` are below). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.

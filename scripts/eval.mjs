@@ -177,14 +177,8 @@ const FOR_LATER = {
   // and moves them to answer-key/scored.json.
   //
   // Part C1 built the repeated-replacement group, so text-07, text-08, text-11, docx-20 and
-  // pdf-33 are scored. The rest wait for the switches of Part C.
-  'text-09-punctuation-only': 'Stage 8 Part C',
-  'text-10-spacing-and-real-edit': 'Stage 8 Part C',
-  'text-12-capitals-and-real-edit': 'Stage 8 Part C',
-  'text-13-punctuation-between-digits': 'Stage 8 Part C',
-  'md-04-formatting-only': 'Stage 8 Part C',
-  'docx-21-formatting-only': 'Stage 8 Part C',
-  'img-35-noise-and-small-edit': 'Stage 8 Part C',
+  // pdf-33 are scored. Part C2 built the switches (ignoreFormatting, and the punctuation between
+  // digits kept), so the other seven are scored too.
 };
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
 const READ = ['txt', 'md', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg'];
