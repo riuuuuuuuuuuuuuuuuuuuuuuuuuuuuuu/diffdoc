@@ -176,8 +176,11 @@ export function lineSteps(pages: readonly (readonly PdfLine[])[]): LineSteps {
  * Cuts a region into pieces in reading order (decision 73): at the widest
  * column gap if there is one, else at the widest paragraph gap; recursively.
  * A region of one column is never cut vertically.
+ *
+ * A scanned page (decision 165) is not cut between two lines that run on: its step says
+ * nothing, so the words decide.
  */
-export function readingOrder(lines: readonly PdfLine[], steps: LineSteps, size: number): PdfLine[][] {
+export function readingOrder(lines: readonly PdfLine[], steps: LineSteps, size: number, scanned = false): PdfLine[][] {
   if (lines.length <= 1) return [lines.slice()];
   // Vertical: strips of x that no line covers.
   const spans = lines.map((l) => [l.x, l.x + l.width] as const).sort((a, b) => a[0] - b[0]);
@@ -195,8 +198,8 @@ export function readingOrder(lines: readonly PdfLine[], steps: LineSteps, size: 
   if (best) {
     const cut = best.at;
     return [
-      ...readingOrder(lines.filter((l) => l.x + l.width <= cut), steps, size),
-      ...readingOrder(lines.filter((l) => l.x + l.width > cut), steps, size),
+      ...readingOrder(lines.filter((l) => l.x + l.width <= cut), steps, size, scanned),
+      ...readingOrder(lines.filter((l) => l.x + l.width > cut), steps, size, scanned),
     ];
   }
   // Horizontal: the widest step between rows that is a paragraph gap for the upper row's size.
@@ -204,11 +207,13 @@ export function readingOrder(lines: readonly PdfLine[], steps: LineSteps, size: 
   let cutAt = -1;
   let widest = 0;
   for (let k = 1; k < rows.length; k++) {
+    // A scanned page: two lines that run on are never a cut (decision 165).
+    if (scanned && runsOnScan(rows[k - 1]!.text, rows[k]!.text)) continue;
     const gap = rows[k - 1]!.baseline - rows[k]!.baseline;
     if (gap > widest && gap > PARAGRAPH_GAP * steps(rows[k - 1]!.fontSize) && gap > SAME_LINE * rows[k]!.fontSize) { widest = gap; cutAt = k; }
   }
   if (cutAt > 0) {
-    return [...readingOrder(rows.slice(0, cutAt), steps, size), ...readingOrder(rows.slice(cutAt), steps, size)];
+    return [...readingOrder(rows.slice(0, cutAt), steps, size, scanned), ...readingOrder(rows.slice(cutAt), steps, size, scanned)];
   }
   return [rows.sort((a, b) => b.baseline - a.baseline || a.x - b.x)];
 }
@@ -245,6 +250,19 @@ const startsLower = (text: string) => /^\p{Ll}/u.test(text);
 /** "a) ", "b. ": a list item, not running text that starts in lowercase (decision 76). */
 const startsListMarker = (text: string) => /^\p{Ll}[).]\s/u.test(text);
 
+/**
+ * Whether a line of a scanned page runs on into the next one (Stage 7 polish, decision 165): the
+ * line above does not end a sentence and the next starts in lower case.
+ *
+ * A scan's step is not measured like a digital page's: the reader gives the height of the ink,
+ * not the size of the font, so the step between two lines of a scan is about twice the size the
+ * layout works with, and a line break in the middle of a sentence looks like a paragraph gap.
+ * The words are what tell a wrapped line from a new paragraph, so for a scanned page they are
+ * what decides. A digital page is untouched (decision 76's rule still holds there).
+ */
+const runsOnScan = (before: string, after: string): boolean =>
+  !endsSentence(before) && !startsListMarker(after) && startsLower(after);
+
 /** Joins two pieces of running text: a hyphen at the end before a lowercase letter is dropped. */
 export function joinText(before: string, after: string): string {
   if (/\p{L}-$/u.test(before) && startsLower(after)) return before.slice(0, -1) + after;
@@ -279,8 +297,12 @@ export function joinPieces(before: readonly LinePiece[], after: readonly LinePie
  * paragraph, as do an indent, a font size more than SIZE_CHANGE away from
  * the line above (so headings, titles and small labels stand alone; they are
  * still plain paragraphs, decision 74) and a bullet.
+ *
+ * A scanned page (decision 165): the step says nothing there, so two lines that run on (the line
+ * above does not end a sentence and the next starts in lower case) stay one paragraph, whatever
+ * the gap between them is.
  */
-export function paragraphsOf(piece: readonly PdfLine[], page: number, steps: LineSteps, columnWidth = 0): PdfParagraph[] {
+export function paragraphsOf(piece: readonly PdfLine[], page: number, steps: LineSteps, columnWidth = 0, scanned = false): PdfParagraph[] {
   const out: PdfParagraph[] = [];
   const pieceWidth = Math.max(columnWidth, ...piece.map((l) => l.width));
   let prev: PdfLine | undefined;
@@ -289,8 +311,10 @@ export function paragraphsOf(piece: readonly PdfLine[], page: number, steps: Lin
     const wide = prev ? gap > PARAGRAPH_GAP * steps(prev.fontSize) : false;
     const indent = prev ? line.x - prev.x > INDENT * line.fontSize : false;
     const resized = prev ? Math.abs(line.fontSize - prev.fontSize) > SIZE_CHANGE * prev.fontSize : false;
+    // A scanned page: the words, not the gap, say whether the line above runs on (decision 165).
+    const runsOnLine = scanned && prev ? runsOnScan(prev.text, line.text) : false;
     const current = out.at(-1);
-    if (!current || wide || indent || resized || line.bullet) {
+    if (!current || (wide && !runsOnLine) || indent || resized || line.bullet) {
       out.push({
         text: line.text, page, lastWidth: line.width, pieceWidth, firstSize: lineSize(line), lastSize: lineSize(line),
         ...(line.pieces ? { pieces: [...line.pieces] } : {}),
@@ -323,8 +347,12 @@ export function runsOn(before: PdfParagraph, after: PdfParagraph): boolean {
   return !endsSentence(before.text) && before.lastWidth >= FULL_LINE * before.pieceWidth;
 }
 
-/** Every page's body as one story of paragraphs, in reading order. */
-export function story(body: readonly PdfLine[][], pageNumbers: readonly number[]): PdfParagraph[] {
+/**
+ * Every page's body as one story of paragraphs, in reading order. `scannedPages` are the pages
+ * whose text was read from a scan: their lines are grouped by the words, not by the step
+ * (decision 165).
+ */
+export function story(body: readonly PdfLine[][], pageNumbers: readonly number[], scannedPages: ReadonlySet<number> = new Set()): PdfParagraph[] {
   const all = body.flat();
   const steps = lineSteps(body);
   const size = median(all.map((l) => l.fontSize)) ?? 12;
@@ -336,9 +364,10 @@ export function story(body: readonly PdfLine[][], pageNumbers: readonly number[]
   let lastPiece: readonly PdfLine[] | undefined;
   let lastPage = -1;
   body.forEach((lines, k) => {
-    for (const piece of readingOrder(lines, steps, size)) {
+    const scanned = scannedPages.has(pageNumbers[k]!);
+    for (const piece of readingOrder(lines, steps, size, scanned)) {
       if (!piece.length) continue;
-      const paragraphs = paragraphsOf(piece, pageNumbers[k]!, steps, widest.get(edge(piece[0]!.x)) ?? 0);
+      const paragraphs = paragraphsOf(piece, pageNumbers[k]!, steps, widest.get(edge(piece[0]!.x)) ?? 0, scanned);
       const first = paragraphs[0];
       const last = out.at(-1);
       // A new page, or a new column (a piece that starts higher than the last one ended), continues the
@@ -366,7 +395,9 @@ export function story(body: readonly PdfLine[][], pageNumbers: readonly number[]
 /** What pdf.js read, as the shared language. */
 export function toDocument(pdf: PdfText, name: string, sizeBytes: number): DocumentModel {
   const { body, bands } = splitHeadersFooters(pdf.pages);
-  const paragraphs = story(body, pdf.pages.map((p) => p.number));
+  // The pages whose text was read from a scan: their lines are grouped by the words (decision 165).
+  const scannedPages = new Set(pdf.pages.filter((p) => p.readFromScan === true).map((p) => p.number));
+  const paragraphs = story(body, pdf.pages.map((p) => p.number), scannedPages);
   // Stage 7 Part C: a page read from a scan gives its words as runs, each with its box and its
   // confidence, and its blocks say so (placement.readFromScan). A digital page is one text, as
   // it always was.

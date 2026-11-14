@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isSpeck, itemsOfWords, readScannedPage, type OcrEngine, type OcrReading, type OcrWord } from './ocr.ts';
 import { readPdf } from './read.ts';
+import { buildPdf } from './fixture.ts';
 import { createNodeOcrEngine } from './ocr.node.ts';
 import type { DocumentModel, Paragraph } from '../../model/document.ts';
 
@@ -125,7 +126,6 @@ test('the size of a scanned page is the same on both sides of a pair', () => {
 });
 
 // ---------------------------------------------------------------- the turned page (decision 21)
-
 /** A reading engine that counts its readings and gives the words it is told to give. */
 const counting = (readings: readonly (readonly OcrReading[])[], calls: number[]): OcrEngine => ({
   read: async () => {
@@ -177,4 +177,53 @@ test('the real engine reads a page that was turned in the orientation that reads
   } finally {
     await engine.close();
   }
+});
+
+// ---------------------------------------------------------------- the lines of a scan (decision 165)
+
+/** A line of words of a reading: each word as wide as its text, 9 points high, at the given top. */
+const lineOf = (text: string, top: number): Word[] => {
+  let x = 72;
+  return text.split(' ').map((word) => {
+    const one = { text: word, confidence: 0.96, x, y: top, width: Math.max(8, word.length * 5), height: 9 };
+    x += one.width + 4;
+    return one;
+  });
+};
+
+test('a scanned page: a line that ends without a full stop and a next line in lower case are one paragraph', async () => {
+  // The step of a scan says nothing: the reader gives the height of the ink, not the size of the
+  // font, so the 20 points between these two lines look like a paragraph gap. The words say the
+  // line above runs on, so it is one paragraph (decision 165).
+  const words = readingOf([
+    ...lineOf('The deck surface was walked from the north end to the south end and checked for', 300),
+    ...lineOf('cracks.', 320),
+  ]);
+  const bytes = new Uint8Array(readFileSync(new URL('old.pdf', PAIR)));
+  const doc = await readPdf(bytes, 'scan.pdf', { ocr: engineOf(words) });
+  const paragraphs = paragraphsOf(doc);
+  assert.equal(paragraphs.length, 1, 'the two lines are one paragraph');
+  assert.equal(paragraphs[0]!.inlines.map((i) => i.kind === 'text' ? i.text : '').join(''),
+    'The deck surface was walked from the north end to the south end and checked for cracks.');
+});
+
+test('a scanned page: a line that ends with a full stop and a next line in lower case are two paragraphs', async () => {
+  const words = readingOf([
+    ...lineOf('The deck surface was walked from the north end to the south end.', 300),
+    ...lineOf('cracks were found.', 320),
+  ]);
+  const bytes = new Uint8Array(readFileSync(new URL('old.pdf', PAIR)));
+  const doc = await readPdf(bytes, 'scan.pdf', { ocr: engineOf(words) });
+  assert.equal(paragraphsOf(doc).length, 2, 'the full stop ends the paragraph');
+});
+
+test('a digital page is unchanged: the gap still decides, and the words do not (decision 165)', async () => {
+  const digital = buildPdf({ pages: [{ texts: [
+    { text: 'The deck surface was walked from the north end to the south end and checked for', x: 72, y: 700 },
+    { text: 'cracks.', x: 72, y: 670 },
+  ] }] });
+  const doc = await readPdf(digital, 'digital.pdf');
+  const paragraphs = paragraphsOf(doc);
+  assert.equal(paragraphs.length, 2, 'the gap between the two lines is a paragraph gap, as before');
+  assert.equal(paragraphs[1]!.inlines.map((i) => i.kind === 'text' ? i.text : '').join(''), 'cracks.');
 });

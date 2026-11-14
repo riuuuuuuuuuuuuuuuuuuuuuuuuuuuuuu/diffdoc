@@ -145,8 +145,6 @@ export const MESSAGES = {
       `A file with more than ${LIMITS.scannedPages} scanned pages is refused, not compared.`,
       'The reading engine and the English model (about 15 MB) are downloaded from our own site the first time a scanned page is read, and the browser keeps them for next time.',
       'The reading runs one page at a time, so it is slower than a reading on a server would be. Only one reading engine runs at a time, so the page workers take turns with it.',
-      'Firefox and Safari have not been checked yet. Only Chromium was.',
-      'A phone reads the pages more slowly than a laptop. It has not been measured yet.',
     ];
   },
 } as const;

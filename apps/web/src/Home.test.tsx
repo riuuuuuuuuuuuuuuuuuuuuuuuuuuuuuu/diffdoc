@@ -2,10 +2,15 @@
 // the two files are byte-identical, where nothing needs reading page by page. The worker client is mocked.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { MESSAGES, formatSize } from '@diffdoc/engine';
-import { Home, readChosen, type Chosen } from './Home.tsx';
+import { Home, readChosen, type Chosen, type ChosenFiles } from './Home.tsx';
 
-const compare = vi.fn(async (..._args: unknown[]): Promise<{ kind: 'cancelled' } | { kind: 'failed'; error: string }> => ({ kind: 'cancelled' }));
+type Outcome =
+  | { kind: 'cancelled' }
+  | { kind: 'failed'; error: string }
+  | { kind: 'refused'; file: 'old' | 'new' | 'both'; message: string };
+const compare = vi.fn(async (..._args: unknown[]): Promise<Outcome> => ({ kind: 'cancelled' }));
 vi.mock('./comparer.ts', () => ({ formatSize, comparer: { compare: (...args: unknown[]) => compare(...args) } }));
 
 afterEach(() => { cleanup(); compare.mockClear(); });
@@ -136,6 +141,53 @@ describe('Home: a comparison that failed inside the engine', () => {
   });
 });
 
+describe('Home: a pair refused as a whole (Stage 7 polish)', () => {
+  /** The two files of the pair, and a home screen that keeps them. */
+  function Harness({ files }: { files: ChosenFiles }) {
+    const [state, setState] = useState(files);
+    return <Home files={state} setFiles={(update) => setState(update)} onResult={() => {}} />;
+  }
+
+  const button = () => screen.getByRole('button', { name: /Compare Files/ }) as HTMLButtonElement;
+  /** The file input of a side: the old one first, the new one second. */
+  const inputOf = (container: HTMLElement, side: 0 | 1) =>
+    container.querySelectorAll('input[type="file"]')[side] as HTMLInputElement;
+  const choose = (input: HTMLInputElement, file: File) => {
+    Object.defineProperty(input, 'files', { value: [file] });
+    fireEvent.change(input);
+  };
+
+  it('the Compare Files button is off after the pair is refused, and comes back when a file is changed', async () => {
+    compare.mockResolvedValueOnce({ kind: 'refused', file: 'old', message: MESSAGES.tooManyScannedPages(51) });
+    const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
+    const { container } = render(<Harness files={files} />);
+    expect(button().disabled).toBe(false);
+    fireEvent.click(button());
+    // The refusal of the whole pair: the message of the owner's wording.
+    expect(await screen.findByText(MESSAGES.tooManyScannedPages(51))).toBeTruthy();
+    // The button is off, and it looks off (the site's own disabled style).
+    expect(button().disabled).toBe(true);
+    expect(button().className).toBe('compare-button');
+    // A file changed: the button may be pressed again.
+    choose(inputOf(container, 0), new File([pdfBytes('3 0 obj << >> endobj')], 'other.pdf', { type: 'application/pdf' }));
+    await waitFor(() => expect(button().disabled).toBe(false));
+  });
+
+  it('the button is off after the front desk refuses the pair, and comes back when a file is changed', async () => {
+    const read = await readChosen(new File(['One.'], 'new.txt', { type: 'text/plain' }), 'new');
+    if ('kind' in read) throw new Error(read.message);
+    const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: read };
+    const { container } = render(<Harness files={files} />);
+    fireEvent.click(button());
+    // The front desk refuses the pair: a PDF against a text file cannot be paired.
+    expect(await screen.findByText(MESSAGES.cannotPair)).toBeTruthy();
+    expect(button().disabled).toBe(true);
+    // A file changed: the pair can be paired now, so the button may be pressed again.
+    choose(inputOf(container, 1), new File([pdfBytes('3 0 obj << >> endobj')], 'other.pdf', { type: 'application/pdf' }));
+    await waitFor(() => expect(button().disabled).toBe(false));
+  });
+});
+
 describe('Home: a PDF pair whose pages are drawn as pictures (Stage 6 Part E, decision 145)', () => {
   it('shows the result so far with its picture progress, then the whole result in its place', async () => {
     const early = { kind: 'result', changes: [], fileDetails: {}, notices: [] };
@@ -245,11 +297,11 @@ describe('Home: the About page (Stage 7 Part F)', () => {
     expect(about).toBeTruthy();
     const lines = Array.from(about!.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '');
     expect(lines).toEqual([...MESSAGES.knownLimits]);
-    expect(lines.length).toBe(16);
+    expect(lines.length).toBe(14);
   });
 
   it('the top bar\'s About link points at the section with the limits', () => {
     const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
-    expect(container.querySelector('#about h2')?.textContent).toBe('What DiffDoc does not compare yet');
+    expect(container.querySelector('#about h2')?.textContent).toBe('Known limits');
   });
 });

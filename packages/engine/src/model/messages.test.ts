@@ -42,7 +42,7 @@ test('the refusal of a file with too many scanned pages (Stage 7 Part F)', () =>
 
 test('the known limits of reading scanned pages are one line each, and name the limit (Stage 7 Part F)', () => {
   const limits = MESSAGES.knownLimits;
-  assert.equal(limits.length, 16);
+  assert.equal(limits.length, 14);
   assert.ok(limits.every((line) => line.length > 0 && line.endsWith('.')));
   assert.ok(limits.some((line) => line.includes(`${LIMITS.scannedPages} scanned pages`)));
   // The plain words of the plan's section 7, in its order.

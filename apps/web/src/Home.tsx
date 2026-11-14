@@ -1,6 +1,6 @@
 // The home screen from docs/mockup.jpg: two upload boxes, Compare Files, the
 // V1 format cards. Runs the front desk, then the comparison in the worker.
-import { useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { MESSAGES, checkFiles, detectFormat, readFile, type InputFile, type PagesProgress, type Refusal } from '@diffdoc/engine';
 import { comparer, formatSize } from './comparer.ts';
 import { WORD_PICTURES_FROM, WORD_PICTURES_SHARE, QUICK_SHARE, comparisonFraction, pagesFraction, scansFraction, type PagesSeen } from './pageProgress.ts';
@@ -38,7 +38,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /** Why a comparison stopped: an engine MESSAGES string, and the file it is about. */
-export interface Stopped { readonly message: string; readonly file?: Side | 'both' }
+export interface Stopped { readonly message: string; readonly file?: Side | 'both'; readonly refused?: true }
 
 type Phase =
   | { readonly kind: 'idle' }
@@ -135,9 +135,22 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
   stopped?: Stopped | undefined;
 }) {
   const [phase, setPhase] = useState<Phase>(stopped ? { kind: 'stopped', ...stopped } : { kind: 'idle' });
+  /**
+   * The pair was refused as a whole (Stage 7 polish): the Compare Files button is off until a
+   * file is removed or changed, as after the 50 MB refusal. The same pair would be refused
+   * again, so pressing the button again would only repeat the message.
+   */
+  const [refused, setRefused] = useState(stopped?.refused === true);
   const compareButton = useRef<HTMLButtonElement>(null);
   const busy = phase.kind === 'comparing' || phase.kind === 'reading';
-  const ready = files.old !== undefined && files.new !== undefined && !busy;
+  const ready = files.old !== undefined && files.new !== undefined && !busy && !refused;
+  // A file removed or changed ends the refusal: the button may be pressed again.
+  const seenFiles = useRef(files);
+  useEffect(() => {
+    if (seenFiles.current === files) return;
+    seenFiles.current = files;
+    setRefused(false);
+  }, [files]);
 
   const choose = async (side: Side, file: File) => {
     setPhase({ kind: 'reading' });
@@ -206,6 +219,7 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
     const checked = checkFiles(oldFile.input, newFile.input);
     if (checked.kind === 'refused') {
       setPhase({ kind: 'stopped', message: checked.message, file: checked.file });
+      setRefused(true);
       return;
     }
     setPhase({ kind: 'comparing', fraction: 0 });
@@ -225,8 +239,10 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
     if (early.current) {
       // The result so far is on screen (Part E): the whole result replaces it. Cancelled means the user left it.
       if (outcome.kind === 'result') onResult(outcome, early.current);
-      else if (outcome.kind === 'refused') onStopped?.({ message: outcome.message, file: outcome.file }, early.current);
-      else if (outcome.kind === 'failed') onStopped?.({ message: MESSAGES.unsafe }, early.current);
+      else if (outcome.kind === 'refused') {
+        setRefused(true);
+        onStopped?.({ message: outcome.message, file: outcome.file, refused: true }, early.current);
+      } else if (outcome.kind === 'failed') onStopped?.({ message: MESSAGES.unsafe }, early.current);
       return;
     }
     switch (outcome.kind) {
@@ -236,6 +252,8 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
         return;
       case 'refused':
         setPhase({ kind: 'stopped', message: outcome.message, file: outcome.file });
+        // The pair is refused as a whole: the button is off until a file is removed or changed.
+        setRefused(true);
         break;
       case 'cancelled':
         setPhase({ kind: 'stopped', message: MESSAGES.cancelled });
@@ -325,9 +343,9 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
 
       <p className="tagline">Fast. Private. Works with documents, images and SVG.</p>
 
-      {/* The About page (Stage 7 Part F): what DiffDoc does not compare yet, in plain words. */}
+      {/* The About page (Stage 7 Part F): the known limits, in plain words. */}
       <section className="about" id="about" aria-labelledby="about-title">
-        <h2 id="about-title">What DiffDoc does not compare yet</h2>
+        <h2 id="about-title">Known limits</h2>
         <ul className="about__list">
           {MESSAGES.knownLimits.map((limit) => <li key={limit}>{limit}</li>)}
         </ul>
