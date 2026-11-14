@@ -64,7 +64,7 @@ test('a card already in a move group keeps it (decision 167)', async () => {
   assert.equal(other?.group, undefined, 'the other card, whose swap happens once, is in no group');
 });
 
-test('a card with the swap and another edit is not grouped (decision 167)', async () => {
+test('a card with the swap and another edit is not grouped with the plain swaps (decision 167)', async () => {
   const cards = await compare(
     ['Sales: the Q4 figure is set by the board.', 'Rent: the Q4 figure is set by the board.', 'Travel: the Q4 figure is set by the board.'],
     ['Sales: the Q1 figure is set by the board today.', 'Rent: the Q1 figure is set by the board.', 'Travel: the Q1 figure is set by the board.'],
@@ -75,6 +75,41 @@ test('a card with the swap and another edit is not grouped (decision 167)', asyn
   assert.ok(withExtra && plain.length === 2);
   assert.equal(plain[0]?.group, plain[1]?.group, 'the two plain swaps share a group');
   assert.notEqual(withExtra.group, plain[0]?.group, 'the card with another edit is not in that group');
+});
+
+test('two cards with the same whole change share a group, whatever that change is (decision 167)', async () => {
+  // The same mixture of the swap and another edit, in two paragraphs: the whole change of
+  // the two cards is the same, so they share a group. The plain swap is a different change.
+  const cards = await compare(
+    [
+      'Sales set the Q4 figure on Friday.',
+      'The board meets in the large room on the second floor.',
+      'The rent team set the Q4 figure on Friday.',
+      'Questions about this note go to the finance office.',
+      'The travel team set the Q4 figure on Friday.',
+      'Every team lead reads this note before the review.',
+      'The stock team set the Q4 figure on Friday.',
+    ],
+    [
+      'Sales set the Q1 figure on Monday.',
+      'The board meets in the large room on the second floor.',
+      'The rent team set the Q1 figure on Monday.',
+      'Questions about this note go to the finance office.',
+      'The travel team set the Q1 figure on Friday.',
+      'Every team lead reads this note before the review.',
+      'The stock team set the Q1 figure on Friday.',
+    ],
+  );
+  assert.equal(cards.length, 4);
+  const mixture = cards.filter((c) => c.newValue?.includes('Monday'));
+  const plain = cards.filter((c) => !c.newValue?.includes('Monday'));
+  assert.equal(mixture.length, 2);
+  assert.equal(plain.length, 2);
+  assert.ok(mixture[0]?.group, 'the two cards with the same whole change share a group');
+  assert.equal(mixture[0]?.group, mixture[1]?.group);
+  assert.ok(plain[0]?.group, 'the two plain swaps share a group');
+  assert.equal(plain[0]?.group, plain[1]?.group);
+  assert.notEqual(mixture[0]?.group, plain[0]?.group, 'the mixture is not the plain swap group');
 });
 
 test('the summary still counts every card (decision 167)', async () => {

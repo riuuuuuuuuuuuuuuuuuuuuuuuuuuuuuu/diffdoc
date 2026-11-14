@@ -330,8 +330,9 @@ The owner answered the questions on 2026-11-14; the answers are as written here.
 
 ## 7. Known limits expected
 
-- Grouping is by the exact same swap only: "Q4" to "Q1" and "q4" to "Q1" are two groups, and a
-  card that has the swap among other edits is not grouped.
+- Grouping is by the exact same whole change only: "Q4" to "Q1" and "q4" to "Q1" are two groups.
+  A card that has the swap among other edits is not grouped with the plain swaps, but two cards
+  with exactly the same whole change (the swap and the same other edit) are grouped together.
 - A card that is already in a group (a move and its style change) is not also in a swap group.
 - The search is plain text: no patterns, no whole-word option, not across a page break inside a
   PDF paragraph that the reader did not join.

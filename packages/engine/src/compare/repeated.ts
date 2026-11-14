@@ -3,8 +3,13 @@
 // Two or more Modified text-bearing cards whose whole change is the same words
 // removed and the same words added share one group. The words are exact and
 // case-sensitive; the spacing between them does not matter. A card that is
-// already in a group keeps that group, and a card whose change is more than the
-// swap is not in the group.
+// already in a group keeps that group.
+//
+// The group is by the whole change: two cards share a group only when their
+// whole change is identical. A card with the swap and another edit beside it
+// has other words removed and added, so it is a different change and shares no
+// group with the plain swaps; two cards with exactly the same mixture of the
+// swap and another edit do share a group, of their own.
 //
 // The group is a display device: the summary still counts every card (SPEC
 // section 4). This is a last pass over the cards of a comparison.
