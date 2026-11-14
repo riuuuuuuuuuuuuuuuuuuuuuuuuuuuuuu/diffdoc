@@ -432,6 +432,10 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 - **Firefox and Safari:** the reading of the scanned pages was checked in Chromium only, as in every other stage.
 - **Phones:** not measured. A phone reads the pages more slowly than a laptop, and how much slower was not measured.
 
+**Polish, wording on the site (found 2026-11-14).**
+- **File sizes:** the site shows file sizes with 1 KB = 1,000 bytes, while Windows Explorer and macOS's Finder use 1,024, so the same file shows 710 KB on the site and 694 KB in Windows Explorer.
+- **The last About line** says "the page workers take turns", which is developer language. Stage 11 rewrites the About page.
+
 **Slow web test (flaky-test risk, found 2026-11-05).** The web test "picture views ..." (the older picture-view test in `apps/web`) ran 23 to 29 s against its 60 s limit and timed out once under load (84 s on a slow machine). It is a flaky-test risk like the 5 s timing test before it (`compare/pages.property.test.ts`). The limit is not changed yet.
 
 **Closed by decision 130 (Difference view removed).** The known issues that were only about the Difference view: its memory after the first open of a 12 MP pair, its faint pixels against the engine on a JPEG pair (`img-04`), its speckle on pictures of different sizes, and its slow first open (G2).
