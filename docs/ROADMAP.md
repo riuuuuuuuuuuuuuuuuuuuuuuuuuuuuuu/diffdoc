@@ -297,6 +297,8 @@ Now every format produces changes. This stage makes 100 changes feel manageable.
 
 **Known issue, type labels at Low (Stage 5 Part G2).** At the Low end of the sensitivity slider, three real edits keep their areas but get the wrong type label (`people-group-retouch`, `nature-waterfall-removed`, `other-map-road`).
 
+**Plan:** `docs/STAGE8_PLAN.md` (written 2026-11-14, branch `claude/s8-plan`; the owner's answers are its section 6). Six parts: B the slider focus fix and the new pairs, C the engine (the repeated-swap group, `ignoreFormatting`, punctuation between digits kept, re-compare from kept files), D the switches on screen and the "hidden" line, E filters and Raw Changes, F Text View and search, G navigation and the 100-change walk. The type labels at Low move to Stage 10.
+
 **Done when:** a file with 100 changes is easy to work through and no switch hides a real change by accident.
 
 ---
