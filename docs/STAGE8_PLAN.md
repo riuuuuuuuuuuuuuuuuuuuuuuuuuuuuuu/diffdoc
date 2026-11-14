@@ -47,12 +47,12 @@ Checked in the code on 2026-11-14. None of it is rebuilt.
 - Text View and Raw Changes tabs for PDF, Word, TXT and MD (decision 1).
 - The repeated-replacement group in the engine, and its row in the list (decisions 2, 3).
 - Filters by type and by content (decision 4).
-- Four ignore switches on document results, and the image slider as the pixel-noise control,
+- The ignore switches on document and SVG results (only those that apply to the format), and the image slider as the pixel-noise control,
   with the "hidden" line (decisions 5 to 8).
 - Search over the changes and the document text (decision 9).
 - Navigation: `/` and Esc, jumps in the new views, the 100-change walk (decision 10).
 - The slider focus fix (decision 11).
-- Fourteen new answer-key pairs (section 5).
+- Twelve new answer-key pairs (section 5).
 
 **Not in Stage 8:** the exports (Stage 9; EXP-7 will read the same filter state); the change-marker
 strip (NAV-9, Nice) and a custom ignore list (NAV-10, Nice); the type labels at Low (moved to
@@ -144,21 +144,24 @@ still is, and the re-compare is measured.
 **Goal:** the user can turn noise off, and always sees what a switch hid.
 
 - The Ignore row under "Changes" (decision 12), with only the switches that apply to the format
-  (decision 5): TXT spacing, capitals, punctuation; MD, Word and PDF those three and formatting;
-  images the slider; SVG none (its picture areas are never counted).
+  (decision 5): TXT and PDF spacing, capitals, punctuation; MD and Word those three and
+  formatting-only; SVG spacing, capitals, punctuation, acting only on its Text changed cards (its
+  picture areas are never counted); images the slider.
 - Every switch off at the start of every comparison.
 - A switch on stays visibly on, and the line "3 changes hidden by Ignore capitals · Show them"
   shows, one entry per switch that is on, with its count; "Show them" turns those switches off.
   A switch that hides nothing says "Ignore capitals hides nothing here." For images the line
   compares against the default cut-off (decision 8).
 - The summary follows the switches and the slider (decision 4).
+- One web test for an SVG result's switches: they show, and they change only its Text changed
+  cards.
 
 **Files touched:** `apps/web/src/Result.tsx`, `App.tsx`, `Home.tsx`, `comparer.ts`, `styles.css`,
 `model/messages.ts`, web tests, a browser check.
 
 **Done when:** on `text-10` and `text-12` the real edit is still in the list with the switch on,
 the hidden line names the switch and its count, every switch is off on a new comparison, and the
-web tests and browser check pass.
+web tests (the SVG one too) and browser check pass.
 
 ### Part E: filters and Raw Changes
 
@@ -274,8 +277,13 @@ The owner answered the questions on 2026-11-14; the answers are as written here.
    changes what was compared, as the slider does today (decision 113). This rewords NAV-8 and
    SPEC section 4 ("Filters do change the numbers"); Part E writes the SPEC decision.
 5. **The switches:** Ignore spacing, Ignore capitals, Ignore punctuation, Ignore formatting-only
-   on document results, **all off at the start of every comparison**. Only the switches that
-   make sense for the format are shown (no formatting switch for TXT). Formatting-only drops
+   **all off at the start of every comparison**. Only the switches that make sense for the
+   format are shown: **TXT and PDF** show Ignore spacing, capitals and punctuation; **MD and
+   Word** show those three plus formatting-only. PDF has no formatting switch: it never reports
+   Formatting changed (SPEC decision 74), and a PDF font or size change is Page layout changed
+   (decision 147 (h)), so the switch would always hide nothing. **SVG** shows Ignore spacing,
+   capitals and punctuation, and they act only on SVG Text changed cards (the picture areas are
+   never counted). Formatting-only drops
    Formatting changed cards only; Style changed stays (it is Major). The new engine option is
    `ignoreFormatting`; the existing names stay (`ignoreSpacing`, `ignoreCapitals`,
    `ignorePunctuation`).
@@ -330,4 +338,5 @@ The owner answered the questions on 2026-11-14; the answers are as written here.
   stepping and Raw Changes follow them.
 - Pixel noise on PDF pages, Word pictures and SVG drawings has no control; only image files have
   the slider.
+- A font or size change in a PDF is Page layout changed (decision 147 h) and no switch hides it.
 - Checked in Chromium only, as every stage before (Firefox, Safari and phones are Stage 11).
