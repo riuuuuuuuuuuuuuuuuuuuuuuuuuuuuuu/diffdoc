@@ -158,9 +158,10 @@ the comparison worker; the header does. The check compares a text pair, a
 picture pair and a PDF pair, and checks that the page and the worker script
 carry the header equal to the meta tag, that there is no console error, no
 policy violation and no request outside our origin, and that inside the
-comparison worker WebAssembly, `eval`, `new Function` and a `fetch` to
+comparison worker `eval`, `new Function` and a `fetch` to
 another origin (a local server on another port, which must get no request)
-are all blocked.
+are blocked, while **WebAssembly compiles**: the reading engine of the scanned
+pages is WebAssembly and the policy allows it (SPEC decision 159).
 
     npm run build
     node tools/browser-checks/csp-header.mjs
@@ -186,10 +187,13 @@ reference, and both fallback files load with the header;
 the fixed hash vector equals Node's; `pdf-04`, `pdf-05`, `pdf-06` and
 `pdf-08` read the same with 1, 4 and the chosen number of page workers;
 no console error, no policy violation, no request outside our origin,
-every worker script with the header, WebAssembly and `eval` blocked in
-the comparison worker and in a page worker; Cancel during a long read
-stops it (measured on the real app, 2026-11-05, colour scan pair: the
-renderer's memory does not fully come back; 15 s after a cancel about
+every worker script with the header, `eval` blocked in the comparison
+worker and in a page worker while WebAssembly compiles (the reading engine
+is WebAssembly, SPEC decision 159); Cancel during a long read
+stops it, and the renderer's memory is measured 3 s and 15 s after the
+cancel (the bound is judged on the 15 s reading; measured on the real app,
+2026-11-05, colour scan pair: the renderer's memory does not fully come
+back; 15 s after a cancel about
 500 MiB stays above the starting point, 704 to 712 against 204 MiB, and
 it did not grow over 3 cycles in one page; 3 full runs in one page
 peaked at 1003, 1013 and 1020 MiB and settled at 724 to 728 MiB, and a
@@ -201,7 +205,10 @@ of Part C0 exist (`/home/kawai/scratch-realworld/g6a/pdf/p300.pdf`,
 `g6b/pdfs/scan300-*.pdf`, `g6b/pdfs/c0-C300-*.pdf`), it also times 3 runs
 of each (time, worker count, peak renderer memory, read from `/proc`, so
 Linux only); without them it says so and skips them. They are never
-committed.
+committed. **The two 300-page scan pairs are refused by the site** (they are
+over the limit of 50 scanned pages a file, SPEC decision 161), so the check
+expects the refusal with the approved wording and no `/tesseract/` file
+asked for, instead of measuring their reading.
 
     node tools/browser-checks/pdf-pages.mjs                # all, about 15 minutes with the big PDFs
     node tools/browser-checks/pdf-pages.mjs --no-big       # about 1 minute

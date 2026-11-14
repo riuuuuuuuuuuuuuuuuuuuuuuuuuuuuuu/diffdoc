@@ -2,8 +2,10 @@
 // sends the policy as a header on every response, as the host does from public/_headers. Checks in Chromium:
 // - the page and the comparison worker script arrive with the header, equal to the meta tag;
 // - a text pair, a picture pair and a PDF pair still compare, with no console error and no policy violation;
-// - inside the comparison worker, WebAssembly, eval, new Function and a fetch to another origin are all blocked
-//   (the other origin is a local server on another port that logs every request it gets; it must get none).
+// - inside the comparison worker, eval, new Function and a fetch to another origin are blocked
+//   (the other origin is a local server on another port that logs every request it gets; it must get none),
+//   and WebAssembly compiles: the policy allows it on purpose, because the reading engine of the scanned
+//   pages is WebAssembly (SPEC decision 159, plan decision 8).
 // The probes run after a timer, outside Playwright's own evaluation: DevTools evaluations are allowed to eval
 // by default (CDP Runtime.evaluate allowUnsafeEvalBlockedByCSP), so a probe run inside one reads eval as "1".
 //
@@ -83,7 +85,9 @@ try {
     const w = workers.find((x) => /compare\.worker/.test(x.url()));
     if (w) {
       const r = await w.evaluate(PROBE);
-      check(r.wasm.startsWith('CompileError'), `${kind}: worker WebAssembly blocked: ${r.wasm}`);
+      // The reading engine is WebAssembly, so the policy allows it to compile (SPEC decision 159).
+      // eval and new Function stay blocked: the policy does not allow them.
+      check(r.wasm === 'compiled', `${kind}: worker WebAssembly compiles (the policy allows it, SPEC decision 159): ${r.wasm}`);
       check(r.eval.startsWith('EvalError'), `${kind}: worker eval blocked: ${r.eval}`);
       check(r.newFunction.startsWith('EvalError'), `${kind}: worker new Function blocked: ${r.newFunction}`);
       check(r.fetch.startsWith('TypeError'), `${kind}: worker fetch to another origin blocked: ${r.fetch}`);

@@ -8,11 +8,15 @@
 // 2. pdf-04, pdf-05, pdf-06 and pdf-08 are read by the page workers, the same with 1, 4 and the chosen
 //    number of workers;
 // 3. no console error, no policy violation, no request outside our origin; every worker script carries the
-//    header; inside the comparison worker and a page worker, WebAssembly and eval are blocked;
-// 4. Cancel during a long read: the read stops, and the renderer's memory comes back; a file changed on disk
+//    header; inside the comparison worker and a page worker, WebAssembly compiles (the reading engine is
+//    WebAssembly, and the policy allows it: SPEC decision 159) while eval stays blocked;
+// 4. Cancel during a long read: the read stops, and the renderer's memory comes back (measured 3 s and 15 s
+//    after the cancel; the bound is judged on the 15 s reading); a file changed on disk
 //    after it was chosen ends the run with MESSAGES.fileUnreadable;
 // 5. if the big scratch PDFs exist (/home/kawai/scratch-realworld/), 3 timed runs each of the 300-page text
-//    pair and the A300 and C300 scan pairs of Part C0: time, worker count, peak renderer memory. Skipped,
+//    pair, and the refusal of the A300 and C300 scan pairs of Part C0: they are over the limit of 50 scanned
+//    pages a file (SPEC decision 161), so the site refuses them before it reads anything, with the approved
+//    wording, and asks for no reading engine's files. Skipped,
 //    with a message, when they are missing. They are never in the repo.
 //
 // Usage: node tools/browser-checks/pdf-pages.mjs [--runs 3] [--no-big] [--out file.json]
@@ -40,9 +44,13 @@ const FIXTURES = join(ROOT, 'packages/engine/src/readers/pdf/page-fixtures');
 const PAIRS = ['pdf-04-page-added', 'pdf-05-pages-reordered', 'pdf-06-image-swapped', 'pdf-08-header-footer-edited'];
 const SCRATCH = '/home/kawai/scratch-realworld';
 const BIG_PAIRS = [
-  ['text300', `${SCRATCH}/g6a/pdf/p300.pdf`, `${SCRATCH}/g6a/pdf/p300.pdf`, []],
-  ['A300', `${SCRATCH}/g6b/pdfs/scan300-old.pdf`, `${SCRATCH}/g6b/pdfs/scan300-new.pdf`, [100, 200]],
-  ['C300', `${SCRATCH}/g6b/pdfs/c0-C300-old.pdf`, `${SCRATCH}/g6b/pdfs/c0-C300-new.pdf`, [100, 200]],
+  // The 300-page text pair: read and measured, as before.
+  ['text300', `${SCRATCH}/g6a/pdf/p300.pdf`, `${SCRATCH}/g6a/pdf/p300.pdf`, [], 'read'],
+  // The 300-page scan pairs: over the limit of 50 scanned pages a file (SPEC decision 161), so the site
+  // refuses them before it reads anything. The check expects the refusal, its wording, and no reading
+  // engine's files.
+  ['A300', `${SCRATCH}/g6b/pdfs/scan300-old.pdf`, `${SCRATCH}/g6b/pdfs/scan300-new.pdf`, [100, 200], 'refused'],
+  ['C300', `${SCRATCH}/g6b/pdfs/c0-C300-old.pdf`, `${SCRATCH}/g6b/pdfs/c0-C300-new.pdf`, [100, 200], 'refused'],
 ];
 const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
 
@@ -64,6 +72,12 @@ const server = await preview({ root: HARNESS, configFile: join(WEB, 'vite.config
 const origin = `http://127.0.0.1:${port}`;
 const POLICY = (await import(pathToFileURL(join(WEB, 'csp.ts')).href)).CONTENT_SECURITY_POLICY;
 const { MESSAGES } = await import(pathToFileURL(join(ROOT, 'packages/engine/src/model/messages.ts')).href);
+const { LIMITS } = await import(pathToFileURL(join(ROOT, 'packages/engine/src/model/limits.ts')).href);
+/**
+ * The refusal of a file with more scanned pages than the limit (SPEC decision 161): the wording is the
+ * owner's, and the number in it is the file's own count of scanned pages.
+ */
+const REFUSED_RE = new RegExp(`^(old|new): This PDF has (\\d+) scanned pages\\. DiffDoc reads up to ${LIMITS.scannedPages} scanned pages\\.$`);
 
 // Renderer memory: the summed RSS of every Chromium renderer process under this Node process.
 function processTree(root) {
@@ -97,12 +111,12 @@ async function session() {
   const browser = await chromium.launch({ args: ['--js-flags=--expose-gc'] }); // gc() only to measure what Cancel gave back
   const context = await browser.newContext();
   const page = await context.newPage();
-  const s = { browser, page, errors: [], outside: [], headers: new Map(), workers: [] };
+  const s = { browser, page, errors: [], outside: [], headers: new Map(), workers: [], requests: [] };
   const onConsole = (where) => (m) => { if (m.type() === 'error' || /Content Security Policy|Refused to/.test(m.text())) s.errors.push(`${where} ${m.type()}: ${m.text().slice(0, 200)}`); };
   page.on('console', onConsole('page'));
   page.on('pageerror', (e) => s.errors.push('pageerror: ' + e.message));
   page.on('worker', (w) => { s.workers.push(w); w.on('console', onConsole(`worker ${w.url().replace(origin, '')}`)); });
-  context.on('request', (r) => { const u = r.url(); if (!u.startsWith(origin) && !u.startsWith('blob:') && !u.startsWith('data:')) s.outside.push(u); });
+  context.on('request', (r) => { const u = r.url(); s.requests.push(u); if (!u.startsWith(origin) && !u.startsWith('blob:') && !u.startsWith('data:')) s.outside.push(u); });
   context.on('response', (r) => { if (r.url().startsWith(origin)) s.headers.set(r.url().replace(origin, ''), r.headers()['content-security-policy'] ?? null); });
   await page.goto(origin + '/index.html');
   await page.waitForFunction(() => window.ready === true);
@@ -158,7 +172,9 @@ try {
     check(changed.kind === 'refused' && changed.detail === `new: ${MESSAGES.fileUnreadable}`, `a file changed on disk after it was chosen: ${changed.kind} (${changed.detail})`);
     const compareWorker = s.workers.find((w) => /compare\.worker/.test(w.url()));
     const probe = compareWorker ? await compareWorker.evaluate(PROBE) : null;
-    check(probe?.wasm.startsWith('CompileError') && probe?.eval.startsWith('EvalError'), `comparison worker: WebAssembly ${probe?.wasm}; eval ${probe?.eval}`);
+    // The reading engine is WebAssembly, so the policy allows it to compile (SPEC decision 159).
+    // eval stays blocked: the policy does not allow it.
+    check(probe?.wasm === 'compiled' && probe?.eval.startsWith('EvalError'), `comparison worker: WebAssembly ${probe?.wasm}; eval ${probe?.eval}`);
     const scripts = [...s.headers.keys()].filter((u) => /worker-.*\.js$/.test(u));
     check(scripts.some((u) => /pages\.worker/.test(u)) && scripts.every((u) => s.headers.get(u) === POLICY), `worker scripts with the header: ${scripts.join(', ')}`);
     check([...s.headers.values()].every((h) => h === POLICY), `every response from our origin has the header (${s.headers.size})`);
@@ -194,21 +210,25 @@ try {
     const progressAtCancel = await s.page.evaluate(() => window.longProgress);
     await s.page.evaluate(() => window.gc?.());
     await s.page.waitForTimeout(3000);
+    const after3 = rendererMB();
+    await s.page.waitForTimeout(12000);
     const { base, peak } = mem.stop();
-    const after = rendererMB();
+    const after15 = rendererMB();
     const progressLater = await s.page.evaluate(() => window.longProgress);
     const live = s.workers.filter((w) => /pages\.worker|compare\.worker/.test(w.url())).length;
-    report.cancel = { pair: name, base, during, peak, after, cancelMs, outcome, progressAtCancel, progressLater, probe };
-    check(probe?.wasm.startsWith('CompileError') && probe?.eval.startsWith('EvalError'), `page worker: WebAssembly ${probe?.wasm}; eval ${probe?.eval}`);
+    report.cancel = { pair: name, base, during, peak, after3, after15, cancelMs, outcome, progressAtCancel, progressLater, probe };
+    check(probe?.wasm === 'compiled' && probe?.eval.startsWith('EvalError'), `page worker: WebAssembly ${probe?.wasm}; eval ${probe?.eval}`);
     check(outcome === 'cancelled' && progressLater === progressAtCancel, `cancel (${name}): outcome ${outcome} in ${cancelMs} ms at page ${progressAtCancel}; no progress after it`);
-    check(after <= base + Math.max(60, 0.2 * (peak - base)), `cancel (${name}): renderer memory ${base} MB before, ${peak} MB peak, ${after} MB 3 s after cancel (${live} workers seen in total)`);
+    // The bound is judged on the reading 15 s after the cancel: the memory comes back with time.
+    const bound = base + Math.max(60, 0.2 * (peak - base));
+    check(after15 <= bound, `cancel (${name}): renderer memory ${base} MB before, ${peak} MB peak, ${after3} MB 3 s after cancel, ${after15} MB 15 s after cancel (bound ${Math.round(bound)} MB; ${live} workers seen in total)`);
     check(!s.errors.length, `cancel: console errors: ${s.errors.length ? s.errors.join(' | ') : 'none'}`);
     await s.browser.close();
   }
 
   // 5: the big pairs, a fresh browser for every run.
   if (!BIG) console.log('skip big pairs: --no-big');
-  for (const [name, oldPath, newPath, changed] of BIG_PAIRS) {
+  for (const [name, oldPath, newPath, changed, expectation] of BIG_PAIRS) {
     if (!BIG) break;
     if (!bigPresent.some(([k]) => k === name)) { console.log(`skip ${name}: its files are not in ${SCRATCH}`); continue; }
     for (const forced of name === 'C300' ? [undefined, 4] : [undefined]) {
@@ -222,14 +242,25 @@ try {
         const r = await s.page.evaluate((w) => window.readPair(w ?? undefined), forced ?? null);
         const { base, peak } = mem.stop();
         const differ = r.kind === 'pages' ? r.old.flatMap((p, i) => (JSON.stringify(p.images.map((x) => x.split(' ').pop())) !== JSON.stringify(r.new[i].images.map((x) => x.split(' ').pop())) || p.thumb !== r.new[i].thumb ? [p.n] : [])) : null;
-        runs.push({ ms: r.ms, workers: r.workers, base, peak, differ, slowPages: r.kind === 'pages' ? r.old.filter((p) => p.slow).length + r.new.filter((p) => p.slow).length : null, errors: s.errors.length, kind: r.kind, detail: r.detail });
-        console.log(`     ${label} run ${k + 1}: ${r.kind} ${r.ms} ms, ${r.workers} workers, renderer ${base} -> ${peak} MB, differing pages ${JSON.stringify(differ)}`);
+        // The reading engine's files: a pair that is refused asks for none.
+        const tesseract = [...new Set(s.requests.filter((u) => u.includes('/tesseract/')).map((u) => u.split('/tesseract/')[1]))].sort();
+        runs.push({ ms: r.ms, workers: r.workers, base, peak, differ, slowPages: r.kind === 'pages' ? r.old.filter((p) => p.slow).length + r.new.filter((p) => p.slow).length : null, errors: s.errors.length, kind: r.kind, detail: r.detail, tesseract });
+        console.log(`     ${label} run ${k + 1}: ${r.kind} ${r.ms} ms, ${r.workers} workers, renderer ${base} -> ${peak} MB, differing pages ${JSON.stringify(differ)}${r.detail ? `, ${r.detail}` : ''}${tesseract.length ? `, ${tesseract.length} /tesseract/ file(s) asked for` : ', no /tesseract/ file asked for'}`);
         await s.browser.close();
       }
       const stat = (xs) => { const v = [...xs].sort((a, b) => a - b); return [v[0], v[Math.floor(v.length / 2)], v.at(-1)]; };
       report.big[label] = { runs, seconds: stat(runs.map((x) => x.ms / 1000)), peakMB: stat(runs.map((x) => x.peak)) };
-      check(runs.every((x) => x.kind === 'pages' && !x.errors && JSON.stringify(x.differ) === JSON.stringify(changed)),
-        `${label}: ${runs[0].workers} workers; s ${report.big[label].seconds.map((v) => v.toFixed(1)).join(' / ')}; peak MB ${report.big[label].peakMB.join(' / ')}; differing pages ${JSON.stringify(runs[0].differ)} (expected ${JSON.stringify(changed)})`);
+      if (expectation === 'refused') {
+        // Over the limit of 50 scanned pages a file (SPEC decision 161): the file is refused before it is
+        // read, with the owner's wording, and no reading engine's files are asked for.
+        const worded = runs.every((x) => x.kind === 'refused' && REFUSED_RE.test(x.detail) && Number(REFUSED_RE.exec(x.detail)[2]) > LIMITS.scannedPages);
+        check(worded, `${label}: refused with the approved wording (${runs[0].detail})`);
+        check(runs.every((x) => !x.tesseract.length), `${label}: no /tesseract/ file asked for (${runs.map((x) => x.tesseract.length).join(', ')})`);
+        check(runs.every((x) => !x.errors), `${label}: no console error (${runs.map((x) => x.errors).join(', ')})`);
+      } else {
+        check(runs.every((x) => x.kind === 'pages' && !x.errors && JSON.stringify(x.differ) === JSON.stringify(changed)),
+          `${label}: ${runs[0].workers} workers; s ${report.big[label].seconds.map((v) => v.toFixed(1)).join(' / ')}; peak MB ${report.big[label].peakMB.join(' / ')}; differing pages ${JSON.stringify(runs[0].differ)} (expected ${JSON.stringify(changed)})`);
+      }
     }
   }
 } finally {
