@@ -678,6 +678,9 @@ export function compareSvg(
       attributes: Object.entries(node.element.attributes)
         .filter(([name]) => !isNamespace(name))
         .map(([name, value]) => ({ name, value })),
+      // An element with nothing in it is written the short way, as `<tag .../>`
+      // (ROADMAP Stage 10): the source view shows the file's elements as they are.
+      ...(node.element.children.length === 0 && text === undefined ? { empty: true as const } : {}),
       ...(text !== undefined && text !== '' ? { text } : {}),
       ...(words && words.label === 'Text changed' ? { words: words.detail.words } : {}),
       ...(changed ? { changed } : {}),

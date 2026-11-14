@@ -37,6 +37,8 @@ const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const [v] = args.splice(i, 2).slice(1); return v; };
 const dist = resolve(option('--dist', 'apps/web/dist'));
 const out = resolve(option('--out', 'review-shots/s6k2'));
+/** The screenshots of the polished source view (ROADMAP Stage 10). */
+const polishOut = resolve(option('--polish-out', 'review-shots/polish'));
 const bigDir = option('--big', undefined);
 if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
 const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
@@ -295,8 +297,32 @@ try {
       check(width[0] <= width[1], `${tag}: no sideways page scroll (${width[0]} <= ${width[1]})`);
       const tall = await run.page.locator('.tabs--svg .tab').evaluateAll((tabs) => tabs.map((t) => Math.round(t.getBoundingClientRect().height)));
       check(tall.length === 6 && tall.every((h) => h >= 44), `${tag}: six tabs, every one at least 44 px tall (${tall.join(', ')})`);
+      // The source view on a phone (ROADMAP Stage 10): the two sides stack, the old one above
+      // the new one, and a word is never broken in the middle to fit.
+      const cells = await run.page.locator('.svg-source__row').first().locator('.sbs__cell').evaluateAll((els) => els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left) };
+      }));
+      const stacked = cells.length === 2 && cells[1].top >= cells[0].bottom - 1 && cells[0].left === cells[1].left;
+      const beside = cells.length === 2 && cells[0].top === cells[1].top && cells[1].left > cells[0].left;
+      check(tag === 'phone' ? stacked : beside,
+        `${tag}: the source view's two sides are ${tag === 'phone' ? 'stacked, the old one above the new one' : 'side by side'} (${JSON.stringify(cells)})`);
+      const wrap = await run.page.locator('.svg-source__code').first().evaluate((e) => getComputedStyle(e).overflowWrap);
+      const tagWrap = await run.page.locator('.svg-source__tag').first().evaluate((e) => getComputedStyle(e).overflowWrap);
+      check(wrap === 'break-word' && tagWrap === 'anywhere',
+        `${tag}: the words are not broken in the middle (${wrap}), a long attribute value still wraps (${tagWrap})`);
       check(!run.errors.length && !(await run.page.evaluate(() => window.__v)).length, `${tag}: no errors, no policy violations`);
       await run.page.screenshot({ path: join(out, `${tag}.png`), fullPage: true });
+      await run.context.close();
+    }
+
+    // ---- The screenshots of the polished source view (ROADMAP Stage 10) ----
+    for (const [name, opts] of [['desktop', {}], ['phone', { phone: true }], ['dark', { dark: true }]]) {
+      const run = await open(browser, dir, opts);
+      await run.page.waitForSelector('main.results', { timeout: 600000 });
+      mkdirSync(polishOut, { recursive: true });
+      await run.page.screenshot({ path: join(polishOut, `source-${name}.png`), fullPage: true });
+      check(!run.errors.length && !(await run.page.evaluate(() => window.__v)).length, `polish ${name}: no errors, no policy violations`);
       await run.context.close();
     }
   }

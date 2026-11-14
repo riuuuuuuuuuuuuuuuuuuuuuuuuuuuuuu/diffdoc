@@ -349,8 +349,7 @@ It only runs if the user agrees, every time. Files are processed and deleted str
 **Alignment, wrong move at 35 MP (found 2026-10-25, not investigated).** A 7246 x 4830 sharpened photo against its 3623 x 2415 soft copy (the same content, canvas exactly halved) was given a move of scale 82% and shift 2003, 1609 (Image shifted, Image scaled and an Area changed reported). The same build at 36 and 40 MP gave no move. Scratch pair, not in the answer key.
 
 **Polish, SVG source view and the answer key's photographs (Stage 6 Part K2 and Part R).**
-- The SVG source view on a phone stays two narrow columns (old left, new right) and breaks words mid-word, because the code wraps anywhere (`overflow-wrap: anywhere`) in a column of about 180 px at 390 px. On a phone the source view could be one column, or the code could scroll sideways inside its column.
-- A self-closing element is shown without its "/>" (the source view writes `<rect id="background" ...>`, not `<rect id="background" .../>`), so a line does not look exactly as the file writes it.
+- **Done (2026-11-14, the SVG source view polish):** on a phone the source view is **one column, the old side above the new side**, so each side has the whole width; a word is never broken in the middle to fit (`overflow-wrap: break-word` for the words, `anywhere` for the attributes, so a long attribute value still wraps), and there is no sideways scroll. An element with nothing in it is written the short way, as `<rect id="background" .../>`.
 - The six Part R photographs are stored twice: once in `tools/answer-key/real/<id>/photo.jpg` and once as the pair's `old.jpg` in `answer-key/pairs/<id>/`, about 5 MB each time (5,174,921 bytes in all, so about 10 MB of the repository). The generator wipes `answer-key/pairs/` and rebuilds it, so the original has to live outside that folder; it reads it from `tools/answer-key/real/` and writes the pair's `old.jpg` from the same bytes.
 
 

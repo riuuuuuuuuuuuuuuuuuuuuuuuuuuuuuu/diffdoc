@@ -36,6 +36,12 @@ export interface SvgSourceLine {
   readonly name: string;
   /** The element's attributes, in the order the file writes them. */
   readonly attributes: readonly SvgSourceAttribute[];
+  /**
+   * The element has nothing in it (no children and no text of its own), so it is written
+   * the short way, as `<tag .../>` (ROADMAP Stage 10). Display only: the form is not a
+   * property of the element and is never compared.
+   */
+  readonly empty?: true;
   /** The element's own text, when it has any. */
   readonly text?: string;
   /** The words that changed, for a Text changed card. The old side shows the removed ones struck through, the new side the added ones highlighted. */

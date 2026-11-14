@@ -179,6 +179,8 @@ An SVG whose elements are in another order inside produces **source changes and 
 
 **The count comes from the source comparison.** One edit should read as one change: a fill changed from blue to red is one *Element changed*, not an Element changed plus an Area changed. The picture comparison is a **view** onto that edit — it draws the area boxes so the user can see where it landed, and those boxes are never added to the summary. When the two answers disagree, the picture view says so in plain words ("these look identical", or "3 areas look different"), which is exactly the reordered-source case above.
 
+**The source view on a phone** is **one column, the old side above the new side**, so each side has the whole width of the screen. A word is never broken in the middle to fit ("Vers ion" is never shown), while a long attribute value still wraps, and there is no sideways scroll. An element with nothing in it is written the short way, as `<rect id="background" .../>`. The form of an element is not a change: `<rect .../>` and `<rect ...></rect>` are the same element and give the same card.
+
 ### 3.10 Scanned pages
 
 Scanned pages use the same labels as everything else. Two extra markers are added to the change card:

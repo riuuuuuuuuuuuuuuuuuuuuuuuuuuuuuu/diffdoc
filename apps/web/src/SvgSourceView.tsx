@@ -5,7 +5,7 @@
 // highlighted in green on the new side. Yellow is never painted over the text. The attribute
 // that changed is marked on its own, so the rest of the element stays plain.
 
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { MESSAGES, type FileDetails, type SvgSourceLine, type SvgSourceView } from '@diffdoc/engine';
 import { FileIcon } from './icons.tsx';
 import { Words } from './words.tsx';
@@ -28,7 +28,7 @@ function Line({ line, side, current }: { line: SvgSourceLine; side: 'old' | 'new
     <span className="svg-source__tag">
       <span className="svg-source__name">{`<${line.name}`}</span>
       {line.attributes.map(attribute)}
-      <span className="svg-source__name">{'>'}</span>
+      <span className="svg-source__name">{line.empty ? '/>' : '>'}</span>
     </span>
   );
   const text = line.text === undefined ? null
@@ -41,7 +41,8 @@ function Line({ line, side, current }: { line: SvgSourceLine; side: 'old' | 'new
   const moved = line.otherPlace === undefined ? null
     : <span className="svg-source__moved">{side === 'old' ? MESSAGES.svgMovedTo(line.otherPlace) : MESSAGES.svgMovedFrom(line.otherPlace)}</span>;
   return (
-    <div className={`svg-source__line${isCurrent ? ' svg-source__line--current' : ''}`} style={{ paddingLeft: `${line.depth * 14}px` }}>
+    <div className={`svg-source__line${isCurrent ? ' svg-source__line--current' : ''}`}
+      style={{ '--svg-indent': `${line.depth * 14}px` } as CSSProperties}>
       {moved}
       <span className="svg-source__code">{body}</span>
     </div>

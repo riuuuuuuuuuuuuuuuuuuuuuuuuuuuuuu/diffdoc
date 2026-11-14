@@ -776,12 +776,26 @@ kbd {
 .svg-source { display: flex; flex-direction: column; text-align: left; }
 .svg-source__row { border-bottom: 1px solid var(--border); }
 .svg-source__row:last-child { border-bottom: none; }
-.svg-source__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 3px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem; line-height: 1.5; }
-.svg-source__code { overflow-wrap: anywhere; }
+.svg-source__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 3px 0; padding-left: var(--svg-indent, 0px); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem; line-height: 1.5; }
+/* The words are never broken in the middle; a long attribute value still wraps. */
+.svg-source__code { overflow-wrap: break-word; }
+.svg-source__tag { overflow-wrap: anywhere; }
 .svg-source__name { color: var(--primary); }
 .svg-source__text { color: var(--text); }
 .svg-source__moved { color: var(--muted); font-size: 0.75rem; font-family: inherit; }
 .svg-source__line--current { box-shadow: inset 0 0 0 2px var(--primary); background: var(--blue-bg); }
+
+/*
+ * The source view on a phone (ROADMAP Stage 10): the two sides stack, the old one above the
+ * new one, so each side gets the whole width and no word is broken to fit a narrow column.
+ */
+@media (max-width: 480px) {
+  .svg-source .sbs__row { grid-template-columns: minmax(0, 1fr); }
+  .svg-source .sbs__cell { border-right: none; }
+  .svg-source .sbs__cell + .sbs__cell { border-top: 1px solid var(--border); }
+  .svg-source .sbs__heads .pane-head:first-child { border-right: none; border-bottom: 1px solid var(--border); }
+  .svg-source__line { padding-left: min(var(--svg-indent, 0px), 28px); }
+}
 
 /* The picture views of an SVG: the plain-words line above the picture, the area that is picked below it. */
 .svg-picture { display: flex; flex-direction: column; }

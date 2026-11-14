@@ -4,6 +4,7 @@
 //
 // The results are the real engine's, made from tiny in-memory SVG files. The drawing needs
 // a canvas, which jsdom has not, so the drawing is stood in for here.
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MESSAGES, compareFiles, type AreaCard, type Raster } from '@diffdoc/engine';
@@ -199,5 +200,57 @@ describe('the picture views (SVG-3)', () => {
     // The drawing is stood in for, so it works here; the message is the engine's.
     expect(MESSAGES.svgNotDrawn).toBe("This picture couldn't be drawn.");
     expect(container.querySelector('.changes__list')).toBeTruthy();
+  });
+});
+
+describe('the source view on a phone, and the self-closing form (ROADMAP Stage 10)', () => {
+  it('an element with nothing in it is shown with its "/>"', async () => {
+    const { container } = show(await pair('<rect id="badge" x="40" y="40" width="120" height="80"/>', '<rect id="badge" x="40" y="40" width="120" height="81"/>'));
+    const code = Array.from(container.querySelectorAll('.svg-source__code')).map((c) => c.textContent ?? '');
+    expect(code.some((t) => t.includes('<rect id="badge" x="40" y="40" width="120" height="80"/>'))).toBe(true);
+    expect(code.some((t) => t.includes('<rect id="badge" x="40" y="40" width="120" height="81"/>'))).toBe(true);
+    expect(code.some((t) => t.includes('height="80">'))).toBe(false);
+  });
+
+  it('an element with children in it is shown without a "/>"', async () => {
+    const { container } = show(await pair('<g id="a"><rect id="b" x="1"/></g>', '<g id="a"><rect id="b" x="2"/></g>'));
+    const code = Array.from(container.querySelectorAll('.svg-source__code')).map((c) => c.textContent ?? '');
+    expect(code.some((t) => t.includes('<g id="a">'))).toBe(true);
+    expect(code.some((t) => t.includes('<rect id="b" x="1"/>'))).toBe(true);
+  });
+
+  it('the form of an element is not a change: the same drawing written both ways gives no card', async () => {
+    const shown = await pair('<rect id="badge" x="40" y="40" width="120" height="80"/>', '<rect id="badge" x="40" y="40" width="120" height="80"></rect>');
+    expect(shown.changes.length).toBe(0);
+  });
+
+  it('on a phone the two sides stack, the old one above the new one, and the words are never broken (styles)', () => {
+    const css = readFileSync('src/styles.css', 'utf8');
+    // The two sides of a row are one column on a phone, and the line between them is a border.
+    expect(css).toMatch(/@media \(max-width: 480px\)\s*\{[^@]*\.svg-source \.sbs__row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(css).toMatch(/\.svg-source \.sbs__cell \+ \.sbs__cell\s*\{[^}]*border-top/);
+    // The words are not broken in the middle; a long attribute value still wraps.
+    expect(css).toMatch(/\.svg-source__code\s*\{[^}]*overflow-wrap:\s*break-word/);
+    expect(css).toMatch(/\.svg-source__tag\s*\{[^}]*overflow-wrap:\s*anywhere/);
+    expect(css).not.toMatch(/\.svg-source__code\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  });
+
+  it('the old side is before the new side in the row, so a stacked phone shows the old one first', async () => {
+    const { container } = show(await pair(BADGE, BADGE_RED));
+    // The row of the changed element.
+    const row = Array.from(container.querySelectorAll('.svg-source__row'))
+      .find((r) => r.textContent?.includes('fill='))!;
+    const cells = Array.from(row.querySelectorAll('.sbs__cell'));
+    expect(cells.length).toBe(2);
+    expect(cells[0]!.querySelector('.svg-source__code')?.textContent).toContain('fill="#1e6fd9"');
+    expect(cells[1]!.querySelector('.svg-source__code')?.textContent).toContain('fill="#d93a1e"');
+  });
+
+  it('the indentation is a CSS variable, so a phone can keep it small', async () => {
+    const { container } = show(await pair(BADGE, BADGE_RED));
+    const line = container.querySelector('.svg-source__line')!;
+    expect(line.getAttribute('style')).toContain('--svg-indent');
+    const css = readFileSync('src/styles.css', 'utf8');
+    expect(css).toMatch(/\.svg-source__line\s*\{[^}]*padding-left:\s*var\(--svg-indent/);
   });
 });
