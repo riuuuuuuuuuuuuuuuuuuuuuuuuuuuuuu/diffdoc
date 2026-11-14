@@ -1,0 +1,77 @@
+{
+  "id": "docx-20-repeated-swap",
+  "category": "Word",
+  "specRow": "Repeated swap",
+  "tests": "Repeated-replacement group",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 3448
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3448
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Under \"Quarterly report\"",
+      "oldValue": "The Q4 results are ahead of plan.",
+      "newValue": "The Q1 results are ahead of plan.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Table row changed",
+      "contentType": "Table",
+      "location": "Table 1, row 2",
+      "oldValue": "Q4 | 1,400",
+      "newValue": "Q1 | 1,400",
+      "cells": [
+        {
+          "column": 1,
+          "header": "Quarter",
+          "oldValue": "Q4",
+          "newValue": "Q1"
+        }
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Header changed",
+      "contentType": "Text",
+      "location": "Header",
+      "oldValue": "Acme Corp | Q4 report",
+      "newValue": "Acme Corp | Q1 report",
+      "group": "Q4 to Q1"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 3,
+    "added": 0,
+    "removed": 0,
+    "modified": 3
+  },
+  "notes": [
+    "\"Q4\" became \"Q1\" in three places: the body paragraph, the first cell of a table row and the header. Nothing else changed. The Text changed, Table row changed and Header changed cards share one group (Stage 8 plan decision 2: every text-bearing card).",
+    "No page breaks, so the heading form and plain \"Header\" are used (SPEC section 5).",
+    "Scored in Stage 8 Part C."
+  ],
+  "decisions": [
+    "Stage 8 plan decision 2"
+  ]
+}

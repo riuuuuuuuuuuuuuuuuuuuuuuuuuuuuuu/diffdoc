@@ -1,0 +1,52 @@
+{
+  "id": "text-12-capitals-and-real-edit",
+  "category": "Text and Markdown",
+  "specRow": "Capitals noise and one real edit",
+  "tests": "Ignore capitals",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 445
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 447
+    }
+  },
+  "options": {
+    "ignoreCapitals": true
+  },
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 9",
+      "oldValue": "Slides go to the shared folder by Friday.",
+      "newValue": "Slides go to the shared folder by Thursday.",
+      "wordsRemoved": [
+        "Friday"
+      ],
+      "wordsAdded": [
+        "Thursday"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Nine of the ten lines differ only in capital letters (all capitals, all small letters, or each word capitalised). Line 9 has one real change and no capitals noise: \"Friday\" became \"Thursday\".",
+    "Scored with the ignore-capitals switch on, in Stage 8 Part C: the real change must still be found."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 8 plan decisions 5, 7"
+  ]
+}

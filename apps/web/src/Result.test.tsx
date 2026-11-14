@@ -3,9 +3,12 @@
 // in-memory files. PDF and Word results are the real TXT result with the file
 // details and notices of that format put on top (typed), because reading a real
 // PDF or Word file here would be heavy and the screen only shows what it is given.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MESSAGES, SENSITIVITY, compareFiles, formatSize, type ChangeCard, type FileDetails, type Raster } from '@diffdoc/engine';
+import { useDecoder } from '../../../packages/engine/src/readers/raster/browser.ts';
+import { sharpDecoder } from '../../../packages/engine/src/readers/raster/sharp-decoder.node.ts';
 import { Result, type PictureSources, type Shown } from './Result.tsx';
 
 // comparer.ts starts the comparison worker, which has no place in a DOM test.
@@ -804,6 +807,43 @@ describe('the image sensitivity slider (IMG-7, Stage 5 Part E)', () => {
     same.unmount();
     render(<Result shown={areaResult()} onBack={() => {}} />);
     expect(screen.queryByRole('slider')).toBeNull();
+  });
+
+  it('keeps focus while the real img-04 goes from no card to many and back (Stage 8 Part B, decision 11)', async () => {
+    // The real answer-key pair, compared by the real engine; sharp decodes the JPEGs, as in `npm run eval`.
+    useDecoder(sharpDecoder);
+    const dir = '../../answer-key/pairs/img-04-resaved-jpg/';
+    let regroupAt: ((cutoff: number) => Shown) | undefined;
+    const out = await compareFiles({ name: 'old.jpg', bytes: readFileSync(`${dir}old.jpg`) }, { name: 'new.jpg', bytes: readFileSync(`${dir}new.jpg`) },
+      {}, { onRegroup: (r) => { regroupAt = r as (cutoff: number) => Shown; } });
+    if (out.kind !== 'result' || !regroupAt) throw new Error('img-04 did not compare');
+    const at = regroupAt;
+    const { container } = render(<Result shown={out} onBack={() => {}} regroup={async (cutoff) => at(cutoff)} />);
+    const slider = screen.getByRole('slider', { name: 'Sensitivity' }) as HTMLInputElement;
+    const cards = () => container.querySelectorAll('.changes__list [data-change]').length;
+    const summary = () => container.querySelector('.summary')?.textContent;
+    // The counts img-04 really gives (measured 2026-11-14): none at the default (position 84), 29 at High (100),
+    // 39 at position 98, and none again at the default.
+    expect(slider.value).toBe('84');
+    expect(cards()).toBe(0);
+    expect(screen.getByText(MESSAGES.noDifferences)).toBeTruthy();
+    slider.focus();
+    const steps: [string, number, string | undefined][] = [
+      ['100', 29, '29 changes detected · 3 added · 0 removed · 26 modified'],
+      ['98', 39, undefined],
+      ['84', 0, undefined],
+      ['100', 29, undefined],
+      ['84', 0, undefined],
+    ];
+    for (const [value, count, line] of steps) {
+      fireEvent.change(slider, { target: { value } });
+      await waitFor(() => expect(cards()).toBe(count));
+      if (line) expect(summary()).toBe(line);
+      if (count === 0) expect(summary()).toBeUndefined();
+      // The same element, never drawn again, and it still has focus.
+      expect(screen.getByRole('slider', { name: 'Sensitivity' })).toBe(slider);
+      expect(document.activeElement).toBe(slider);
+    }
   });
 });
 

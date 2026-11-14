@@ -1,0 +1,36 @@
+{
+  "id": "docx-21-formatting-only",
+  "category": "Word",
+  "specRow": "Formatting only",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 2895
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 2947
+    }
+  },
+  "options": {
+    "ignoreFormatting": true
+  },
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "Only run formatting differs: one word's font becomes Arial, one word's size becomes 14 pt and one word's colour becomes #1E6FD9. Without the switch these are three Formatting changed cards (font, size, colour; SPEC decisions 37 and 53).",
+    "Scored with the new ignore-formatting switch on (Stage 8 plan decision 5), in Stage 8 Part C."
+  ],
+  "decisions": [
+    "Stage 8 plan decision 5"
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "id": "text-13-punctuation-between-digits",
+  "category": "Text and Markdown",
+  "specRow": "Punctuation between digits",
+  "tests": "Ignore punctuation",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 212
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 209
+    }
+  },
+  "options": {
+    "ignorePunctuation": true
+  },
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 1",
+      "oldValue": "The rate rose to 1.5 per cent last year.",
+      "newValue": "The rate rose to 15 per cent last year.",
+      "wordsRemoved": [
+        "1",
+        ".",
+        "5"
+      ],
+      "wordsAdded": [
+        "15"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 5",
+      "oldValue": "The hall seats 1,000 people on the ground floor.",
+      "newValue": "The hall seats 1000 people on the ground floor.",
+      "wordsRemoved": [
+        "1",
+        ",",
+        "000"
+      ],
+      "wordsAdded": [
+        "1000"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
+  "notes": [
+    "\"1.5\" became \"15\" and \"1,000\" became \"1000\": a dot or a comma between two digits changes the number, so both are changes even with the ignore-punctuation switch on (Stage 8 plan decision 6). The other three lines differ only in plain punctuation and are not reported with the switch on.",
+    "Words and single punctuation marks are listed one by one, as the change card shows them (SPEC 3.1).",
+    "Scored with the ignore-punctuation switch on, in Stage 8 Part C."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 8 plan decision 6"
+  ]
+}

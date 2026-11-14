@@ -1,9 +1,9 @@
 {
-  "specSection": "SPEC.md section 10 (79 of the 119 pairs); the other 40 are in no section 10 row",
-  "pairCount": 119,
+  "specSection": "SPEC.md section 10 (79 of the 131 pairs); the other 52 are in no section 10 row",
+  "pairCount": 131,
   "kinds": {
-    "find-it": 83,
-    "leave-alone": 22,
+    "find-it": 92,
+    "leave-alone": 25,
     "safety": 14
   },
   "pairs": [
@@ -1196,6 +1196,126 @@
       "new": "pairs/pdf-28-too-many-scanned-pages/new.pdf",
       "expected": "pairs/pdf-28-too-many-scanned-pages/expected.json",
       "changeCount": 0
+    },
+    {
+      "id": "text-07-hundred-changes",
+      "category": "Text and Markdown",
+      "specRow": "Hundred changes",
+      "kind": "find-it",
+      "old": "pairs/text-07-hundred-changes/old.txt",
+      "new": "pairs/text-07-hundred-changes/new.txt",
+      "expected": "pairs/text-07-hundred-changes/expected.json",
+      "changeCount": 100
+    },
+    {
+      "id": "text-08-repeated-swap",
+      "category": "Text and Markdown",
+      "specRow": "Repeated swap",
+      "kind": "find-it",
+      "old": "pairs/text-08-repeated-swap/old.txt",
+      "new": "pairs/text-08-repeated-swap/new.txt",
+      "expected": "pairs/text-08-repeated-swap/expected.json",
+      "changeCount": 12
+    },
+    {
+      "id": "text-11-lookalike-swaps",
+      "category": "Text and Markdown",
+      "specRow": "Look-alike swaps",
+      "kind": "find-it",
+      "old": "pairs/text-11-lookalike-swaps/old.txt",
+      "new": "pairs/text-11-lookalike-swaps/new.txt",
+      "expected": "pairs/text-11-lookalike-swaps/expected.json",
+      "changeCount": 6
+    },
+    {
+      "id": "text-09-punctuation-only",
+      "category": "Text and Markdown",
+      "specRow": "Punctuation only",
+      "kind": "leave-alone",
+      "old": "pairs/text-09-punctuation-only/old.txt",
+      "new": "pairs/text-09-punctuation-only/new.txt",
+      "expected": "pairs/text-09-punctuation-only/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "text-10-spacing-and-real-edit",
+      "category": "Text and Markdown",
+      "specRow": "Spacing noise and one real edit",
+      "kind": "find-it",
+      "old": "pairs/text-10-spacing-and-real-edit/old.txt",
+      "new": "pairs/text-10-spacing-and-real-edit/new.txt",
+      "expected": "pairs/text-10-spacing-and-real-edit/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "text-12-capitals-and-real-edit",
+      "category": "Text and Markdown",
+      "specRow": "Capitals noise and one real edit",
+      "kind": "find-it",
+      "old": "pairs/text-12-capitals-and-real-edit/old.txt",
+      "new": "pairs/text-12-capitals-and-real-edit/new.txt",
+      "expected": "pairs/text-12-capitals-and-real-edit/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "text-13-punctuation-between-digits",
+      "category": "Text and Markdown",
+      "specRow": "Punctuation between digits",
+      "kind": "find-it",
+      "old": "pairs/text-13-punctuation-between-digits/old.txt",
+      "new": "pairs/text-13-punctuation-between-digits/new.txt",
+      "expected": "pairs/text-13-punctuation-between-digits/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "md-04-formatting-only",
+      "category": "Text and Markdown",
+      "specRow": "Formatting only",
+      "kind": "leave-alone",
+      "old": "pairs/md-04-formatting-only/old.md",
+      "new": "pairs/md-04-formatting-only/new.md",
+      "expected": "pairs/md-04-formatting-only/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "docx-20-repeated-swap",
+      "category": "Word",
+      "specRow": "Repeated swap",
+      "kind": "find-it",
+      "old": "pairs/docx-20-repeated-swap/old.docx",
+      "new": "pairs/docx-20-repeated-swap/new.docx",
+      "expected": "pairs/docx-20-repeated-swap/expected.json",
+      "changeCount": 3
+    },
+    {
+      "id": "docx-21-formatting-only",
+      "category": "Word",
+      "specRow": "Formatting only",
+      "kind": "leave-alone",
+      "old": "pairs/docx-21-formatting-only/old.docx",
+      "new": "pairs/docx-21-formatting-only/new.docx",
+      "expected": "pairs/docx-21-formatting-only/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "pdf-33-repeated-swap",
+      "category": "PDF",
+      "specRow": "Repeated swap",
+      "kind": "find-it",
+      "old": "pairs/pdf-33-repeated-swap/old.pdf",
+      "new": "pairs/pdf-33-repeated-swap/new.pdf",
+      "expected": "pairs/pdf-33-repeated-swap/expected.json",
+      "changeCount": 3
+    },
+    {
+      "id": "img-35-noise-and-small-edit",
+      "category": "Images",
+      "specRow": "Noise everywhere and one small edit",
+      "kind": "find-it",
+      "old": "pairs/img-35-noise-and-small-edit/old.jpg",
+      "new": "pairs/img-35-noise-and-small-edit/new.jpg",
+      "expected": "pairs/img-35-noise-and-small-edit/expected.json",
+      "changeCount": 1
     }
   ]
 }

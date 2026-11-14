@@ -1,0 +1,52 @@
+{
+  "id": "text-10-spacing-and-real-edit",
+  "category": "Text and Markdown",
+  "specRow": "Spacing noise and one real edit",
+  "tests": "Ignore spacing",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 445
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 473
+    }
+  },
+  "options": {
+    "ignoreSpacing": true
+  },
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 9",
+      "oldValue": "Slides go to the shared folder by Friday.",
+      "newValue": "Slides go to the shared folder by Thursday.",
+      "wordsRemoved": [
+        "Friday"
+      ],
+      "wordsAdded": [
+        "Thursday"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Nine of the ten lines differ only in spacing (double spaces, a tab, spaces at the start or end of the line); no blank line is added or removed, so every line keeps its number. Line 9 has one real change and no spacing noise: \"Friday\" became \"Thursday\".",
+    "Scored with the ignore-spacing switch on, in Stage 8 Part C: the real change must still be found."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 8 plan decisions 5, 7"
+  ]
+}

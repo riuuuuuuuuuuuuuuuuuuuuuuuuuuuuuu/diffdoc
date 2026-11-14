@@ -112,3 +112,36 @@ test('(e) Image shifted, scaled and rotated: dx, dy, percent, degrees and direct
   const r = score(exp, { kind: 'result', changes: wrong, notices: [] });
   assert.deepEqual([r.missed, r.falseAlarms], [3, 3]);
 });
+
+test('(g) the optional group field (Stage 8 Part B): cards of one name must be one group, and nothing else', async () => {
+  // text-08 and text-11 are real pairs of the answer key; the engine does not group swaps yet
+  // (Stage 8 Part C), so the groups are put on in-memory copies of its cards here.
+  const { exp, outcome } = await run('text-08-repeated-swap');
+  const withGroup = (changes, id) => changes.map((c) => ({ ...c, group: id }));
+  assert.deepEqual(score(exp, { ...outcome, changes: withGroup(outcome.changes, 'g1') }), { missed: 0, falseAlarms: 0, notes: [] });
+  // No group at all: one miss, and no false alarm (the cards themselves are right).
+  const none = score(exp, outcome);
+  assert.deepEqual([none.missed, none.falseAlarms], [1, 0]);
+  assert.ok(none.notes.some((n) => n.startsWith('GROUP "Q4 to Q1"')));
+  // One card left out of the group.
+  const split = withGroup(outcome.changes, 'g1').map((c, k) => (k === 0 ? { ...c, group: 'g2' } : c));
+  assert.equal(score(exp, { ...outcome, changes: split }).missed, 1);
+  // The group holds a card that is not one of the twelve.
+  const extra = { type: 'Added', label: 'Paragraph added', contentType: 'Text', significance: 'Major', location: { kind: 'line', line: 99 }, newValue: 'x', group: 'g1' };
+  const more = score(exp, { ...outcome, changes: [...withGroup(outcome.changes, 'g1'), extra] });
+  assert.ok(more.notes.some((n) => n.includes('the group holds 13 cards, want 12')));
+  // A pair with no group field is scored exactly as before, whatever groups the engine gives.
+  const plain = { ...exp, changes: exp.changes.map(({ group, ...c }) => c) };
+  assert.deepEqual(score(plain, outcome), { missed: 0, falseAlarms: 0, notes: [] });
+  assert.deepEqual(score(plain, { ...outcome, changes: withGroup(outcome.changes, 'g1') }), { missed: 0, falseAlarms: 0, notes: [] });
+});
+
+test('(g) text-11: only the exact swaps share the group; a look-alike in it is a miss', async () => {
+  const { exp, outcome } = await run('text-11-lookalike-swaps');
+  const exact = new Set(exp.changes.flatMap((c) => (c.group ? [c.location] : [])));
+  const right = outcome.changes.map((c) => (exact.has(`Line ${c.location.line}`) ? { ...c, group: 'g1' } : c));
+  assert.equal(right.filter((c) => c.group).length, 4);
+  assert.deepEqual(score(exp, { ...outcome, changes: right }), { missed: 0, falseAlarms: 0, notes: [] });
+  const all = score(exp, { ...outcome, changes: outcome.changes.map((c) => ({ ...c, group: 'g1' })) });
+  assert.equal(all.missed, 3); // the two look-alikes are in a group, and the group holds 6 cards, not 4
+});

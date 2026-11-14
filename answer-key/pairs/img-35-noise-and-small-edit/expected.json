@@ -1,0 +1,49 @@
+{
+  "id": "img-35-noise-and-small-edit",
+  "category": "Images",
+  "specRow": "Noise everywhere and one small edit",
+  "tests": "Ignore tiny pixel noise",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 896464
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 480924
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · bottom centre",
+      "box": {
+        "x": 1255,
+        "y": 965,
+        "w": 22,
+        "h": 84
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "old.jpg is the real boathouse photo of img-32 (Boathouse on a mountain lake, Unsplash, CC0), copied from tools/answer-key/real/img-32-real-landscape/ unchanged. new.jpg is the same picture with one small edit, then decoded and saved again by Pillow at quality 85, so JPEG noise is everywhere (img-32 shows that noise alone gives no card at the default).",
+    "The edit: the red shutter on the right of the boathouse's right window is painted light blue (each red pixel of it becomes light blue scaled by its own brightness, so it keeps its grain). The shutter and the wood around it are not plain, so under the plain-region rule of SPEC 3.8 (decision 117) the area reads as Area changed.",
+    "Scored at the default sensitivity (options {}), in Stage 8 Part C (Stage 8 plan decision 8)."
+  ],
+  "decisions": [
+    "Stage 5 decision 117",
+    "Stage 8 plan decision 8"
+  ]
+}

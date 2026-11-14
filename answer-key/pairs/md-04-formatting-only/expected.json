@@ -1,0 +1,37 @@
+{
+  "id": "md-04-formatting-only",
+  "category": "Text and Markdown",
+  "specRow": "Formatting only",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.md",
+      "bytes": 187
+    },
+    "new": {
+      "name": "new.md",
+      "bytes": 189
+    }
+  },
+  "options": {
+    "ignoreFormatting": true
+  },
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "Only bold and italic differ: bold becomes italic and italic becomes bold in two places, italic is added to one word, bold is taken off one list item and added to another. The wording, the headings and the list are the same.",
+    "Scored with the new ignore-formatting switch on (Stage 8 plan decision 5), in Stage 8 Part C."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 8 plan decision 5"
+  ]
+}

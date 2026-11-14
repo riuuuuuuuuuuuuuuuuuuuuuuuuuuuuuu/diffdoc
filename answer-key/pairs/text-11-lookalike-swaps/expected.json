@@ -1,0 +1,124 @@
+{
+  "id": "text-11-lookalike-swaps",
+  "category": "Text and Markdown",
+  "specRow": "Look-alike swaps",
+  "tests": "Repeated-replacement group",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 467
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 467
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 1",
+      "oldValue": "The Q4 plan for rent is ready.",
+      "newValue": "The Q1 plan for rent is ready.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 5",
+      "oldValue": "The q4 plan for repairs is ready.",
+      "newValue": "The Q1 plan for repairs is ready.",
+      "wordsRemoved": [
+        "q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 9",
+      "oldValue": "The Q4 plan for travel is ready.",
+      "newValue": "The Q1 plan for travel is ready.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 13",
+      "oldValue": "The Q4 plan for shipping is ready.",
+      "newValue": "The Q2 plan for shipping is ready.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q2"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 17",
+      "oldValue": "The Q4 plan for energy is ready.",
+      "newValue": "The Q1 plan for energy is ready.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 21",
+      "oldValue": "The Q4 plan for training is ready.",
+      "newValue": "The Q1 plan for training is ready.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 6,
+    "added": 0,
+    "removed": 0,
+    "modified": 6
+  },
+  "notes": [
+    "\"Q4\" became \"Q1\" in four places, which share one group. One \"q4\" became \"Q1\" and one \"Q4\" became \"Q2\": neither is the same swap (exact and case-sensitive, Stage 8 plan decision 2), and each happens once, so neither is in a group.",
+    "Scored in Stage 8 Part C."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 8 plan decision 2"
+  ]
+}

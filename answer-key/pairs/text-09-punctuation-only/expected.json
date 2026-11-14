@@ -1,0 +1,37 @@
+{
+  "id": "text-09-punctuation-only",
+  "category": "Text and Markdown",
+  "specRow": "Punctuation only",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 209
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 205
+    }
+  },
+  "options": {
+    "ignorePunctuation": true
+  },
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "Only punctuation marks differ: commas, full stops, a semicolon and an exclamation mark are added, removed or replaced. No mark sits between two digits and no spacing changes.",
+    "Scored with the ignore-punctuation switch on, in Stage 8 Part C."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 8 plan decisions 5, 6"
+  ]
+}

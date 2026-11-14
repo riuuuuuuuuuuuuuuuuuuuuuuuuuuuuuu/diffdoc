@@ -1,0 +1,80 @@
+{
+  "id": "pdf-33-repeated-swap",
+  "category": "PDF",
+  "specRow": "Repeated swap",
+  "tests": "Repeated-replacement group",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 2725
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 2725
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 1",
+      "oldValue": "The Q4 budget for the harbour works was agreed by the council.",
+      "newValue": "The Q1 budget for the harbour works was agreed by the council.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 2",
+      "oldValue": "The Q4 inspection of the bridge found no new cracks.",
+      "newValue": "The Q1 inspection of the bridge found no new cracks.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Page 3",
+      "oldValue": "The Q4 report goes to the board with the other papers.",
+      "newValue": "The Q1 report goes to the board with the other papers.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 3,
+    "added": 0,
+    "removed": 0,
+    "modified": 3
+  },
+  "notes": [
+    "A normal text PDF of three pages. \"Q4\" became \"Q1\" once on each page, in the first paragraph, and nothing else changed (the digits have the same width, so no line moves). The three cards share one group.",
+    "Scored in Stage 8 Part C."
+  ],
+  "decisions": [
+    "Stage 8 plan decision 2"
+  ]
+}

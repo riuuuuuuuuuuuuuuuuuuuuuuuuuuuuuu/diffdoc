@@ -310,10 +310,18 @@ def xml_escape(s):
 def w_run(text, props=None):
     props = props or {}
     rpr = ""
+    # Schema order: rFonts, b, i, color, sz. The pairs before Stage 8 use only bold and colour,
+    # so their bytes do not change.
+    if props.get("font"):
+        rpr += f'<w:rFonts w:ascii="{props["font"]}" w:hAnsi="{props["font"]}"/>'
     if props.get("bold"):
         rpr += "<w:b/>"
+    if props.get("italic"):
+        rpr += "<w:i/>"
     if props.get("color"):
         rpr += f'<w:color w:val="{props["color"]}"/>'
+    if props.get("size"):
+        rpr += f'<w:sz w:val="{props["size"]}"/>'
     rpr = f"<w:rPr>{rpr}</w:rPr>" if rpr else ""
     return f'<w:r>{rpr}<w:t xml:space="preserve">{xml_escape(text)}</w:t></w:r>'
 
@@ -3007,6 +3015,461 @@ def gen_pdf_scans_limit():
          decisions=["Stage 7 decision 5"])
 
 
+# --------------------------------------------------------------------------
+# Stage 8 (docs/STAGE8_PLAN.md section 5): the twelve pairs of the results stage.
+# Every expected.json here is written from the edit made below, never from what
+# the engine gives. They wait in FOR_LATER (scripts/eval.mjs) until Part C.
+# --------------------------------------------------------------------------
+
+SWAP_GROUP = "Q4 to Q1"
+
+
+def lis_count(seq):
+    """Length of the longest increasing run of `seq` and how many such runs there are."""
+    best, ways = [], []
+    for i, v in enumerate(seq):
+        b, w = 1, 1
+        for j in range(i):
+            if seq[j] < v:
+                if best[j] + 1 > b:
+                    b, w = best[j] + 1, ways[j]
+                elif best[j] + 1 == b:
+                    w += ways[j]
+        best.append(b)
+        ways.append(w)
+    top = max(best)
+    return top, sum(w for b, w in zip(best, ways) if b == top)
+
+
+def hundred_changes():
+    """text-07: 100 real changes in a TXT file of 260 paragraphs.
+
+    40 Text changed (one word swapped), 20 Paragraph removed, 20 Paragraph added,
+    20 Paragraph moved. Every changed, removed and moved paragraph sits at an old
+    index divisible by 3, so between any two of them there are two untouched
+    paragraphs; every added or moved-in paragraph goes between two untouched ones.
+    """
+    rng = random.Random(807)
+    adjs = ["amber", "ancient", "bright", "brisk", "calm", "careful", "clever", "crowded", "damp", "distant",
+            "early", "eager", "faint", "fresh", "gentle", "golden", "hollow", "humble", "large", "late",
+            "lively", "lonely", "narrow", "noisy", "patient", "plain", "proud", "quiet", "rapid", "rough",
+            "rustic", "silver", "simple", "sleepy", "slender", "smooth", "steady", "sturdy", "sunny", "tidy"]
+    swaps = ["cobalt", "crimson", "dusty", "frosty", "glossy", "hazy", "ivory", "jolly", "keen", "lucky",
+             "misty", "nimble", "olive", "polished", "rosy", "scarlet", "snowy", "spotted", "teal", "velvet",
+             "wise", "woolly", "zesty", "bold", "breezy", "chilly", "cosy", "dainty", "dreamy", "fancy",
+             "fluffy", "grand", "happy", "icy", "merry", "mossy", "pale", "royal", "shiny", "witty"]
+    nouns = ["barge", "bakery", "bridge", "cabin", "canal", "castle", "chapel", "cottage", "dairy", "ferry",
+             "garden", "harbour", "kiosk", "library", "lighthouse", "market", "meadow", "mill", "museum", "orchard",
+             "pier", "quarry", "school", "station", "stable", "theatre", "tower", "tram", "vineyard", "workshop"]
+    verbs = ["opens", "closes", "welcomes visitors", "gets new paint", "needs repairs", "hosts a fair",
+             "sells tickets", "lends tools", "plants trees", "rings a bell"]
+    times = ["on Monday", "on Tuesday", "every spring", "after lunch", "before dawn", "in the autumn",
+             "at noon", "each weekend", "in late summer", "on the first of May", "twice a year", "at dusk"]
+    places = ["near the river", "by the old road", "in the north quarter", "beside the park", "on the hill",
+              "behind the square", "at the harbour wall", "across the valley", "next to the school",
+              "under the cliffs"]
+    used, sentences, adj_of = set(), [], []
+
+    def sentence(pool=adjs):
+        while True:
+            adj = rng.choice(pool)
+            s = f"The {adj} {rng.choice(nouns)} {rng.choice(places)} {rng.choice(verbs)} {rng.choice(times)}."
+            if s not in used:
+                used.add(s)
+                return s, adj
+
+    n_old = 260
+    for _ in range(n_old):
+        s, a = sentence()
+        sentences.append(s)
+        adj_of.append(a)
+    # Changed, removed and moved paragraphs: old indices 3, 6, ..., 240 in the cycle C R C M.
+    specials = list(range(3, 243, 3))
+    assert len(specials) == 80
+    kinds = {p: "CRCM"[k % 4] for k, p in enumerate(specials)}
+    changed = [p for p in specials if kinds[p] == "C"]
+    removed = [p for p in specials if kinds[p] == "R"]
+    moved = [p for p in specials if kinds[p] == "M"]
+    assert (len(changed), len(removed), len(moved)) == (40, 20, 20)
+    # Insert points: after old index 3k + 1, so between 3k + 1 and 3k + 2, both untouched.
+    add_after = [3 * k + 1 for k in range(2, 86, 4)][:20]
+    move_to = {}
+    taken = set(add_after)
+    for p in moved:
+        target = p + 120 if p < 130 else p - 120
+        k = (target - 1) // 3
+        while 3 * k + 1 in taken:
+            k += 1
+        move_to[p] = 3 * k + 1
+        taken.add(3 * k + 1)
+    assert len(taken) == 40 and all(a % 3 == 1 and a + 1 < n_old for a in taken)
+    swap_words = rng.sample(swaps, 40)
+    new_text = {p: sentences[p].replace(f"The {adj_of[p]} ", f"The {w} ", 1) for p, w in zip(changed, swap_words)}
+    # An added paragraph shares no word with any old paragraph, so it can only be an added one
+    # (never a removed paragraph moved and edited).
+    animals = ["badger", "beaver", "falcon", "fox", "hedgehog", "heron", "otter", "owl", "rabbit", "robin",
+               "salmon", "squirrel", "swan", "toad", "weasel", "wren", "lynx", "mole", "newt", "stoat"]
+    shades = ["Grey", "Brown", "Spotted", "Striped", "Young", "Aged", "Small", "Shy", "Tame", "Wild"]
+    acts = ["sleeps", "hunts", "hides", "sings", "waits", "nests", "swims", "rests", "feeds", "roams"]
+    spots = ["among reeds", "inside hedges", "along streams", "beneath oak roots", "within tall grass",
+             "amid ferns", "around ponds", "upon mossy logs", "past midnight", "during storms"]
+    added = [f"{shades[k % 10]} {animals[k]} {acts[(k * 3) % 10]} {spots[(k * 7) % 10]}." for k in range(20)]
+    old_words = {w.strip(".").lower() for s in sentences for w in s.split()}
+    assert not {w.strip(".").lower() for s in added for w in s.split()} & old_words
+    # The new file, built from the old order.
+    new = []
+    for i in range(n_old):
+        if kinds.get(i) not in ("R", "M"):
+            new.append(("old", i))
+        if i in add_after:
+            new.append(("add", add_after.index(i)))
+        for p, a in move_to.items():
+            if a == i:
+                new.append(("old", p))
+    old_paras = sentences
+    new_paras = [new_text.get(i, old_paras[i]) if kind == "old" else added[i] for kind, i in new]
+    assert len(set(new_paras)) == len(new_paras) and not set(added) & set(old_paras)
+    assert not set(new_text.values()) & set(old_paras)
+    # Each move is a real move: the paragraphs both files keep, in new order, give one and only one
+    # longest run in old order, and it leaves out exactly the 20 moved paragraphs.
+    kept = [i for kind, i in new if kind == "old"]
+    top, ways = lis_count(kept)
+    assert (top, ways) == (len(kept) - 20, 1), (top, ways)
+    pos = {i: k for k, (kind, i) in enumerate(new) if kind == "old"}
+    for p in moved:
+        assert abs(pos[p] - p) >= 100, p
+    line = lambda k: 2 * k + 1
+    changes = []
+    for p in changed:
+        changes.append(change("Text changed", "Text", f"Line {line(pos[p])}", oldValue=old_paras[p],
+                              newValue=new_text[p], wordsRemoved=[adj_of[p]],
+                              wordsAdded=[new_text[p].split()[1]]))
+    for p in removed:
+        changes.append(change("Paragraph removed", "Text", f"Line {line(p)}", oldValue=old_paras[p]))
+    for k, (kind, i) in enumerate(new):
+        if kind == "add":
+            changes.append(change("Paragraph added", "Text", f"Line {line(k)}", newValue=added[i]))
+    for p in moved:
+        changes.append(change("Paragraph moved", "Text", f"Line {line(pos[p])}", oldLocation=f"Line {line(p)}",
+                              newLocation=f"Line {line(pos[p])}", oldValue=old_paras[p], newValue=old_paras[p]))
+    assert len(changes) == 100
+    return text_bytes(old_paras), text_bytes(new_paras), changes
+
+
+def gen_stage8():
+    """Stage 8 Part B: the pairs of docs/STAGE8_PLAN.md section 5."""
+    cat = "Text and Markdown"
+
+    # text-07: the file the Stage 8 "done when" is walked on.
+    old, new, changes = hundred_changes()
+    emit("text-07-hundred-changes", cat, "Hundred changes", "A long change list", "find-it",
+         ("old.txt", old), ("new.txt", new), {"changes": changes},
+         notes=["100 real changes in a TXT file of 260 paragraphs: 40 Text changed (one word swapped), "
+                "20 Paragraph removed, 20 Paragraph added and 20 Paragraph moved. Between any two touched "
+                "paragraphs of the old file there are two untouched ones, and every new or moved-in "
+                "paragraph sits between two untouched ones. An added paragraph shares no word with any "
+                "paragraph of the old file, so it cannot be a removed one moved and edited.",
+                "Each move is a real move: every moved paragraph lands at least 100 paragraphs from where "
+                "it was, and the paragraphs both files keep have one and only one longest run in the same "
+                "order, which leaves out exactly the 20 moved ones (the generator checks it).",
+                "Scored in Stage 8 Part C (docs/STAGE8_PLAN.md section 5)."],
+         decisions=["Stage 8 plan section 5"])
+
+    # text-08: "Q4" became "Q1" in twelve places and nothing else.
+    topics = ["sales", "hiring", "travel", "energy", "rent", "training", "marketing", "support", "repairs",
+              "licences", "catering", "shipping"]
+    fillers = ["The board meets in the large room on the second floor.",
+               "Questions about this note go to the finance office.",
+               "Every team lead reads this note before the review.",
+               "Figures are rounded to the nearest thousand euros.",
+               "The appendix lists the sources of each figure.",
+               "Drafts are kept in the shared folder until approval."]
+
+    def swap_doc(texts):
+        out = []
+        for k, t in enumerate(texts):
+            out.append(t)
+            if k < len(texts) - 1:
+                out.append(fillers[k % len(fillers)] if k < len(fillers) else
+                           f"Part {k + 1} of the notes ends here.")
+        return out
+    q4 = [f"The Q4 budget for {t} is set by the board." for t in topics]
+    old_p, new_p = swap_doc(q4), swap_doc([s.replace("Q4", "Q1") for s in q4])
+    assert sum(p.count("Q4") for p in old_p) == 12 and sum(p.count("Q1") for p in new_p) == 12
+    assert [p.replace("Q4", "Q1") for p in old_p] == new_p
+    changes = [change("Text changed", "Text", f"Line {line_of(old_p, k)}", oldValue=o, newValue=n,
+                      wordsRemoved=["Q4"], wordsAdded=["Q1"], group=SWAP_GROUP)
+               for k, (o, n) in enumerate(zip(old_p, new_p)) if o != n]
+    assert len(changes) == 12
+    emit("text-08-repeated-swap", cat, "Repeated swap", "Repeated-replacement group", "find-it",
+         ("old.txt", text_bytes(old_p)), ("new.txt", text_bytes(new_p)), {"changes": changes},
+         notes=["\"Q4\" became \"Q1\" in exactly twelve places, one per paragraph, and nothing else changed. "
+                "The twelve Text changed cards share one group (Stage 8 plan decision 2); the summary still "
+                "counts all twelve.",
+                "Scored in Stage 8 Part C."],
+         decisions=["Stage 8 plan decision 2"])
+
+    # text-11: exact swaps mixed with two look-alikes; only the exact ones share a group.
+    exact = [f"The Q4 plan for {t} is ready." for t in ("rent", "travel", "energy", "training")]
+    lower = "The q4 plan for repairs is ready."
+    other = "The Q4 plan for shipping is ready."
+    old_l = [exact[0], fillers[0], lower, fillers[1], exact[1], fillers[2], other, fillers[3], exact[2],
+             fillers[4], exact[3]]
+    new_l = [p.replace("Q4", "Q1") if p in exact else p for p in old_l]
+    new_l[old_l.index(lower)] = lower.replace("q4", "Q1")
+    new_l[old_l.index(other)] = other.replace("Q4", "Q2")
+    changes = []
+    for k, (o, n) in enumerate(zip(old_l, new_l)):
+        if o == n:
+            continue
+        removed_w = [w for w in o.split() if w not in n.split()]
+        added_w = [w for w in n.split() if w not in o.split()]
+        extra = {"group": SWAP_GROUP} if o in exact else {}
+        changes.append(change("Text changed", "Text", f"Line {line_of(old_l, k)}", oldValue=o, newValue=n,
+                              wordsRemoved=removed_w, wordsAdded=added_w, **extra))
+    assert len(changes) == 6 and sum("group" in c for c in changes) == 4
+    emit("text-11-lookalike-swaps", cat, "Look-alike swaps", "Repeated-replacement group", "find-it",
+         ("old.txt", text_bytes(old_l)), ("new.txt", text_bytes(new_l)), {"changes": changes},
+         notes=["\"Q4\" became \"Q1\" in four places, which share one group. One \"q4\" became \"Q1\" and one "
+                "\"Q4\" became \"Q2\": neither is the same swap (exact and case-sensitive, Stage 8 plan "
+                "decision 2), and each happens once, so neither is in a group.",
+                "Scored in Stage 8 Part C."],
+         decisions=["Stage 8 plan decision 2"])
+
+    # text-09: only punctuation differs (none between digits).
+    old_t = ["Please read the notes, then sign the form.",
+             "The office is open on Monday, Wednesday and Friday.",
+             "Bring your badge; the door is locked after six.",
+             "Lunch is served in the hall at noon.",
+             "Thank you for your help!"]
+    new_t = ["Please read the notes then sign the form",
+             "The office is open on Monday Wednesday and Friday.",
+             "Bring your badge, the door is locked after six!",
+             "Lunch is served in the hall at noon",
+             "Thank you for your help."]
+    emit("text-09-punctuation-only", cat, "Punctuation only", "Leave it alone", "leave-alone",
+         ("old.txt", text_bytes(old_t)), ("new.txt", text_bytes(new_t)), {},
+         options={"ignorePunctuation": True},
+         notes=["Only punctuation marks differ: commas, full stops, a semicolon and an exclamation mark are "
+                "added, removed or replaced. No mark sits between two digits and no spacing changes.",
+                "Scored with the ignore-punctuation switch on, in Stage 8 Part C."],
+         decisions=["Stage 8 plan decisions 5, 6"])
+
+    # text-10: spacing noise in many lines, one real word change.
+    base = ["The quarterly review is on Monday at ten.",
+            "Bring the latest numbers and one question for the team.",
+            "Coffee will be ready before the meeting starts.",
+            "The room on the third floor has a projector.",
+            "Slides go to the shared folder by Friday.",
+            "Each team has ten minutes to present.",
+            "Questions are taken at the end of each talk.",
+            "The minutes are sent out the next morning.",
+            "Parking is free for visitors after six.",
+            "The next review is planned for June."]
+    real_k = 4
+    real_new = base[real_k].replace("Friday", "Thursday")
+    noisy = []
+    for k, s in enumerate(base):
+        if k == real_k:
+            noisy.append(real_new)
+            continue
+        w = s.split(" ")
+        styles = [lambda w: "  ".join(w), lambda w: " ".join(w) + "   ", lambda w: "\t".join(w[:2]) + " " + " ".join(w[2:]),
+                  lambda w: "  " + " ".join(w)]
+        noisy.append(styles[k % 4](w))
+    assert [" ".join(n.split()) for n in noisy] == [real_new if k == real_k else s for k, s in enumerate(base)]
+    emit("text-10-spacing-and-real-edit", cat, "Spacing noise and one real edit", "Ignore spacing", "find-it",
+         ("old.txt", text_bytes(base)), ("new.txt", text_bytes(noisy)),
+         {"changes": [change("Text changed", "Text", f"Line {line_of(base, real_k)}", oldValue=base[real_k],
+                             newValue=real_new, wordsRemoved=["Friday"], wordsAdded=["Thursday"])]},
+         options={"ignoreSpacing": True},
+         notes=["Nine of the ten lines differ only in spacing (double spaces, a tab, spaces at the start or "
+                "end of the line); no blank line is added or removed, so every line keeps its number. Line 9 "
+                "has one real change and no spacing noise: \"Friday\" became \"Thursday\".",
+                "Scored with the ignore-spacing switch on, in Stage 8 Part C: the real change must still be "
+                "found."],
+         decisions=["Stage 8 plan decisions 5, 7"])
+
+    # text-12: capitals differ in many lines, one real word change.
+    caps = []
+    for k, s in enumerate(base):
+        if k == real_k:
+            caps.append(real_new)
+        elif k % 3 == 0:
+            caps.append(s.upper())
+        elif k % 3 == 1:
+            caps.append(s.lower())
+        else:
+            caps.append(s.title())
+    assert all(c != s for k, (c, s) in enumerate(zip(caps, base)) if k != real_k)
+    assert [c.lower() for k, c in enumerate(caps) if k != real_k] == [s.lower() for k, s in enumerate(base) if k != real_k]
+    emit("text-12-capitals-and-real-edit", cat, "Capitals noise and one real edit", "Ignore capitals", "find-it",
+         ("old.txt", text_bytes(base)), ("new.txt", text_bytes(caps)),
+         {"changes": [change("Text changed", "Text", f"Line {line_of(base, real_k)}", oldValue=base[real_k],
+                             newValue=real_new, wordsRemoved=["Friday"], wordsAdded=["Thursday"])]},
+         options={"ignoreCapitals": True},
+         notes=["Nine of the ten lines differ only in capital letters (all capitals, all small letters, or "
+                "each word capitalised). Line 9 has one real change and no capitals noise: \"Friday\" became "
+                "\"Thursday\".",
+                "Scored with the ignore-capitals switch on, in Stage 8 Part C: the real change must still be "
+                "found."],
+         decisions=["Stage 8 plan decisions 5, 7"])
+
+    # text-13: punctuation between digits is never ignored.
+    old_d = ["The rate rose to 1.5 per cent last year.",
+             "Please send the forms, the receipts and the keys.",
+             "The hall seats 1,000 people on the ground floor.",
+             "Doors open at the side; the front stays shut.",
+             "Thank you for coming!"]
+    new_d = ["The rate rose to 15 per cent last year.",
+             "Please send the forms the receipts and the keys.",
+             "The hall seats 1000 people on the ground floor.",
+             "Doors open at the side, the front stays shut.",
+             "Thank you for coming."]
+    emit("text-13-punctuation-between-digits", cat, "Punctuation between digits", "Ignore punctuation",
+         "find-it", ("old.txt", text_bytes(old_d)), ("new.txt", text_bytes(new_d)),
+         {"changes": [
+             change("Text changed", "Text", "Line 1", oldValue=old_d[0], newValue=new_d[0],
+                    wordsRemoved=["1", ".", "5"], wordsAdded=["15"]),
+             change("Text changed", "Text", "Line 5", oldValue=old_d[2], newValue=new_d[2],
+                    wordsRemoved=["1", ",", "000"], wordsAdded=["1000"])]},
+         options={"ignorePunctuation": True},
+         notes=["\"1.5\" became \"15\" and \"1,000\" became \"1000\": a dot or a comma between two digits "
+                "changes the number, so both are changes even with the ignore-punctuation switch on (Stage 8 "
+                "plan decision 6). The other three lines differ only in plain punctuation and are not "
+                "reported with the switch on.",
+                "Words and single punctuation marks are listed one by one, as the change card shows them "
+                "(SPEC 3.1).",
+                "Scored with the ignore-punctuation switch on, in Stage 8 Part C."],
+         decisions=["Stage 8 plan decision 6"])
+
+    # md-04: only bold and italic differ.
+    old_m = ("# Release plan\n\nThe release goes out on the **first of June**.\n\n"
+             "Please note that the *deadline* is firm.\n\nQuestions go to the release channel.\n\n"
+             "- Test the **installer**\n- Write the notes\n")
+    new_m = ("# Release plan\n\nThe release goes out on the *first of June*.\n\n"
+             "Please note that the **deadline** is firm.\n\n*Questions* go to the release channel.\n\n"
+             "- Test the installer\n- Write the **notes**\n")
+    strip = lambda s: s.replace("**", "").replace("*", "")
+    assert strip(old_m) == strip(new_m) and old_m != new_m
+    emit("md-04-formatting-only", cat, "Formatting only", "Leave it alone", "leave-alone",
+         ("old.md", old_m.encode()), ("new.md", new_m.encode()), {},
+         options={"ignoreFormatting": True},
+         notes=["Only bold and italic differ: bold becomes italic and italic becomes bold in two places, "
+                "italic is added to one word, bold is taken off one list item and added to another. The "
+                "wording, the headings and the list are the same.",
+                "Scored with the new ignore-formatting switch on (Stage 8 plan decision 5), in Stage 8 Part C."],
+         decisions=["Stage 8 plan decision 5"])
+
+    # docx-20 and docx-21 (Word).
+    wcat = "Word"
+    h = lambda t: w_para(t, style="Heading1")
+    body_old = "The Q4 results are ahead of plan."
+
+    def report(quarter):
+        return [h("Quarterly report"), w_para(body_old.replace("Q4", quarter)),
+                w_table([["Quarter", "Units sold"], [quarter, "1,400"], ["Q3", "1,250"]]),
+                w_para("Figures are rounded to the nearest unit.")]
+    emit("docx-20-repeated-swap", wcat, "Repeated swap", "Repeated-replacement group", "find-it",
+         ("old.docx", build_docx(report("Q4"), "Quarterly report", header=w_para("Acme Corp | Q4 report", style="Header"))),
+         ("new.docx", build_docx(report("Q1"), "Quarterly report", header=w_para("Acme Corp | Q1 report", style="Header"))),
+         {"changes": [
+             change("Text changed", "Text", 'Under "Quarterly report"', oldValue=body_old,
+                    newValue=body_old.replace("Q4", "Q1"), wordsRemoved=["Q4"], wordsAdded=["Q1"], group=SWAP_GROUP),
+             change("Table row changed", "Table", "Table 1, row 2", oldValue="Q4 | 1,400", newValue="Q1 | 1,400",
+                    cells=[{"column": 1, "header": "Quarter", "oldValue": "Q4", "newValue": "Q1"}], group=SWAP_GROUP),
+             change("Header changed", "Text", "Header", oldValue="Acme Corp | Q4 report",
+                    newValue="Acme Corp | Q1 report", group=SWAP_GROUP)]},
+         notes=["\"Q4\" became \"Q1\" in three places: the body paragraph, the first cell of a table row and "
+                "the header. Nothing else changed. The Text changed, Table row changed and Header changed "
+                "cards share one group (Stage 8 plan decision 2: every text-bearing card).",
+                "No page breaks, so the heading form and plain \"Header\" are used (SPEC section 5).",
+                "Scored in Stage 8 Part C."],
+         decisions=["Stage 8 plan decision 2"])
+
+    def styled(variant):
+        runs_a = [w_run("The "), w_run("estimate", {"font": "Arial"} if variant else None), w_run(" is final.")]
+        runs_b = [w_run("The budget is "), w_run("approved", {"size": 28} if variant else None), w_run(".")]
+        runs_c = [w_run("Send "), w_run("questions", {"color": "1E6FD9"} if variant else None),
+                  w_run(" to the office.")]
+        return [h("Budget note"), w_para(runs_a), w_para(runs_b), w_para(runs_c)]
+    emit("docx-21-formatting-only", wcat, "Formatting only", "Leave it alone", "leave-alone",
+         ("old.docx", build_docx(styled(False), "Budget note")),
+         ("new.docx", build_docx(styled(True), "Budget note")), {},
+         options={"ignoreFormatting": True},
+         notes=["Only run formatting differs: one word's font becomes Arial, one word's size becomes 14 pt "
+                "and one word's colour becomes #1E6FD9. Without the switch these are three Formatting changed "
+                "cards (font, size, colour; SPEC decisions 37 and 53).",
+                "Scored with the new ignore-formatting switch on (Stage 8 plan decision 5), in Stage 8 Part C."],
+         decisions=["Stage 8 plan decision 5"])
+
+    # pdf-33: the swap on each of three pages of a normal text PDF.
+    pcat = "PDF"
+    page_texts = ["The Q4 budget for the harbour works was agreed by the council.",
+                  "The Q4 inspection of the bridge found no new cracks.",
+                  "The Q4 report goes to the board with the other papers."]
+
+    def pdf_blocks(quarter):
+        out = [("h", "Harbour works")]
+        for k, t in enumerate(page_texts):
+            if k:
+                out.append(("break",))
+            out += [("p", t.replace("Q4", quarter)), ("p", REPORT[k])]
+        return out
+    old_pages, where = flow(pdf_blocks("Q4"))
+    new_pages, where_new = flow(pdf_blocks("Q1"))
+    assert where == where_new and len(old_pages) == 3
+    emit("pdf-33-repeated-swap", pcat, "Repeated swap", "Repeated-replacement group", "find-it",
+         ("old.pdf", build_pdf(old_pages)), ("new.pdf", build_pdf(new_pages)),
+         {"changes": [change("Text changed", "Text", f"Page {k + 1}", oldValue=t, newValue=t.replace("Q4", "Q1"),
+                             wordsRemoved=["Q4"], wordsAdded=["Q1"], group=SWAP_GROUP)
+                      for k, t in enumerate(page_texts)]},
+         notes=["A normal text PDF of three pages. \"Q4\" became \"Q1\" once on each page, in the first "
+                "paragraph, and nothing else changed (the digits have the same width, so no line moves). "
+                "The three cards share one group.",
+                "Scored in Stage 8 Part C."],
+         decisions=["Stage 8 plan decision 2"])
+
+    # img-35: a real photo saved again (noise everywhere) with one small real edit.
+    icat = "Images"
+    src = REAL / "img-32-real-landscape" / "photo.jpg"
+    picture = Image.open(src)
+    picture.load()
+    shutter = (1255, 965, 22, 84)
+    # The shutter is dark red (about 67, 35, 43); swapping red and blue stays under the default
+    # cut-off, so it is painted light blue instead, each pixel scaled by its own brightness so the
+    # grain of the wood stays.
+    edited = picture.copy()
+    px, ep = picture.load(), edited.load()
+    sx, sy, sw, sh = shutter
+    painted = 0
+    for yy in range(sy, sy + sh):
+        for xx in range(sx, sx + sw):
+            c = px[xx, yy]
+            if c[0] - c[1] > 25 and c[0] - c[2] > 15:
+                f = sum(c) / 145
+                ep[xx, yy] = (min(255, round(70 * f)), min(255, round(140 * f)), min(255, round(220 * f)))
+                painted += 1
+    assert painted > 600, painted
+    assert changed_bounds(picture, edited, shutter) is not None
+    buf = io.BytesIO()
+    edited.save(buf, "JPEG", quality=85, optimize=True)
+    emit("img-35-noise-and-small-edit", icat, "Noise everywhere and one small edit", "Ignore tiny pixel noise",
+         "find-it", ("old.jpg", src.read_bytes()), ("new.jpg", buf.getvalue()),
+         {"changes": [area("Area changed", 1, shutter, picture.size)]},
+         notes=["old.jpg is the real boathouse photo of img-32 (Boathouse on a mountain lake, Unsplash, CC0), "
+                "copied from tools/answer-key/real/img-32-real-landscape/ unchanged. new.jpg is the same "
+                "picture with one small edit, then decoded and saved again by Pillow at quality 85, so JPEG "
+                "noise is everywhere (img-32 shows that noise alone gives no card at the default).",
+                "The edit: the red shutter on the right of the boathouse's right window is painted light "
+                "blue (each red pixel of it becomes light blue scaled by its own brightness, so it keeps "
+                "its grain). The shutter and the wood "
+                "around it are not plain, so under the plain-region rule of SPEC 3.8 (decision 117) the area "
+                "reads as Area changed.",
+                "Scored at the default sensitivity (options {}), in Stage 8 Part C (Stage 8 plan decision 8)."],
+         decisions=["Stage 5 decision 117", "Stage 8 plan decision 8"])
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -3029,12 +3492,13 @@ def main():
     gen_word_layout()
     gen_pdf_scans()
     gen_pdf_scans_limit()
-    assert len(INDEX) == 119, len(INDEX)
+    gen_stage8()
+    assert len(INDEX) == 131, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
     (KEY / "index.json").write_text(json.dumps(
-        {"specSection": "SPEC.md section 10 (79 of the 119 pairs); the other 40 are in no section 10 row",
+        {"specSection": "SPEC.md section 10 (79 of the 131 pairs); the other 52 are in no section 10 row",
          "pairCount": len(INDEX), "kinds": kinds,
          "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
     print(f"Wrote {len(INDEX)} pairs: {kinds}")

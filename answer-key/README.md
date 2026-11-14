@@ -1,9 +1,9 @@
 # Answer key
 
-The 119 file pairs of the answer key: 83 find-it, 22 leave-alone and
+The 131 file pairs of the answer key: 92 find-it, 25 leave-alone and
 14 safety. **79 of them trace to a row of SPEC.md section 10** (77 by their
-`specRow` field, 2 named in parentheses inside a row); the other 40 were added
-later, in Stages 4 to 6, Part R and Stage 7, and are in no section 10
+`specRow` field, 2 named in parentheses inside a row); the other 52 were added
+later, in Stages 4 to 8 and Part R, and are in no section 10
 row. The 49 of
 Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
@@ -49,6 +49,19 @@ files is now its own scan, like a real rescan).
 `pdf-28-too-many-scanned-pages` (51 scanned pages, the refusal), added in
 Stage 7 Part F (`docs/STAGE7_PLAN.md` section 5): the file is refused before
 any page is read, with the wording the owner approved.
+`text-07-hundred-changes`, `text-08-repeated-swap`, `text-09-punctuation-only`,
+`text-10-spacing-and-real-edit`, `text-11-lookalike-swaps`,
+`text-12-capitals-and-real-edit`, `text-13-punctuation-between-digits`,
+`md-04-formatting-only`, `docx-20-repeated-swap`, `docx-21-formatting-only`,
+`pdf-33-repeated-swap` and `img-35-noise-and-small-edit`, added in Stage 8
+Part B (`docs/STAGE8_PLAN.md` section 5): a file of 100 changes, the
+repeated-replacement group ("Q4" to "Q1" in TXT, Word and PDF, and look-alike
+swaps that are not in it), the ignore switches each with a real change that
+must still be found or a leave-alone pair, and a real photo saved again with
+one small edit. They are the first pairs to use `group` and the option
+`ignoreFormatting`. Their `expected.json` files are written from the edit the
+generator makes, never from what the engine gives. They wait in `FOR_LATER`
+(`scripts/eval.mjs`) until Stage 8 Part C builds what they need and scores them.
 `unsafe-10-svg-external-reference` and `unsafe-12-svg-huge-canvas` are scored
 in Stage 6 Part K1 (SPEC decision 153), when the SVG is drawn. Every SVG pair is
 scored, and no `expected.json` changed in Stage 6 Part K2 (SPEC decision 154),
@@ -58,7 +71,8 @@ areas are a view onto it, so the answer key is the same before and after.
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 117 of the 119 (2026-11-13). It only grows; the
+- `scored.json` lists the pairs `npm run eval` must score: 117 of the 131 (2026-11-14; the 12
+  Stage 8 pairs wait for Part C, and `pdf-31` and `img-22` are below). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
 - The scanned pairs of Stage 7 are **scored** (Stage 7 Parts C and D, 2026-11-13):
@@ -210,7 +224,7 @@ Top-level fields:
 | Field | Meaning |
 | --- | --- |
 | `kind` | `find-it`, `leave-alone` or `safety` |
-| `options` | Switches to turn on before comparing. `ignoreSpacing`, `ignoreCapitals` (NAV-7). Empty means defaults |
+| `options` | Switches to turn on before comparing: `ignoreSpacing`, `ignoreCapitals`, `ignorePunctuation` (NAV-7), `ignoreFormatting` (optional, new in Stage 8, plan decision 5: Formatting changed cards are not reported; first used by `md-04` and `docx-21`), each `true`, and `sensitivity` (images, a number). Empty means defaults. The eval stops on any other name |
 | `outcome` | `compare` (a result is produced) or `refuse` (DiffDoc stops with a message) |
 | `file` | For `refuse`: which file causes it, `old` or `new` |
 | `message` | For `refuse`: the exact user message from SPEC section 8. MB means 1,000,000 bytes (SPEC section 7) |
@@ -234,7 +248,7 @@ Change fields use SPEC section 4:
 | `oldLocation`, `newLocation` | Moves only. Both positions, linked (locked decision 1) |
 | `oldValue`, `newValue` | What was there and what is there now, where it makes sense |
 | `markers` | `"Read from a scan"`, `"Unsure"` (SPEC 3.10) |
-| `group` | Changes sharing a group show as one line (RES-4). Display only: each still counts in the summary |
+| `group` | Optional (Stage 8). Changes sharing a group show as one line (RES-4); display only, each still counts in the summary. The value is a name: the cards that must be one group carry the same name, at least two of them. **A pair with no `group` field is scored exactly as before.** In a pair that names a group, the eval checks (`scoreGroups` in `scripts/eval-score.mjs`) that the cards of one name are one engine group holding no other card, that two names are two groups, and that a card with no `group` is in no group; each broken rule is one miss. First used by `text-08`, `text-11`, `docx-20` and `pdf-33` |
 | `runsThroughout` | A repeated header or footer edited the same way on every page: one change, located at the first page (SPEC 3.6) |
 
 Label-specific detail fields: `wordsRemoved`/`wordsAdded` (text), `property`

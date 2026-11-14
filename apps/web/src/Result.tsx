@@ -602,7 +602,7 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
     heading.current?.focus();
   }, []);
 
-  const go = (index: number) => setCurrent(Math.max(0, Math.min(changes.length - 1, index)));
+  const go = (index: number) => { if (changes.length > 0) setCurrent(Math.max(0, Math.min(changes.length - 1, index))); };
   const previous = () => go(current === undefined ? 0 : current - 1);
   const next = () => go(current === undefined ? 0 : current + 1);
 
@@ -744,7 +744,7 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
         <div className="results__title">
           <h1 ref={heading} tabIndex={-1}>{shown.fileDetails.new.name}</h1>
           {changes.length > 0 && <Summary changes={changes} />}
-          {changes.length > 0 && infoLines}
+          {(changes.length > 0 || slider) && infoLines}
           {changes.length > 0 && shown.pending && <PicturesPending progress={shown.pending} />}
         </div>
         <p className="device-note"><ShieldIcon /> Processed on your device</p>
@@ -752,7 +752,9 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
 
       {notices.map((m) => <p key={m} className="message" role="status">{m}</p>)}
 
-      {changes.length === 0 ? (
+      {/* A result with the slider always keeps the two columns, so the slider is one element that never moves and
+          keeps focus while the list goes from many cards to none and back (Stage 8 Part B, decision 11). */}
+      {changes.length === 0 && !slider ? (
         // RES-5. The engine says which: identical bytes, or no differences.
         <section className="nothing" role={shown.pending ? undefined : 'status'}>
           {/* Nothing found so far, pages still drawn (Part E): no tick until every page is checked. */}
@@ -761,7 +763,6 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
           {verdict && <h2>{verdict}</h2>}
           <p>{shown.fileDetails.old.name} • {shown.fileDetails.new.name}</p>
           {infoLines}
-          {slider}
           {/* A picture pair with nothing changed still opens every view, and so does an SVG (decision 154). */}
           {(pictureView || pageView || svgSourceView || svgPictureView) && <>{tabRow}<div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">{pictureView || pageView || svgSourceView || svgPictureView}</div></>}
           <FileDetailsPanel shown={shown} />
@@ -771,20 +772,28 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
           <aside className="changes" aria-labelledby="changes-title">
             <h2 id="changes-title">Changes</h2>
             {slider}
-            <ol ref={list} className={`changes__list${isPicture ? ' changes__list--pictures' : ''}`}>
-              {listRows(changes).map((row) => (row.kind === 'card' ? (
-                <li key={row.index}><ChangeButton card={changes[row.index]!} index={row.index} current={current} go={go} /></li>
-              ) : (
-                <ChangeGroup key={`group-${row.first}`} first={row.first} members={row.members} changes={changes} current={current} go={go} />
-              )))}
-            </ol>
+            {changes.length === 0 ? (
+              // The slider left no area: the engine's own verdict in place of the list (RES-5).
+              <div className="changes__nothing" role={shown.pending ? undefined : 'status'}>
+                {shown.pending ? <PicturesPending progress={shown.pending} /> : <span className="nothing__icon"><CheckIcon /></span>}
+                {verdict && <p>{verdict}</p>}
+              </div>
+            ) : (
+              <ol ref={list} className={`changes__list${isPicture ? ' changes__list--pictures' : ''}`}>
+                {listRows(changes).map((row) => (row.kind === 'card' ? (
+                  <li key={row.index}><ChangeButton card={changes[row.index]!} index={row.index} current={current} go={go} /></li>
+                ) : (
+                  <ChangeGroup key={`group-${row.first}`} first={row.first} members={row.members} changes={changes} current={current} go={go} />
+                )))}
+              </ol>
+            )}
             <FileDetailsPanel shown={shown} />
           </aside>
 
           <section className="viewer" aria-label="Document" ref={viewer}>
             {tabRow}
 
-            <div className="stepper">
+            {changes.length > 0 && <div className="stepper">
               <button type="button" className="pill" onClick={previous} disabled={current === 0} aria-keyshortcuts="P">
                 <ChevronUpIcon /> Previous
               </button>
@@ -797,7 +806,7 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
                 Next <ChevronDownIcon />
               </button>
               <span className="stepper__keys">Keys: <kbd>P</kbd> previous, <kbd>N</kbd> next</span>
-            </div>
+            </div>}
 
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
               {pageView || svgSourceView || svgPictureView || (shown.view ? (tab === 'side'

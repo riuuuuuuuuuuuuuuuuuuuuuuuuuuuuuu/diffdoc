@@ -57,6 +57,7 @@ const LABEL_TYPE = new Map(
 );
 const CONTENT_TYPES = new Set(['Text', 'Formatting', 'Image', 'Table', 'Page', 'Metadata', 'SVG element']);
 const KINDS = new Set(['find-it', 'leave-alone', 'safety']);
+const OPTIONS = new Set(['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting', 'sensitivity']);
 // SPEC 3.8: area positions on a three-by-three grid.
 const AREA_POSITIONS = new Set(['top left', 'top centre', 'top right', 'middle left', 'centre',
   'middle right', 'bottom left', 'bottom centre', 'bottom right']);
@@ -102,6 +103,17 @@ for (const pair of index.pairs) {
     if (!CONTENT_TYPES.has(c.contentType)) {
       problems.push(`${pair.id}: content type "${c.contentType}" is not in SPEC section 4`);
     }
+  }
+  // The switches a pair may turn on (NAV-7; `ignoreFormatting` is new in Stage 8, decision 5).
+  for (const [name, value] of Object.entries(exp.options ?? {})) {
+    if (!OPTIONS.has(name)) problems.push(`${pair.id}: unknown option "${name}"`);
+    else if (name === 'sensitivity' ? typeof value !== 'number' : value !== true) problems.push(`${pair.id}: option "${name}" must be ${name === 'sensitivity' ? 'a number' : 'true'}`);
+  }
+  // `group` (Stage 8): a name shared by the cards that must be one group, so at least two of them.
+  const groupNames = exp.changes.flatMap((c) => (c.group === undefined ? [] : [c.group]));
+  for (const name of new Set(groupNames)) {
+    if (typeof name !== 'string' || !name) problems.push(`${pair.id}: a group name must be a non-empty string`);
+    else if (groupNames.filter((n) => n === name).length < 2) problems.push(`${pair.id}: group "${name}" has only one card`);
   }
   for (const c of exp.pictureAreas ?? []) {
     if (c.contentType !== 'Image' || !c.label.startsWith('Area ')) {
@@ -160,6 +172,21 @@ const FOR_LATER = {
   // pdf-31 gives the four words the new side did not read, marked "Unsure": the one card the
   // owner accepts, so the pair stays unscored.
   'pdf-31-': 'Stage 7 (one card, accepted by the owner)',
+  // The twelve pairs of docs/STAGE8_PLAN.md section 5, made in Stage 8 Part B. Part C builds what
+  // they need (the repeated-replacement group, ignoreFormatting, punctuation between digits kept)
+  // and moves them to answer-key/scored.json.
+  'text-07-hundred-changes': 'Stage 8 Part C',
+  'text-08-repeated-swap': 'Stage 8 Part C',
+  'text-09-punctuation-only': 'Stage 8 Part C',
+  'text-10-spacing-and-real-edit': 'Stage 8 Part C',
+  'text-11-lookalike-swaps': 'Stage 8 Part C',
+  'text-12-capitals-and-real-edit': 'Stage 8 Part C',
+  'text-13-punctuation-between-digits': 'Stage 8 Part C',
+  'md-04-formatting-only': 'Stage 8 Part C',
+  'docx-20-repeated-swap': 'Stage 8 Part C',
+  'docx-21-formatting-only': 'Stage 8 Part C',
+  'pdf-33-repeated-swap': 'Stage 8 Part C',
+  'img-35-noise-and-small-edit': 'Stage 8 Part C',
 };
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
 const READ = ['txt', 'md', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg'];

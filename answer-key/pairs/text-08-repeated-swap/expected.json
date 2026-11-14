@@ -1,0 +1,216 @@
+{
+  "id": "text-08-repeated-swap",
+  "category": "Text and Markdown",
+  "specRow": "Repeated swap",
+  "tests": "Repeated-replacement group",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 1050
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 1050
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 1",
+      "oldValue": "The Q4 budget for sales is set by the board.",
+      "newValue": "The Q1 budget for sales is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 5",
+      "oldValue": "The Q4 budget for hiring is set by the board.",
+      "newValue": "The Q1 budget for hiring is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 9",
+      "oldValue": "The Q4 budget for travel is set by the board.",
+      "newValue": "The Q1 budget for travel is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 13",
+      "oldValue": "The Q4 budget for energy is set by the board.",
+      "newValue": "The Q1 budget for energy is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 17",
+      "oldValue": "The Q4 budget for rent is set by the board.",
+      "newValue": "The Q1 budget for rent is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 21",
+      "oldValue": "The Q4 budget for training is set by the board.",
+      "newValue": "The Q1 budget for training is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 25",
+      "oldValue": "The Q4 budget for marketing is set by the board.",
+      "newValue": "The Q1 budget for marketing is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 29",
+      "oldValue": "The Q4 budget for support is set by the board.",
+      "newValue": "The Q1 budget for support is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 33",
+      "oldValue": "The Q4 budget for repairs is set by the board.",
+      "newValue": "The Q1 budget for repairs is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 37",
+      "oldValue": "The Q4 budget for licences is set by the board.",
+      "newValue": "The Q1 budget for licences is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 41",
+      "oldValue": "The Q4 budget for catering is set by the board.",
+      "newValue": "The Q1 budget for catering is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 45",
+      "oldValue": "The Q4 budget for shipping is set by the board.",
+      "newValue": "The Q1 budget for shipping is set by the board.",
+      "wordsRemoved": [
+        "Q4"
+      ],
+      "wordsAdded": [
+        "Q1"
+      ],
+      "group": "Q4 to Q1"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 12,
+    "added": 0,
+    "removed": 0,
+    "modified": 12
+  },
+  "notes": [
+    "\"Q4\" became \"Q1\" in exactly twelve places, one per paragraph, and nothing else changed. The twelve Text changed cards share one group (Stage 8 plan decision 2); the summary still counts all twelve.",
+    "Scored in Stage 8 Part C."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 8 plan decision 2"
+  ]
+}

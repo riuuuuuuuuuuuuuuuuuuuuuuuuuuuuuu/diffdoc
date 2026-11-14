@@ -9,6 +9,8 @@ const CHECKED = ['type', 'contentType', 'oldLocation', 'newLocation', 'oldValue'
 /** Fields that only name things for the reader of expected.json (img-02's `shape`). Never checked. */
 const FOR_READERS = ['shape'];
 const IDENTITY = ['label', 'location'];
+/** Checked across the cards of a pair, not card by card (scoreGroups). */
+const ACROSS_CARDS = ['group'];
 
 /** Compare one outcome with its expected.json. */
 export function score(exp, outcome) {
@@ -28,6 +30,7 @@ export function score(exp, outcome) {
   const unmatched = new Set(actual.keys());
   let missed = 0;
   const order = [];
+  const matched = [];
   for (const want of exp.changes) {
     const candidates = [...unmatched].filter((k) => actual[k].label === want.label && actual[k].location === want.location);
     if (!candidates.length) { missed++; notes.push(`MISSED ${want.label} @ ${want.location}`); continue; }
@@ -41,8 +44,13 @@ export function score(exp, outcome) {
       missed++;
       unmatched.add(k);
       notes.push(`WRONG ${want.label} @ ${want.location}: ${wrong.join('; ')}`);
+    } else {
+      matched.push({ want, k });
     }
   }
+  const groupNotes = scoreGroups(exp, outcome, matched);
+  missed += groupNotes.length;
+  notes.push(...groupNotes);
   for (const k of unmatched) notes.push(`FALSE ALARM ${actual[k].label} @ ${actual[k].location}`);
   if (exp.ordered && order.some((k, i) => i > 0 && k < order[i - 1])) notes.push('ORDER: changes not in the expected order');
   const s = summarize(outcome.changes);
@@ -53,6 +61,42 @@ export function score(exp, outcome) {
     falseAlarms: unmatched.size + areas.falseAlarms,
     notes: [...notes, ...areas.notes],
   };
+}
+
+/**
+ * The optional `group` field (Stage 8 Part B): expected cards that must share one group carry the
+ * same name. Only a pair that names a group anywhere is checked, so a pair with no `group` field
+ * is scored exactly as before. In such a pair:
+ * - the cards of one name are one engine group, and that group holds no other card;
+ * - two names are two different groups;
+ * - an expected card with no `group` is in no group.
+ * Each broken rule is one GROUP note and counts as one miss. Cards that were missed or wrong are
+ * already counted, so only the cards matched in full (`matched`, with their index in the outcome)
+ * are looked at.
+ */
+export function scoreGroups(exp, outcome, matched) {
+  if (!exp.changes.some((c) => c.group !== undefined)) return [];
+  const notes = [];
+  const idOf = (k) => outcome.changes[k].group;
+  const byName = new Map();
+  for (const { want, k } of matched) {
+    if (want.group === undefined) {
+      if (idOf(k) !== undefined) notes.push(`GROUP ${want.label} @ ${want.location}: in a group, want none`);
+      continue;
+    }
+    byName.set(want.group, [...(byName.get(want.group) ?? []), k]);
+  }
+  const used = new Map();
+  for (const [name, ks] of byName) {
+    const ids = new Set(ks.map(idOf));
+    const id = [...ids][0];
+    if (ids.size !== 1 || id === undefined) { notes.push(`GROUP "${name}": its ${ks.length} cards are not one group`); continue; }
+    const members = outcome.changes.flatMap((c, k) => (c.group === id ? [k] : []));
+    if (members.length !== ks.length) notes.push(`GROUP "${name}": the group holds ${members.length} cards, want ${ks.length}`);
+    if (used.has(id)) notes.push(`GROUP "${name}" and "${used.get(id)}" are one group, want two`);
+    used.set(id, name);
+  }
+  return notes;
 }
 
 /**
@@ -120,7 +164,7 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
 export function differences(want, got) {
   const wrong = [];
   for (const [field, value] of Object.entries(want)) {
-    if (IDENTITY.includes(field) || FOR_READERS.includes(field)) continue;
+    if (IDENTITY.includes(field) || FOR_READERS.includes(field) || ACROSS_CARDS.includes(field)) continue;
     if (!CHECKED.includes(field)) { wrong.push(`eval cannot check "${field}" yet`); continue; }
     if (field === 'box') {
       // An area matches when the reported box overlaps the expected box (answer-key README).

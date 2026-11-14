@@ -7,6 +7,8 @@
 // The file was written once, by the Stage 3 code, with
 // `UPDATE_TXT_GOLDEN=1 node --test packages/engine/src/compare/txt-golden.test.ts`.
 // Never rewrite it to make this test pass: a difference is a change in TXT behaviour.
+// The answer-key pairs it covers are the ones it holds (goldenPairs); text pairs added
+// after it (Stage 8: text-07 to text-13) are scored by the eval instead.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -60,9 +62,20 @@ function generated(seed: number): [string, string] {
   return [join(old), join(neu)];
 }
 
+/**
+ * The answer-key text pairs the golden file holds. The set is frozen (Stage 8 Part B, the owner's
+ * choice): a text pair added later is scored by `npm run eval`, not here, so this test keeps
+ * checking exactly the behaviour it recorded. A pair of the set that is gone makes the key check fail.
+ */
+function goldenPairs(): Set<string> {
+  if (!existsSync(GOLDEN)) return new Set(readdirSync(PAIRS).filter((d) => d.startsWith('text-')));
+  return new Set(Object.keys(JSON.parse(readFileSync(GOLDEN, 'utf8'))).map((k) => k.split(' ')[0]!).filter((id) => id.startsWith('text-')));
+}
+
 function cases(): { id: string; old: Uint8Array; new: Uint8Array }[] {
   const out: { id: string; old: Uint8Array; new: Uint8Array }[] = [];
-  for (const id of readdirSync(PAIRS).filter((d) => d.startsWith('text-')).sort()) {
+  const frozen = goldenPairs();
+  for (const id of readdirSync(PAIRS).filter((d) => frozen.has(d)).sort()) {
     out.push({ id, old: readFileSync(new URL(`${id}/old.txt`, PAIRS)), new: readFileSync(new URL(`${id}/new.txt`, PAIRS)) });
   }
   const encode = (s: string) => new TextEncoder().encode(s);

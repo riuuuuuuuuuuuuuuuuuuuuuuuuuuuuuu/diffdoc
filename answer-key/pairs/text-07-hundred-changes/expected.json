@@ -1,0 +1,1077 @@
+{
+  "id": "text-07-hundred-changes",
+  "category": "Text and Markdown",
+  "specRow": "Hundred changes",
+  "tests": "A long change list",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 16142
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 15558
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 7",
+      "oldValue": "The damp lighthouse behind the square plants trees after lunch.",
+      "newValue": "The wise lighthouse behind the square plants trees after lunch.",
+      "wordsRemoved": [
+        "damp"
+      ],
+      "wordsAdded": [
+        "wise"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 19",
+      "oldValue": "The lively canal across the valley opens on the first of May.",
+      "newValue": "The crimson canal across the valley opens on the first of May.",
+      "wordsRemoved": [
+        "lively"
+      ],
+      "wordsAdded": [
+        "crimson"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 31",
+      "oldValue": "The lively pier next to the school needs repairs in the autumn.",
+      "newValue": "The fluffy pier next to the school needs repairs in the autumn.",
+      "wordsRemoved": [
+        "lively"
+      ],
+      "wordsAdded": [
+        "fluffy"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 43",
+      "oldValue": "The sturdy garden by the old road hosts a fair at dusk.",
+      "newValue": "The mossy garden by the old road hosts a fair at dusk.",
+      "wordsRemoved": [
+        "sturdy"
+      ],
+      "wordsAdded": [
+        "mossy"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 55",
+      "oldValue": "The crowded quarry next to the school needs repairs at noon.",
+      "newValue": "The woolly quarry next to the school needs repairs at noon.",
+      "wordsRemoved": [
+        "crowded"
+      ],
+      "wordsAdded": [
+        "woolly"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 67",
+      "oldValue": "The clever dairy behind the square closes each weekend.",
+      "newValue": "The spotted dairy behind the square closes each weekend.",
+      "wordsRemoved": [
+        "clever"
+      ],
+      "wordsAdded": [
+        "spotted"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 79",
+      "oldValue": "The slender lighthouse near the river plants trees after lunch.",
+      "newValue": "The bold lighthouse near the river plants trees after lunch.",
+      "wordsRemoved": [
+        "slender"
+      ],
+      "wordsAdded": [
+        "bold"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 91",
+      "oldValue": "The smooth theatre near the river plants trees on Monday.",
+      "newValue": "The frosty theatre near the river plants trees on Monday.",
+      "wordsRemoved": [
+        "smooth"
+      ],
+      "wordsAdded": [
+        "frosty"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 103",
+      "oldValue": "The slender orchard at the harbour wall gets new paint at dusk.",
+      "newValue": "The rosy orchard at the harbour wall gets new paint at dusk.",
+      "wordsRemoved": [
+        "slender"
+      ],
+      "wordsAdded": [
+        "rosy"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 115",
+      "oldValue": "The proud canal in the north quarter gets new paint on Tuesday.",
+      "newValue": "The jolly canal in the north quarter gets new paint on Tuesday.",
+      "wordsRemoved": [
+        "proud"
+      ],
+      "wordsAdded": [
+        "jolly"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 127",
+      "oldValue": "The clever station near the river closes twice a year.",
+      "newValue": "The dainty station near the river closes twice a year.",
+      "wordsRemoved": [
+        "clever"
+      ],
+      "wordsAdded": [
+        "dainty"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 139",
+      "oldValue": "The sleepy quarry near the river opens at noon.",
+      "newValue": "The keen quarry near the river opens at noon.",
+      "wordsRemoved": [
+        "sleepy"
+      ],
+      "wordsAdded": [
+        "keen"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 151",
+      "oldValue": "The amber museum across the valley welcomes visitors on the first of May.",
+      "newValue": "The polished museum across the valley welcomes visitors on the first of May.",
+      "wordsRemoved": [
+        "amber"
+      ],
+      "wordsAdded": [
+        "polished"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 163",
+      "oldValue": "The brisk pier near the river closes every spring.",
+      "newValue": "The snowy pier near the river closes every spring.",
+      "wordsRemoved": [
+        "brisk"
+      ],
+      "wordsAdded": [
+        "snowy"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 175",
+      "oldValue": "The distant tower across the valley sells tickets in the autumn.",
+      "newValue": "The olive tower across the valley sells tickets in the autumn.",
+      "wordsRemoved": [
+        "distant"
+      ],
+      "wordsAdded": [
+        "olive"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 187",
+      "oldValue": "The tidy tram near the river gets new paint at noon.",
+      "newValue": "The breezy tram near the river gets new paint at noon.",
+      "wordsRemoved": [
+        "tidy"
+      ],
+      "wordsAdded": [
+        "breezy"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 199",
+      "oldValue": "The careful castle near the river hosts a fair before dawn.",
+      "newValue": "The cosy castle near the river hosts a fair before dawn.",
+      "wordsRemoved": [
+        "careful"
+      ],
+      "wordsAdded": [
+        "cosy"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 211",
+      "oldValue": "The rapid barge beside the park hosts a fair each weekend.",
+      "newValue": "The misty barge beside the park hosts a fair each weekend.",
+      "wordsRemoved": [
+        "rapid"
+      ],
+      "wordsAdded": [
+        "misty"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 223",
+      "oldValue": "The silver chapel behind the square lends tools in late summer.",
+      "newValue": "The icy chapel behind the square lends tools in late summer.",
+      "wordsRemoved": [
+        "silver"
+      ],
+      "wordsAdded": [
+        "icy"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 235",
+      "oldValue": "The early quarry by the old road gets new paint on Tuesday.",
+      "newValue": "The lucky quarry by the old road gets new paint on Tuesday.",
+      "wordsRemoved": [
+        "early"
+      ],
+      "wordsAdded": [
+        "lucky"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 247",
+      "oldValue": "The silver theatre behind the square gets new paint each weekend.",
+      "newValue": "The ivory theatre behind the square gets new paint each weekend.",
+      "wordsRemoved": [
+        "silver"
+      ],
+      "wordsAdded": [
+        "ivory"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 259",
+      "oldValue": "The brisk pier behind the square rings a bell twice a year.",
+      "newValue": "The pale pier behind the square rings a bell twice a year.",
+      "wordsRemoved": [
+        "brisk"
+      ],
+      "wordsAdded": [
+        "pale"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 271",
+      "oldValue": "The smooth pier beside the park gets new paint twice a year.",
+      "newValue": "The grand pier beside the park gets new paint twice a year.",
+      "wordsRemoved": [
+        "smooth"
+      ],
+      "wordsAdded": [
+        "grand"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 283",
+      "oldValue": "The simple canal across the valley plants trees on Monday.",
+      "newValue": "The cobalt canal across the valley plants trees on Monday.",
+      "wordsRemoved": [
+        "simple"
+      ],
+      "wordsAdded": [
+        "cobalt"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 295",
+      "oldValue": "The quiet workshop in the north quarter needs repairs twice a year.",
+      "newValue": "The dusty workshop in the north quarter needs repairs twice a year.",
+      "wordsRemoved": [
+        "quiet"
+      ],
+      "wordsAdded": [
+        "dusty"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 307",
+      "oldValue": "The large mill behind the square opens on Tuesday.",
+      "newValue": "The zesty mill behind the square opens on Tuesday.",
+      "wordsRemoved": [
+        "large"
+      ],
+      "wordsAdded": [
+        "zesty"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 319",
+      "oldValue": "The sleepy museum next to the school hosts a fair twice a year.",
+      "newValue": "The dreamy museum next to the school hosts a fair twice a year.",
+      "wordsRemoved": [
+        "sleepy"
+      ],
+      "wordsAdded": [
+        "dreamy"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 331",
+      "oldValue": "The fresh stable under the cliffs closes twice a year.",
+      "newValue": "The velvet stable under the cliffs closes twice a year.",
+      "wordsRemoved": [
+        "fresh"
+      ],
+      "wordsAdded": [
+        "velvet"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 343",
+      "oldValue": "The proud theatre under the cliffs welcomes visitors on the first of May.",
+      "newValue": "The happy theatre under the cliffs welcomes visitors on the first of May.",
+      "wordsRemoved": [
+        "proud"
+      ],
+      "wordsAdded": [
+        "happy"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 355",
+      "oldValue": "The crowded market behind the square opens before dawn.",
+      "newValue": "The teal market behind the square opens before dawn.",
+      "wordsRemoved": [
+        "crowded"
+      ],
+      "wordsAdded": [
+        "teal"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 367",
+      "oldValue": "The sunny cottage near the river plants trees after lunch.",
+      "newValue": "The glossy cottage near the river plants trees after lunch.",
+      "wordsRemoved": [
+        "sunny"
+      ],
+      "wordsAdded": [
+        "glossy"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 379",
+      "oldValue": "The gentle bridge near the river opens at noon.",
+      "newValue": "The nimble bridge near the river opens at noon.",
+      "wordsRemoved": [
+        "gentle"
+      ],
+      "wordsAdded": [
+        "nimble"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 391",
+      "oldValue": "The amber workshop near the river opens on the first of May.",
+      "newValue": "The shiny workshop near the river opens on the first of May.",
+      "wordsRemoved": [
+        "amber"
+      ],
+      "wordsAdded": [
+        "shiny"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 403",
+      "oldValue": "The amber library across the valley sells tickets twice a year.",
+      "newValue": "The witty library across the valley sells tickets twice a year.",
+      "wordsRemoved": [
+        "amber"
+      ],
+      "wordsAdded": [
+        "witty"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 415",
+      "oldValue": "The distant mill by the old road welcomes visitors in late summer.",
+      "newValue": "The merry mill by the old road welcomes visitors in late summer.",
+      "wordsRemoved": [
+        "distant"
+      ],
+      "wordsAdded": [
+        "merry"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 427",
+      "oldValue": "The careful stable across the valley needs repairs on Monday.",
+      "newValue": "The royal stable across the valley needs repairs on Monday.",
+      "wordsRemoved": [
+        "careful"
+      ],
+      "wordsAdded": [
+        "royal"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 439",
+      "oldValue": "The large quarry across the valley closes before dawn.",
+      "newValue": "The fancy quarry across the valley closes before dawn.",
+      "wordsRemoved": [
+        "large"
+      ],
+      "wordsAdded": [
+        "fancy"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 451",
+      "oldValue": "The bright garden near the river rings a bell every spring.",
+      "newValue": "The chilly garden near the river rings a bell every spring.",
+      "wordsRemoved": [
+        "bright"
+      ],
+      "wordsAdded": [
+        "chilly"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 463",
+      "oldValue": "The lonely quarry next to the school opens twice a year.",
+      "newValue": "The scarlet quarry next to the school opens twice a year.",
+      "wordsRemoved": [
+        "lonely"
+      ],
+      "wordsAdded": [
+        "scarlet"
+      ]
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 475",
+      "oldValue": "The eager library behind the square gets new paint on Tuesday.",
+      "newValue": "The hazy library behind the square gets new paint on Tuesday.",
+      "wordsRemoved": [
+        "eager"
+      ],
+      "wordsAdded": [
+        "hazy"
+      ]
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 13",
+      "oldValue": "The silver tower behind the square welcomes visitors on Monday."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 37",
+      "oldValue": "The tidy dairy by the old road lends tools before dawn."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 61",
+      "oldValue": "The clever stable beside the park opens in the autumn."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 85",
+      "oldValue": "The quiet bridge under the cliffs hosts a fair in late summer."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 109",
+      "oldValue": "The crowded castle at the harbour wall lends tools on the first of May."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 133",
+      "oldValue": "The tidy theatre by the old road welcomes visitors twice a year."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 157",
+      "oldValue": "The sunny school under the cliffs needs repairs on Monday."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 181",
+      "oldValue": "The lively quarry at the harbour wall opens in the autumn."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 205",
+      "oldValue": "The plain bakery beside the park lends tools at noon."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 229",
+      "oldValue": "The fresh garden beside the park lends tools every spring."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 253",
+      "oldValue": "The sunny library beside the park hosts a fair every spring."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 277",
+      "oldValue": "The lonely meadow beside the park sells tickets every spring."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 301",
+      "oldValue": "The humble tram across the valley needs repairs in the autumn."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 325",
+      "oldValue": "The silver meadow near the river hosts a fair before dawn."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 349",
+      "oldValue": "The faint quarry next to the school sells tickets on Monday."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 373",
+      "oldValue": "The golden vineyard under the cliffs needs repairs at dusk."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 397",
+      "oldValue": "The brisk station in the north quarter rings a bell on Tuesday."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 421",
+      "oldValue": "The tidy pier behind the square lends tools on the first of May."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 445",
+      "oldValue": "The lively vineyard across the valley hosts a fair every spring."
+    },
+    {
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "contentType": "Text",
+      "location": "Line 469",
+      "oldValue": "The golden canal at the harbour wall sells tickets in late summer."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 15",
+      "newValue": "Grey badger sleeps among reeds."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 39",
+      "newValue": "Brown beaver sings upon mossy logs."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 63",
+      "newValue": "Spotted falcon swims within tall grass."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 87",
+      "newValue": "Striped fox roams inside hedges."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 111",
+      "newValue": "Young hedgehog hides past midnight."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 135",
+      "newValue": "Aged heron nests amid ferns."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 159",
+      "newValue": "Small otter feeds along streams."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 183",
+      "newValue": "Shy owl hunts during storms."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 207",
+      "newValue": "Tame rabbit waits around ponds."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 231",
+      "newValue": "Wild robin rests beneath oak roots."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 255",
+      "newValue": "Grey salmon sleeps among reeds."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 279",
+      "newValue": "Brown squirrel sings upon mossy logs."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 303",
+      "newValue": "Spotted swan swims within tall grass."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 327",
+      "newValue": "Striped toad roams inside hedges."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 351",
+      "newValue": "Young weasel hides past midnight."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 375",
+      "newValue": "Aged wren nests amid ferns."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 399",
+      "newValue": "Small lynx feeds along streams."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 423",
+      "newValue": "Shy mole hunts during storms."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 447",
+      "newValue": "Tame newt waits around ponds."
+    },
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 471",
+      "newValue": "Wild stoat rests beneath oak roots."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 263",
+      "oldLocation": "Line 25",
+      "newLocation": "Line 263",
+      "oldValue": "The lively stable across the valley welcomes visitors on Tuesday.",
+      "newValue": "The lively stable across the valley welcomes visitors on Tuesday."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 287",
+      "oldLocation": "Line 49",
+      "newLocation": "Line 287",
+      "oldValue": "The quiet barge in the north quarter plants trees in late summer.",
+      "newValue": "The quiet barge in the north quarter plants trees in late summer."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 311",
+      "oldLocation": "Line 73",
+      "newLocation": "Line 311",
+      "oldValue": "The early vineyard in the north quarter rings a bell at noon.",
+      "newValue": "The early vineyard in the north quarter rings a bell at noon."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 335",
+      "oldLocation": "Line 97",
+      "newLocation": "Line 335",
+      "oldValue": "The brisk orchard in the north quarter rings a bell in the autumn.",
+      "newValue": "The brisk orchard in the north quarter rings a bell in the autumn."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 359",
+      "oldLocation": "Line 121",
+      "newLocation": "Line 359",
+      "oldValue": "The narrow mill on the hill hosts a fair in late summer.",
+      "newValue": "The narrow mill on the hill hosts a fair in late summer."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 383",
+      "oldLocation": "Line 145",
+      "newLocation": "Line 383",
+      "oldValue": "The lonely school near the river opens before dawn.",
+      "newValue": "The lonely school near the river opens before dawn."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 407",
+      "oldLocation": "Line 169",
+      "newLocation": "Line 407",
+      "oldValue": "The faint pier on the hill welcomes visitors in late summer.",
+      "newValue": "The faint pier on the hill welcomes visitors in late summer."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 431",
+      "oldLocation": "Line 193",
+      "newLocation": "Line 431",
+      "oldValue": "The steady bakery across the valley gets new paint at dusk.",
+      "newValue": "The steady bakery across the valley gets new paint at dusk."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 455",
+      "oldLocation": "Line 217",
+      "newLocation": "Line 455",
+      "oldValue": "The tidy meadow under the cliffs rings a bell at noon.",
+      "newValue": "The tidy meadow under the cliffs rings a bell at noon."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 479",
+      "oldLocation": "Line 241",
+      "newLocation": "Line 479",
+      "oldValue": "The crowded garden in the north quarter lends tools on Tuesday.",
+      "newValue": "The crowded garden in the north quarter lends tools on Tuesday."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 23",
+      "oldLocation": "Line 265",
+      "newLocation": "Line 23",
+      "oldValue": "The patient orchard across the valley closes in the autumn.",
+      "newValue": "The patient orchard across the valley closes in the autumn."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 47",
+      "oldLocation": "Line 289",
+      "newLocation": "Line 47",
+      "oldValue": "The silver cottage under the cliffs welcomes visitors at dusk.",
+      "newValue": "The silver cottage under the cliffs welcomes visitors at dusk."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 71",
+      "oldLocation": "Line 313",
+      "newLocation": "Line 71",
+      "oldValue": "The patient ferry by the old road welcomes visitors every spring.",
+      "newValue": "The patient ferry by the old road welcomes visitors every spring."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 95",
+      "oldLocation": "Line 337",
+      "newLocation": "Line 95",
+      "oldValue": "The tidy dairy at the harbour wall gets new paint before dawn.",
+      "newValue": "The tidy dairy at the harbour wall gets new paint before dawn."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 119",
+      "oldLocation": "Line 361",
+      "newLocation": "Line 119",
+      "oldValue": "The rough museum in the north quarter hosts a fair on Tuesday.",
+      "newValue": "The rough museum in the north quarter hosts a fair on Tuesday."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 143",
+      "oldLocation": "Line 385",
+      "newLocation": "Line 143",
+      "oldValue": "The noisy barge under the cliffs needs repairs in the autumn.",
+      "newValue": "The noisy barge under the cliffs needs repairs in the autumn."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 167",
+      "oldLocation": "Line 409",
+      "newLocation": "Line 167",
+      "oldValue": "The eager cottage near the river lends tools at noon.",
+      "newValue": "The eager cottage near the river lends tools at noon."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 191",
+      "oldLocation": "Line 433",
+      "newLocation": "Line 191",
+      "oldValue": "The rapid barge beside the park opens in late summer.",
+      "newValue": "The rapid barge beside the park opens in late summer."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 215",
+      "oldLocation": "Line 457",
+      "newLocation": "Line 215",
+      "oldValue": "The slender tower across the valley needs repairs after lunch.",
+      "newValue": "The slender tower across the valley needs repairs after lunch."
+    },
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Line 239",
+      "oldLocation": "Line 481",
+      "newLocation": "Line 239",
+      "oldValue": "The large market near the river plants trees each weekend.",
+      "newValue": "The large market near the river plants trees each weekend."
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 100,
+    "added": 20,
+    "removed": 20,
+    "modified": 60
+  },
+  "notes": [
+    "100 real changes in a TXT file of 260 paragraphs: 40 Text changed (one word swapped), 20 Paragraph removed, 20 Paragraph added and 20 Paragraph moved. Between any two touched paragraphs of the old file there are two untouched ones, and every new or moved-in paragraph sits between two untouched ones. An added paragraph shares no word with any paragraph of the old file, so it cannot be a removed one moved and edited.",
+    "Each move is a real move: every moved paragraph lands at least 100 paragraphs from where it was, and the paragraphs both files keep have one and only one longest run in the same order, which leaves out exactly the 20 moved ones (the generator checks it).",
+    "Scored in Stage 8 Part C (docs/STAGE8_PLAN.md section 5)."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 8 plan section 5"
+  ]
+}
