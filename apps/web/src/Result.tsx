@@ -5,7 +5,7 @@
 // wording and the document view.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import {
-  CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, isSwapGroup, summarize, summaryLine, swapOf,
+  CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, fileDetailRows, formatLocation, summarize, summaryLine,
   type ChangeCard, type CompareOptions, type ContentType, type FileFormat, type HiddenCounts, type Marker, type PicturesProgress, type Raster, type RecompareRun, type RunOutcome,
   type Switch, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow,
 } from '@diffdoc/engine';
@@ -20,6 +20,7 @@ import { SVG_AREA_ID, svgAreaBoxes, svgRowId, svgRowOf, useSvgPicture } from './
 import { SvgSourceView } from './SvgSourceView.tsx';
 import { Highlight, SearchQuery, Words, spacingOnly } from './words.tsx';
 import { cardMatches, fileTexts, placesIn } from './search.ts';
+import { SYMBOL, amount, detailLine, groupWords, markersOf, unsureLine, whereLine } from './cardText.ts';
 
 /**
  * A result on screen. `pending`: a PDF's result so far, while its pages are still drawn and compared as pictures
@@ -59,38 +60,9 @@ const PAGE_TABS: ReadonlySet<Tab> = new Set(['pages', 'overlay', 'slider', 'fade
 /** The picture of a page that is the same in every view: the two pages drawn at one scale, top left on top left. */
 const NO_MOVE = { a: 1, b: 0, tx: 0, ty: 0 } as const;
 
-/** SPEC section 2: the type as a symbol as well as a colour. */
-const SYMBOL: Record<ChangeCard['type'], string> = { Added: '+', Removed: '−', Modified: '~' };
-
-/**
- * What a Style changed or Formatting changed card changed, in words: the
- * wording is the same, so the document view draws no mark for it (3.2).
- */
-function explain(card: ChangeCard): string | undefined {
-  if (card.label === 'Style changed') return `${card.detail.oldStyle} → ${card.detail.newStyle}`;
-  if (card.label === 'Formatting changed') {
-    const property = card.detail.property;
-    return `${property[0]!.toUpperCase()}${property.slice(1)} changed: “${card.detail.text}”`;
-  }
-  return amount(card);
-}
-
-/**
- * How far a whole picture moved, or how its canvas changed (decisions 109 and 128(b)): "120 px up", "16 px right and
- * 8 px down", "125%", "90° clockwise", "800 × 600 → 400 × 300". The engine has already rounded them (decision 109).
- */
-export function amount(card: ChangeCard): string | undefined {
-  if (card.label === 'Image shifted') {
-    const { dx, dy } = card.detail;
-    return [dx && `${Math.abs(dx)} px ${dx > 0 ? 'right' : 'left'}`, dy && `${Math.abs(dy)} px ${dy > 0 ? 'down' : 'up'}`].filter(Boolean).join(' and ');
-  }
-  if (card.label === 'Image scaled') return `${card.detail.percent}%`;
-  if (card.label === 'Image rotated') return `${card.detail.degrees}° ${card.detail.direction}`;
-  if (card.label === 'Dimensions changed') return card.oldValue && card.newValue ? `${card.oldValue} → ${card.newValue}` : undefined;
-  // A PDF page's new size (SPEC decision 147): "595 × 842 pt → 612 × 792 pt". Display only.
-  if (card.label === 'Page layout changed') return card.oldValue && card.newValue ? `${card.oldValue} → ${card.newValue}` : undefined;
-  return undefined;
-}
+// The wording of a card (symbol, detail line, markers, the "Unsure" line) is in cardText.ts, which
+// the exports use too (Stage 9 Part B), so the screen and the exports word a card the same way.
+export { amount } from './cardText.ts';
 
 /** The selected card's amount after "Change 1 of 3" (decision 128(b)): a whole-file card has no box to show it on. */
 const stepAmount = (card: ChangeCard | undefined) => {
@@ -156,14 +128,6 @@ function Markers({ markers }: { markers: readonly Marker[] }) {
   );
 }
 
-/** The markers of the cards that touch a paragraph, in the order they first appear. */
-function markersOf(changes: readonly ChangeCard[], indexes: readonly number[]): Marker[] {
-  const out: Marker[] = [];
-  for (const index of indexes) {
-    for (const marker of changes[index]?.markers ?? []) if (!out.includes(marker)) out.push(marker);
-  }
-  return out;
-}
 
 /**
  * The progress line while a PDF's pages are drawn and compared as pictures (Stage 6 Part E, decision 145): the cards
@@ -654,16 +618,17 @@ function FileDetailsPanel({ shown }: { shown: Shown }) {
  */
 const ChangeButton = memo(function ChangeButton({ card, index, isCurrent, go }: { card: ChangeCard; index: number; isCurrent: boolean; go: (index: number) => void }) {
   // A Metadata changed card names its field (decision 93), so the fields of a group can be told apart.
-  const detail = card.label === 'Metadata changed' ? card.detail.property : explain(card);
+  const detail = detailLine(card);
+  const reason = unsureLine(card.markers ?? []);
   return (
     <button type="button" className={`change${isCurrent ? ' change--current' : ''}`} data-change={index}
       aria-current={isCurrent ? 'true' : undefined} onClick={() => go(index)}>
       <span className={`symbol symbol--${card.type.toLowerCase()}`} aria-hidden="true">{SYMBOL[card.type]}</span>
       <span className="visually-hidden">{card.type}: </span>
       <span className="change__label">{card.label}</span>
-      <span className="change__where">{cardWhere(card)}</span>
+      <span className="change__where">{whereLine(card)}</span>
       {card.markers?.length ? <span className="change__markers"><Markers markers={card.markers} /></span> : null}
-      {card.markers?.includes(MESSAGES.markerUnsure) ? <span className="change__reason">{MESSAGES.unsureReason}</span> : null}
+      {reason ? <span className="change__reason">{reason}</span> : null}
       {detail && <span className="change__detail">{detail}</span>}
       {isArea(card) && <Crops card={card} />}
     </button>
@@ -719,16 +684,13 @@ function ChangeGroup({ first, members, changes, current, go, options }: {
   const [open, setOpen] = useState(false);
   const inside = current !== undefined && members.includes(current);
   useEffect(() => { if (inside) setOpen(true); }, [inside, current]);
-  const card = changes[first]!, count = members.length, id = `change-group-${first}`;
+  const card = changes[first]!, id = `change-group-${first}`;
   /**
    * The row of a repeated swap (Stage 8 Part E2, plan decision 3, SPEC decision 174): "Text changed ·
    * 12 places", or each label its cards carry, in list order; the swap in words; the first place.
+   * The words are cardText's, which the exports use too.
    */
-  const swap = isSwapGroup(card.group) ? swapOf(card, options) : undefined;
-  const labels = members.map((k) => changes[k]!.label).filter((l, k, all) => all.indexOf(l) === k);
-  const label = swap ? MESSAGES.groupPlaces(labels, count)
-    : card.label === 'Metadata changed' ? `Metadata changed · ${count} fields`
-    : `${card.label} · ${count} ${count === 1 ? 'change' : 'changes'}`;
+  const { label, swap } = groupWords(changes, members, options);
   // The markers of every card in the group, so none is hidden inside a closed group (decision 174 (c)).
   const markers = markersOf(changes, members);
   // A click on the closed row of a swap opens it and jumps to its first place; on the open row it closes it.
@@ -742,10 +704,10 @@ function ChangeGroup({ first, members, changes, current, go, options }: {
         <span className={`symbol symbol--${card.type.toLowerCase()}`} aria-hidden="true">{SYMBOL[card.type]}</span>
         <span className="visually-hidden">{card.type}: </span>
         <span className="change__label">{label}</span>
-        <span className="change__where">{cardWhere(card)}</span>
-        {swap && <span className="change__detail change-group__swap">{MESSAGES.swapWords(swap.removed, swap.added)}</span>}
+        <span className="change__where">{whereLine(card)}</span>
+        {swap && <span className="change__detail change-group__swap">{swap}</span>}
         {markers.length > 0 && <span className="change__markers"><Markers markers={markers} /></span>}
-        {markers.includes(MESSAGES.markerUnsure) && <span className="change__reason">{MESSAGES.unsureReason}</span>}
+        {unsureLine(markers) && <span className="change__reason">{unsureLine(markers)}</span>}
         <span className="change-group__toggle" aria-hidden="true">{open ? <ChevronUpIcon /> : <ChevronDownIcon />}</span>
       </button>
       <ol id={id} className="change-group__fields" hidden={!open}>
@@ -798,7 +760,7 @@ function RawChanges({ changes, order, current, onPick, empty }: {
                   <span className={`symbol symbol--${card.type.toLowerCase()}`} aria-hidden="true">{SYMBOL[card.type]}</span> {card.type}
                 </td>
                 <td>{card.label}</td>
-                <td>{cardWhere(card)}</td>
+                <td>{whereLine(card)}</td>
                 <td>{card.contentType}</td>
                 <td className="raw__value"><RawValue value={card.oldValue} /></td>
                 <td className="raw__value"><RawValue value={card.newValue} /></td>

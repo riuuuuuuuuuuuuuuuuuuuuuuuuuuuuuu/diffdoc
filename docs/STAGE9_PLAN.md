@@ -1,8 +1,10 @@
 # Stage 9 plan: exports
 
-**State (2026-11-15): the plan is written; no part is built.** The plan was written on branch
-`claude/s9-plan` from master (`19175a1`). The owner answered the design questions on 2026-11-15;
-the answers are section 6, and the report of the plan is `review-shots/s9-plan.md`.
+**State (2026-11-15): the plan is written; Parts B, C, D and E1 are being built in one overnight
+run (branches `claude/s9-part-b` to `claude/s9-part-e1`, stacked, nothing merged).** The plan was
+written on branch `claude/s9-plan` from master (`19175a1`). The owner answered the design questions
+on 2026-11-15; the answers are section 6 (decision 14 holds the answers to section 8), and the
+report of the plan is `review-shots/s9-plan.md`.
 
 This plan follows `docs/ROADMAP.md` Stage 9 and the SPEC (EXP-1 to EXP-7, the PRV rules, the
 security policy of decisions 140 and 159, and decisions 167 to 179). Where it changes a SPEC line,
@@ -343,8 +345,10 @@ The owner answered the questions on 2026-11-15; the answers are as written here.
 10. **Big files: no cap; progress, Cancel, and measuring.** Nothing is cut except the PNG's size
     limit (decision 6). The heavy work runs off the page's main thread where it can, so the page
     never freezes (PERF-1). Above about 1 s a progress line ("Making the PDF report: 40 of 100
-    changes") with Cancel; Cancel stops it and saves nothing. Pictures inside an export are at most
-    2,000 px on the longer side. **Each part measures the time and the browser's peak memory of its
+    changes") with Cancel; Cancel stops it and saves nothing. Pictures inside the HTML export and
+    the PDF report are at most 2,000 px on the longer side; the PNG export follows decision 6
+    (pictures up to 4,000 px, the whole PNG up to 16 megapixels) (reworded by decision 14 (e)).
+    **Each part measures the time and the browser's peak memory of its
     worst cases** (`text-07`, a 300-page pair with every page changed, a 200-area picture pair, the
     300-page scan pair). **Any export over 30 s or over 1 GB of memory goes to the owner with
     options before the part is signed off.** Cancel must also free that memory, measured after
@@ -375,6 +379,18 @@ The owner answered the questions on 2026-11-15; the answers are as written here.
     location, plus thumbnails" becomes "The PDF report then lists every change with its location,
     plus a thumbnail where a picture of the change exists (an image area, a PDF page, a Word
     picture, an SVG drawing); a text change shows its words".
+14. **The owner's answers to the open points of section 8 (2026-11-15, given for the overnight run
+    of Parts B, C, D and E1).** (a) **The date:** an export carries the time the export was made;
+    if the comparison on screen was made at a different time, it also carries "Compared at" with
+    that time. Both in local time with the UTC offset. (b) **The GPS line** shows only when the
+    export actually holds a Metadata changed card with "GPS position", after the filters and the
+    search; when a filter or the search hides that card, there is no line. Web tests for both
+    cases. (c) **Part E1, the font:** downloaded with a SHA-256 check, as the OCR model is
+    (`scripts/fetch-ocr-model.mjs`), served by our own site, with its OFL licence in full beside
+    it. (d) **Part E2 (not in the overnight run):** the PDF summary's totals by change type and by
+    content type. (e) **Size rule:** the PNG export follows decision 6 (pictures up to 4,000 px,
+    the whole PNG up to 16 megapixels); the 2,000 px of decision 10 is for pictures inside the HTML
+    export and the PDF report only. Decision 10 is reworded to say so.
 
 ---
 
@@ -398,6 +414,8 @@ The owner answered the questions on 2026-11-15; the answers are as written here.
 ---
 
 ## 8. Open, to the owner (at the start of the part named)
+
+All four were answered by the owner on 2026-11-15: decision 14 in section 6.
 
 - **Part B, the date.** Which date an export carries: the time the export is made (recommended:
   it is never ambiguous after a comparison again) or the time the result on screen was made.
