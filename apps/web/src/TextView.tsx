@@ -125,7 +125,7 @@ export function textLines(rows: readonly Row[]): TextLine[] {
   return out;
 }
 
-function Content({ line, query }: { line: TextLine; query: string }): ReactNode {
+function Content({ line, query }: { line: TextLine; query: string | undefined }): ReactNode {
   if (line.kind === 'gone') return <del className="del text-view__gone"><Highlight text={line.text} query={query} /></del>;
   if (line.cells) {
     const cells = line.cells.map((c, k) => (
@@ -144,7 +144,7 @@ function Content({ line, query }: { line: TextLine; query: string }): ReactNode 
  * Text View: one column, in the new file's order. The current change's line is marked. When the
  * current change has no line here (a picture, a document property), a quiet line says so.
  */
-export function TextView({ rows, current, query = '' }: { rows: readonly Row[]; current: number | undefined; query?: string }) {
+export function TextView({ rows, current, query }: { rows: readonly Row[]; current: number | undefined; query?: string | undefined }) {
   const lines = textLines(rows);
   const absent = current !== undefined && !lines.some((line) => line.changes.includes(current));
   return (

@@ -8,7 +8,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { MESSAGES, type FileDetails, type SvgSourceLine, type SvgSourceView } from '@diffdoc/engine';
 import { FileIcon } from './icons.tsx';
-import { Words } from './words.tsx';
+import { Highlight, Words } from './words.tsx';
 import { svgRowId } from './svgViews.ts';
 import { formatSize } from './comparer.ts';
 
@@ -19,21 +19,21 @@ function Line({ line, side, current }: { line: SvgSourceLine; side: 'old' | 'new
   const changedNames = new Set((line.changed ?? []).map((p) => (p.kind === 'style' ? 'style' : p.name)));
   const attribute = (a: { readonly name: string; readonly value: string }) => {
     const text = ` ${a.name}="${a.value}"`;
-    if (!changedNames.has(a.name)) return <span key={a.name}>{text}</span>;
+    if (!changedNames.has(a.name)) return <span key={a.name}><Highlight text={text} /></span>;
     return side === 'old'
-      ? <del key={a.name} className="del">{text}</del>
-      : <ins key={a.name} className="ins">{text}</ins>;
+      ? <del key={a.name} className="del"><Highlight text={text} /></del>
+      : <ins key={a.name} className="ins"><Highlight text={text} /></ins>;
   };
   const tag = (
     <span className="svg-source__tag">
-      <span className="svg-source__name">{`<${line.name}`}</span>
+      <span className="svg-source__name"><Highlight text={`<${line.name}`} /></span>
       {line.attributes.map(attribute)}
       <span className="svg-source__name">{line.empty ? '/>' : '>'}</span>
     </span>
   );
   const text = line.text === undefined ? null
     : line.words ? <span className="svg-source__text"> <Words words={line.words} side={side} /></span>
-      : <span className="svg-source__text"> {line.text}</span>;
+      : <span className="svg-source__text"> <Highlight text={line.text} /></span>;
   // An element that is gone, added or moved is marked as a whole.
   const whole = line.mark === 'removed' || line.mark === 'added' || line.mark === 'movedFrom' || line.mark === 'movedTo';
   let body: ReactNode = <>{tag}{text}</>;

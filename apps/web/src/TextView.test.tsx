@@ -71,14 +71,14 @@ const stepper = () => document.querySelector('.stepper__where')!.textContent;
 const toggle = (type: string) => document.querySelector<HTMLButtonElement>(`.filters__types .filter--${type.toLowerCase()}`)!;
 
 describe('Text View (VIEW-3, Stage 8 Part F, decision 176)', () => {
-  // The 100 changes in four parts of 25, so no one test runs long.
-  it.each([0, 25, 50, 75])('text-07: the tab is after Redline, and changes %i to the next 24 can each be jumped to and are marked', async (from) => {
+  // The 100 changes in ten parts of 10, so no one test runs long.
+  it.each([0, 10, 20, 30, 40, 50, 60, 70, 80, 90])('text-07: the tab is after Redline, and changes %i to the next 9 can each be jumped to and are marked', async (from) => {
     const { shown } = await text07();
     render(<Result shown={shown} onBack={() => {}} />);
     expect(tabNames()).toEqual(['Side by Side', 'Redline', 'Text View', 'Raw Changes']);
     fireEvent.click(tab('text'));
     expect(document.querySelector('.text-view')).not.toBeNull();
-    shown.changes.slice(from, from + 25).forEach((c, j) => {
+    shown.changes.slice(from, from + 10).forEach((c, j) => {
       const k = from + j;
       fireEvent.click(card(k));
       const lines = currentLines();

@@ -1,5 +1,5 @@
 // The words of a paragraph or an element, with the changed ones marked (SPEC section 2).
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import type { WordPart } from '@diffdoc/engine';
 
 /**
@@ -17,9 +17,13 @@ export function countIn(text: string, query: string): number {
   return pattern ? (text.match(pattern) ?? []).length : 0;
 }
 
+/** The search text of the result on screen, for every view that draws text (Stage 8 Part F). */
+export const SearchQuery = createContext('');
+
 /** A text with every place the search finds marked (a `mark`, read as "search match"). */
-export function Highlight({ text, query = '' }: { text: string; query?: string | undefined }): ReactNode {
-  const pattern = searchPattern(query);
+export function Highlight({ text, query }: { text: string; query?: string | undefined }): ReactNode {
+  const shared = useContext(SearchQuery);
+  const pattern = searchPattern(query ?? shared);
   if (!pattern) return text;
   const out: ReactNode[] = [];
   let last = 0;

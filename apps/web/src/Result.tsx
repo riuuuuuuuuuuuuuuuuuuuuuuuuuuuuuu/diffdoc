@@ -3,7 +3,7 @@
 // the "no differences found" state (RES-5) and "Processed on your device"
 // (PRV-4). Everything shown comes from the engine: the cards, the summary
 // wording and the document view.
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, isSwapGroup, summarize, summaryLine, swapOf,
   type ChangeCard, type CompareOptions, type ContentType, type FileFormat, type HiddenCounts, type Marker, type PicturesProgress, type Raster, type RecompareRun, type RunOutcome,
@@ -12,13 +12,14 @@ import {
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
 import { canvasRatioMove } from './pictureGeometry.ts';
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, PagesIcon, RedlineIcon, ShieldIcon, SliderIcon, SourceIcon, TableIcon, TextIcon } from './icons.tsx';
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, PagesIcon, RedlineIcon, ShieldIcon, SliderIcon, SearchIcon, SourceIcon, TableIcon, TextIcon } from './icons.tsx';
 import { TextView } from './TextView.tsx';
 import { PagePicker } from './PagePicker.tsx';
 import { cardPage, changesPerRow, firstChangedRow, isPageOnly, rowBoxes, rowOf, usePageDrawing } from './pdfPages.ts';
 import { SVG_AREA_ID, svgAreaBoxes, svgRowId, svgRowOf, useSvgPicture } from './svgViews.ts';
 import { SvgSourceView } from './SvgSourceView.tsx';
-import { Words } from './words.tsx';
+import { Highlight, SearchQuery, Words } from './words.tsx';
+import { cardMatches, fileTexts, placesIn } from './search.ts';
 
 /**
  * A result on screen. `pending`: a PDF's result so far, while its pages are still drawn and compared as pictures
@@ -392,11 +393,13 @@ const otherPlace = (p: ViewParagraph) => p.otherPlace ?? lineName(p.otherLine ??
 function Paragraph({ p, side, current, oldLine = false, markers = [] }: {
   p: ViewParagraph; side: 'old' | 'new'; current: number | undefined; oldLine?: boolean; markers?: readonly Marker[];
 }) {
-  let body: ReactNode = p.text;
+  // A picture's placeholder is not text of the file, so the search never marks it.
+  const plain: ReactNode = p.picture ? p.text : <Highlight text={p.text} />;
+  let body: ReactNode = plain;
   let tag: string | undefined;
   switch (p.mark) {
-    case 'removed': body = <del className="del">{p.text}</del>; break;
-    case 'added': body = <ins className="ins">{p.text}</ins>; break;
+    case 'removed': body = <del className="del">{plain}</del>; break;
+    case 'added': body = <ins className="ins">{plain}</ins>; break;
     case 'changed':
       // A Word picture (decision 149) has no words: its old placeholder is struck through, its new one highlighted.
       body = p.picture ? (side === 'old' ? <del className="del">{p.text}</del> : <ins className="ins">{p.text}</ins>)
@@ -404,11 +407,11 @@ function Paragraph({ p, side, current, oldLine = false, markers = [] }: {
       break;
     case 'movedFrom':
       tag = `Moved to ${otherPlace(p)}`;
-      body = <del className="del del--moved">{p.words ? <Words words={p.words} side="old" /> : p.text}</del>;
+      body = <del className="del del--moved">{p.words ? <Words words={p.words} side="old" /> : plain}</del>;
       break;
     case 'movedTo':
       tag = `Moved from ${otherPlace(p)}`;
-      body = <ins className="ins ins--moved">{p.words ? <Words words={p.words} side="new" /> : p.text}</ins>;
+      body = <ins className="ins ins--moved">{p.words ? <Words words={p.words} side="new" /> : plain}</ins>;
       break;
     case 'same': break;
   }
@@ -445,8 +448,8 @@ function TableRowCells({ r, side, current, oldRow = false }: {
   r: ViewTableRow; side: 'old' | 'new' | 'both'; current: number | undefined; oldRow?: boolean;
 }) {
   const isCurrent = current !== undefined && r.changes.includes(current);
-  const whole = (text: string) => (r.mark === 'removed' || r.mark === 'movedFrom' ? <del className={`del${r.mark === 'movedFrom' ? ' del--moved' : ''}`}>{text}</del>
-    : r.mark === 'added' || r.mark === 'movedTo' ? <ins className={`ins${r.mark === 'movedTo' ? ' ins--moved' : ''}`}>{text}</ins> : text);
+  const whole = (text: string) => (r.mark === 'removed' || r.mark === 'movedFrom' ? <del className={`del${r.mark === 'movedFrom' ? ' del--moved' : ''}`}><Highlight text={text} /></del>
+    : r.mark === 'added' || r.mark === 'movedTo' ? <ins className={`ins${r.mark === 'movedTo' ? ' ins--moved' : ''}`}><Highlight text={text} /></ins> : <Highlight text={text} />);
   const tag = r.mark === 'movedFrom' ? `Moved to row ${r.otherNumber}` : r.mark === 'movedTo' ? `Moved from row ${r.otherNumber}` : undefined;
   return (
     <div id={r.id} className={`trow${isCurrent ? ' para--current' : ''}${oldRow ? ' trow--old' : ''}`}>
@@ -466,13 +469,19 @@ const tableName = (t: ViewTable, side: 'old' | 'new') => {
   return `Table ${number ?? ''}${t.page !== undefined ? ` · p. ${t.page}` : ''}`;
 };
 
+/** A band's text: its words, which the search marks, and its pictures' placeholders, which it never marks. */
+function BandText({ text }: { text: string }) {
+  return <>{text.split('\n').map((line, k) => <span key={k}>{k > 0 && '\n'}{/^Picture(?: \([^)]*\))?(?: · \d+ × \d+ pt)?$/.test(line) ? line : <Highlight text={line} />}</span>)}</>;
+}
+
 /** A header or footer band: its location wording, then its text. */
 function Band({ b, side, current }: { b: ViewBand; side: 'old' | 'new'; current: number | undefined }) {
   const p = side === 'old' ? b.old : b.new;
   if (!p) return null;
   const isCurrent = current !== undefined && p.changes.includes(current);
-  const body = p.mark === 'removed' ? <del className="del">{p.text}</del> : p.mark === 'added' ? <ins className="ins">{p.text}</ins>
-    : p.mark === 'changed' ? <Words words={p.words ?? []} side={side} /> : p.text;
+  const text = <BandText text={p.text} />;
+  const body = p.mark === 'removed' ? <del className="del">{text}</del> : p.mark === 'added' ? <ins className="ins">{text}</ins>
+    : p.mark === 'changed' ? <Words words={p.words ?? []} side={side} /> : text;
   return (
     <div id={side === 'new' || !b.new ? p.id : undefined} className={`band band--${b.band}${isCurrent ? ' para--current' : ''}`}>
       <span className="band__label">{b.label}</span>
@@ -533,8 +542,9 @@ function SideBySide({ rows, current, shown }: { rows: readonly Row[]; current: n
 function RedlineBand({ b, current }: { b: ViewBand; current: number | undefined }) {
   const p = b.new ?? b.old!;
   const isCurrent = current !== undefined && p.changes.includes(current);
-  const body = p.mark === 'removed' ? <del className="del">{p.text}</del> : p.mark === 'added' ? <ins className="ins">{p.text}</ins>
-    : p.mark === 'changed' ? <Words words={p.words ?? []} side="both" /> : p.text;
+  const text = <BandText text={p.text} />;
+  const body = p.mark === 'removed' ? <del className="del">{text}</del> : p.mark === 'added' ? <ins className="ins">{text}</ins>
+    : p.mark === 'changed' ? <Words words={p.words ?? []} side="both" /> : text;
   return (
     <div id={p.id} className={`band band--${b.band}${!b.new ? ' band--old' : ''}${isCurrent ? ' para--current' : ''}`}>
       <span className="band__label">{b.label}</span>
@@ -759,6 +769,31 @@ function RawChanges({ changes, order, current, onPick, empty }: {
   );
 }
 
+/**
+ * The search box (NAV-4, Stage 8 Part F, plan decision 9, SPEC decision 177): one labelled text box
+ * above the change list. Enter and Shift+Enter go to the next and previous place in the text; Esc
+ * clears it. N and P never fire while the cursor is in it (the key handler leaves every input alone).
+ */
+function SearchBox({ query, onChange, onStep, onClear, status }: {
+  query: string; onChange: (query: string) => void; onStep: (step: number) => void; onClear: () => void; status: string | undefined;
+}) {
+  return (
+    <div className="search" role="search">
+      <label className="search__field">
+        <span className="visually-hidden">{MESSAGES.searchLabel}</span>
+        <SearchIcon />
+        <input type="search" value={query} placeholder="Search" aria-describedby="search-status"
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); onStep(e.shiftKey ? -1 : 1); }
+            else if (e.key === 'Escape') { e.preventDefault(); onClear(); }
+          }} />
+      </label>
+      <p id="search-status" className="search__status" role="status">{status ?? ''}</p>
+    </div>
+  );
+}
+
 /** The numbered boxes of the area cards (IMG-3): Area removed on the old picture, Area added and Area changed on the new one. */
 function pictureBoxes(changes: readonly ChangeCard[]): PictureBox[] {
   return changes.flatMap((card, id) => (isArea(card)
@@ -966,7 +1001,22 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   const [filters, setFilters] = useState<Filters>(ALL_ON);
   const contents = CONTENT_TYPES.map((type) => ({ type, count: changes.filter((c) => c.contentType === type).length }))
     .filter((c) => c.count > 0);
-  const visible = changes.flatMap((card, k) => (passes(filters)(card) ? [k] : []));
+  /**
+   * The search (Stage 8 Part F, plan decision 9, SPEC decision 177): plain text, not case-sensitive.
+   * It is cleared by a new comparison (a new result screen) and kept by a comparison again.
+   */
+  const [query, setQuery] = useState('');
+  const q = query.trim();
+  const viewRows = shown.view?.rows;
+  const found = q ? changes.flatMap((card, k) => (cardMatches(card, q, viewRows) ? [k] : [])) : undefined;
+  const foundSet = found && new Set(found);
+  /** The places in the text of both files; none for a result with no text (a picture). */
+  const texts = useMemo(() => fileTexts(viewRows, shown.svgSource), [viewRows, shown.svgSource]);
+  const hasText = texts.length > 0;
+  const places = q && hasText ? placesIn(texts, q) : 0;
+  // The list shows the changes the filters and the search both leave.
+  const shows = (f: Filters) => (card: ChangeCard, k: number) => passes(f)(card) && (!foundSet || foundSet.has(k));
+  const visible = changes.flatMap((card, k) => (shows(filters)(card, k) ? [k] : []));
   // A filter is on when a type is off, or a content type this result has is off.
   const filterOn = filters.types.length > 0 || contents.some((c) => filters.contents.includes(c.type));
   /**
@@ -975,8 +1025,8 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
    */
   const applyFilters = (next: Filters) => {
     setFilters(next);
-    if (current === undefined || passes(next)(changes[current]!)) return;
-    setCurrent(nearestShown(changes.flatMap((card, k) => (passes(next)(card) ? [k] : [])), current));
+    if (current === undefined || shows(next)(changes[current]!, current)) return;
+    setCurrent(nearestShown(changes.flatMap((card, k) => (shows(next)(card, k) ? [k] : [])), current));
   };
   const toggleType = (type: ChangeType) => applyFilters({
     ...filters, types: filters.types.includes(type) ? filters.types.filter((t) => t !== type) : [...filters.types, type],
@@ -1001,7 +1051,56 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     </p>
   );
 
-  // Previous, Next, N and P walk the changes the filters leave (decision 173).
+  /**
+   * The search changed: the current change is only ever one that is shown, so a current change the
+   * search hides moves to the nearest shown one, as with the filters.
+   */
+  useEffect(() => {
+    if (current !== undefined && !visible.includes(current)) setCurrent(nearestShown(visible, current));
+    setPlaceAt(-1);
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * Enter and Shift+Enter in the search box go to the next and previous place in the text, in the
+   * open view (decision 177). A view with no text (Raw Changes, a picture view) first opens the
+   * text view: Side by Side, or an SVG's Source.
+   */
+  const [placeAt, setPlaceAt] = useState(-1);
+  const walk = useRef(0);
+  const marks = () => Array.from(document.querySelectorAll<HTMLElement>('#view-panel mark.hit'));
+  const stepPlace = (step: number) => {
+    const all = marks();
+    if (!all.length) return false;
+    const to = placeAt < 0 ? (step > 0 ? 0 : all.length - 1) : (placeAt + step + all.length) % all.length;
+    setPlaceAt(to);
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    all[to]!.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+    return true;
+  };
+  const goPlace = (step: number) => {
+    if (!places || stepPlace(step)) return;
+    const textTab: Tab = isSvg ? 'source' : 'side';
+    if (tab !== textTab && tabs.some((t) => t.id === textTab)) { walk.current = step; setTab(textTab); }
+  };
+  // A new tab starts the walk again; it comes before the walk below, which a tab change may start.
+  useEffect(() => { setPlaceAt(-1); }, [tab]);
+  useEffect(() => {
+    if (walk.current) { const step = walk.current; walk.current = 0; stepPlace(step); }
+    marks().forEach((m, k) => m.classList.toggle('hit--current', k === placeAt));
+  });
+  const searchBox = (
+    <SearchBox query={query} onChange={setQuery} onStep={goPlace} onClear={() => setQuery('')}
+      status={q && (visible.length > 0 || found!.length > 0 || places > 0) ? MESSAGES.searchFound(found!.length, hasText ? places : undefined) : undefined} />
+  );
+  /** The search's safety line (decision 177): no tick, never "No differences found.". */
+  const searchNone = q && found!.length === 0 ? (
+    <p className="search__none">
+      {places > 0 ? MESSAGES.searchOnlyText(q, places) : MESSAGES.searchNothing(q)}{' · '}
+      <button type="button" className="ignore__show" onClick={() => setQuery('')}>{MESSAGES.searchClear}</button>
+    </p>
+  ) : undefined;
+
+  // Previous, Next, N and P walk the changes the filters and the search leave (decisions 173, 177).
   const at = current === undefined ? -1 : visible.indexOf(current);
   const go = (index: number) => { if (visible.includes(index)) setCurrent(index); };
   const previous = () => { if (visible.length) setCurrent(visible[at < 0 ? 0 : Math.max(0, at - 1)]); };
@@ -1174,6 +1273,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
         <div className={`results__body${isPicture ? ' results__body--pictures' : ''}`}>
           <aside className="changes" aria-labelledby="changes-title">
             <h2 id="changes-title">Changes</h2>
+            {(changes.length > 0 || q) && searchBox}
             {filterBlock}
             {ignoreRow}
             {slider}
@@ -1196,7 +1296,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
             ) : visible.length === 0 ? (
               // The filters hide every change (decision 173): never a tick and never "No differences
               // found.", because the files differ and the changes are only hidden.
-              <div className="changes__nothing" role="status">{noneMatch}</div>
+              <div className="changes__nothing" role="status">{searchNone ?? noneMatch}</div>
             ) : (
               <ol ref={list} className={`changes__list${isPicture ? ' changes__list--pictures' : ''}`}>
                 {rows.map((row) => (row.kind === 'card' ? (
@@ -1229,15 +1329,17 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
             </div>}
 
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
+              <SearchQuery.Provider value={q}>
               {tab === 'raw' ? (
                 <RawChanges changes={changes} order={listOrder(rows)} current={current}
                   onPick={(k) => { setCurrent(k); setTab(lastView.current); }}
-                  empty={changes.length > 0 ? noneMatch
+                  empty={changes.length > 0 ? searchNone ?? noneMatch
                     : <p>{hiddenSomething ? MESSAGES.noChangesWithSwitches : verdict}</p>} />
               ) : pageView || svgSourceView || svgPictureView || (shown.view ? (tab === 'side'
                 ? <SideBySide rows={shown.view.rows} current={current} shown={shown} />
                 : tab === 'text' ? <TextView rows={shown.view.rows} current={current} />
                 : <Redline rows={shown.view.rows} current={current} changes={changes} />) : pictureView)}
+              </SearchQuery.Provider>
             </div>
           </section>
         </div>

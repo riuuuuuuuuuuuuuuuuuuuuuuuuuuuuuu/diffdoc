@@ -98,3 +98,12 @@ test('Text View keeps its wording (Stage 8 Part F, decision 176)', () => {
   assert.equal(MESSAGES.textViewMovedFrom('Line 12'), 'Moved from Line 12');
   assert.equal(MESSAGES.textViewAbsent, 'This change is not in Text View.');
 });
+
+test('the search keeps its wording (Stage 8 Part F, decision 177)', () => {
+  assert.equal(MESSAGES.searchFound(3, 7), '3 changes · 7 places in the text');
+  assert.equal(MESSAGES.searchFound(1, 1), '1 change · 1 place in the text');
+  assert.equal(MESSAGES.searchFound(2, undefined), '2 changes');
+  assert.equal(MESSAGES.searchNothing('xyz'), 'Nothing matches “xyz”');
+  assert.equal(MESSAGES.searchOnlyText('xyz', 7), 'No change matches “xyz”. It is in 7 places in the text: Enter goes to them.');
+  assert.equal(MESSAGES.searchClear, 'Clear');
+});

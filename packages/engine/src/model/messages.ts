@@ -205,6 +205,19 @@ export const MESSAGES = {
   /** Stage 8 Part F (decision 176): the current change has no line in Text View (a picture, a document property). */
   textViewAbsent: 'This change is not in Text View.' as const,
   /**
+   * Stage 8 Part F (decision 177): the search box, above the change list. It finds changes and the
+   * places in the text of both files: "3 changes · 7 places in the text". A result with no text (a
+   * picture) says only how many changes. When nothing matches, the list says so and never "No
+   * differences found."; when only the text matches, it says that plainly.
+   */
+  searchLabel: 'Search the changes and the text' as const,
+  searchFound: (changes: number, places: number | undefined) =>
+    `${changes} ${changes === 1 ? 'change' : 'changes'}${places === undefined ? '' : ` · ${places} ${places === 1 ? 'place' : 'places'} in the text`}` as string,
+  searchNothing: (query: string) => `Nothing matches “${query}”` as const,
+  searchOnlyText: (query: string, places: number) =>
+    `No change matches “${query}”. It is in ${places} ${places === 1 ? 'place' : 'places'} in the text: Enter goes to ${places === 1 ? 'it' : 'them'}.` as const,
+  searchClear: 'Clear' as const,
+  /**
    * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
    * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so
    * raising a limit changes the line with it (locked decision 5).
