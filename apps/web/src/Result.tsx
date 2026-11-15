@@ -499,6 +499,57 @@ function Band({ b, side, current }: { b: ViewBand; side: 'old' | 'new'; current:
   );
 }
 
+/**
+ * Whether a row of the views holds the change `current` (Stage 8 Part G): a step through a long file
+ * then draws again only the rows it leaves and the rows it reaches, not every row.
+ */
+function touches(row: Row, current: number | undefined): boolean {
+  if (current === undefined) return false;
+  if (row.kind === 'band') return !!(row.old?.changes.includes(current) || row.new?.changes.includes(current));
+  if (row.kind === 'table') {
+    return row.changes.includes(current)
+      || row.rows.some((r) => (r.kind !== 'new' && r.old.changes.includes(current)) || (r.kind !== 'old' && r.new.changes.includes(current)));
+  }
+  return (row.kind !== 'new' && row.old.changes.includes(current)) || (row.kind !== 'old' && row.new.changes.includes(current));
+}
+
+/** One row of Side by Side; drawn again only when the row or its current change changes. */
+const SbsRow = memo(function SbsRow({ row, current, changes }: { row: Row; current: number | undefined; changes: readonly ChangeCard[] }) {
+  if (row.kind === 'band') {
+    return (
+      <div className="sbs__row">
+        <div className="sbs__cell"><Band b={row} side="old" current={current} /></div>
+        <div className="sbs__cell"><Band b={row} side="new" current={current} /></div>
+      </div>
+    );
+  }
+  if (row.kind === 'table') {
+    return (
+      <>
+        <div id={row.id} className="sbs__row">
+          <div className="sbs__cell">{row.mark !== 'added' && <p className="tbl__name">{tableName(row, 'old')}</p>}</div>
+          <div className="sbs__cell">{row.mark !== 'removed' && <p className="tbl__name">{tableName(row, 'new')}</p>}</div>
+        </div>
+        {row.rows.map((r, j) => (
+          <div key={j} className="sbs__row">
+            <div className="sbs__cell">{r.kind === 'new' ? null : <TableRowCells r={r.old} side="old" current={current} />}</div>
+            <div className="sbs__cell">{r.kind === 'old' ? null : <TableRowCells r={r.new} side="new" current={current} />}</div>
+          </div>
+        ))}
+      </>
+    );
+  }
+  return (
+    <div className="sbs__row">
+      <div className="sbs__cell">{row.kind === 'new' ? null : <Paragraph p={row.old} side="old" current={current} markers={markersOf(changes, row.old.changes)} />}</div>
+      <div className="sbs__cell">{row.kind === 'old' ? null : <Paragraph p={row.new} side="new" current={current} markers={markersOf(changes, row.new.changes)} />}</div>
+    </div>
+  );
+});
+
+const rowKey = (row: Row, k: number) => (row.kind === 'band' ? `band-${k}` : row.kind === 'table' ? `table-${k}`
+  : `${row.kind === 'new' ? '' : elementId(row.old, 'old')}-${row.kind === 'old' ? '' : elementId(row.new, 'new')}`);
+
 function SideBySide({ rows, current, shown }: { rows: readonly Row[]; current: number | undefined; shown: Shown }) {
   const { old: o, new: n } = shown.fileDetails;
   return (
@@ -514,36 +565,7 @@ function SideBySide({ rows, current, shown }: { rows: readonly Row[]; current: n
           <div><p className="pane-head__title pane-head__title--new">New Version</p><p className="pane-head__file">{n.name} • {formatSize(n.sizeBytes)}</p></div>
         </div>
       </div>
-      {rows.map((row, k) => {
-        if (row.kind === 'band') {
-          return (
-            <div key={`band-${k}`} className="sbs__row">
-              <div className="sbs__cell"><Band b={row} side="old" current={current} /></div>
-              <div className="sbs__cell"><Band b={row} side="new" current={current} /></div>
-            </div>
-          );
-        }
-        if (row.kind === 'table') {
-          return [
-            <div key={`table-${k}`} id={row.id} className="sbs__row">
-              <div className="sbs__cell">{row.mark !== 'added' && <p className="tbl__name">{tableName(row, 'old')}</p>}</div>
-              <div className="sbs__cell">{row.mark !== 'removed' && <p className="tbl__name">{tableName(row, 'new')}</p>}</div>
-            </div>,
-            ...row.rows.map((r, j) => (
-              <div key={`table-${k}-${j}`} className="sbs__row">
-                <div className="sbs__cell">{r.kind === 'new' ? null : <TableRowCells r={r.old} side="old" current={current} />}</div>
-                <div className="sbs__cell">{r.kind === 'old' ? null : <TableRowCells r={r.new} side="new" current={current} />}</div>
-              </div>
-            )),
-          ];
-        }
-        return (
-          <div key={`${row.kind === 'new' ? '' : elementId(row.old, 'old')}-${row.kind === 'old' ? '' : elementId(row.new, 'new')}`} className="sbs__row">
-            <div className="sbs__cell">{row.kind === 'new' ? null : <Paragraph p={row.old} side="old" current={current} markers={markersOf(shown.changes, row.old.changes)} />}</div>
-            <div className="sbs__cell">{row.kind === 'old' ? null : <Paragraph p={row.new} side="new" current={current} markers={markersOf(shown.changes, row.new.changes)} />}</div>
-          </div>
-        );
-      })}
+      {rows.map((row, k) => <SbsRow key={rowKey(row, k)} row={row} current={touches(row, current) ? current : undefined} changes={shown.changes} />)}
     </div>
   );
 }
@@ -563,31 +585,38 @@ function RedlineBand({ b, current }: { b: ViewBand; current: number | undefined 
   );
 }
 
+/** One row of Redline; drawn again only when the row or its current change changes. */
+const RedlineRow = memo(function RedlineRow({ row, current, changes }: { row: Row; current: number | undefined; changes: readonly ChangeCard[] }) {
+  if (row.kind === 'band') return <RedlineBand b={row} current={current} />;
+  if (row.kind === 'table') {
+    return (
+      <div id={row.id} className="tbl">
+        <p className="tbl__name">{tableName(row, row.mark === 'removed' ? 'old' : 'new')}</p>
+        {row.rows.map((r, j) => (r.kind === 'old'
+          ? <TableRowCells key={j} r={r.old} side="old" current={current} oldRow />
+          : <TableRowCells key={j} r={r.new} side="both" current={current} />))}
+      </div>
+    );
+  }
+  return row.kind === 'old'
+    ? <Paragraph p={row.old} side="old" current={current} oldLine markers={markersOf(changes, row.old.changes)} />
+    : row.kind === 'pair' && row.new.picture && row.new.mark === 'changed'
+      // A changed Word picture: the old placeholder struck through, then the new one (decision 149).
+      ? <div><Paragraph p={row.old} side="old" current={current} oldLine /><Paragraph p={row.new} side="new" current={current} /></div>
+      : <RedlineParagraph p={row.new} current={current} markers={markersOf(changes, row.new.changes)} />;
+});
+
 function Redline({ rows, current, changes }: { rows: readonly Row[]; current: number | undefined; changes: readonly ChangeCard[] }) {
   // VIEW-2: one column, in row order. An edit shows once, with every word in place. Line numbers are
   // the new file's; a paragraph only the old file has is labelled "old line N". A table is one grid in
   // the new order, with a removed row in a dashed box marked "old row N".
   return (
     <div className="redline">
-      {rows.map((row, k) => {
-        if (row.kind === 'band') return <RedlineBand key={`band-${k}`} b={row} current={current} />;
-        if (row.kind === 'table') {
-          return (
-            <div key={`table-${k}`} id={row.id} className="tbl">
-              <p className="tbl__name">{tableName(row, row.mark === 'removed' ? 'old' : 'new')}</p>
-              {row.rows.map((r, j) => (r.kind === 'old'
-                ? <TableRowCells key={j} r={r.old} side="old" current={current} oldRow />
-                : <TableRowCells key={j} r={r.new} side="both" current={current} />))}
-            </div>
-          );
-        }
-        return row.kind === 'old'
-          ? <Paragraph key={`o${elementId(row.old, 'old')}`} p={row.old} side="old" current={current} oldLine markers={markersOf(changes, row.old.changes)} />
-          : row.kind === 'pair' && row.new.picture && row.new.mark === 'changed'
-            // A changed Word picture: the old placeholder struck through, then the new one (decision 149).
-            ? <div key={`p${elementId(row.new, 'new')}`}><Paragraph p={row.old} side="old" current={current} oldLine /><Paragraph p={row.new} side="new" current={current} /></div>
-            : <RedlineParagraph key={`n${elementId(row.new, 'new')}`} p={row.new} current={current} markers={markersOf(changes, row.new.changes)} />;
-      })}
+      {rows.map((row, k) => (
+        <RedlineRow key={row.kind === 'band' ? `band-${k}` : row.kind === 'table' ? `table-${k}`
+          : row.kind === 'old' ? `o${elementId(row.old, 'old')}` : row.kind === 'pair' && row.new.picture && row.new.mark === 'changed' ? `p${elementId(row.new, 'new')}` : `n${elementId(row.new, 'new')}`}
+          row={row} current={touches(row, current) ? current : undefined} changes={changes} />
+      ))}
     </div>
   );
 }
