@@ -49,3 +49,16 @@ test('the known limits of reading scanned pages are one line each, and name the 
   assert.ok(limits[0]!.includes('English only'));
   assert.ok(limits[11]!.includes('refused'));
 });
+
+test('the Ignore row and the hidden line keep their wording (Stage 8 Part D, decision 171)', () => {
+  // The name of every switch, and the words of the line under the row.
+  assert.deepEqual(MESSAGES.switchName, {
+    ignoreSpacing: 'Ignore spacing',
+    ignoreCapitals: 'Ignore capitals',
+    ignorePunctuation: 'Ignore punctuation',
+    ignoreFormatting: 'Ignore formatting-only',
+  });
+  assert.equal(MESSAGES.hiddenChanges(9, MESSAGES.switchName.ignoreSpacing), '9 changes hidden by Ignore spacing');
+  assert.equal(MESSAGES.hiddenChanges(1, MESSAGES.switchName.ignorePunctuation), '1 change hidden by Ignore punctuation');
+  assert.equal(MESSAGES.switchHidesNothing(MESSAGES.switchName.ignoreCapitals), 'Ignore capitals hides nothing here.');
+});

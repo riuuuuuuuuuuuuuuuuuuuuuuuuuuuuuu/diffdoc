@@ -109,7 +109,9 @@ export function App() {
       </Topbar>
       {/* Back keeps the two files chosen; Home and New Comparison start again. */}
       <Result shown={result} onBack={() => setResult(undefined)} pictures={pictures} pdfFiles={pdfFiles}
-        regroup={(sensitivity) => comparer.regroup(sensitivity)} />
+        regroup={(sensitivity) => comparer.regroup(sensitivity)}
+        // The switches (Stage 8 Part D): the worker compares the same files again, from what it kept.
+        recompare={(options) => comparer.recompare(options)} />
     </>
   );
 }

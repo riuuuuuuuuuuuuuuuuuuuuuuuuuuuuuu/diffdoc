@@ -6,7 +6,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, summarize, summaryLine,
-  type ChangeCard, type Marker, type PicturesProgress, type Raster, type RunOutcome, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow,
+  type ChangeCard, type CompareOptions, type FileFormat, type HiddenCounts, type Marker, type PicturesProgress, type Raster, type RecompareRun, type RunOutcome,
+  type Switch, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
@@ -211,6 +212,56 @@ function Summary({ changes }: { changes: readonly ChangeCard[] }) {
         <span key={tones[k]}>{' · '}<span className={`count count--${tones[k]}`}><span className="dot" aria-hidden="true" />{part}</span></span>
       ))}
     </p>
+  );
+}
+
+/**
+ * The switches of each format (Stage 8 Part D, plan decision 5): only the ones that make sense for
+ * it. A PDF has no formatting switch: it never reports Formatting changed (decision 74), so the
+ * switch would always hide nothing. An SVG's switches act only on its Text changed cards (its
+ * picture areas are never counted).
+ */
+const IGNORE_SWITCHES: Partial<Record<FileFormat, readonly Switch[]>> = {
+  txt: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],
+  md: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'],
+  docx: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'],
+  pdf: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],
+  svg: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],
+};
+
+/**
+ * The Ignore row (Stage 8 Part D, plan decision 12): under "Changes", above the list. Every switch
+ * is a real checkbox, so Tab reaches it and Space turns it. A switch that is on stays visibly on and
+ * says what it hid, and "Show them" turns that switch off again (SPEC decision 170). The counts are
+ * the engine's; the screen never counts.
+ */
+function IgnoreRow({ names, on, hidden, onToggle, disabled }: {
+  names: readonly Switch[]; on: readonly Switch[]; hidden: HiddenCounts; onToggle: (name: Switch, on: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <fieldset className="ignore" disabled={disabled}>
+      <legend className="ignore__legend">Ignore</legend>
+      <div className="ignore__switches">
+        {names.map((name) => (
+          <label key={name} className="ignore__switch">
+            <input type="checkbox" checked={on.includes(name)} onChange={(e) => onToggle(name, e.target.checked)} />
+            <span>{MESSAGES.switchName[name]}</span>
+          </label>
+        ))}
+      </div>
+      {on.filter((name) => hidden[name] !== undefined).map((name) => {
+        const count = hidden[name]!;
+        const label = MESSAGES.switchName[name];
+        return (
+          <p key={name} className="ignore__hidden">
+            {count > 0
+              ? <>{MESSAGES.hiddenChanges(count, label)}{' · '}<button type="button" className="ignore__show" onClick={() => onToggle(name, false)}>Show them</button></>
+              : MESSAGES.switchHidesNothing(label)}
+          </p>
+        );
+      })}
+    </fieldset>
   );
 }
 
@@ -529,19 +580,36 @@ function pictureBoxes(changes: readonly ChangeCard[]): PictureBox[] {
  * `pictures`: the two files as pictures, for an image result (undefined for documents, and until the page
  * has made them).
  */
-export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
+export function Result({ shown: given, onBack, pictures, regroup, recompare, pdfFiles }: {
   shown: Shown; onBack: () => void; pictures?: PictureSources | undefined;
   /** A PDF pair: the Files the user chose, from which the page views draw a page when it is shown (Part F). */
   pdfFiles?: { readonly old: File; readonly new: File } | undefined;
   /** Images: the same result at another cut-off, from what the worker kept (IMG-7). Undefined when stale or nothing is kept. */
   regroup?: ((sensitivity: number) => Promise<Shown | undefined>) | undefined;
+  /**
+   * The comparison again from the files the worker kept (Stage 8 Part D, SPEC decision 170): what the
+   * switches ask for. Nothing is read again, and the files are never read on the screen side.
+   */
+  recompare?: ((options: CompareOptions) => Promise<RecompareRun>) | undefined;
 }) {
   // What the slider last gave, for this result only.
   const [regrouped, setRegrouped] = useState<{ base: Shown; value: Shown } | undefined>(undefined);
-  const shown = regrouped?.base === given ? regrouped.value : given;
+  /**
+   * The switches that are on, the result of the last comparison again and the hidden counts
+   * (Stage 8 Part D). They belong to one result: a new comparison starts with every switch off again
+   * (plan decision 5), so the state is dropped when the result changes.
+   */
+  const [switches, setSwitches] = useState<{
+    base: Shown; on: readonly Switch[]; value?: Shown; hidden: HiddenCounts;
+  }>({ base: given, on: [], hidden: {} });
+  const mine = switches.base === given;
+  const on = mine ? switches.on : [];
+  const hidden = mine ? switches.hidden : {};
+  const shown = (mine ? switches.value : undefined) ?? (regrouped?.base === given ? regrouped.value : given);
   const { changes } = shown;
   const [position, setPosition] = useState(DEFAULT_POSITION);
   const asked = useRef(0);
+  const askedSwitches = useRef(0);
   const hasSlider = regroup !== undefined && (RASTER_FORMATS as readonly string[]).includes(given.fileDetails.old.format)
     && !given.notices.includes(MESSAGES.identical);
   const moveSlider = (next: number) => {
@@ -553,6 +621,39 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
       setCurrent(undefined);
     });
   };
+  /**
+   * A switch turned on or off (Stage 8 Part D): the worker compares the same files again with the
+   * options asked for (SPEC decision 170). Nothing is read again, and the result shown stays until the
+   * new one comes. Only the latest answer is used: a newer switch leaves the older answer unused.
+   */
+  const toggle = (name: Switch, turnOn: boolean) => {
+    if (!recompare) return;
+    const previous = on;
+    const next = turnOn ? (on.includes(name) ? on : [...on, name]) : on.filter((s) => s !== name);
+    const options = Object.fromEntries(next.map((s) => [s, true])) as CompareOptions;
+    setSwitches((was) => (was.base === given ? { ...was, on: next } : { base: given, on: next, hidden: {} }));
+    const ask = ++askedSwitches.current;
+    void recompare(options).then((run) => {
+      if (ask !== askedSwitches.current) return;
+      if (run.kind === 'recompared' && run.outcome.kind === 'result') {
+        const value = run.outcome;
+        setSwitches((was) => (was.base === given ? { ...was, value, hidden: run.hidden } : was));
+        return;
+      }
+      if (run.kind === 'failed' || (run.kind === 'recompared' && run.outcome.kind === 'refused')) {
+        // The comparison again gave no result: the switch goes back to where it was.
+        setSwitches((was) => (was.base === given ? { ...was, on: previous } : was));
+      }
+    });
+  };
+  /**
+   * The Ignore row: the format's own switches, and only when the files are not identical (there is
+   * nothing to hide then) and the site can compare the same files again.
+   */
+  const switchNames = IGNORE_SWITCHES[given.fileDetails.old.format] ?? [];
+  const ignoreRow = switchNames.length > 0 && !given.notices.includes(MESSAGES.identical) && recompare
+    ? <IgnoreRow names={switchNames} on={on} hidden={hidden} onToggle={toggle} disabled={given.pending !== undefined} />
+    : undefined;
   // Pictures only: documents keep the list as it was (Part F1, step 1).
   const isPicture = (RASTER_FORMATS as readonly string[]).includes(given.fileDetails.old.format);
   // An SVG (Stage 6 Part K2, decision 154): the source view and the five picture views of the two drawings.
@@ -560,7 +661,7 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
   const slider = hasSlider && <SensitivitySlider position={position} onChange={moveSlider} />;
   const isPdf = given.fileDetails.old.format === 'pdf' && given.pdfPages !== undefined && given.pdfPages.rows.length > 0;
   // A PDF with nothing changed shows no text views (RES-5), but still opens its pages, as a picture pair does (decision 126(a)).
-  const pdfNothing = isPdf && given.changes.length === 0;
+  const pdfNothing = isPdf && shown.changes.length === 0;
   const tabs = isSvg ? SVG_TABS : isPicture ? PICTURE_TABS : pdfNothing ? PDF_TABS.slice(2) : isPdf ? PDF_TABS : DOCUMENT_TABS;
   // An SVG opens on its source view: the count comes from the source comparison (SPEC 3.9).
   const [chosenTab, setTab] = useState<Tab>(isSvg ? 'source' : 'side');
@@ -753,8 +854,10 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
       {notices.map((m) => <p key={m} className="message" role="status">{m}</p>)}
 
       {/* A result with the slider always keeps the two columns, so the slider is one element that never moves and
-          keeps focus while the list goes from many cards to none and back (Stage 8 Part B, decision 11). */}
-      {changes.length === 0 && !slider ? (
+          keeps focus while the list goes from many cards to none and back (Stage 8 Part B, decision 11).
+          A result with the Ignore row keeps them too (Stage 8 Part D): a switch that is on must stay on the
+          screen, even when it hides every change, so the user can turn it off again. */}
+      {changes.length === 0 && !slider && !ignoreRow ? (
         // RES-5. The engine says which: identical bytes, or no differences.
         <section className="nothing" role={shown.pending ? undefined : 'status'}>
           {/* Nothing found so far, pages still drawn (Part E): no tick until every page is checked. */}
@@ -771,6 +874,7 @@ export function Result({ shown: given, onBack, pictures, regroup, pdfFiles }: {
         <div className={`results__body${isPicture ? ' results__body--pictures' : ''}`}>
           <aside className="changes" aria-labelledby="changes-title">
             <h2 id="changes-title">Changes</h2>
+            {ignoreRow}
             {slider}
             {changes.length === 0 ? (
               // The slider left no area: the engine's own verdict in place of the list (RES-5).

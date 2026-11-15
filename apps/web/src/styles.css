@@ -380,6 +380,17 @@ button.dropzone:disabled { cursor: progress; }
 .sensitivity input[type='range']:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
 .sensitivity__ends { display: flex; justify-content: space-between; color: var(--subtle); font-size: 0.75rem; }
 .sensitivity__note { color: var(--muted); font-size: 0.8rem; }
+/* Stage 8 Part D: the Ignore row, under "Changes" (plan decision 12). Each switch is a real checkbox. */
+.ignore { margin: 0 6px 10px; padding: 0 0 10px; border: 0; border-bottom: 1px solid var(--border); }
+.ignore__legend { font-size: 0.85rem; font-weight: 600; padding: 0 0 4px; }
+.ignore__switches { display: grid; gap: 4px; }
+.ignore__switch { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--text); cursor: pointer; }
+.ignore__switch input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.ignore__switch input:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 4px; }
+.ignore[disabled] .ignore__switch { cursor: default; opacity: 0.6; }
+.ignore__hidden { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
+.ignore__show { font: inherit; color: var(--primary); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.ignore__show:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 4px; }
 /* Stage 8 Part B: a picture result the slider left with no area keeps its two columns; the verdict sits where the list was. */
 .changes__nothing { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 6px; text-align: center; }
 .changes__nothing p { color: var(--subtle); font-weight: 600; }

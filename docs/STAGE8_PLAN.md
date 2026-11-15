@@ -1,8 +1,9 @@
 # Stage 8 plan: make the results smart and easy to move through
 
-**State (2026-11-14): Part B, Part C1 and Part C2 are on master (`948f0e9`); Part C3 is built on branch
-`claude/s8-part-c3` (report `review-shots/s8c3.md`): the comparison again from the kept files, with
-the hidden counts (SPEC decision 170).** The plan was written on branch `claude/s8-plan` from master (`57cd131`). The owner answered the design questions on
+**State (2026-11-15): Part B, Part C1, Part C2 and Part C3 are on master (`40874e0`); Part D1 is built on
+branch `claude/s8-part-d1` (report `review-shots/s8d1.md`): the switches on the screen, with the hidden line
+(SPEC decision 171). Part D2 (the progress line and Cancel for a comparison again, the image slider's hidden
+line and the browser check) is not built.** The plan was written on branch `claude/s8-plan` from master (`57cd131`). The owner answered the design questions on
 2026-11-14; the answers are section 6, and the report of the plan is `review-shots/s8-plan.md`.
 
 This plan follows `docs/ROADMAP.md` Stage 8 and the SPEC. Where it changes a SPEC rule, the
@@ -143,6 +144,11 @@ still is, and the re-compare is measured.
 ### Part D: the switches on screen and the "hidden" line
 
 **Goal:** the user can turn noise off, and always sees what a switch hid.
+
+**Part D1 is done** (branch `claude/s8-part-d1`, report `review-shots/s8d1.md`, SPEC decision 171): the
+Ignore row, the comparison again from the kept files, the hidden line and the keyboard. **Part D2** is the
+progress line and Cancel for a comparison again, the image slider's hidden line (decision 8) and the
+browser check.
 
 - The Ignore row under "Changes" (decision 12), with only the switches that apply to the format
   (decision 5): TXT and PDF spacing, capitals, punctuation; MD and Word those three and

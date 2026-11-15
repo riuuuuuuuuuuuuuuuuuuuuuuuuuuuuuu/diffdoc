@@ -125,6 +125,25 @@ export const MESSAGES = {
     return `Reading ${pages} scanned ${pages === 1 ? 'page' : 'pages'} may take about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
   },
   /**
+   * Stage 8 Part D (decision 171): the name of each switch, as the Ignore row shows it. The keys
+   * are the names of the engine's options (`compare/options.ts`), so a switch cannot be shown
+   * under a name the engine does not know.
+   */
+  switchName: {
+    ignoreSpacing: 'Ignore spacing',
+    ignoreCapitals: 'Ignore capitals',
+    ignorePunctuation: 'Ignore punctuation',
+    ignoreFormatting: 'Ignore formatting-only',
+  },
+  /**
+   * Stage 8 Part D (decision 171): what a switch that is on hides, in words: "9 changes hidden by
+   * Ignore spacing". The count is the engine's (SPEC decision 170); the screen never counts.
+   */
+  hiddenChanges: (count: number, name: string) =>
+    `${count} ${count === 1 ? 'change' : 'changes'} hidden by ${name}` as const,
+  /** Stage 8 Part D (decision 171): a switch that is on and hides nothing says so. */
+  switchHidesNothing: (name: string) => `${name} hides nothing here.` as const,
+  /**
    * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
    * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so
    * raising a limit changes the line with it (locked decision 5).
