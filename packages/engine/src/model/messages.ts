@@ -237,6 +237,10 @@ export const MESSAGES = {
   exportReport: 'Export Report' as const,
   exportJson: 'JSON' as const,
   exportJsonHint: 'Every change with all its fields, for other programs' as const,
+  exportHtml: 'HTML' as const,
+  exportHtmlHint: 'One page that opens in any browser, with no script' as const,
+  /** Stage 9 Part C: while an export is made, the button is off and says so. */
+  exportMaking: (name: string) => `Making the ${name} export…` as const,
   exportOffComparing: 'Export is off while the files are compared again.' as const,
   exportOffPages: 'Export is off until the pictures and page layout are checked.' as const,
   exportPrivacy: 'Exports hold the words and pictures of your files. They are made on your device.' as const,

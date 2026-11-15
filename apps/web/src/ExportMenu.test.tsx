@@ -1,6 +1,6 @@
 // Screen tests for the Export Report button and its menu, and the JSON export (Stage 9 Part B, plan
 // decisions 1, 2, 4, 9 and 14): the button sits at the right of the result head with "Processed on
-// your device" under it, on every result; the menu lists only the exports that are built (JSON); its
+// your device" under it, on every result; the menu lists only the exports that are built (JSON, and HTML from Part C); its
 // foot has the privacy line, and the location line only when the export holds a "GPS position"
 // Metadata changed card (not when a filter or the search hides it); the button is off, with the
 // reason in words, while the files are compared again or a PDF's pages are still drawn; and the JSON
@@ -118,7 +118,7 @@ const golden = (name: string) => JSON.parse(readFileSync(`src/export/golden/${na
 const withoutDate = ({ date: _date, ...rest }: Record<string, unknown>) => rest;
 
 describe('the Export Report button and its menu (Stage 9 Part B, plan decisions 2 and 9)', () => {
-  it('sits at the right of the head with "Processed on your device" under it; the menu lists only JSON, with the privacy line', async () => {
+  it('sits at the right of the head with "Processed on your device" under it; the menu lists the exports that are built, with the privacy line', async () => {
     const { shown, recompare } = await text07();
     const { container } = render(<Result shown={shown} onBack={() => {}} recompare={recompare} />);
     const side = container.querySelector('.results__head > .results__side')!;
@@ -132,7 +132,7 @@ describe('the Export Report button and its menu (Stage 9 Part B, plan decisions 
     fireEvent.click(button());
     expect(button().getAttribute('aria-expanded')).toBe('true');
     expect(menu().hidden).toBe(false);
-    expect(choices()).toEqual(['JSON']);
+    expect(choices()).toEqual(['JSON', 'HTML']);
     expect(privacy()).toEqual([MESSAGES.exportPrivacy]);
     // Esc closes the menu and gives the focus back to the button.
     document.querySelector<HTMLButtonElement>('[data-export="json"]')!.focus();

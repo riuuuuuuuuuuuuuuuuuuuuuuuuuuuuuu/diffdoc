@@ -38,6 +38,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve
 const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
 const pairs = fileURLToPath(new URL('../../answer-key/pairs/', import.meta.url));
 const goldenDir = fileURLToPath(new URL('../../apps/web/src/export/golden/', import.meta.url));
+const fixtures = fileURLToPath(new URL('../../apps/web/src/export/fixtures/', import.meta.url));
 mkdirSync(out, { recursive: true });
 
 const freePort = () => new Promise((r) => { const s = createNetServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
@@ -49,6 +50,11 @@ let failed = false, count = 0;
 const check = (ok, line) => { count++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); if (!ok) failed = true; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const withoutDate = ({ date: _date, ...rest }) => rest;
+
+/** The exports the menu lists: the ones built so far (Part B: JSON; Part C: HTML). */
+const BUILT = ['JSON', 'HTML'];
+/** The policy inside every HTML export (export/html.ts, plan decision 5); the report is also served under it. */
+const HTML_POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
 
 const MODES = [
   { name: 'desktop', viewport: { width: 1400, height: 1000 }, dark: false, keyboard: true },
@@ -62,12 +68,12 @@ const PAIRS = [
   { label: 'TXT text-07', dir: 'text-07-hundred-changes', files: ['old.txt', 'new.txt'], golden: 'text-07-hundred-changes' },
   { label: 'MD md-03', dir: 'md-03-bold-added', files: ['old.md', 'new.md'], golden: 'md-03-bold-added' },
   { label: 'Word docx-20', dir: 'docx-20-repeated-swap', files: ['old.docx', 'new.docx'], golden: 'docx-20-repeated-swap' },
-  { label: 'PDF pdf-06', dir: 'pdf-06-image-swapped', files: ['old.pdf', 'new.pdf'], golden: 'pdf-06-image-swapped' },
+  { label: 'PDF pdf-06', dir: 'pdf-06-image-swapped', files: ['old.pdf', 'new.pdf'], golden: 'pdf-06-image-swapped', html: { pictures: 2 } },
   { label: 'scanned PDF pdf-09', dir: 'pdf-09-scanned-text-edited', files: ['old.pdf', 'new.pdf'], golden: 'pdf-09-scanned-text-edited' },
-  { label: 'PNG img-02', dir: 'img-02-several-areas-edited', files: ['old.png', 'new.png'], golden: 'img-02-several-areas-edited' },
-  { label: 'JPG img-12', dir: 'img-12-camera-data-edited', files: ['old.jpg', 'new.jpg'], golden: 'img-12-camera-data-edited' },
-  { label: 'WEBP img-09', dir: 'img-09-png-vs-webp', files: ['old.png', 'new.webp'] },
-  { label: 'SVG svg-08', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'], golden: 'svg-08-moved-and-changed' },
+  { label: 'PNG img-02', dir: 'img-02-several-areas-edited', files: ['old.png', 'new.png'], golden: 'img-02-several-areas-edited', html: { pictures: 8, boxes: 3 } },
+  { label: 'JPG img-12', dir: 'img-12-camera-data-edited', files: ['old.jpg', 'new.jpg'], golden: 'img-12-camera-data-edited', html: { pictures: 2, boxes: 0 } },
+  { label: 'WEBP img-09', dir: 'img-09-png-vs-webp', files: ['old.png', 'new.webp'], html: { pictures: 2, boxes: 0 } },
+  { label: 'SVG svg-08', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'], golden: 'svg-08-moved-and-changed', html: { pictures: 2 } },
 ].filter((p) => !only || p.dir.startsWith(only));
 
 /** The site with two files chosen and Compare Files clicked, and the whole result on screen. */
@@ -85,7 +91,11 @@ async function open(browser, dir, files, mode) {
     document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
   });
   await page.goto(origin + '/');
-  for (const [k, name] of files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(dir, name));
+  // A file is a name in the pair's folder, or { path, name } to choose it under another name.
+  for (const [k, f] of files.entries()) {
+    await page.locator('input[type=file]').nth(k).setInputFiles(typeof f === 'string' ? join(dir, f)
+      : { name: f.name, mimeType: f.mime, buffer: readFileSync(join(dir, f.path)) });
+  }
   await page.getByRole('button', { name: 'Compare Files' }).click();
   await page.waitForSelector('main.results', { timeout: 600000 });
   await page.waitForFunction(() => !document.querySelector('.pending'), undefined, { timeout: 600000 });
@@ -141,14 +151,14 @@ const summaryText = (page) => page.locator('.summary').count().then((n) => (n ? 
 /** The JSON export of the result on screen, checked against the screen. */
 async function jsonChecks(page, label, mode, pair, goldenName) {
   const menu = await openMenu(page, mode.keyboard);
-  check(menu.expanded === 'true' && same(menu.names, ['JSON']), `${label}: the menu is open and lists ${JSON.stringify(menu.names)}`);
+  check(menu.expanded === 'true' && same(menu.names, BUILT), `${label}: the menu is open and lists ${JSON.stringify(menu.names)}`);
   check(menu.privacy[0] === 'Exports hold the words and pictures of your files. They are made on your device.' && menu.privacy.length === 1,
     `${label}: the menu's foot says ${JSON.stringify(menu.privacy)}`);
   const width = mode.viewport.width;
   check(menu.box && menu.box.x >= 0 && menu.box.x + menu.box.width <= width, `${label}: the open menu fits the screen (${Math.round(menu.box?.x ?? -1)} to ${Math.round((menu.box?.x ?? 0) + (menu.box?.width ?? 0))} of ${width})`);
   await page.screenshot({ path: join(out, `${pair.dir}-${goldenName === pair.golden ? '' : `${goldenName}-`}menu-${mode.name}.png`) });
   const file = await choose(page, 'json', mode.keyboard);
-  check(/^diffdoc-new-\d{4}-\d{2}-\d{2}\.json$/.test(file.name), `${label}: the file is named ${file.name}`);
+  check(/^diffdoc-.+-\d{4}-\d{2}-\d{2}\.json$/.test(file.name), `${label}: the file is named ${file.name}`);
   const json = JSON.parse(readFileSync(file.path, 'utf8'));
   const list = await screenList(page);
   const summary = await summaryText(page);
@@ -172,6 +182,102 @@ async function jsonChecks(page, label, mode, pair, goldenName) {
   return json;
 }
 
+
+/** The list, row by row, as words: a card's words, or a group row's words and then each of its cards. */
+const LIST_TEXTS = `(() => {
+  const norm = (t) => (t ?? '').replace(/\\s+/g, ' ').trim();
+  const out = [];
+  for (const li of document.querySelectorAll('.changes__list > li')) {
+    const head = li.querySelector('.change-group__head');
+    if (head) out.push('group: ' + norm(head.textContent));
+    for (const card of li.querySelectorAll('[data-change]')) out.push(norm(card.textContent));
+  }
+  return out;
+})()`;
+
+/**
+ * Opens an HTML export as a reader would, under the strict policy (sent as a header as well as the
+ * file's own meta tag) and watches it: every request but the file's own, every dialog (a script
+ * that ran would open one: the fixtures call alert), every console or page error and every policy
+ * violation.
+ */
+async function openReport(browser, html, mode) {
+  const context = await browser.newContext({ viewport: mode.viewport, colorScheme: mode.dark ? 'dark' : 'light', javaScriptEnabled: true });
+  const page = await context.newPage();
+  const watch = { requests: [], dialogs: [], errors: [] };
+  const url = 'http://export.invalid/report.html';
+  await context.route('**/*', (route) => {
+    if (route.request().url() === url) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': HTML_POLICY }, body: html });
+    watch.requests.push(route.request().url());
+    return route.abort();
+  });
+  page.on('request', (r) => { if (r.url() !== url && !r.url().startsWith('data:')) watch.requests.push(r.url()); });
+  page.on('dialog', (d) => { watch.dialogs.push(d.message()); void d.dismiss(); });
+  page.on('console', (m) => { if (m.type() === 'error') watch.errors.push(m.text().slice(0, 200)); });
+  page.on('pageerror', (e) => watch.errors.push('pageerror: ' + e.message));
+  await page.addInitScript(() => {
+    window.__violations = [];
+    document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+  await page.goto(url);
+  await page.waitForLoadState('load');
+  return { context, page, watch };
+}
+
+/** The HTML export of the result on screen, opened under the strict policy and checked against the screen and the JSON. */
+async function htmlChecks(browser, page, label, mode, json, pair, extra = {}) {
+  await openMenu(page, mode.keyboard);
+  const file = await choose(page, 'html', mode.keyboard);
+  check(/^diffdoc-.+-\d{4}-\d{2}-\d{2}\.html$/.test(file.name), `${label}: the HTML file is named ${file.name}`);
+  const html = readFileSync(file.path, 'utf8');
+  const screenRows = await page.evaluate(LIST_TEXTS);
+  const report = await openReport(browser, html, mode);
+  const r = report.page;
+  const rows = await r.evaluate(LIST_TEXTS);
+  check(same(rows, screenRows), `${label}: the HTML's list says what the screen's list says (${rows.length} rows)${same(rows, screenRows) ? '' : `: ${JSON.stringify(rows.slice(0, 3))} against ${JSON.stringify(screenRows.slice(0, 3))}`}`);
+  const facts = await r.evaluate(() => ({
+    scripts: document.scripts.length,
+    policy: Array.from(document.querySelectorAll('meta[http-equiv]')).map((m) => `${m.getAttribute('http-equiv')}: ${m.getAttribute('content')}`),
+    leftOut: Array.from(document.querySelectorAll('.left-out li')).map((l) => l.textContent),
+    summary: document.querySelector('.summary')?.textContent ?? null,
+    hrefs: Array.from(document.querySelectorAll('[href]')).map((a) => a.getAttribute('href')),
+    broken: Array.from(document.querySelectorAll('a[href^="#"]')).filter((a) => !document.getElementById(a.getAttribute('href').slice(1))).length,
+    srcs: Array.from(document.querySelectorAll('[src]')).map((i) => i.getAttribute('src').slice(0, 22)),
+    drawn: Array.from(document.images).filter((i) => i.complete && i.naturalWidth > 0).length,
+    widest: Math.max(0, ...Array.from(document.images).map((i) => Math.max(i.naturalWidth, i.naturalHeight))),
+    boxes: document.querySelectorAll('.box').length,
+    events: Array.from(document.querySelectorAll('*')).flatMap((el) => Array.from(el.attributes).filter((a) => a.name.startsWith('on')).map((a) => a.name)),
+    width: [document.documentElement.scrollWidth, window.innerWidth],
+  }));
+  check(facts.scripts === 0 && !facts.events.length, `${label}: the HTML has no script and no event attribute`);
+  check(same(facts.policy, [`Content-Security-Policy: ${HTML_POLICY}`]), `${label}: the HTML carries its own policy ${JSON.stringify(facts.policy)}`);
+  check(same(facts.leftOut, json.leftOut.lines), `${label}: the HTML's "Left out" block is the JSON's ${JSON.stringify(facts.leftOut)}`);
+  check(json.summary.total === 0 ? facts.summary === null : facts.summary === json.summary.line, `${label}: the HTML's summary is "${facts.summary}"`);
+  check(facts.hrefs.every((h) => h.startsWith('#')) && facts.broken === 0, `${label}: every link is a # link to a place in the file (${facts.hrefs.length} links, ${facts.broken} broken)`);
+  check(facts.srcs.every((s) => s.startsWith('data:image/png;base64')) && facts.drawn === facts.srcs.length, `${label}: every picture is PNG data and drawn (${facts.drawn} of ${facts.srcs.length})`);
+  check(facts.widest <= 2000, `${label}: no picture is over 2,000 px on its longer side (${facts.widest})`);
+  if (extra.pictures !== undefined) check(facts.srcs.length >= extra.pictures, `${label}: the HTML holds the pictures (${facts.srcs.length}, at least ${extra.pictures})`);
+  if (extra.boxes !== undefined) check(facts.boxes === extra.boxes, `${label}: the pictures carry ${facts.boxes} numbered boxes (screen: ${extra.boxes})`);
+  if (extra.texts) {
+    const body = await r.evaluate(() => document.body.textContent);
+    for (const t of extra.texts) check(body.includes(t), `${label}: the HTML shows ${JSON.stringify(t)} as plain text`);
+  }
+  // The first link jumps with no script.
+  const first = await r.locator('a.change').first();
+  if (await first.count()) {
+    const href = await first.getAttribute('href');
+    await first.click();
+    check(await r.evaluate(() => location.hash) === href, `${label}: a click on the first change goes to ${href}`);
+  }
+  check(facts.width[0] <= facts.width[1], `${label}: the HTML has no sideways page scroll (${facts.width[0]} <= ${facts.width[1]})`);
+  await r.screenshot({ path: join(out, `${pair}-html-${mode.name}.png`) });
+  const violations = await r.evaluate(() => window.__violations ?? []);
+  check(!report.watch.dialogs.length && !report.watch.requests.length && !report.watch.errors.length && !violations.length,
+    `${label}: opening the HTML ran no script (no dialog), made no request, no error, no policy violation${report.watch.dialogs.length ? ` DIALOGS ${report.watch.dialogs}` : ''}${report.watch.requests.length ? ` REQUESTS ${report.watch.requests}` : ''}${report.watch.errors.length ? ` ERRORS ${report.watch.errors}` : ''}${violations.length ? ` VIOLATIONS ${violations}` : ''}`);
+  await report.context.close();
+  return { bytes: html.length };
+}
+
 const browser = await chromium.launch();
 try {
   for (const mode of MODES) {
@@ -179,8 +285,31 @@ try {
       const label = `${mode.name}, ${pair.label}`;
       const run = await open(browser, join(pairs, pair.dir), pair.files, mode);
       const json = await jsonChecks(run.page, label, mode, pair, pair.golden);
+      await htmlChecks(browser, run.page, label, mode, json, pair.dir, pair.html ?? {});
       check(same(json.leftOut, { everythingIncluded: true, lines: ['Every change is included.'] }), `${label}: the "Left out" block says ${JSON.stringify(json.leftOut.lines)}`);
       await end(run, label);
+    }
+    if (!only || 'safety'.startsWith(only)) {
+      // The HTML safety test (plan decision 11 (b)): files whose text holds a script, an onerror
+      // attribute and a javascript: link, an SVG with a script inside, the answer key's
+      // unsafe-04-svg-with-script (read only) and a file name made of markup. The HTML is opened
+      // under the strict policy: no dialog (no script ran), no request, the markup shown as text.
+      const SAFETY = [
+        { label: 'safety TXT', dir: join(fixtures, 'markup-txt'), files: ['old.txt', 'new.txt'],
+          texts: ['<script>alert(1)</script>', '<img src=x onerror="alert(1)">', '<a href="javascript:alert(1)">click me</a>', '</textarea><svg onload=alert(1)>'] },
+        { label: 'safety MD', dir: join(fixtures, 'markup-md'), files: ['old.md', 'new.md'], texts: ['<script>alert(2)</script>', 'onerror="alert(1)"', 'javascript:alert(1)'] },
+        { label: 'safety SVG', dir: join(fixtures, 'script-svg'), files: ['old.svg', 'new.svg'], texts: ['<script>alert(1)</script>'] },
+        { label: 'safety unsafe-04', dir: join(pairs, 'unsafe-04-svg-with-script'), files: ['old.svg', 'new.svg'], texts: [] },
+        { label: 'safety file name', dir: join(fixtures, 'markup-txt'),
+          files: ['old.txt', { path: 'new.txt', name: '<img src=x onerror=alert(3)>.txt', mime: 'text/plain' }], texts: ['<img src=x onerror=alert(3)>.txt'] },
+      ];
+      for (const pair of SAFETY) {
+        const label = `${mode.name}, ${pair.label}`;
+        const run = await open(browser, pair.dir, pair.files, mode);
+        const json = await jsonChecks(run.page, label, mode, { dir: pair.label.replace(/ /g, '-') }, undefined);
+        await htmlChecks(browser, run.page, label, mode, json, pair.label.replace(/ /g, '-'), { texts: pair.texts });
+        await end(run, label);
+      }
     }
     if (!only || 'text-07-hundred-changes'.startsWith(only)) {
       // text-07 with Modified off, then with a search: the export holds what the list shows.
@@ -189,6 +318,7 @@ try {
       let run = await open(browser, join(pairs, pair.dir), pair.files, mode);
       await run.page.locator('.filters__types .filter--modified').click();
       let json = await jsonChecks(run.page, label, mode, pair, 'text-07-modified-off');
+      await htmlChecks(browser, run.page, label, mode, json, 'text-07-modified-off');
       check(same(json.leftOut.lines, ['Modified changes are left out by a filter.']) && json.shown.line === 'Showing 40 of 100 changes',
         `${label}: "Left out" says ${JSON.stringify(json.leftOut.lines)}, "${json.shown.line}"`);
       await end(run, label);
@@ -197,6 +327,7 @@ try {
       await run.page.locator('.search input').fill('tower');
       await run.page.evaluate(() => document.activeElement?.blur?.());
       json = await jsonChecks(run.page, label2, mode, pair, 'text-07-search');
+      await htmlChecks(browser, run.page, label2, mode, json, 'text-07-search');
       check(same(json.leftOut.lines, ['Only the changes that match the search “tower” are included.']), `${label2}: "Left out" says ${JSON.stringify(json.leftOut.lines)}`);
       await end(run, label2);
     }

@@ -134,3 +134,17 @@ export function usePageDrawing(shown: Shown, files: { readonly old: File; readon
   return drawing;
 }
 
+
+/**
+ * One page pair drawn for an export (Stage 9 Part C), through the same drawing as the page views (decision 148):
+ * in the comparison worker, from the Files the user chose, at 150 dpi. Nothing is kept: the caller makes its
+ * picture and lets the pixels go. Undefined when the pair could not be drawn.
+ */
+export async function drawPagePair(files: { readonly old: File; readonly new: File }, row: PageRow): Promise<{ readonly old?: Raster; readonly new?: Raster } | undefined> {
+  const outcome = await comparer.drawPages({
+    ...(row.old !== undefined ? { old: { blob: files.old, page: row.old } } : {}),
+    ...(row.new !== undefined ? { new: { blob: files.new, page: row.new } } : {}),
+  }, PDFJS_ASSETS);
+  if (outcome.kind !== 'drawn') return undefined;
+  return { ...(outcome.old ? { old: outcome.old } : {}), ...(outcome.new ? { new: outcome.new } : {}) };
+}

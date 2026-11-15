@@ -1,0 +1,7 @@
+The first line stays the same.
+
+The second line now holds <script>alert(1)</script> as text.
+
+<img src=x onerror="alert(1)"> and <a href="javascript:alert(1)">click me</a>
+
+A link in brackets: [click](javascript:alert(1)) and </textarea><svg onload=alert(1)>

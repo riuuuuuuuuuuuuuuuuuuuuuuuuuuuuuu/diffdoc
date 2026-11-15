@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" onload="alert(1)">
+  <script>alert(1)</script>
+  <rect id="background" x="0" y="0" width="400" height="300" fill="#ffffff"/>
+  <circle id="dot" cx="200" cy="120" r="40" fill="#d93a1e" onclick="alert(1)"/>
+  <text id="caption" x="40" y="250" font-size="20">&lt;script&gt;alert(1)&lt;/script&gt;</text>
+  <a href="javascript:alert(1)"><text x="40" y="40">link</text></a>
+</svg>

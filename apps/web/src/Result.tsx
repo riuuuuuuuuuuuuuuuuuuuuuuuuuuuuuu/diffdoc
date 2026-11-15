@@ -25,6 +25,8 @@ import { listOrder, listRows } from './listRows.ts';
 import { ExportMenu, type ExportChoice } from './ExportMenu.tsx';
 import { exportModel, holdsGps, zoneOffsetOf, type ExportInput } from './export/model.ts';
 import { jsonBlob } from './export/json.ts';
+import { renderHtml } from './export/html.ts';
+import { htmlViews } from './export/htmlViews.ts';
 import { exportFileName, saveFile } from './export/save.ts';
 
 /**
@@ -1278,14 +1280,34 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     exportedAt: new Date(),
     comparedAt,
   });
-  const saveExport = (extension: string, make: (input: ExportInput) => Blob) => {
+  /** The export being made, by name, while it is made: the button is off and says so. */
+  const [making, setMaking] = useState<string | undefined>(undefined);
+  const saveExport = async (name: string, extension: string, make: (input: ExportInput) => Blob | Promise<Blob>) => {
     const input = exportInput();
-    saveFile(exportFileName(shown.fileDetails.new.name, extension, input.exportedAt, zoneOffsetOf(input.exportedAt)), make(input));
+    setMaking(name);
+    try {
+      saveFile(exportFileName(shown.fileDetails.new.name, extension, input.exportedAt, zoneOffsetOf(input.exportedAt)), await make(input));
+    } finally {
+      setMaking(undefined);
+    }
+  };
+  /**
+   * The HTML export (Stage 9 Part C, plan decision 5): the model, and the view the result already
+   * has, with its pictures drawn again as PNG (export/htmlViews.ts).
+   */
+  const makeHtml = async (input: ExportInput) => {
+    const views = await htmlViews({
+      shown, order: input.order, pictures: isPicture ? pictures : undefined, imageBoxes: isPicture ? pictureBoxes(changes) : undefined,
+      svg: svgPicture?.kind === 'drawn' ? { areas: svgPicture.areas, note: svgPicture.note } : undefined,
+      pdfFiles: isPdf ? pdfFiles : undefined,
+    });
+    return new Blob([renderHtml(exportModel(input), input, views)], { type: 'text/html' });
   };
   const exportChoices: readonly ExportChoice[] = [
-    { id: 'json', name: MESSAGES.exportJson, hint: MESSAGES.exportJsonHint, run: () => saveExport('json', (input) => jsonBlob(exportModel(input))) },
+    { id: 'json', name: MESSAGES.exportJson, hint: MESSAGES.exportJsonHint, run: () => void saveExport(MESSAGES.exportJson, 'json', (input) => jsonBlob(exportModel(input))) },
+    { id: 'html', name: MESSAGES.exportHtml, hint: MESSAGES.exportHtmlHint, run: () => void saveExport(MESSAGES.exportHtml, 'html', makeHtml) },
   ];
-  const exportOff = askedFor ? MESSAGES.exportOffComparing : shown.pending ? MESSAGES.exportOffPages : undefined;
+  const exportOff = making ? MESSAGES.exportMaking(making) : askedFor ? MESSAGES.exportOffComparing : shown.pending ? MESSAGES.exportOffPages : undefined;
 
   // Decision 64: what a Word result does not compare. Quiet information, never a change and never counted.
   const info = shown.notices.filter((m) => INFO_NOTICES.has(m));
