@@ -69,4 +69,7 @@ test('the progress line of a comparison again names what was asked (Stage 8 Part
   assert.equal(MESSAGES.resultNotUpdated, 'The result is not updated yet.');
   assert.equal(MESSAGES.hiddenAtSensitivity(2), '2 changes hidden at this sensitivity');
   assert.equal(MESSAGES.hiddenAtSensitivity(1), '1 change hidden at this sensitivity');
+  // An empty list with something hidden is not "no differences" (decision 172 (i)).
+  assert.equal(MESSAGES.noChangesAtSensitivity, 'No changes shown at this sensitivity.');
+  assert.equal(MESSAGES.noChangesWithSwitches, 'No changes shown with these switches on.');
 });

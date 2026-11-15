@@ -158,6 +158,13 @@ export const MESSAGES = {
   hiddenAtSensitivity: (count: number) =>
     `${count} ${count === 1 ? 'change' : 'changes'} hidden at this sensitivity` as const,
   /**
+   * Stage 8 Part D2 (decision 172): the list is empty because something is hidden, so the engine's
+   * "No differences found." would be false. An image says so in its own words, and a document (or
+   * an SVG) in its own.
+   */
+  noChangesAtSensitivity: 'No changes shown at this sensitivity.' as const,
+  noChangesWithSwitches: 'No changes shown with these switches on.' as const,
+  /**
    * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
    * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so
    * raising a limit changes the line with it (locked decision 5).

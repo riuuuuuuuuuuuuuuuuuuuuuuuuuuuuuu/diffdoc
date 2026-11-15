@@ -162,6 +162,10 @@ and Cancel for a comparison again, the image slider's hidden line (decision 8) a
   A switch that hides nothing says "Ignore capitals hides nothing here." For images the line
   compares against the default cut-off (decision 8).
 - The summary follows the switches and the slider (decision 4).
+- **An empty list with something hidden is not "no differences"** (SPEC decision 172 (i)): no tick and
+  no "No differences found.", but "No changes shown at this sensitivity." (an image) or "No changes
+  shown with these switches on." (a document or an SVG). The tick and the verdict are shown only when
+  nothing is hidden.
 - One web test for an SVG result's switches: they show, and they change only its Text changed
   cards.
 

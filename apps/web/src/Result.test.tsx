@@ -804,6 +804,33 @@ describe('the image sensitivity slider (IMG-7, Stage 5 Part E)', () => {
     expect(container.querySelector('.summary')!.textContent).toBe('3 changes detected · 0 added · 1 removed · 2 modified');
   });
 
+  it('img-35 at Low: the list is empty because the change is hidden, and the screen does not say there are no differences (decision 172)', async () => {
+    // The real answer-key pair, compared by the real engine; sharp decodes the JPEGs, as in `npm run eval`.
+    useDecoder(sharpDecoder);
+    const dir = '../../answer-key/pairs/img-35-noise-and-small-edit/';
+    let regroupAt: ((cutoff: number) => Shown) | undefined;
+    const out = await compareFiles({ name: 'old.jpg', bytes: readFileSync(`${dir}old.jpg`) }, { name: 'new.jpg', bytes: readFileSync(`${dir}new.jpg`) },
+      {}, { onRegroup: (r) => { regroupAt = r as (cutoff: number) => Shown; } });
+    if (out.kind !== 'result' || !regroupAt) throw new Error('img-35 did not compare');
+    const at = regroupAt;
+    const { container } = render(<Result shown={out} onBack={() => {}} regroup={async (cutoff) => {
+      const result = at(cutoff);
+      // The engine's hidden count (decision 172): what this cut-off hides, against the default one.
+      return { result, hidden: Math.max(0, out.changes.length - result.changes.length) };
+    }} />);
+    const slider = within(screen.getByRole('complementary', { name: 'Changes' })).getByRole('slider', { name: 'Sensitivity' }) as HTMLInputElement;
+    // At the default the one change is there.
+    expect(container.querySelectorAll('.changes__list [data-change]')).toHaveLength(1);
+
+    // Low: the change is hidden, so the list is empty. The screen does not say there are no differences.
+    fireEvent.change(slider, { target: { value: '0' } });
+    await waitFor(() => expect(container.querySelector('.sensitivity__hidden')?.textContent).toBe('1 change hidden at this sensitivity · Show them'));
+    expect(container.querySelectorAll('.changes__list [data-change]')).toHaveLength(0);
+    expect(container.querySelector('.changes__nothing')!.textContent).toBe('No changes shown at this sensitivity.');
+    expect(container.querySelector('.changes__nothing .nothing__icon')).toBeNull();
+    expect(screen.queryByText(MESSAGES.noDifferences)).toBeNull();
+  });
+
   it('starts at the default sensitivity and says what it ignores in plain words', () => {
     render(<Result shown={areaResult()} onBack={() => {}} regroup={fakeRegroup([])} />);
     const slider = screen.getByRole('slider', { name: 'Sensitivity' }) as HTMLInputElement;

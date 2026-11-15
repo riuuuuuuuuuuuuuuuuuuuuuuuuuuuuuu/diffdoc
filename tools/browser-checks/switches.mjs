@@ -180,6 +180,28 @@ try {
       await run.context.close();
     }
 
+    // ---- text-04: a switch that hides every change ----
+    {
+      const run = await open(browser, join(pairs, 'text-04-spacing-only'), ['old.txt', 'new.txt'], mode);
+      const { page } = run;
+      check(await summary(page) === '3 changes detected · 0 added · 0 removed · 3 modified',
+        `${name}, text-04: the summary is "${await summary(page)}"`);
+      await page.getByRole('checkbox', { name: 'Ignore spacing' }).click();
+      await page.waitForFunction(() => document.querySelector('.changes__list') === null, undefined, { timeout: 60000 });
+      check(await hiddenLine(page) === '3 changes hidden by Ignore spacing · Show them',
+        `${name}, text-04, Ignore spacing on: the hidden line is "${await hiddenLine(page)}"`);
+      // The list is empty because the switch hid the changes: the screen does not say there are no
+      // differences.
+      const empty = await page.locator('.changes__nothing').textContent();
+      check(empty?.trim() === 'No changes shown with these switches on.', `${name}, text-04, Ignore spacing on: the list says "${empty?.trim()}"`);
+      check(await page.locator('.changes__nothing .nothing__icon').count() === 0, `${name}, text-04, Ignore spacing on: there is no tick`);
+      check(await page.locator('.changes__nothing').filter({ hasText: 'No differences found.' }).count() === 0,
+        `${name}, text-04, Ignore spacing on: it does not say there are no differences`);
+      await page.screenshot({ path: join(out, `text-04-${name}.png`), fullPage: true });
+      check(!run.errors.length && !run.outside.length, `${name}, text-04: no console or page error, no request outside our origin${run.errors.length ? `: ${run.errors.join(' | ')}` : ''}${run.outside.length ? `: ${run.outside.join(', ')}` : ''}`);
+      await run.context.close();
+    }
+
     // ---- svg-01: only the two text switches ----
     {
       const run = await open(browser, join(pairs, 'svg-01-colour-changed'), ['old.svg', 'new.svg'], mode);
@@ -213,6 +235,11 @@ try {
       const line = await page.locator('.sensitivity__hidden').textContent();
       check(line?.startsWith('1 change hidden at this sensitivity'), `${name}, img-35, slider at Low: the hidden line is "${line}"`);
       check(await page.locator('.changes__list [data-change]').count() === 0, `${name}, img-35, slider at Low: no change is shown`);
+      // The list is empty because the change is hidden: the screen does not say there are no differences.
+      const empty = await page.locator('.changes__nothing').textContent();
+      check(empty?.trim() === 'No changes shown at this sensitivity.', `${name}, img-35, slider at Low: the list says "${empty?.trim()}"`);
+      check(await page.locator('.changes__nothing .nothing__icon').count() === 0, `${name}, img-35, slider at Low: there is no tick`);
+      check(await page.locator('.changes__nothing').filter({ hasText: 'No differences found.' }).count() === 0, `${name}, img-35, slider at Low: it does not say there are no differences`);
       await page.screenshot({ path: join(out, `img-35-${name}.png`), fullPage: true });
 
       // "Show them" puts the slider back to the default, and the change is back.

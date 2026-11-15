@@ -351,6 +351,43 @@ describe('a comparison again while it runs (Stage 8 Part D2, decision 172)', () 
       .toBe('Comparing again with Ignore spacing off and Ignore capitals on… · Cancel');
   });
 
+  it('a switch that hides every change: the screen does not say there are no differences (decision 172)', async () => {
+    // text-04 differs only in spacing: with Ignore spacing on, nothing is left to show.
+    const files = await kept(...pair('text-04-spacing-only', 'old.txt', 'new.txt'));
+    const { container } = render(<Result shown={files.shown} onBack={() => {}} recompare={files.recompare} />);
+    expect(container.querySelectorAll('.changes__list [data-change]')).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore spacing' }));
+    await waitFor(() => expect(container.querySelectorAll('.changes__list [data-change]')).toHaveLength(0));
+    // The list is empty because the switch hid the changes, so there is no tick and no verdict.
+    expect(container.querySelector('.changes__nothing')!.textContent).toBe('No changes shown with these switches on.');
+    expect(container.querySelector('.changes__nothing .nothing__icon')).toBeNull();
+    expect(screen.queryByText(MESSAGES.noDifferences)).toBeNull();
+    // The hidden line is still there, with its "Show them".
+    expect(hiddenLine(container)).toBe('3 changes hidden by Ignore spacing · Show them');
+    expect(screen.getByRole('button', { name: 'Show them' })).toBeTruthy();
+  });
+
+  it('a result with no changes at all still shows the tick and the verdict (decision 172)', async () => {
+    const nothing: Shown = {
+      kind: 'result', changes: [], notices: [MESSAGES.noDifferences],
+      fileDetails: { old: { name: 'old.txt', sizeBytes: 100, format: 'txt' }, new: { name: 'new.txt', sizeBytes: 100, format: 'txt' } },
+    };
+    const { container } = render(<Result shown={nothing} onBack={() => {}} recompare={async () => ({ kind: 'dropped' })} />);
+    expect(container.querySelector('.changes__nothing')!.textContent).toBe(MESSAGES.noDifferences);
+    expect(container.querySelector('.changes__nothing .nothing__icon')).toBeTruthy();
+  });
+
+  it('identical files still show the tick and the verdict (decision 172)', async () => {
+    const same: Shown = {
+      kind: 'result', changes: [], notices: [MESSAGES.identical],
+      fileDetails: { old: { name: 'old.txt', sizeBytes: 100, format: 'txt' }, new: { name: 'new.txt', sizeBytes: 100, format: 'txt' } },
+    };
+    const { container } = render(<Result shown={same} onBack={() => {}} recompare={async () => ({ kind: 'dropped' })} />);
+    expect(container.querySelector('.nothing')!.textContent).toContain(MESSAGES.identical);
+    expect(container.querySelector('.nothing .nothing__icon')).toBeTruthy();
+  });
+
   it('the focus stays on the switch while the comparison again runs', async () => {
     const files = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
     const worker = waiting(files);

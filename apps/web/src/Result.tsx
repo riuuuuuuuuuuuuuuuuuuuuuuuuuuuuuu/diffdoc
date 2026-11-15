@@ -684,6 +684,12 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     setCurrent(undefined);
   };
   /**
+   * Whether something is hidden (Stage 8 Part D2, SPEC decision 172): a switch that hides changes,
+   * or the image slider below the default cut-off. Then the engine's "No differences found." would
+   * be false, and the screen says what is really the case instead.
+   */
+  const hiddenSomething = hiddenAt > 0 || on.some((name) => (hidden[name] ?? 0) > 0);
+  /**
    * A switch turned on or off (Stage 8 Part D): the worker compares the same files again with the
    * options asked for (SPEC decision 170). Nothing is read again, and the result shown stays until the
    * new one comes. Only the latest answer is used: a newer switch leaves the older answer unused.
@@ -967,10 +973,14 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
               </p>
             )}
             {changes.length === 0 ? (
-              // The slider left no area: the engine's own verdict in place of the list (RES-5).
+              // The slider left no area, or a switch hid every change: the engine's own verdict in
+              // place of the list (RES-5). When something is hidden, that verdict would be false, so
+              // the screen says what is really the case instead, without a tick (decision 172).
               <div className="changes__nothing" role={shown.pending ? undefined : 'status'}>
-                {shown.pending ? <PicturesPending progress={shown.pending} /> : <span className="nothing__icon"><CheckIcon /></span>}
-                {verdict && <p>{verdict}</p>}
+                {shown.pending ? <PicturesPending progress={shown.pending} />
+                  : hiddenSomething ? <p>{isPicture ? MESSAGES.noChangesAtSensitivity : MESSAGES.noChangesWithSwitches}</p>
+                  : <span className="nothing__icon"><CheckIcon /></span>}
+                {!hiddenSomething && verdict && <p>{verdict}</p>}
               </div>
             ) : (
               <ol ref={list} className={`changes__list${isPicture ? ' changes__list--pictures' : ''}`}>
