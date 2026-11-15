@@ -760,10 +760,12 @@ describe('the image sensitivity slider (IMG-7, Stage 5 Part E)', () => {
   Element.prototype.scrollIntoView ??= () => {};
 
   /** Stands in for the worker: the full result at a low cut-off, only the Format card at a high one. */
-  const fakeRegroup = (log: number[]) => async (cutoff: number): Promise<Shown> => {
+  const fakeRegroup = (log: number[]) => async (cutoff: number) => {
     log.push(cutoff);
     const full = areaResult();
-    return cutoff > 0.3 ? { ...full, changes: [full.changes[0]!] } : full;
+    const result = cutoff > 0.3 ? { ...full, changes: [full.changes[0]!] } : full;
+    // The engine's hidden count (decision 172): what this cut-off hides, against the default one.
+    return { result, hidden: Math.max(0, full.changes.length - result.changes.length) };
   };
 
   it('sits above the change list, and moving it changes the summary counts and the list', async () => {
@@ -776,11 +778,30 @@ describe('the image sensitivity slider (IMG-7, Stage 5 Part E)', () => {
     fireEvent.change(slider, { target: { value: '0' } });
     await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('1 change detected · 0 added · 0 removed · 1 modified'));
     expect(log).toEqual([0.5]);
-    expect(within(changes).getAllByRole('button')).toHaveLength(1);
+    // The card, and the "Show them" of the hidden line under the slider (decision 172).
+    expect(within(changes).getAllByRole('button')).toHaveLength(2);
     fireEvent.change(slider, { target: { value: '100' } });
     await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('3 changes detected · 0 added · 1 removed · 2 modified'));
     expect(log).toHaveLength(2);
     expect(log[1]).toBeCloseTo(0.05, 9);
+  });
+
+  it('below the default cut-off the hidden line says what is hidden, and "Show them" puts the slider back (decision 172)', async () => {
+    const log: number[] = [];
+    const { container } = render(<Result shown={areaResult()} onBack={() => {}} regroup={fakeRegroup(log)} />);
+    const slider = within(screen.getByRole('complementary', { name: 'Changes' })).getByRole('slider', { name: 'Sensitivity' }) as HTMLInputElement;
+    // At the default there is nothing hidden, so there is no line.
+    expect(container.querySelector('.sensitivity__hidden')).toBeNull();
+
+    // Low: the cut-off hides two of the three changes. The count is the engine's.
+    fireEvent.change(slider, { target: { value: '0' } });
+    await waitFor(() => expect(container.querySelector('.sensitivity__hidden')?.textContent).toBe('2 changes hidden at this sensitivity · Show them'));
+
+    // "Show them" puts the slider back to the default, and the default result is on screen again.
+    fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
+    expect(slider.value).toBe('84');
+    expect(container.querySelector('.sensitivity__hidden')).toBeNull();
+    expect(container.querySelector('.summary')!.textContent).toBe('3 changes detected · 0 added · 1 removed · 2 modified');
   });
 
   it('starts at the default sensitivity and says what it ignores in plain words', () => {
@@ -818,7 +839,7 @@ describe('the image sensitivity slider (IMG-7, Stage 5 Part E)', () => {
       {}, { onRegroup: (r) => { regroupAt = r as (cutoff: number) => Shown; } });
     if (out.kind !== 'result' || !regroupAt) throw new Error('img-04 did not compare');
     const at = regroupAt;
-    const { container } = render(<Result shown={out} onBack={() => {}} regroup={async (cutoff) => at(cutoff)} />);
+    const { container } = render(<Result shown={out} onBack={() => {}} regroup={async (cutoff) => ({ result: at(cutoff), hidden: 0 })} />);
     const slider = screen.getByRole('slider', { name: 'Sensitivity' }) as HTMLInputElement;
     const cards = () => container.querySelectorAll('.changes__list [data-change]').length;
     const summary = () => container.querySelector('.summary')?.textContent;

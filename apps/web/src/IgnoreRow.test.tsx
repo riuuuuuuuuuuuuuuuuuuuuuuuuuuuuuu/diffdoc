@@ -69,7 +69,7 @@ const cardLabels = (container: HTMLElement) =>
   Array.from(container.querySelectorAll('.changes__list .change__label')).map((s) => s.textContent);
 
 describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
-  it('shows only the switches of the format: three for TXT, PDF and SVG, four for MD and Word, none for a picture', async () => {
+  it('shows only the switches of the format: three for TXT and PDF, four for MD and Word, two for SVG, none for a picture', async () => {
     const txt = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
     const md = await kept(...pair('md-04-formatting-only', 'old.md', 'new.md'));
     const word = await kept(...pair('docx-21-formatting-only', 'old.docx', 'new.docx'));
@@ -84,15 +84,17 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     txtView.unmount();
 
     const mdView = render(<Result shown={md.shown} onBack={() => {}} recompare={md.recompare} />);
-    expect(switchNames(mdView.container)).toEqual(['Ignore spacing', 'Ignore capitals', 'Ignore punctuation', 'Ignore formatting-only']);
+    expect(switchNames(mdView.container)).toEqual(['Ignore spacing', 'Ignore capitals', 'Ignore punctuation', 'Ignore formatting']);
     mdView.unmount();
 
     const wordView = render(<Result shown={word.shown} onBack={() => {}} recompare={word.recompare} />);
-    expect(switchNames(wordView.container)).toEqual(['Ignore spacing', 'Ignore capitals', 'Ignore punctuation', 'Ignore formatting-only']);
+    expect(switchNames(wordView.container)).toEqual(['Ignore spacing', 'Ignore capitals', 'Ignore punctuation', 'Ignore formatting']);
     wordView.unmount();
 
+    // An SVG has no spacing switch: its reader already makes the runs of whitespace in a text one
+    // space, so the switch would always hide nothing (SPEC decision 172 (f)).
     const svgView = render(<Result shown={svg.shown} onBack={() => {}} recompare={svg.recompare} />);
-    expect(switchNames(svgView.container)).toEqual(['Ignore spacing', 'Ignore capitals', 'Ignore punctuation']);
+    expect(switchNames(svgView.container)).toEqual(['Ignore capitals', 'Ignore punctuation']);
     svgView.unmount();
 
     // A picture keeps the slider, and has no switches.
@@ -169,7 +171,7 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     const newSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><text id="t" x="10" y="20">hello world</text><rect id="r" x="10" y="40" width="20" height="20" fill="#ff0000"/></svg>`;
     const files = await kept({ name: 'old.svg', bytes: bytes(oldSvg) }, { name: 'new.svg', bytes: bytes(newSvg) });
     const { container } = render(<Result shown={files.shown} onBack={() => {}} recompare={files.recompare} />);
-    expect(switchNames(container)).toEqual(['Ignore spacing', 'Ignore capitals', 'Ignore punctuation']);
+    expect(switchNames(container)).toEqual(['Ignore capitals', 'Ignore punctuation']);
     expect(cardLabels(container).sort()).toEqual(['Element changed', 'Text changed']);
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore capitals' }));
@@ -202,5 +204,165 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     fireEvent.keyDown(spacing, { key: ' ' });
     fireEvent.click(spacing);
     await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true));
+  });
+});
+
+/**
+ * The comparison again while it runs (Stage 8 Part D2, SPEC decision 172): the progress line, the
+ * Cancel button, and the switches on screen being the result's own until the new result comes.
+ *
+ * The worker is stood in for by the engine, as above, but the answer waits for the test: a
+ * comparison again that runs can be seen while it runs.
+ */
+describe('a comparison again while it runs (Stage 8 Part D2, decision 172)', () => {
+  const SUMMARY = '10 changes detected · 0 added · 0 removed · 10 modified';
+  const ONE = '1 change detected · 0 added · 0 removed · 1 modified';
+
+  /** A recompare that waits: every call is answered only when the test says so. */
+  function waiting(files: Awaited<ReturnType<typeof kept>>) {
+    const calls: CompareOptions[] = [];
+    const answers: ((run: RecompareRun) => void)[] = [];
+    const recompare = (options: CompareOptions) => {
+      calls.push(options);
+      return new Promise<RecompareRun>((resolve) => answers.push(resolve));
+    };
+    /** The answer the engine gives for a request, handed to the waiting call. */
+    const answer = async (at: number, options: CompareOptions) => {
+      answers[at]!(await files.recompare(options));
+    };
+    return { calls, answers, recompare, answer };
+  }
+
+  it('the switches stay as the result on screen, and the line names what was asked', async () => {
+    const files = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
+    const worker = waiting(files);
+    const { container } = render(<Result shown={files.shown} onBack={() => {}} recompare={worker.recompare} onCancel={() => {}} />);
+    const spacing = screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement;
+    fireEvent.click(spacing);
+
+    // The switch is still as the result on screen: that result was compared without it.
+    expect(spacing.checked).toBe(false);
+    expect(container.querySelector('.summary')!.textContent).toBe(SUMMARY);
+    // The line says what was asked, and that the result is not the new one yet.
+    expect(container.querySelector('.ignore__pending__line')!.textContent).toBe('Comparing again with Ignore spacing on… · Cancel');
+    expect(container.querySelector('.ignore__pending__note')!.textContent).toBe('The result is not updated yet.');
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+
+    // The answer comes: the switch, the list, the summary and the hidden line change together.
+    await worker.answer(0, { ignoreSpacing: true });
+    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe(ONE));
+    expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true);
+    expect(cardLabels(container)).toEqual(['Text changed']);
+    expect(hiddenLine(container)).toBe('9 changes hidden by Ignore spacing · Show them');
+    expect(container.querySelector('.ignore__pending')).toBeNull();
+  });
+
+  it('Cancel: the switches go back to the result still shown, and the switches still work', async () => {
+    const files = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
+    const worker = waiting(files);
+    let cancelled = 0;
+    const { container } = render(<Result shown={files.shown} onBack={() => {}} recompare={worker.recompare} onCancel={() => { cancelled++; }} />);
+    const spacing = screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement;
+    fireEvent.click(spacing);
+    expect(container.querySelector('.ignore__pending')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(cancelled).toBe(1);
+    await waitFor(() => expect(container.querySelector('.ignore__pending')).toBeNull());
+    // The switches are as the result on screen: none of them is on, and the summary is the old one.
+    expect(spacing.checked).toBe(false);
+    expect(container.querySelector('.summary')!.textContent).toBe(SUMMARY);
+    expect(container.querySelector('.ignore__hidden')).toBeNull();
+
+    // The files the worker kept are still there: the switch works again.
+    fireEvent.click(spacing);
+    expect(worker.calls).toHaveLength(2);
+    expect(container.querySelector('.ignore__pending__line')!.textContent).toBe('Comparing again with Ignore spacing on… · Cancel');
+  });
+
+  it('two clicks while it runs: the request holds both changes, and only the latest answer is used', async () => {
+    const files = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
+    const worker = waiting(files);
+    const { container } = render(<Result shown={files.shown} onBack={() => {}} recompare={worker.recompare} onCancel={() => {}} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore spacing' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore capitals' }));
+    // The second request is the result's state plus both changes.
+    expect(worker.calls[0]).toEqual({ ignoreSpacing: true });
+    expect(worker.calls[1]).toEqual({ ignoreSpacing: true, ignoreCapitals: true });
+    expect(container.querySelector('.ignore__pending__line')!.textContent)
+      .toBe('Comparing again with Ignore spacing on and Ignore capitals on… · Cancel');
+
+    // The latest answer comes first: both switches are on.
+    await worker.answer(1, { ignoreSpacing: true, ignoreCapitals: true });
+    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe(ONE));
+    expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: 'Ignore capitals' }) as HTMLInputElement).checked).toBe(true);
+
+    // The older answer comes late: it is never used.
+    await worker.answer(0, { ignoreSpacing: true });
+    expect(container.querySelector('.summary')!.textContent).toBe(ONE);
+    expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: 'Ignore capitals' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('a click on the same switch while it is pending takes that change back out of the request', async () => {
+    const files = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
+    const worker = waiting(files);
+    let cancelled = 0;
+    const { container } = render(<Result shown={files.shown} onBack={() => {}} recompare={worker.recompare} onCancel={() => { cancelled++; }} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore spacing' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore capitals' }));
+    // The spacing change is taken back out: the request is the capitals change alone. The result on
+    // screen has no switch on, so the line names the capitals change only.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore spacing' }));
+    expect(worker.calls).toHaveLength(3);
+    expect(worker.calls[2]).toEqual({ ignoreCapitals: true });
+    expect(container.querySelector('.ignore__pending__line')!.textContent)
+      .toBe('Comparing again with Ignore capitals on… · Cancel');
+
+    // Nothing is left asked: the same as Cancel. The files the worker kept stay.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore capitals' }));
+    expect(worker.calls).toHaveLength(3);
+    expect(cancelled).toBe(1);
+    await waitFor(() => expect(container.querySelector('.ignore__pending')).toBeNull());
+    expect(container.querySelector('.summary')!.textContent).toBe(SUMMARY);
+  });
+
+  it('a switch that is on and a request in flight: "Show them" asks for it off, and the other change stays', async () => {
+    const files = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
+    const worker = waiting(files);
+    const { container } = render(<Result shown={files.shown} onBack={() => {}} recompare={worker.recompare} onCancel={() => {}} />);
+    // The spacing switch is on in the result on screen.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore spacing' }));
+    await worker.answer(0, { ignoreSpacing: true });
+    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe(ONE));
+    expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true);
+
+    // A capitals change is asked for while that is on.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore capitals' }));
+    expect(worker.calls.at(-1)).toEqual({ ignoreSpacing: true, ignoreCapitals: true });
+    expect(container.querySelector('.ignore__pending__line')!.textContent)
+      .toBe('Comparing again with Ignore capitals on… · Cancel');
+
+    // "Show them" asks for the spacing switch to be off, and the capitals change stays.
+    fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
+    expect(worker.calls.at(-1)).toEqual({ ignoreCapitals: true });
+    expect(container.querySelector('.ignore__pending__line')!.textContent)
+      .toBe('Comparing again with Ignore spacing off and Ignore capitals on… · Cancel');
+  });
+
+  it('the focus stays on the switch while the comparison again runs', async () => {
+    const files = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
+    const worker = waiting(files);
+    render(<Result shown={files.shown} onBack={() => {}} recompare={worker.recompare} onCancel={() => {}} />);
+    const spacing = screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement;
+    spacing.focus();
+    fireEvent.click(spacing);
+    // The row is never drawn again, so the focus stays where it is.
+    expect(screen.getByRole('checkbox', { name: 'Ignore spacing' })).toBe(spacing);
+    expect(document.activeElement).toBe(spacing);
+    await worker.answer(0, { ignoreSpacing: true });
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true));
+    expect(document.activeElement).toBe(spacing);
   });
 });

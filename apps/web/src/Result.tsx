@@ -218,16 +218,21 @@ function Summary({ changes }: { changes: readonly ChangeCard[] }) {
 /**
  * The switches of each format (Stage 8 Part D, plan decision 5): only the ones that make sense for
  * it. A PDF has no formatting switch: it never reports Formatting changed (decision 74), so the
- * switch would always hide nothing. An SVG's switches act only on its Text changed cards (its
- * picture areas are never counted).
+ * switch would always hide nothing. An SVG has no spacing switch: its reader already makes the runs
+ * of whitespace in a text one space, so the switch would always hide nothing (decision 172 (f)). An
+ * SVG's switches act only on its Text changed cards (its picture areas are never counted).
  */
 const IGNORE_SWITCHES: Partial<Record<FileFormat, readonly Switch[]>> = {
   txt: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],
   md: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'],
   docx: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'],
   pdf: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],
-  svg: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],
+  svg: ['ignoreCapitals', 'ignorePunctuation'],
 };
+
+/** Two sets of switches are the same when they hold the same switches. */
+const sameSwitches = (a: readonly Switch[], b: readonly Switch[]) =>
+  a.length === b.length && a.every((s) => b.includes(s));
 
 /**
  * The Ignore row (Stage 8 Part D, plan decision 12): under "Changes", above the list. Every switch
@@ -236,8 +241,8 @@ const IGNORE_SWITCHES: Partial<Record<FileFormat, readonly Switch[]>> = {
  * the engine's; the screen never counts.
  */
 function IgnoreRow({ names, on, hidden, onToggle, disabled }: {
-  names: readonly Switch[]; on: readonly Switch[]; hidden: HiddenCounts; onToggle: (name: Switch, on: boolean) => void;
-  disabled?: boolean;
+  names: readonly Switch[]; on: readonly Switch[]; hidden: HiddenCounts; onToggle: (name: Switch) => void;
+  disabled?: boolean | undefined;
 }) {
   return (
     <fieldset className="ignore" disabled={disabled}>
@@ -245,7 +250,7 @@ function IgnoreRow({ names, on, hidden, onToggle, disabled }: {
       <div className="ignore__switches">
         {names.map((name) => (
           <label key={name} className="ignore__switch">
-            <input type="checkbox" checked={on.includes(name)} onChange={(e) => onToggle(name, e.target.checked)} />
+            <input type="checkbox" checked={on.includes(name)} onChange={() => onToggle(name)} />
             <span>{MESSAGES.switchName[name]}</span>
           </label>
         ))}
@@ -256,12 +261,38 @@ function IgnoreRow({ names, on, hidden, onToggle, disabled }: {
         return (
           <p key={name} className="ignore__hidden">
             {count > 0
-              ? <>{MESSAGES.hiddenChanges(count, label)}{' · '}<button type="button" className="ignore__show" onClick={() => onToggle(name, false)}>Show them</button></>
+              ? <>{MESSAGES.hiddenChanges(count, label)}{' · '}<button type="button" className="ignore__show" onClick={() => onToggle(name)}>Show them</button></>
               : MESSAGES.switchHidesNothing(label)}
           </p>
         );
       })}
     </fieldset>
+  );
+}
+
+/**
+ * The Ignore row and, while the files are compared again, the progress line above it (Stage 8 Part
+ * D2, SPEC decision 172). The line names what was asked for, so a click on a switch is never
+ * silent, and it says that the result on screen is not the new one yet. It is outside the fieldset,
+ * so the Cancel button in it is never disabled with the switches.
+ */
+function IgnoreBlock({ names, on, hidden, onToggle, disabled, asking, onCancel }: {
+  names: readonly Switch[]; on: readonly Switch[]; hidden: HiddenCounts; onToggle: (name: Switch) => void;
+  disabled?: boolean | undefined; asking?: readonly string[] | undefined; onCancel?: (() => void) | undefined;
+}) {
+  return (
+    <>
+      {asking && (
+        <div className="ignore__pending" role="status">
+          <p className="ignore__pending__line">
+            {MESSAGES.comparingAgain(asking)}{' · '}
+            <button type="button" className="ignore__show" onClick={() => onCancel?.()}>Cancel</button>
+          </p>
+          <p className="ignore__pending__note">{MESSAGES.resultNotUpdated}</p>
+        </div>
+      )}
+      <IgnoreRow names={names} on={on} hidden={hidden} onToggle={onToggle} disabled={disabled} />
+    </>
   );
 }
 
@@ -580,20 +611,28 @@ function pictureBoxes(changes: readonly ChangeCard[]): PictureBox[] {
  * `pictures`: the two files as pictures, for an image result (undefined for documents, and until the page
  * has made them).
  */
-export function Result({ shown: given, onBack, pictures, regroup, recompare, pdfFiles }: {
+export function Result({ shown: given, onBack, pictures, regroup, recompare, onCancel, pdfFiles }: {
   shown: Shown; onBack: () => void; pictures?: PictureSources | undefined;
   /** A PDF pair: the Files the user chose, from which the page views draw a page when it is shown (Part F). */
   pdfFiles?: { readonly old: File; readonly new: File } | undefined;
-  /** Images: the same result at another cut-off, from what the worker kept (IMG-7). Undefined when stale or nothing is kept. */
-  regroup?: ((sensitivity: number) => Promise<Shown | undefined>) | undefined;
+  /**
+   * Images: the same result at another cut-off, from what the worker kept (IMG-7), and the number of
+   * changes that cut-off hides (Stage 8 Part D2, decision 172). Undefined when stale or nothing is kept.
+   */
+  regroup?: ((sensitivity: number) => Promise<{ readonly result: Shown; readonly hidden: number } | undefined>) | undefined;
   /**
    * The comparison again from the files the worker kept (Stage 8 Part D, SPEC decision 170): what the
    * switches ask for. Nothing is read again, and the files are never read on the screen side.
    */
   recompare?: ((options: CompareOptions) => Promise<RecompareRun>) | undefined;
+  /**
+   * Cancel a comparison again (Stage 8 Part D2, decision 172): the worker stops waiting for it, the
+   * files it kept stay, and the result on screen stays.
+   */
+  onCancel?: (() => void) | undefined;
 }) {
   // What the slider last gave, for this result only.
-  const [regrouped, setRegrouped] = useState<{ base: Shown; value: Shown } | undefined>(undefined);
+  const [regrouped, setRegrouped] = useState<{ base: Shown; value: Shown; hidden: number } | undefined>(undefined);
   /**
    * The switches that are on, the result of the last comparison again and the hidden counts
    * (Stage 8 Part D). They belong to one result: a new comparison starts with every switch off again
@@ -602,10 +641,21 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, pdf
   const [switches, setSwitches] = useState<{
     base: Shown; on: readonly Switch[]; value?: Shown; hidden: HiddenCounts;
   }>({ base: given, on: [], hidden: {} });
+  /**
+   * A comparison again in flight (Stage 8 Part D2, decision 172): `want` is what was asked for. The
+   * switches on screen stay as the result on screen until the new result comes.
+   */
+  const [asking, setAsking] = useState<{ base: Shown; want: readonly Switch[] } | undefined>(undefined);
   const mine = switches.base === given;
   const on = mine ? switches.on : [];
   const hidden = mine ? switches.hidden : {};
   const shown = (mine ? switches.value : undefined) ?? (regrouped?.base === given ? regrouped.value : given);
+  const askedFor = asking?.base === given ? asking.want : undefined;
+  /** Cancel the comparison again in flight: the worker stops waiting for it, and the files stay. */
+  const cancelPending = () => {
+    setAsking(undefined);
+    onCancel?.();
+  };
   const { changes } = shown;
   const [position, setPosition] = useState(DEFAULT_POSITION);
   const asked = useRef(0);
@@ -615,35 +665,60 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, pdf
   const moveSlider = (next: number) => {
     setPosition(next);
     const ask = ++asked.current;
-    void regroup?.(cutoffAt(next)).then((value) => {
-      if (!value || ask !== asked.current) return;
-      setRegrouped({ base: given, value });
+    void regroup?.(cutoffAt(next)).then((run) => {
+      if (!run || ask !== asked.current) return;
+      setRegrouped({ base: given, value: run.result, hidden: run.hidden });
       setCurrent(undefined);
     });
+  };
+  /**
+   * The slider's hidden line (Stage 8 Part D2, SPEC decision 172): below the default cut-off, the
+   * changes the default found and this cut-off does not show. The count is the engine's (the worker
+   * sends it with the regrouped result); the screen never counts. "Show them" puts the slider back
+   * to the default, and the result of the default comparison is on screen again.
+   */
+  const hiddenAt = hasSlider && position < DEFAULT_POSITION && regrouped?.base === given ? regrouped.hidden : 0;
+  const showThem = () => {
+    setPosition(DEFAULT_POSITION);
+    setRegrouped(undefined);
+    setCurrent(undefined);
   };
   /**
    * A switch turned on or off (Stage 8 Part D): the worker compares the same files again with the
    * options asked for (SPEC decision 170). Nothing is read again, and the result shown stays until the
    * new one comes. Only the latest answer is used: a newer switch leaves the older answer unused.
+   *
+   * The switches on screen are the result's own (Stage 8 Part D2, decision 172): they change only
+   * when the new result comes, with the list, the summary and the hidden line. A click while a
+   * comparison again runs adds to what is asked for; a click on the same switch again takes that
+   * change back out of the request.
    */
-  const toggle = (name: Switch, turnOn: boolean) => {
+  const toggle = (name: Switch) => {
     if (!recompare) return;
-    const previous = on;
-    const next = turnOn ? (on.includes(name) ? on : [...on, name]) : on.filter((s) => s !== name);
-    const options = Object.fromEntries(next.map((s) => [s, true])) as CompareOptions;
-    setSwitches((was) => (was.base === given ? { ...was, on: next } : { base: given, on: next, hidden: {} }));
+    const want = askedFor ?? on;
+    // A click on a switch that is in the request takes that change back out of it; a click on any
+    // other switch asks for the opposite of what the result on screen has. So a switch that is on
+    // in the result is asked for off, and one that is off is asked for on.
+    const next = (want.includes(name) || on.includes(name)) ? want.filter((s) => s !== name) : [...want, name];
     const ask = ++askedSwitches.current;
+    if (sameSwitches(next, on)) {
+      // Nothing is asked for any more: the same as Cancel. The result on screen stays, and so do the
+      // files the worker kept, so the switches still work.
+      setAsking(undefined);
+      onCancel?.();
+      return;
+    }
+    setAsking({ base: given, want: next });
+    const options = Object.fromEntries(next.map((s) => [s, true])) as CompareOptions;
     void recompare(options).then((run) => {
       if (ask !== askedSwitches.current) return;
+      setAsking(undefined);
       if (run.kind === 'recompared' && run.outcome.kind === 'result') {
         const value = run.outcome;
-        setSwitches((was) => (was.base === given ? { ...was, value, hidden: run.hidden } : was));
-        return;
+        setSwitches((was) => (was.base === given ? { ...was, on: next, value, hidden: run.hidden } : was));
       }
-      if (run.kind === 'failed' || (run.kind === 'recompared' && run.outcome.kind === 'refused')) {
-        // The comparison again gave no result: the switch goes back to where it was.
-        setSwitches((was) => (was.base === given ? { ...was, on: previous } : was));
-      }
+      // A comparison again that was cancelled, that failed or that was refused leaves the result on
+      // screen alone, and the switches with it (decision 172).
     });
   };
   /**
@@ -651,8 +726,17 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, pdf
    * nothing to hide then) and the site can compare the same files again.
    */
   const switchNames = IGNORE_SWITCHES[given.fileDetails.old.format] ?? [];
+  /**
+   * What the request asks for, in words: the progress line names it (decision 172). The switches
+   * are named in the order of the row, each one that differs from the result on screen.
+   */
+  const askedWhat = askedFor
+    ? switchNames.filter((s) => askedFor.includes(s) !== on.includes(s))
+      .map((s) => `${MESSAGES.switchName[s]} ${askedFor.includes(s) ? 'on' : 'off'}`)
+    : undefined;
   const ignoreRow = switchNames.length > 0 && !given.notices.includes(MESSAGES.identical) && recompare
-    ? <IgnoreRow names={switchNames} on={on} hidden={hidden} onToggle={toggle} disabled={given.pending !== undefined} />
+    ? <IgnoreBlock names={switchNames} on={on} hidden={hidden} onToggle={toggle} disabled={given.pending !== undefined}
+      asking={askedWhat} onCancel={cancelPending} />
     : undefined;
   // Pictures only: documents keep the list as it was (Part F1, step 1).
   const isPicture = (RASTER_FORMATS as readonly string[]).includes(given.fileDetails.old.format);
@@ -876,6 +960,12 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, pdf
             <h2 id="changes-title">Changes</h2>
             {ignoreRow}
             {slider}
+            {hiddenAt > 0 && (
+              <p className="sensitivity__hidden">
+                {MESSAGES.hiddenAtSensitivity(hiddenAt)}{' · '}
+                <button type="button" className="sensitivity__show" onClick={showThem}>Show them</button>
+              </p>
+            )}
             {changes.length === 0 ? (
               // The slider left no area: the engine's own verdict in place of the list (RES-5).
               <div className="changes__nothing" role={shown.pending ? undefined : 'status'}>

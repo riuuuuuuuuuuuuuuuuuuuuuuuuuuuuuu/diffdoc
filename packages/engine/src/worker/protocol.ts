@@ -123,7 +123,8 @@ export type FromWorker =
   /** `view` is what the document views draw: TXT and Markdown (DocumentView) or Word (WordView). `pictures` is what the picture views draw with: images only. */
   /** `pdfPages`: a PDF result's page list and image boxes, for the page views (Part F). */
   /** `keeps`: the worker kept the files of this comparison for a `recompare` request (decision 170). */
-  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo; readonly pdfPages?: PdfPageMap; readonly keeps?: true }
+  /** `hidden`: the number of changes this cut-off hides, compared with the default one. Only the answer to a `regroup` request carries it (the image slider's hidden line, decision 172). */
+  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo; readonly pdfPages?: PdfPageMap; readonly keeps?: true; readonly hidden?: number }
   /**
    * The answer to a `recompare` request (decision 170): the result with the options asked for, laid out for the
    * views like `done`, and the hidden counts (for each switch that is on, how many changes come back when only

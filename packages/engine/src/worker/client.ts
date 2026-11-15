@@ -107,9 +107,16 @@ type Running =
   }
   | { readonly kind: 'pages'; readonly id: number; readonly finish: (outcome: PagesRun) => void; readonly onProgress: (progress: PagesProgress) => void };
 
+/**
+ * What a `regroup` call resolves with (Stage 8 Part D2, SPEC decision 172): the result at that
+ * cut-off, and the number of changes that cut-off hides, against the default one. The count is the
+ * engine's; the screen never counts.
+ */
+export type RegroupRun = { readonly result: ComparisonResult; readonly hidden: number };
+
 interface Regrouping {
   readonly id: number;
-  readonly finish: (outcome: ComparisonResult | undefined) => void;
+  readonly finish: (outcome: RegroupRun | undefined) => void;
 }
 
 export class ComparisonWorker {
@@ -214,10 +221,11 @@ export class ComparisonWorker {
 
   /**
    * The last image result again at another sensitivity (IMG-7), regrouped in the worker from the difference
-   * map it kept: nothing is decoded or aligned again (plan 3.12). Resolves undefined when a newer call or a
-   * release replaced this one, or when nothing is kept.
+   * map it kept: nothing is decoded or aligned again (plan 3.12). The answer carries the number of changes
+   * that cut-off hides, against the default one (decision 172), so the screen never counts. Resolves undefined
+   * when a newer call or a release replaced this one, or when nothing is kept.
    */
-  regroup(sensitivity: number): Promise<ComparisonResult | undefined> {
+  regroup(sensitivity: number): Promise<RegroupRun | undefined> {
     this.dropRegrouping();
     if (!this.worker || !this.holdsPictures) return Promise.resolve(undefined);
     const id = this.nextId++;
@@ -361,7 +369,8 @@ export class ComparisonWorker {
       const message = event.data;
       const regrouping = this.regrouping;
       if (regrouping && message.id === regrouping.id) {
-        regrouping.finish(message.type === 'done' && message.outcome.kind === 'result' ? message.outcome : undefined);
+        regrouping.finish(message.type === 'done' && message.outcome.kind === 'result'
+          ? { result: message.outcome, hidden: message.hidden ?? 0 } : undefined);
         return;
       }
       const recomparing = this.recomparing;

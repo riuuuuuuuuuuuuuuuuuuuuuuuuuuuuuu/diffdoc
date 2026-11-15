@@ -391,6 +391,15 @@ button.dropzone:disabled { cursor: progress; }
 .ignore__hidden { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
 .ignore__show { font: inherit; color: var(--primary); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
 .ignore__show:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 4px; }
+/* Stage 8 Part D2: the progress line while the files are compared again. It sits above the Ignore row,
+   outside the fieldset, so the Cancel button in it is never disabled with the switches. */
+.ignore__pending { margin: 0 6px 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.ignore__pending__line { margin: 0; font-size: 0.85rem; color: var(--text); }
+.ignore__pending__note { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
+/* Stage 8 Part D2: the image slider's hidden line, under the slider. */
+.sensitivity__hidden { margin: 0 6px 10px; font-size: 0.8rem; color: var(--muted); }
+.sensitivity__show { font: inherit; color: var(--primary); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.sensitivity__show:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 4px; }
 /* Stage 8 Part B: a picture result the slider left with no area keeps its two columns; the verdict sits where the list was. */
 .changes__nothing { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 6px; text-align: center; }
 .changes__nothing p { color: var(--subtle); font-weight: 600; }

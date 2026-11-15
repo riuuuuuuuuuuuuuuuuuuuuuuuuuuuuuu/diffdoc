@@ -56,9 +56,17 @@ test('the Ignore row and the hidden line keep their wording (Stage 8 Part D, dec
     ignoreSpacing: 'Ignore spacing',
     ignoreCapitals: 'Ignore capitals',
     ignorePunctuation: 'Ignore punctuation',
-    ignoreFormatting: 'Ignore formatting-only',
+    ignoreFormatting: 'Ignore formatting',
   });
   assert.equal(MESSAGES.hiddenChanges(9, MESSAGES.switchName.ignoreSpacing), '9 changes hidden by Ignore spacing');
   assert.equal(MESSAGES.hiddenChanges(1, MESSAGES.switchName.ignorePunctuation), '1 change hidden by Ignore punctuation');
   assert.equal(MESSAGES.switchHidesNothing(MESSAGES.switchName.ignoreCapitals), 'Ignore capitals hides nothing here.');
+});
+
+test('the progress line of a comparison again names what was asked (Stage 8 Part D2, decision 172)', () => {
+  assert.equal(MESSAGES.comparingAgain(['Ignore spacing on']), 'Comparing again with Ignore spacing on…');
+  assert.equal(MESSAGES.comparingAgain(['Ignore spacing off', 'Ignore capitals on']), 'Comparing again with Ignore spacing off and Ignore capitals on…');
+  assert.equal(MESSAGES.resultNotUpdated, 'The result is not updated yet.');
+  assert.equal(MESSAGES.hiddenAtSensitivity(2), '2 changes hidden at this sensitivity');
+  assert.equal(MESSAGES.hiddenAtSensitivity(1), '1 change hidden at this sensitivity');
 });

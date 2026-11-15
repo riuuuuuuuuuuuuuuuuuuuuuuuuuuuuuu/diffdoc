@@ -133,7 +133,7 @@ export const MESSAGES = {
     ignoreSpacing: 'Ignore spacing',
     ignoreCapitals: 'Ignore capitals',
     ignorePunctuation: 'Ignore punctuation',
-    ignoreFormatting: 'Ignore formatting-only',
+    ignoreFormatting: 'Ignore formatting',
   },
   /**
    * Stage 8 Part D (decision 171): what a switch that is on hides, in words: "9 changes hidden by
@@ -143,6 +143,20 @@ export const MESSAGES = {
     `${count} ${count === 1 ? 'change' : 'changes'} hidden by ${name}` as const,
   /** Stage 8 Part D (decision 171): a switch that is on and hides nothing says so. */
   switchHidesNothing: (name: string) => `${name} hides nothing here.` as const,
+  /**
+   * Stage 8 Part D2 (decision 172): the progress line while the files are compared again, and what
+   * was asked for: "Comparing again with Ignore spacing on…". The screen names the change it
+   * asks for, so a click on a switch is never silent.
+   */
+  comparingAgain: (what: readonly string[]) => `Comparing again with ${what.join(' and ')}…` as const,
+  /** Stage 8 Part D2 (decision 172): while the files are compared again, the result on screen is the old one. */
+  resultNotUpdated: 'The result is not updated yet.' as const,
+  /**
+   * Stage 8 Part D2 (decision 172): what the image slider hides at its own cut-off: "2 changes
+   * hidden at this sensitivity". The count is the engine's; the screen never counts.
+   */
+  hiddenAtSensitivity: (count: number) =>
+    `${count} ${count === 1 ? 'change' : 'changes'} hidden at this sensitivity` as const,
   /**
    * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
    * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so

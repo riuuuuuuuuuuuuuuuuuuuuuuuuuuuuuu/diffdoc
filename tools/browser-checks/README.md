@@ -167,6 +167,31 @@ there is no policy violation and no console or page error. Screenshots go to
 
 It exits with code 1 if a check fails.
 
+## The switches on the screen
+
+`switches.mjs` (Stage 8 Part D2, SPEC decision 172) serves the built site with `vite preview` (the
+policy as a header) and puts four pairs through the real site: `text-10` (Ignore spacing), `text-12`
+(Ignore capitals), `svg-01` (an SVG result) and `img-35` (the image slider). It checks that the
+switches of each format are the right ones (an SVG has only Ignore capitals and Ignore punctuation),
+that a switch really hides what it says ("9 changes hidden by Ignore spacing · Show them"), that
+"Show them" brings the changes back, that the image slider at Low says "1 change hidden at this
+sensitivity" and that "Show them" puts the slider back to the default. While a comparison again
+runs, the page watches itself for the progress line, so the check sees that it names what was
+asked for ("Comparing again with Ignore spacing on…").
+
+It also cancels a comparison again on a pair built for it (3,000 paragraphs, so the comparison takes
+long enough to be cancelled): the result on screen and the switches stay as they were, and the
+switch works again afterwards.
+
+Every pair is checked on a desktop (1400 px) and on a phone (390 px), in light and in dark, with no
+sideways scroll on the phone, no console or page error, no policy violation and no request outside
+our origin. Screenshots go to `--out` (default `review-shots/s8d2`).
+
+    npm run build
+    node tools/browser-checks/switches.mjs --out review-shots/s8d2
+
+It exits with code 1 if a check fails.
+
 ## The security policy as a header
 
 `csp-header.mjs` (Stage 6 Part B2) serves the built site with `vite preview`,

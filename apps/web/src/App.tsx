@@ -111,7 +111,10 @@ export function App() {
       <Result shown={result} onBack={() => setResult(undefined)} pictures={pictures} pdfFiles={pdfFiles}
         regroup={(sensitivity) => comparer.regroup(sensitivity)}
         // The switches (Stage 8 Part D): the worker compares the same files again, from what it kept.
-        recompare={(options) => comparer.recompare(options)} />
+        recompare={(options) => comparer.recompare(options)}
+        // Cancel a comparison again (Stage 8 Part D2): the worker stops waiting for it, the files it
+        // kept stay, and the result on screen stays.
+        onCancel={() => comparer.cancel()} />
     </>
   );
 }

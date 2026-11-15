@@ -2,8 +2,9 @@
 
 **State (2026-11-15): Part B, Part C1, Part C2 and Part C3 are on master (`40874e0`); Part D1 is built on
 branch `claude/s8-part-d1` (report `review-shots/s8d1.md`): the switches on the screen, with the hidden line
-(SPEC decision 171). Part D2 (the progress line and Cancel for a comparison again, the image slider's hidden
-line and the browser check) is not built.** The plan was written on branch `claude/s8-plan` from master (`57cd131`). The owner answered the design questions on
+(SPEC decision 171). Part D2 is built on branch `claude/s8-part-d2` (report `review-shots/s8d2.md`): the
+progress line and Cancel for a comparison again, and the image slider's hidden line (SPEC decision 172).
+Part E (the filters and Raw Changes) is not built.** The plan was written on branch `claude/s8-plan` from master (`57cd131`). The owner answered the design questions on
 2026-11-14; the answers are section 6, and the report of the plan is `review-shots/s8-plan.md`.
 
 This plan follows `docs/ROADMAP.md` Stage 8 and the SPEC. Where it changes a SPEC rule, the
@@ -146,13 +147,14 @@ still is, and the re-compare is measured.
 **Goal:** the user can turn noise off, and always sees what a switch hid.
 
 **Part D1 is done** (branch `claude/s8-part-d1`, report `review-shots/s8d1.md`, SPEC decision 171): the
-Ignore row, the comparison again from the kept files, the hidden line and the keyboard. **Part D2** is the
-progress line and Cancel for a comparison again, the image slider's hidden line (decision 8) and the
-browser check.
+Ignore row, the comparison again from the kept files, the hidden line and the keyboard. **Part D2 is
+done** (branch `claude/s8-part-d2`, report `review-shots/s8d2.md`, SPEC decision 172): the progress line
+and Cancel for a comparison again, the image slider's hidden line (decision 8) and the browser check
+(`tools/browser-checks/switches.mjs`).
 
 - The Ignore row under "Changes" (decision 12), with only the switches that apply to the format
   (decision 5): TXT and PDF spacing, capitals, punctuation; MD and Word those three and
-  formatting-only; SVG spacing, capitals, punctuation, acting only on its Text changed cards (its
+  formatting-only; SVG capitals and punctuation, acting only on its Text changed cards (its
   picture areas are never counted); images the slider.
 - Every switch off at the start of every comparison.
 - A switch on stays visibly on, and the line "3 changes hidden by Ignore capitals · Show them"
@@ -288,12 +290,14 @@ The owner answered the questions on 2026-11-14; the answers are as written here.
    format are shown: **TXT and PDF** show Ignore spacing, capitals and punctuation; **MD and
    Word** show those three plus formatting-only. PDF has no formatting switch: it never reports
    Formatting changed (SPEC decision 74), and a PDF font or size change is Page layout changed
-   (decision 147 (h)), so the switch would always hide nothing. **SVG** shows Ignore spacing,
-   capitals and punctuation, and they act only on SVG Text changed cards (the picture areas are
-   never counted). Formatting-only drops
+   (decision 147 (h)), so the switch would always hide nothing. **SVG** shows Ignore capitals
+   and Ignore punctuation, and they act only on SVG Text changed cards (the picture areas are
+   never counted). **SVG has no Ignore spacing switch** (the owner's change of 2026-11-15, SPEC
+   decision 172 (f)): its reader already makes the runs of whitespace in a text one space, so the
+   switch would always hide nothing. Formatting-only drops
    Formatting changed cards only; Style changed stays (it is Major). The new engine option is
    `ignoreFormatting`; the existing names stay (`ignoreSpacing`, `ignoreCapitals`,
-   `ignorePunctuation`).
+   `ignorePunctuation`). The switch is called **"Ignore formatting"** on the screen.
 6. **Punctuation between digits is never ignored:** "1.5" against "15" and "1,000" against
    "1000" are still changes with Ignore punctuation on (the same idea as the OCR dot and comma
    rule).
@@ -343,10 +347,14 @@ The owner answered the questions on 2026-11-14; the answers are as written here.
   PDF paragraph that the reader did not join.
 - A switch takes as long as a compare (seconds on a 300-page pair) because it compares again.
 - A switch on a 300-page Word file re-compares in about the time of the first comparison, plus one
-  comparison per switch that is on for the hidden counts (Part C3 measured 20 to 54 s in Node). Part D
+  comparison per switch that is on for the hidden counts (Part C3 measured 20 to 54 s in Node). Part D2
   shows progress and Cancel for a re-compare; Stage 10 makes it faster.
 - An older re-compare runs to its end in the worker: a newer one, or Cancel, only stops waiting for its
   answer (which is never used), so its time is still spent.
+- While a comparison again runs, the switches on screen are the ones of the result still on screen
+  (SPEC decision 172 (b)); the request that is running is named in the progress line.
+- The image slider's hidden line says how many changes the cut-off hides, against the default one
+  (SPEC decision 172 (g)); the count is the engine's, and the screen never counts.
 - The filters do not hide marks in the document views; only the list, the counts under it, the
   stepping and Raw Changes follow them.
 - Pixel noise on PDF pages, Word pictures and SVG drawings has no control; only image files have

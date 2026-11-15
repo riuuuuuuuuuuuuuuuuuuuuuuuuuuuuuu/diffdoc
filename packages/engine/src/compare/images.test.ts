@@ -298,10 +298,14 @@ test('ComparisonWorker.regroup asks the worker; release ends a worker that holds
   const first = client.regroup(0.3), second = client.regroup(0.05);
   assert.equal(await first, undefined, 'the older request is replaced');
   const again = await second;
-  assert.ok(again?.kind === 'result' && again.changes.length === 1);
+  assert.ok(again?.result.kind === 'result' && again.result.changes.length === 1);
   const quiet = await client.regroup(0.3);
-  assert.ok(quiet?.kind === 'result' && quiet.changes.length === 0);
-  assert.ok(quiet.notices.includes(MESSAGES.noDifferences));
+  assert.ok(quiet?.result.kind === 'result' && quiet.result.changes.length === 0);
+  assert.ok(quiet.result.notices.includes(MESSAGES.noDifferences));
+  // The number of changes this cut-off hides, against the default one (decision 172): the default
+  // found one change, this cut-off finds none, so one is hidden. A cut-off that finds more hides none.
+  assert.equal(quiet.hidden, 1);
+  assert.equal(again.hidden, 0);
   client.release();
   assert.equal(log.at(-1), 'terminate');
   assert.equal(await client.regroup(0.05), undefined, 'released');

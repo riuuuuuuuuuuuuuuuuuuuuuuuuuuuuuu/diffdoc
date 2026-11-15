@@ -49,6 +49,13 @@ function areaBuffers(areas: readonly AreaCard[]): ArrayBuffer[] {
 let kept: ((sensitivity: number) => ComparisonResult) | undefined;
 
 /**
+ * The number of changes the last image comparison found at the default cut-off (Stage 8 Part D2,
+ * SPEC decision 172): the number the slider's hidden line compares against. It is the engine's own
+ * count, and the screen never counts (the screen only shows it).
+ */
+let keptDefaultCount = 0;
+
+/**
  * The files of the last document or SVG comparison, as read, kept for a `recompare` request (Stage 8 Part C3,
  * SPEC decision 170), with the options of that comparison's views. Dropped when a new comparison starts, and by
  * `releaseKept`; the page ends the worker on Cancel and when the result closes (PRV-6, client.ts).
@@ -58,6 +65,7 @@ let keptFiles: Recompare | undefined;
 export function releaseKept(): void {
   kept = undefined;
   keptFiles = undefined;
+  keptDefaultCount = 0;
 }
 
 /** Whether the worker holds the files of a comparison for a `recompare` request (for tests). */
@@ -244,7 +252,10 @@ export async function handleRequest(
     try {
       if (!kept) throw new Error('nothing kept to regroup');
       const outcome = kept(request.sensitivity);
-      post({ type: 'done', id, outcome }, cropBuffers(outcome));
+      // The number of changes this cut-off hides, against the default one (decision 172). Never
+      // below 0: a cut-off that finds more than the default hides nothing.
+      const hidden = Math.max(0, keptDefaultCount - outcome.changes.length);
+      post({ type: 'done', id, outcome, hidden }, cropBuffers(outcome));
     } catch (error) {
       post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
     }
@@ -326,6 +337,9 @@ export async function handleRequest(
       // The drawing the page has to make (decision 137); its mapping is kept for the pixels it sends back.
       svgMapping = { old: outcome.pictureDraw.oldMapping, new: outcome.pictureDraw.newMapping };
     }
+    // The number of changes the comparison found at the default cut-off: the slider's hidden line
+    // compares against it (decision 172). Only an image comparison has a cut-off.
+    if (kept) keptDefaultCount = outcome.kind === 'result' ? outcome.changes.length : 0;
     const keeps = keptFiles !== undefined ? { keeps: true as const } : {};
     // Laid out here too, so the page never parses a file (PERF-1).
     const view = viewOf(docs, outcome, request.options);
