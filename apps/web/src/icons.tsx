@@ -137,3 +137,8 @@ export const PagesIcon = () => (
 export const SourceIcon = () => (
   <Icon size={18}><path d="M9 7l-5 5 5 5M15 7l5 5-5 5" /></Icon>
 );
+
+/** A plain table, for the Raw Changes tab of a document result (Stage 8 Part E3, VIEW-4). */
+export const TableIcon = () => (
+  <Icon size={18}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14h18M9 9v11" /></Icon>
+);

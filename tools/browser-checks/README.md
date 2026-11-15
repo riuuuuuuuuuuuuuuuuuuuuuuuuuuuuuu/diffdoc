@@ -397,3 +397,17 @@ fails.
 `tools/browser-checks/pairs/ocr-spike/`: a scanned page with 300 words, and
 two files of 50 scanned pages each. They are made with the answer key's own
 code, so they look like its scanned pages, and they are git-ignored.
+
+## The filters, the swap rows and Raw Changes
+
+`filters.mjs` (Stage 8 Part E, SPEC decisions 173 to 175) serves the built site with `vite preview` (the
+Content-Security-Policy as a header) and puts `text-07`, `text-08`, `docx-20` and `pdf-33` through the
+real site, on a desktop (1400 px) and a phone (390 px), in light and in dark. It checks the type toggles
+and the Content menu, that the summary never moves with a filter, "Showing N of 100 changes · Show all",
+the safety line when every change is filtered off (no tick, never "No differences found."), that N
+walks only the changes shown, the swap row closed and open and walked with N, and Raw Changes: one row
+per change in list order, following the filters, a row click and Enter going back to the view, and on a
+phone the table scrolling inside its own box with no sideways page scroll.
+
+    npm run build
+    node tools/browser-checks/filters.mjs --out review-shots/s8e

@@ -12,7 +12,7 @@ import {
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
 import { canvasRatioMove } from './pictureGeometry.ts';
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, PagesIcon, RedlineIcon, ShieldIcon, SliderIcon, SourceIcon } from './icons.tsx';
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, PagesIcon, RedlineIcon, ShieldIcon, SliderIcon, SourceIcon, TableIcon } from './icons.tsx';
 import { PagePicker } from './PagePicker.tsx';
 import { cardPage, changesPerRow, firstChangedRow, isPageOnly, rowBoxes, rowOf, usePageDrawing } from './pdfPages.ts';
 import { SVG_AREA_ID, svgAreaBoxes, svgRowId, svgRowOf, useSvgPicture } from './svgViews.ts';
@@ -29,11 +29,15 @@ export type Shown = Extract<RunOutcome, { kind: 'result' }> & { readonly pending
 export interface PictureSources { readonly old: PictureSource; readonly new: PictureSource }
 
 /** `pages`: a PDF page's Side by Side picture view (Stage 6 Part F); `side` there is the text's Side by Side. */
-type Tab = 'redline' | 'pages' | 'source' | PictureMode;
+type Tab = 'redline' | 'raw' | 'pages' | 'source' | PictureMode;
 type TabEntry = { id: Tab; name: string; icon: ReactNode };
 const SIDE_TAB: TabEntry = { id: 'side', name: 'Side by Side', icon: <ColumnsIcon /> };
-/** A document: Side by Side and Redline. */
-const DOCUMENT_TABS: TabEntry[] = [SIDE_TAB, { id: 'redline', name: 'Redline', icon: <RedlineIcon /> }];
+/**
+ * A document: Side by Side, Redline and Raw Changes (VIEW-4, Stage 8 Part E3, SPEC decision 175). The text
+ * tabs stay together; Text View (Part F) will go after Redline.
+ */
+const DOCUMENT_TABS: TabEntry[] = [SIDE_TAB, { id: 'redline', name: 'Redline', icon: <RedlineIcon /> },
+  { id: 'raw', name: 'Raw Changes', icon: <TableIcon /> }];
 /** A picture (VIEW-5 to VIEW-9): no Redline, which is a one-column text view (VIEW-14). */
 const PICTURE_TABS: TabEntry[] = [SIDE_TAB, { id: 'overlay', name: 'Overlay', icon: <OverlayIcon /> },
   { id: 'slider', name: 'Slider', icon: <SliderIcon /> },
@@ -699,6 +703,61 @@ function ChangeGroup({ first, members, changes, current, go, options }: {
   );
 }
 
+/** The cards of the list rows, in list order: a group's cards where its row is (Stage 8 Part E3, decision 175). */
+export const listOrder = (rows: readonly ListRow[]): number[] => rows.flatMap((row) => (row.kind === 'card' ? [row.index] : row.members));
+
+/** A value of the table: the full text, which wraps and is never cut, and a dash for none. */
+function RawValue({ value }: { value: string | undefined }) {
+  return value === undefined || value === '' ? <span className="raw__none" aria-label="none">—</span> : <span title={value}>{value}</span>;
+}
+
+/**
+ * Raw Changes (VIEW-4, Stage 8 Part E3, plan decision 1, SPEC decision 175): a plain table, one row per
+ * change, in list order: symbol and type, label, location, content type, old value, new value, markers.
+ * It shows exactly the changes the filters and the switches leave, and a group's cards as rows of their
+ * own. A row click, or Enter on a row, jumps to its change and goes back to the view the user was on.
+ * The table scrolls sideways inside its own box; the page never does.
+ */
+function RawChanges({ changes, order, current, onPick, empty }: {
+  changes: readonly ChangeCard[]; order: readonly number[]; current: number | undefined; onPick: (index: number) => void;
+  /** What the table says when it has no row: the line the change list shows. */
+  empty: ReactNode;
+}) {
+  if (order.length === 0) return <div className="raw__empty changes__nothing" role="status">{empty}</div>;
+  return (
+    <div className="raw" role="region" aria-label="Raw Changes table" tabIndex={0}>
+      <table className="raw__table">
+        <caption className="visually-hidden">Raw Changes: one row per change, in list order. Choose a row to go to its change.</caption>
+        <thead>
+          <tr>
+            {['Change', 'Label', 'Location', 'Content', 'Old value', 'New value', 'Markers'].map((h) => <th key={h} scope="col">{h}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {order.map((k) => {
+            const card = changes[k]!;
+            return (
+              <tr key={k} data-raw={k} tabIndex={0} className={`raw__row${current === k ? ' raw__row--current' : ''}`}
+                aria-current={current === k ? 'true' : undefined} onClick={() => onPick(k)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onPick(k); } }}>
+                <td className="raw__type">
+                  <span className={`symbol symbol--${card.type.toLowerCase()}`} aria-hidden="true">{SYMBOL[card.type]}</span> {card.type}
+                </td>
+                <td>{card.label}</td>
+                <td>{cardWhere(card)}</td>
+                <td>{card.contentType}</td>
+                <td className="raw__value"><RawValue value={card.oldValue} /></td>
+                <td className="raw__value"><RawValue value={card.newValue} /></td>
+                <td>{card.markers?.length ? card.markers.join(', ') : <RawValue value={undefined} />}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** The numbered boxes of the area cards (IMG-3): Area removed on the old picture, Area added and Area changed on the new one. */
 function pictureBoxes(changes: readonly ChangeCard[]): PictureBox[] {
   return changes.flatMap((card, id) => (isArea(card)
@@ -850,11 +909,17 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   const isPdf = given.fileDetails.old.format === 'pdf' && given.pdfPages !== undefined && given.pdfPages.rows.length > 0;
   // A PDF with nothing changed shows no text views (RES-5), but still opens its pages, as a picture pair does (decision 126(a)).
   const pdfNothing = isPdf && shown.changes.length === 0;
-  const tabs = isSvg ? SVG_TABS : isPicture ? PICTURE_TABS : pdfNothing ? PDF_TABS.slice(2) : isPdf ? PDF_TABS : DOCUMENT_TABS;
+  const tabs = isSvg ? SVG_TABS : isPicture ? PICTURE_TABS : pdfNothing ? PDF_TABS.slice(DOCUMENT_TABS.length) : isPdf ? PDF_TABS : DOCUMENT_TABS;
   // An SVG opens on its source view: the count comes from the source comparison (SPEC 3.9).
   const [chosenTab, setTab] = useState<Tab>(isSvg ? 'source' : 'side');
   // A tab the row does not have (Side by Side of a PDF with nothing changed) is the row's first.
   const tab = tabs.some((t) => t.id === chosenTab) ? chosenTab : tabs[0]!.id;
+  /**
+   * The view the user was on before Raw Changes (Stage 8 Part E3, decision 175): a row of the table jumps
+   * to its change and goes back to that view.
+   */
+  const lastView = useRef<Tab>(tab);
+  if (tab !== 'raw') lastView.current = tab;
   // The page views (Part F): the page list, its changes, the page chosen (the first changed page until the user picks one).
   const pageTab = isPdf && PAGE_TABS.has(tab);
   const pageRowsList = shown.pdfPages?.rows ?? [];
@@ -923,6 +988,16 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   const filterBlock = (changes.length > 0 || filterOn) && (
     <FilterBlock filters={filters} contents={contents} shown={visible.length} total={changes.length} filterOn={filterOn}
       onType={toggleType} onContent={toggleContent} onShowAll={showAll} />
+  );
+
+  // The rows of the change list, which Raw Changes follows in the same order (decision 175).
+  const rows = listRows(changes, visible);
+  /** The safety line when the filters hide every change (decision 173 (e)): no tick, never "No differences found.". */
+  const noneMatch = (
+    <p className="filters__none">
+      {MESSAGES.noChangesMatchFilters}{' · '}
+      <button type="button" className="ignore__show" onClick={showAll}>{MESSAGES.showAll}</button>
+    </p>
   );
 
   // Previous, Next, N and P walk the changes the filters leave (decision 173).
@@ -996,7 +1071,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   };
 
   const pictureView = isPicture && pictures && (
-    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' || tab === 'pages' || tab === 'source' ? 'side' : tab}
+    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' || tab === 'raw' || tab === 'pages' || tab === 'source' ? 'side' : tab}
       move={given.pictures?.toNew ?? canvasRatioMove(pictures.old.size, pictures.new.size)} />
   );
 
@@ -1040,7 +1115,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   );
 
   const tabRow = (
-    <div className={`tabs${isSvg ? ' tabs--svg' : isPicture ? ' tabs--pictures' : isPdf ? ' tabs--pdf' : ''}`} role="tablist" aria-label="Views">
+    <div className={`tabs${isSvg ? ' tabs--svg' : isPicture ? ' tabs--pictures' : isPdf ? ' tabs--pdf' : ' tabs--document'}`} role="tablist" aria-label="Views">
       {tabs.map((t) => (
         <button key={t.id} ref={(el) => { tabRefs.current[t.id] = el; }} type="button" role="tab"
           id={`tab-${t.id}`} aria-controls="view-panel" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1}
@@ -1120,15 +1195,10 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
             ) : visible.length === 0 ? (
               // The filters hide every change (decision 173): never a tick and never "No differences
               // found.", because the files differ and the changes are only hidden.
-              <div className="changes__nothing" role="status">
-                <p className="filters__none">
-                  {MESSAGES.noChangesMatchFilters}{' · '}
-                  <button type="button" className="ignore__show" onClick={showAll}>{MESSAGES.showAll}</button>
-                </p>
-              </div>
+              <div className="changes__nothing" role="status">{noneMatch}</div>
             ) : (
               <ol ref={list} className={`changes__list${isPicture ? ' changes__list--pictures' : ''}`}>
-                {listRows(changes, visible).map((row) => (row.kind === 'card' ? (
+                {rows.map((row) => (row.kind === 'card' ? (
                   <li key={row.index}><ChangeButton card={changes[row.index]!} index={row.index} current={current} go={go} /></li>
                 ) : (
                   <ChangeGroup key={`group-${row.first}`} first={row.first} members={row.members} changes={changes} current={current} go={go}
@@ -1158,7 +1228,12 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
             </div>}
 
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
-              {pageView || svgSourceView || svgPictureView || (shown.view ? (tab === 'side'
+              {tab === 'raw' ? (
+                <RawChanges changes={changes} order={listOrder(rows)} current={current}
+                  onPick={(k) => { setCurrent(k); setTab(lastView.current); }}
+                  empty={changes.length > 0 ? noneMatch
+                    : <p>{hiddenSomething ? MESSAGES.noChangesWithSwitches : verdict}</p>} />
+              ) : pageView || svgSourceView || svgPictureView || (shown.view ? (tab === 'side'
                 ? <SideBySide rows={shown.view.rows} current={current} shown={shown} />
                 : <Redline rows={shown.view.rows} current={current} changes={changes} />) : pictureView)}
             </div>

@@ -798,11 +798,11 @@ kbd {
 .tabs--pictures .tab svg { flex: none; }
 
 /* Stage 6 Part F (SPEC decision 148): a PDF result's tab row, the text views then the five page views, in one row as
-   the mockup sets Overlay beside the text tabs. Four, then three, until there is room for seven. */
+   the mockup sets Overlay beside the text tabs. Four to a row until there is room for all eight (Raw Changes, decision 175). */
 .tabs--pdf { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tabs--pdf .tab { min-height: 44px; padding: 6px 8px; white-space: nowrap; }
 .tabs--pdf .tab svg { flex: none; }
-@media (min-width: 1440px) { .tabs--pdf { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@media (min-width: 1440px) { .tabs--pdf { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .tabs--pdf .tab { gap: 4px; padding: 6px 2px; font-size: 0.8rem; } .tabs--pdf .tab svg { display: none; } }
 
 /* The page picker, above the zoom bar of the page views. */
@@ -859,3 +859,26 @@ kbd {
 /* A picture area that can be picked (an SVG's picture areas, decision 154). */
 .pic-box--pickable { pointer-events: auto; background: none; padding: 0; cursor: pointer; }
 .pic-box--pickable:focus-visible { outline: none; box-shadow: var(--focus); }
+
+/* Stage 8 Part E3 (SPEC decision 175): a document's tab row, Side by Side, Redline and Raw Changes in one row. */
+.tabs--document { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 480px) { .tabs--document .tab { gap: 4px; padding: 8px 2px; font-size: 0.8rem; } .tabs--document .tab svg { width: 16px; height: 16px; flex: none; } }
+
+/* Raw Changes (VIEW-4): a plain table that scrolls sideways inside its own box, so the page never does. Every value wraps
+   and is never cut; the full value is also its title. */
+.raw { overflow-x: auto; max-width: 100%; }
+.raw:focus-visible { outline: none; box-shadow: var(--focus); }
+.raw__table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 0.85rem; color: var(--text); }
+.raw__table th, .raw__table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.raw__table th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-weight: 600; white-space: nowrap; }
+.raw__table td { overflow-wrap: break-word; }
+.raw__value { min-width: 160px; max-width: 320px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.raw__type { white-space: nowrap; }
+.raw__type .symbol { width: 22px; height: 22px; margin-right: 4px; }
+.raw__row { cursor: pointer; }
+.raw__row:hover { background: var(--bg); }
+.raw__row:focus-visible { outline: none; box-shadow: inset var(--focus); }
+.raw__row--current { background: var(--blue-bg); }
+.raw__row--current td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+.raw__none { color: var(--subtle); }
+.raw__empty { padding: 24px 12px; }
