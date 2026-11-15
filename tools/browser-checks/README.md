@@ -411,3 +411,16 @@ phone the table scrolling inside its own box with no sideways page scroll.
 
     npm run build
     node tools/browser-checks/filters.mjs --out review-shots/s8e
+
+## Text View and the search
+
+`text-view-search.mjs` (Stage 8 Part F, SPEC decisions 176 and 177) serves the built site with `vite preview` (the
+policy header on) and checks, on a desktop (1400 px) and a phone (390 px), in light and dark: text-07's Text View
+(N walks all 100 changes and each has a marked line; the current change stays across tabs), text-08's search for
+"Q1" (twelve changes, every place marked, Enter and Shift+Enter, Esc, typing n and p only types, the safety line),
+a search in pdf-03's text and in pdf-04's added page, and docx-20's Text View and header search. Each run also
+checks the CSP header, policy violations, console and page errors, requests outside the origin and sideways page
+scroll. Screenshots go to `--out`.
+
+    npm run build
+    node tools/browser-checks/text-view-search.mjs --out review-shots/s8f
