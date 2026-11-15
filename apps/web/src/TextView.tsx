@@ -9,7 +9,7 @@
 // and the old place of a moved one says where it went ("moved to line 30: The patient orchard…");
 // a table row is one line of cells; headers and footers are lines of their own, at the top and
 // the bottom, as Redline places them; pictures are left out.
-import type { ReactNode } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 import { MESSAGES, formatLocation, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart } from '@diffdoc/engine';
 import { Highlight, Words } from './words.tsx';
 
@@ -140,28 +140,32 @@ function Content({ line, query }: { line: TextLine; query: string | undefined })
   return <Highlight text={line.text} query={query} />;
 }
 
+/** One line, drawn again only when it or its current state changes (Stage 8 Part G): a step redraws two lines, not all. */
+const Line = memo(function Line({ line, isCurrent, query }: { line: TextLine; isCurrent: boolean; query: string | undefined }) {
+  return (
+    <div id={line.id} className={`text-view__line text-view__line--${line.kind}${isCurrent ? ' para--current' : ''}`}>
+      <span className="text-view__gutter" aria-hidden="true">{line.gutter}</span>
+      <span className="text-view__text">
+        {line.tag && <span className="para__tag">{line.tag}</span>}
+        <Content line={line} query={query} />
+      </span>
+    </div>
+  );
+});
+
 /**
  * Text View: one column, in the new file's order. The current change's line is marked. When the
  * current change has no line here (a picture, a document property), a quiet line says so.
  */
 export function TextView({ rows, current, query }: { rows: readonly Row[]; current: number | undefined; query?: string | undefined }) {
-  const lines = textLines(rows);
+  const lines = useMemo(() => textLines(rows), [rows]);
   const absent = current !== undefined && !lines.some((line) => line.changes.includes(current));
   return (
     <div className="text-view">
       {absent && <p className="text-view__absent" role="status">{MESSAGES.textViewAbsent}</p>}
-      {lines.map((line, k) => {
-        const isCurrent = current !== undefined && line.changes.includes(current);
-        return (
-          <div key={line.id ?? `l${k}`} id={line.id} className={`text-view__line text-view__line--${line.kind}${isCurrent ? ' para--current' : ''}`}>
-            <span className="text-view__gutter" aria-hidden="true">{line.gutter}</span>
-            <span className="text-view__text">
-              {line.tag && <span className="para__tag">{line.tag}</span>}
-              <Content line={line} query={query} />
-            </span>
-          </div>
-        );
-      })}
+      {lines.map((line, k) => (
+        <Line key={line.id ?? `l${k}`} line={line} query={query} isCurrent={current !== undefined && line.changes.includes(current)} />
+      ))}
     </div>
   );
 }

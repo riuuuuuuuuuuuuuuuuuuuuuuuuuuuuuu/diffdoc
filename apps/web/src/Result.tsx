@@ -3,7 +3,7 @@
 // the "no differences found" state (RES-5) and "Processed on your device"
 // (PRV-4). Everything shown comes from the engine: the cards, the summary
 // wording and the document view.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import {
   CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, isSwapGroup, summarize, summaryLine, swapOf,
   type ChangeCard, type CompareOptions, type ContentType, type FileFormat, type HiddenCounts, type Marker, type PicturesProgress, type Raster, type RecompareRun, type RunOutcome,
@@ -609,12 +609,16 @@ function FileDetailsPanel({ shown }: { shown: Shown }) {
 }
 
 /** One card in the change list (RES-2). `index` is its place among all the changes, which Previous and Next count. */
-function ChangeButton({ card, index, current, go }: { card: ChangeCard; index: number; current: number | undefined; go: (index: number) => void }) {
+/**
+ * Drawn again only when its own card, place or current state changes (Stage 8 Part G): a step through a
+ * long list then redraws two cards, not every card. `go` must be a stable function.
+ */
+const ChangeButton = memo(function ChangeButton({ card, index, isCurrent, go }: { card: ChangeCard; index: number; isCurrent: boolean; go: (index: number) => void }) {
   // A Metadata changed card names its field (decision 93), so the fields of a group can be told apart.
   const detail = card.label === 'Metadata changed' ? card.detail.property : explain(card);
   return (
-    <button type="button" className={`change${current === index ? ' change--current' : ''}`} data-change={index}
-      aria-current={current === index ? 'true' : undefined} onClick={() => go(index)}>
+    <button type="button" className={`change${isCurrent ? ' change--current' : ''}`} data-change={index}
+      aria-current={isCurrent ? 'true' : undefined} onClick={() => go(index)}>
       <span className={`symbol symbol--${card.type.toLowerCase()}`} aria-hidden="true">{SYMBOL[card.type]}</span>
       <span className="visually-hidden">{card.type}: </span>
       <span className="change__label">{card.label}</span>
@@ -625,7 +629,7 @@ function ChangeButton({ card, index, current, go }: { card: ChangeCard; index: n
       {isArea(card) && <Crops card={card} />}
     </button>
   );
-}
+});
 
 type ListRow = { kind: 'card'; index: number } | { kind: 'group'; first: number; members: readonly number[] };
 
@@ -707,7 +711,7 @@ function ChangeGroup({ first, members, changes, current, go, options }: {
       </button>
       <ol id={id} className="change-group__fields" hidden={!open}>
         {members.map((k) => (
-          <li key={k}><ChangeButton card={changes[k]!} index={k} current={current} go={go} /></li>
+          <li key={k}><ChangeButton card={changes[k]!} index={k} isCurrent={current === k} go={go} /></li>
         ))}
       </ol>
     </li>
@@ -772,21 +776,24 @@ function RawChanges({ changes, order, current, onPick, empty }: {
 /**
  * The search box (NAV-4, Stage 8 Part F, plan decision 9, SPEC decision 177): one labelled text box
  * above the change list. Enter and Shift+Enter go to the next and previous place in the text; Esc
- * clears it. N and P never fire while the cursor is in it (the key handler leaves every input alone).
+ * clears it and leaves it (Stage 8 Part G, plan decision 10), so N and P work again at once. `/`
+ * anywhere else puts the cursor in it. N, P and `/` never fire while the cursor is in it (the key
+ * handler leaves every input alone).
  */
-function SearchBox({ query, onChange, onStep, onClear, status }: {
+function SearchBox({ query, onChange, onStep, onClear, status, inputRef }: {
   query: string; onChange: (query: string) => void; onStep: (step: number) => void; onClear: () => void; status: string | undefined;
+  inputRef: RefObject<HTMLInputElement | null>;
 }) {
   return (
     <div className="search" role="search">
       <label className="search__field">
         <span className="visually-hidden">{MESSAGES.searchLabel}</span>
         <SearchIcon />
-        <input type="search" value={query} placeholder="Search" aria-describedby="search-status"
+        <input ref={inputRef} type="search" value={query} placeholder="Search" aria-describedby="search-status" aria-keyshortcuts="/"
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') { e.preventDefault(); onStep(e.shiftKey ? -1 : 1); }
-            else if (e.key === 'Escape') { e.preventDefault(); onClear(); }
+            else if (e.key === 'Escape') { e.preventDefault(); onClear(); e.currentTarget.blur(); }
           }} />
       </label>
       <p id="search-status" className="search__status" role="status">{status ?? ''}</p>
@@ -1088,8 +1095,9 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     if (walk.current) { const step = walk.current; walk.current = 0; stepPlace(step); }
     marks().forEach((m, k) => m.classList.toggle('hit--current', k === placeAt));
   });
+  const searchInput = useRef<HTMLInputElement>(null);
   const searchBox = (
-    <SearchBox query={query} onChange={setQuery} onStep={goPlace} onClear={() => setQuery('')}
+    <SearchBox query={query} onChange={setQuery} onStep={goPlace} onClear={() => setQuery('')} inputRef={searchInput}
       status={q && (visible.length > 0 || found!.length > 0 || places > 0) ? MESSAGES.searchFound(found!.length, hasText ? places : undefined) : undefined} />
   );
   /** The search's safety line (decision 177): no tick, never "No differences found.". */
@@ -1103,6 +1111,10 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   // Previous, Next, N and P walk the changes the filters and the search leave (decisions 173, 177).
   const at = current === undefined ? -1 : visible.indexOf(current);
   const go = (index: number) => { if (visible.includes(index)) setCurrent(index); };
+  // The same function for every render, so a card of the list is drawn again only when it changes.
+  const goNow = useRef(go);
+  goNow.current = go;
+  const pick = useCallback((index: number) => goNow.current(index), []);
   const previous = () => { if (visible.length) setCurrent(visible[at < 0 ? 0 : Math.max(0, at - 1)]); };
   const next = () => { if (visible.length) setCurrent(visible[at < 0 ? 0 : Math.min(visible.length - 1, at + 1)]); };
 
@@ -1146,7 +1158,8 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     }
   }, [current, tab, changes]);
 
-  // NAV-3: N for next, P for previous, unless the user is typing or using another shortcut.
+  // NAV-3: N for next, P for previous, and `/` to the search box (Stage 8 Part G, plan decision 10),
+  // unless the user is typing in any text box or input, or using another shortcut (Ctrl, Alt, Cmd).
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1154,6 +1167,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
       if (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
       if (e.key === 'n' || e.key === 'N') { e.preventDefault(); next(); }
       else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); previous(); }
+      else if (e.key === '/' && searchInput.current) { e.preventDefault(); searchInput.current.focus(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1300,9 +1314,9 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
             ) : (
               <ol ref={list} className={`changes__list${isPicture ? ' changes__list--pictures' : ''}`}>
                 {rows.map((row) => (row.kind === 'card' ? (
-                  <li key={row.index}><ChangeButton card={changes[row.index]!} index={row.index} current={current} go={go} /></li>
+                  <li key={row.index}><ChangeButton card={changes[row.index]!} index={row.index} isCurrent={current === row.index} go={pick} /></li>
                 ) : (
-                  <ChangeGroup key={`group-${row.first}`} first={row.first} members={row.members} changes={changes} current={current} go={go}
+                  <ChangeGroup key={`group-${row.first}`} first={row.first} members={row.members} changes={changes} current={current} go={pick}
                     options={Object.fromEntries(on.map((s) => [s, true])) as CompareOptions} />
                 )))}
               </ol>
@@ -1325,7 +1339,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
               <button type="button" className="pill" onClick={next} disabled={at === visible.length - 1} aria-keyshortcuts="N">
                 Next <ChevronDownIcon />
               </button>
-              <span className="stepper__keys">Keys: <kbd>P</kbd> previous, <kbd>N</kbd> next</span>
+              <span className="stepper__keys">Keys: <kbd>P</kbd> previous, <kbd>N</kbd> next, <kbd>/</kbd> search</span>
             </div>}
 
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
