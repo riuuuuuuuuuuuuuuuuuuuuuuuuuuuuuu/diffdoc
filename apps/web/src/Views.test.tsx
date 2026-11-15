@@ -154,3 +154,27 @@ describe('the picture views jump to the current change and keep it (decision 10)
     }
   });
 });
+
+describe('on one column (a phone), a jump keeps the page on the change (decision 178)', () => {
+  it('text-07: the view scrolls to the change; the list scrolls inside its own box and never moves the page', async () => {
+    const shown = await loadText07();
+    const wide = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes('max-width: 1023px'), media: query })) as unknown as typeof window.matchMedia;
+    try {
+      render(<Result shown={shown} onBack={() => {}} />);
+      for (const view of ['side', 'redline', 'text', 'raw']) {
+        tab(view);
+        for (const k of [0, 50, 99]) {
+          scrolled.length = 0;
+          fireEvent.click(document.querySelector(`.changes__list [data-change="${k}"]`)!);
+          // Only the change in the view was scrolled into sight; nothing in the list (that would move the page up to it).
+          expect(scrolled.length, `${view}, change ${k}`).toBeGreaterThan(0);
+          expect(scrolled.every((e) => e.closest('#view-panel')), `${view}, change ${k}: nothing but the view was scrolled into sight`).toBe(true);
+          expect(marked[view]!()).toContain(scrolled.at(-1));
+        }
+      }
+    } finally {
+      window.matchMedia = wide;
+    }
+  });
+});

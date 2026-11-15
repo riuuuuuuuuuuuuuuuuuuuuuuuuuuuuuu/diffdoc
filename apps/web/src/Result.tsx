@@ -1201,6 +1201,16 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
       // bar and the pictures in view (a screen that already shows them stays where it is).
       const box = viewer.current?.getBoundingClientRect(), panes = viewer.current?.querySelector('.pv__panes')?.getBoundingClientRect();
       if (box && panes && (box.top < 0 || panes.bottom > window.innerHeight)) viewer.current?.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
+    } else if (window.matchMedia('(max-width: 1023px)').matches) {
+      // One column (Stage 8 Part G): the list is a box of its own above the view. Its card is brought into
+      // sight inside the box only, so the page stays on the change in the view (scrollIntoView would move
+      // the page back up to the list).
+      const box = list.current, item = box?.querySelector(`[data-change="${current}"]`);
+      if (box && item) {
+        const b = box.getBoundingClientRect(), r = item.getBoundingClientRect();
+        if (r.top < b.top) box.scrollTop += r.top - b.top;
+        else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+      }
     } else {
       list.current?.querySelector(`[data-change="${current}"]`)?.scrollIntoView({ block: 'nearest' });
     }
