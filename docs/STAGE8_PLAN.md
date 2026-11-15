@@ -4,7 +4,7 @@
 branch `claude/s8-part-d1` (report `review-shots/s8d1.md`): the switches on the screen, with the hidden line
 (SPEC decision 171). Part D2 is built on branch `claude/s8-part-d2` (report `review-shots/s8d2.md`): the
 progress line and Cancel for a comparison again, and the image slider's hidden line (SPEC decision 172).
-Part E is built on branch `claude/s8-part-e` (report `review-shots/s8e.md`): the filters (SPEC decision 173), the row of a repeated swap (174) and Raw Changes (175). Part F is built on branch `claude/s8-part-f` (report `review-shots/s8f.md`): Text View (SPEC decision 176) and the search (177), with the fix that keeps a swap card's place in the views. Part G is not built.** The plan was written on branch `claude/s8-plan` from master (`57cd131`). The owner answered the design questions on
+Part E is built on branch `claude/s8-part-e` (report `review-shots/s8e.md`): the filters (SPEC decision 173), the row of a repeated swap (174) and Raw Changes (175). Part F is built on branch `claude/s8-part-f` (report `review-shots/s8f.md`): Text View (SPEC decision 176) and the search (177), with the fix that keeps a swap card's place in the views. Part G is built on branch `claude/s8-part-g` (report `review-shots/s8g.md`): the `/` key, the four open fixes, every view jumping and the walk check (SPEC decision 178). Stage 8 is done (SPEC decision 179, 2026-11-15).** The plan was written on branch `claude/s8-plan` from master (`57cd131`). The owner answered the design questions on
 2026-11-14; the answers are section 6, and the report of the plan is `review-shots/s8-plan.md`.
 
 This plan follows `docs/ROADMAP.md` Stage 8 and the SPEC. Where it changes a SPEC rule, the

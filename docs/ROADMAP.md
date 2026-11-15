@@ -301,6 +301,8 @@ Now every format produces changes. This stage makes 100 changes feel manageable.
 
 **Done when:** a file with 100 changes is easy to work through and no switch hides a real change by accident.
 
+**Done (2026-11-15).** Parts B to G are built (SPEC decisions 167 to 179; the last part's report is `review-shots/s8g.md`, branch `claude/s8-part-g`). The 100-change file (`text-07`) is walked end to end with N and P in Side by Side, Redline, Text View and Raw Changes, with a filter on and with a switch on, and one pair of each format in every tab, on a desktop and a phone (`tools/browser-checks/walk.mjs`, 450 checks, 0 failed). No switch hides a real change by accident: `text-10`, `text-12`, `text-13` and `img-35` are at 0 / 0 with their switch, with the hidden line on screen for each. Final counts: 129 pairs scored, 0 missed changes, 0 false alarms; `npm run eval:slow` passes. What is not fully done is listed in the report and in the plan's section 7 (among them: the filters do not hide marks in the views; Firefox, Safari and real phones are Stage 11; a switch on a 300-page file takes as long as a comparison, Stage 10).
+
 ---
 
 ## Stage 9. Exports
