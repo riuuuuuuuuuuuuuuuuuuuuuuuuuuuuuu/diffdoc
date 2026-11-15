@@ -1,0 +1,162 @@
+{
+  "format": "diffdoc-result",
+  "version": 1,
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "sizeBytes": 567,
+      "format": "svg",
+      "dimensions": {
+        "width": 400,
+        "height": 300
+      }
+    },
+    "new": {
+      "name": "new.svg",
+      "sizeBytes": 568,
+      "format": "svg",
+      "dimensions": {
+        "width": 400,
+        "height": 300
+      }
+    }
+  },
+  "leftOut": {
+    "everythingIncluded": true,
+    "lines": [
+      "Every change is included."
+    ]
+  },
+  "date": {
+    "exportedAt": "2026-11-15T22:00:00+01:00",
+    "comparedAt": "2026-11-15T21:58:00+01:00"
+  },
+  "settings": {
+    "switches": [
+      {
+        "option": "ignoreCapitals",
+        "name": "Ignore capitals",
+        "on": false
+      },
+      {
+        "option": "ignorePunctuation",
+        "name": "Ignore punctuation",
+        "on": false
+      }
+    ],
+    "slider": null,
+    "filters": {
+      "hiddenTypes": [],
+      "hiddenContents": []
+    },
+    "search": null
+  },
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2,
+    "line": "2 changes detected · 0 added · 0 removed · 2 modified"
+  },
+  "shown": {
+    "count": 2,
+    "of": 2,
+    "line": null
+  },
+  "hidden": {
+    "switches": [],
+    "slider": null
+  },
+  "notices": [],
+  "notCompared": [],
+  "changes": [
+    {
+      "number": 1,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Element moved",
+      "location": {
+        "kind": "svgElement",
+        "path": [
+          {
+            "tag": "g",
+            "id": "logo"
+          },
+          {
+            "tag": "circle",
+            "id": "dot"
+          }
+        ],
+        "text": "g#logo › circle#dot"
+      },
+      "where": "g#logo › circle#dot → g#logo › circle#dot",
+      "oldLocation": {
+        "kind": "svgElement",
+        "path": [
+          {
+            "tag": "g",
+            "id": "logo"
+          },
+          {
+            "tag": "circle",
+            "id": "dot"
+          }
+        ],
+        "text": "g#logo › circle#dot"
+      },
+      "contentType": "SVG element",
+      "oldValue": "cx=300 cy=80",
+      "newValue": "cx=300 cy=160",
+      "significance": "Major",
+      "group": "svg-1",
+      "markers": []
+    },
+    {
+      "number": 2,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Element changed",
+      "location": {
+        "kind": "svgElement",
+        "path": [
+          {
+            "tag": "g",
+            "id": "logo"
+          },
+          {
+            "tag": "circle",
+            "id": "dot"
+          }
+        ],
+        "text": "g#logo › circle#dot"
+      },
+      "where": "g#logo › circle#dot",
+      "contentType": "SVG element",
+      "oldValue": "#e0a100",
+      "newValue": "#d93a1e",
+      "significance": "Major",
+      "group": "svg-1",
+      "markers": [],
+      "detail": {
+        "changed": [
+          {
+            "kind": "attribute",
+            "name": "fill",
+            "oldValue": "#e0a100",
+            "newValue": "#d93a1e"
+          }
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "id": "svg-1",
+      "label": "Element moved · 2 changes",
+      "members": [
+        1,
+        2
+      ]
+    }
+  ]
+}

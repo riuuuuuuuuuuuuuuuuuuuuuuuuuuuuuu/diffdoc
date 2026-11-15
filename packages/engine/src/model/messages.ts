@@ -229,6 +229,37 @@ export const MESSAGES = {
     return `${named.join(' and ')} ${added ? 'added' : 'removed'}` as string;
   },
   /**
+   * Stage 9 Part B (plan decisions 2 and 9): the Export Report button and its menu. The name of
+   * each export and one short line under it; why the button is off, in words; the privacy line at
+   * the menu's foot, and the location line when the export holds a "GPS position" Metadata changed
+   * card (decision 14 (b)).
+   */
+  exportReport: 'Export Report' as const,
+  exportJson: 'JSON' as const,
+  exportJsonHint: 'Every change with all its fields, for other programs' as const,
+  exportOffComparing: 'Export is off while the files are compared again.' as const,
+  exportOffPages: 'Export is off until the pictures and page layout are checked.' as const,
+  exportPrivacy: 'Exports hold the words and pictures of your files. They are made on your device.' as const,
+  exportGps: 'This export includes location data from your pictures.' as const,
+  /**
+   * Stage 9 Part B (plan decision 1): the "Left out of this export" block, at the top of every
+   * export. One line for each filter that is on, the search, each switch that is on with its hidden
+   * count, and the slider's cut-off with its hidden count; "Every change is included." when nothing
+   * is left out. The switch lines use the Ignore row's own words (decision 171 (e)).
+   */
+  leftOutTitle: 'Left out of this export' as const,
+  everyChangeIncluded: 'Every change is included.' as const,
+  leftOutType: (type: string) => `${type} changes are left out by a filter.` as const,
+  leftOutContent: (type: string) => `${type} changes are left out by the Content filter.` as const,
+  leftOutSearch: (query: string) => `Only the changes that match the search “${query}” are included.` as const,
+  leftOutSwitch: (name: string, count: number) =>
+    (count > 0 ? `${count} ${count === 1 ? 'change' : 'changes'} hidden by ${name}.` : `${name} hides nothing here.`) as string,
+  leftOutSensitivity: (percent: number, hidden: number) =>
+    `Sensitivity set to ignore colour differences under ${percent}%${hidden > 0 ? `: ${hidden} ${hidden === 1 ? 'change' : 'changes'} hidden at this sensitivity` : ''}.` as string,
+  /** Stage 9 Part B (plan decision 14 (a)): the time an export was made, and the time of the comparison when it differs. */
+  exportedAt: 'Exported at' as const,
+  comparedAt: 'Compared at' as const,
+  /**
    * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
    * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so
    * raising a limit changes the line with it (locked decision 5).

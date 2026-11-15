@@ -21,6 +21,11 @@ import { SvgSourceView } from './SvgSourceView.tsx';
 import { Highlight, SearchQuery, Words, spacingOnly } from './words.tsx';
 import { cardMatches, fileTexts, placesIn } from './search.ts';
 import { SYMBOL, amount, detailLine, groupWords, markersOf, unsureLine, whereLine } from './cardText.ts';
+import { listOrder, listRows } from './listRows.ts';
+import { ExportMenu, type ExportChoice } from './ExportMenu.tsx';
+import { exportModel, holdsGps, zoneOffsetOf, type ExportInput } from './export/model.ts';
+import { jsonBlob } from './export/json.ts';
+import { exportFileName, saveFile } from './export/save.ts';
 
 /**
  * A result on screen. `pending`: a PDF's result so far, while its pages are still drawn and compared as pictures
@@ -635,41 +640,8 @@ const ChangeButton = memo(function ChangeButton({ card, index, isCurrent, go }: 
   );
 });
 
-type ListRow = { kind: 'card'; index: number } | { kind: 'group'; first: number; members: readonly number[] };
-
-/**
- * The rows of the change list. Every group of changes is one row with a count (SPEC section 4: "a group
- * shows as one line with a count beside it"; RES-4; decision 152 (c) for the SVG groups): the cards of a
- * group are folded into one line, whichever label they carry. A card with no group, or a group of one card,
- * is a card of its own. Grouping is display only, so the summary and Previous and Next still count every
- * card (section 4).
- *
- * `visible`: the cards the filters leave, in order (Stage 8 Part E1, decision 173); every card when
- * left out. A group shows only its cards that pass the filters, and a group with one card left is a
- * card of its own.
- */
-export function listRows(changes: readonly ChangeCard[], visible?: readonly number[]): ListRow[] {
-  const rows: ListRow[] = [];
-  const order = visible ?? changes.map((_, k) => k);
-  // The cards of each group, in the order they come.
-  const groups = new Map<NonNullable<ChangeCard['group']>, number[]>();
-  for (const k of order) {
-    const group = changes[k]!.group;
-    if (group === undefined) continue;
-    const members = groups.get(group);
-    if (members) members.push(k); else groups.set(group, [k]);
-  }
-  const folded = new Set<number>();
-  for (const k of order) {
-    if (folded.has(k)) continue;
-    const group = changes[k]!.group;
-    const members = group === undefined ? undefined : groups.get(group)!;
-    if (!members || members.length < 2) { rows.push({ kind: 'card', index: k }); continue; }
-    rows.push({ kind: 'group', first: members[0]!, members });
-    for (const m of members) folded.add(m);
-  }
-  return rows;
-}
+// The rows of the change list and their order live in listRows.ts, which the exports use too (Stage 9 Part B).
+export { listRows, listOrder } from './listRows.ts';
 
 /**
  * The grouped row: one button that opens and closes the list of the cards of its group. It opens by
@@ -719,8 +691,6 @@ function ChangeGroup({ first, members, changes, current, go, options }: {
   );
 }
 
-/** The cards of the list rows, in list order: a group's cards where its row is (Stage 8 Part E3, decision 175). */
-export const listOrder = (rows: readonly ListRow[]): number[] => rows.flatMap((row) => (row.kind === 'card' ? [row.index] : row.members));
 
 /** A value of the table: the full text, which wraps and is never cut, and a dash for none. */
 function RawValue({ value }: { value: string | undefined }) {
@@ -858,6 +828,8 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     onCancel?.();
   };
   const { changes } = shown;
+  /** When the result on screen was made: the time of the comparison an export names (plan decision 14 (a)). */
+  const comparedAt = useMemo(() => new Date(), [shown]);
   const [position, setPosition] = useState(DEFAULT_POSITION);
   const asked = useRef(0);
   const askedSwitches = useRef(0);
@@ -1289,6 +1261,32 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     </div>
   );
 
+  /**
+   * The exports (Stage 9 Part B, plan decisions 1, 2, 4 and 9). The export model is made from the
+   * result on screen and the screen's own state at the moment the export is chosen: the list order,
+   * the filters, the search, the switches and their hidden counts, the slider and what it hides.
+   * Only the exports that are built are in the menu. The button is off while the files are compared
+   * again or a PDF's pages are still drawn: the result on screen is not the whole one then.
+   */
+  const exportInput = (): ExportInput => ({
+    result: shown,
+    order,
+    filters: { types: filters.types, contents: contents.map((c) => c.type).filter((type) => filters.contents.includes(type)) },
+    query: q,
+    switches: { available: ignoreRow ? switchNames : [], on, hidden },
+    slider: hasSlider ? { cutoff: position === DEFAULT_POSITION ? SENSITIVITY : cutoffAt(position), defaultCutoff: SENSITIVITY, hidden: hiddenAt } : undefined,
+    exportedAt: new Date(),
+    comparedAt,
+  });
+  const saveExport = (extension: string, make: (input: ExportInput) => Blob) => {
+    const input = exportInput();
+    saveFile(exportFileName(shown.fileDetails.new.name, extension, input.exportedAt, zoneOffsetOf(input.exportedAt)), make(input));
+  };
+  const exportChoices: readonly ExportChoice[] = [
+    { id: 'json', name: MESSAGES.exportJson, hint: MESSAGES.exportJsonHint, run: () => saveExport('json', (input) => jsonBlob(exportModel(input))) },
+  ];
+  const exportOff = askedFor ? MESSAGES.exportOffComparing : shown.pending ? MESSAGES.exportOffPages : undefined;
+
   // Decision 64: what a Word result does not compare. Quiet information, never a change and never counted.
   const info = shown.notices.filter((m) => INFO_NOTICES.has(m));
   const notices = shown.notices.filter((m) => !INFO_NOTICES.has(m)
@@ -1310,7 +1308,12 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
           {(changes.length > 0 || slider) && infoLines}
           {changes.length > 0 && shown.pending && <PicturesPending progress={shown.pending} />}
         </div>
-        <p className="device-note"><ShieldIcon /> Processed on your device</p>
+        {/* Stage 9 Part B (plan decision 2): the Export Report button at the right of the head, as the mockup
+            draws it, and "Processed on your device" under it. */}
+        <div className="results__side">
+          <ExportMenu choices={exportChoices} offReason={exportOff} gps={holdsGps(changes, order)} />
+          <p className="device-note"><ShieldIcon /> Processed on your device</p>
+        </div>
       </div>
 
       {notices.map((m) => <p key={m} className="message" role="status">{m}</p>)}

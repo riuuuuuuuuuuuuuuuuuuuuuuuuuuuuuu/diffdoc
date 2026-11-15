@@ -1,0 +1,88 @@
+{
+  "format": "diffdoc-result",
+  "version": 1,
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "sizeBytes": 18045,
+      "format": "jpg",
+      "dimensions": {
+        "width": 800,
+        "height": 600
+      }
+    },
+    "new": {
+      "name": "new.jpg",
+      "sizeBytes": 18045,
+      "format": "jpg",
+      "dimensions": {
+        "width": 800,
+        "height": 600
+      }
+    }
+  },
+  "leftOut": {
+    "everythingIncluded": true,
+    "lines": [
+      "Every change is included."
+    ]
+  },
+  "date": {
+    "exportedAt": "2026-11-15T22:00:00+01:00",
+    "comparedAt": "2026-11-15T21:58:00+01:00"
+  },
+  "settings": {
+    "switches": [],
+    "slider": {
+      "cutoff": 0.1235,
+      "default": 0.1235
+    },
+    "filters": {
+      "hiddenTypes": [],
+      "hiddenContents": []
+    },
+    "search": null
+  },
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1,
+    "line": "1 change detected · 0 added · 0 removed · 1 modified"
+  },
+  "shown": {
+    "count": 1,
+    "of": 1,
+    "line": null
+  },
+  "hidden": {
+    "switches": [],
+    "slider": 0
+  },
+  "notices": [],
+  "notCompared": [],
+  "changes": [
+    {
+      "number": 1,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Metadata changed",
+      "location": {
+        "kind": "wholeFile",
+        "text": "Whole file"
+      },
+      "where": "Whole file",
+      "contentType": "Metadata",
+      "oldValue": "Test Camera A",
+      "newValue": "Test Camera B",
+      "significance": "Minor",
+      "group": "image-metadata",
+      "markers": [],
+      "detailLine": "Model",
+      "detail": {
+        "property": "Model"
+      }
+    }
+  ],
+  "groups": []
+}

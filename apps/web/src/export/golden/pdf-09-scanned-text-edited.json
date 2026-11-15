@@ -1,0 +1,115 @@
+{
+  "format": "diffdoc-result",
+  "version": 1,
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "sizeBytes": 370941,
+      "format": "pdf",
+      "pageCount": 1
+    },
+    "new": {
+      "name": "new.pdf",
+      "sizeBytes": 371244,
+      "format": "pdf",
+      "pageCount": 1
+    }
+  },
+  "leftOut": {
+    "everythingIncluded": true,
+    "lines": [
+      "Every change is included."
+    ]
+  },
+  "date": {
+    "exportedAt": "2026-11-15T22:00:00+01:00",
+    "comparedAt": "2026-11-15T21:58:00+01:00"
+  },
+  "settings": {
+    "switches": [
+      {
+        "option": "ignoreSpacing",
+        "name": "Ignore spacing",
+        "on": false
+      },
+      {
+        "option": "ignoreCapitals",
+        "name": "Ignore capitals",
+        "on": false
+      },
+      {
+        "option": "ignorePunctuation",
+        "name": "Ignore punctuation",
+        "on": false
+      }
+    ],
+    "slider": null,
+    "filters": {
+      "hiddenTypes": [],
+      "hiddenContents": []
+    },
+    "search": null
+  },
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1,
+    "line": "1 change detected · 0 added · 0 removed · 1 modified"
+  },
+  "shown": {
+    "count": 1,
+    "of": 1,
+    "line": null
+  },
+  "hidden": {
+    "switches": [],
+    "slider": null
+  },
+  "notices": [
+    "This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors."
+  ],
+  "notCompared": [],
+  "changes": [
+    {
+      "number": 1,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "page",
+        "page": 1,
+        "text": "Page 1"
+      },
+      "where": "Page 1",
+      "contentType": "Text",
+      "oldValue": "Water to the east side of the village will be switched off on Tuesday morning while a broken main is replaced.",
+      "newValue": "Water to the east side of the village will be switched off on Thursday morning while a broken main is replaced.",
+      "significance": "Major",
+      "markers": [
+        "Read from a scan"
+      ],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "Water to the east side of the village will be switched off on "
+          },
+          {
+            "op": "removed",
+            "text": "Tuesday"
+          },
+          {
+            "op": "added",
+            "text": "Thursday"
+          },
+          {
+            "op": "same",
+            "text": " morning while a broken main is replaced."
+          }
+        ]
+      }
+    }
+  ],
+  "groups": []
+}

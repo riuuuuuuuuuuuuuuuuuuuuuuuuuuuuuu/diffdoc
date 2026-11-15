@@ -1,0 +1,89 @@
+{
+  "format": "diffdoc-result",
+  "version": 1,
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "sizeBytes": 11901,
+      "format": "pdf",
+      "pageCount": 2
+    },
+    "new": {
+      "name": "new.pdf",
+      "sizeBytes": 11133,
+      "format": "pdf",
+      "pageCount": 2
+    }
+  },
+  "leftOut": {
+    "everythingIncluded": true,
+    "lines": [
+      "Every change is included."
+    ]
+  },
+  "date": {
+    "exportedAt": "2026-11-15T22:00:00+01:00",
+    "comparedAt": "2026-11-15T21:58:00+01:00"
+  },
+  "settings": {
+    "switches": [
+      {
+        "option": "ignoreSpacing",
+        "name": "Ignore spacing",
+        "on": false
+      },
+      {
+        "option": "ignoreCapitals",
+        "name": "Ignore capitals",
+        "on": false
+      },
+      {
+        "option": "ignorePunctuation",
+        "name": "Ignore punctuation",
+        "on": false
+      }
+    ],
+    "slider": null,
+    "filters": {
+      "hiddenTypes": [],
+      "hiddenContents": []
+    },
+    "search": null
+  },
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1,
+    "line": "1 change detected · 0 added · 0 removed · 1 modified"
+  },
+  "shown": {
+    "count": 1,
+    "of": 1,
+    "line": null
+  },
+  "hidden": {
+    "switches": [],
+    "slider": null
+  },
+  "notices": [],
+  "notCompared": [],
+  "changes": [
+    {
+      "number": 1,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Image changed",
+      "location": {
+        "kind": "page",
+        "page": 2,
+        "text": "Page 2"
+      },
+      "where": "Page 2",
+      "contentType": "Image",
+      "significance": "Major",
+      "markers": []
+    }
+  ],
+  "groups": []
+}

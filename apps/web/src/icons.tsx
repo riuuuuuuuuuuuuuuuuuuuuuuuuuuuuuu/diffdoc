@@ -152,3 +152,8 @@ export const TextIcon = () => (
 export const SearchIcon = () => (
   <Icon size={16}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></Icon>
 );
+
+/** The Export Report button (Stage 9 Part B), as the mockup draws it: an arrow down onto a line. */
+export const DownloadIcon = () => (
+  <Icon size={18}><path d="M12 4v11" /><path d="M7 10l5 5 5-5" /><path d="M5 20h14" /></Icon>
+);

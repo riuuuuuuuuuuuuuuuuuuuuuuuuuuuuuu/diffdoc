@@ -1,0 +1,147 @@
+{
+  "format": "diffdoc-result",
+  "version": 1,
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "sizeBytes": 16142,
+      "format": "txt"
+    },
+    "new": {
+      "name": "new.txt",
+      "sizeBytes": 15558,
+      "format": "txt"
+    }
+  },
+  "leftOut": {
+    "everythingIncluded": false,
+    "lines": [
+      "Only the changes that match the search “tower” are included."
+    ]
+  },
+  "date": {
+    "exportedAt": "2026-11-15T22:00:00+01:00",
+    "comparedAt": "2026-11-15T21:58:00+01:00"
+  },
+  "settings": {
+    "switches": [
+      {
+        "option": "ignoreSpacing",
+        "name": "Ignore spacing",
+        "on": false
+      },
+      {
+        "option": "ignoreCapitals",
+        "name": "Ignore capitals",
+        "on": false
+      },
+      {
+        "option": "ignorePunctuation",
+        "name": "Ignore punctuation",
+        "on": false
+      }
+    ],
+    "slider": null,
+    "filters": {
+      "hiddenTypes": [],
+      "hiddenContents": []
+    },
+    "search": "tower"
+  },
+  "summary": {
+    "total": 100,
+    "added": 20,
+    "removed": 20,
+    "modified": 60,
+    "line": "100 changes detected · 20 added · 20 removed · 60 modified"
+  },
+  "shown": {
+    "count": 3,
+    "of": 100,
+    "line": "Showing 3 of 100 changes"
+  },
+  "hidden": {
+    "switches": [],
+    "slider": null
+  },
+  "notices": [],
+  "notCompared": [],
+  "changes": [
+    {
+      "number": 1,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 13,
+        "text": "Line 13"
+      },
+      "where": "Line 13",
+      "contentType": "Text",
+      "oldValue": "The silver tower behind the square welcomes visitors on Monday.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 2,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 175,
+        "text": "Line 175"
+      },
+      "where": "Line 175",
+      "contentType": "Text",
+      "oldValue": "The distant tower across the valley sells tickets in the autumn.",
+      "newValue": "The olive tower across the valley sells tickets in the autumn.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "distant"
+          },
+          {
+            "op": "added",
+            "text": "olive"
+          },
+          {
+            "op": "same",
+            "text": " tower across the valley sells tickets in the autumn."
+          }
+        ]
+      }
+    },
+    {
+      "number": 3,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 215,
+        "text": "Line 215"
+      },
+      "where": "Line 457 → Line 215",
+      "oldLocation": {
+        "kind": "line",
+        "line": 457,
+        "text": "Line 457"
+      },
+      "contentType": "Text",
+      "oldValue": "The slender tower across the valley needs repairs after lunch.",
+      "newValue": "The slender tower across the valley needs repairs after lunch.",
+      "significance": "Major",
+      "markers": []
+    }
+  ],
+  "groups": []
+}

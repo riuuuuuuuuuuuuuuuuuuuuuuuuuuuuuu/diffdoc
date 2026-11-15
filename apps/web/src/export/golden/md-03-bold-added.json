@@ -1,0 +1,99 @@
+{
+  "format": "diffdoc-result",
+  "version": 1,
+  "files": {
+    "old": {
+      "name": "old.md",
+      "sizeBytes": 137,
+      "format": "md"
+    },
+    "new": {
+      "name": "new.md",
+      "sizeBytes": 141,
+      "format": "md"
+    }
+  },
+  "leftOut": {
+    "everythingIncluded": true,
+    "lines": [
+      "Every change is included."
+    ]
+  },
+  "date": {
+    "exportedAt": "2026-11-15T22:00:00+01:00",
+    "comparedAt": "2026-11-15T21:58:00+01:00"
+  },
+  "settings": {
+    "switches": [
+      {
+        "option": "ignoreSpacing",
+        "name": "Ignore spacing",
+        "on": false
+      },
+      {
+        "option": "ignoreCapitals",
+        "name": "Ignore capitals",
+        "on": false
+      },
+      {
+        "option": "ignorePunctuation",
+        "name": "Ignore punctuation",
+        "on": false
+      },
+      {
+        "option": "ignoreFormatting",
+        "name": "Ignore formatting",
+        "on": false
+      }
+    ],
+    "slider": null,
+    "filters": {
+      "hiddenTypes": [],
+      "hiddenContents": []
+    },
+    "search": null
+  },
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1,
+    "line": "1 change detected · 0 added · 0 removed · 1 modified"
+  },
+  "shown": {
+    "count": 1,
+    "of": 1,
+    "line": null
+  },
+  "hidden": {
+    "switches": [],
+    "slider": null
+  },
+  "notices": [],
+  "notCompared": [],
+  "changes": [
+    {
+      "number": 1,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Formatting changed",
+      "location": {
+        "kind": "line",
+        "line": 5,
+        "text": "Line 5"
+      },
+      "where": "Line 5",
+      "contentType": "Formatting",
+      "oldValue": "Please note that the deadline is firm.",
+      "newValue": "Please note that the deadline is firm.",
+      "significance": "Minor",
+      "markers": [],
+      "detailLine": "Bold changed: “deadline”",
+      "detail": {
+        "property": "bold",
+        "text": "deadline"
+      }
+    }
+  ],
+  "groups": []
+}

@@ -1,0 +1,193 @@
+{
+  "format": "diffdoc-result",
+  "version": 1,
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "sizeBytes": 3448,
+      "format": "docx"
+    },
+    "new": {
+      "name": "new.docx",
+      "sizeBytes": 3448,
+      "format": "docx"
+    }
+  },
+  "leftOut": {
+    "everythingIncluded": true,
+    "lines": [
+      "Every change is included."
+    ]
+  },
+  "date": {
+    "exportedAt": "2026-11-15T22:00:00+01:00",
+    "comparedAt": "2026-11-15T21:58:00+01:00"
+  },
+  "settings": {
+    "switches": [
+      {
+        "option": "ignoreSpacing",
+        "name": "Ignore spacing",
+        "on": false
+      },
+      {
+        "option": "ignoreCapitals",
+        "name": "Ignore capitals",
+        "on": false
+      },
+      {
+        "option": "ignorePunctuation",
+        "name": "Ignore punctuation",
+        "on": false
+      },
+      {
+        "option": "ignoreFormatting",
+        "name": "Ignore formatting",
+        "on": false
+      }
+    ],
+    "slider": null,
+    "filters": {
+      "hiddenTypes": [],
+      "hiddenContents": []
+    },
+    "search": null
+  },
+  "summary": {
+    "total": 3,
+    "added": 0,
+    "removed": 0,
+    "modified": 3,
+    "line": "3 changes detected · 0 added · 0 removed · 3 modified"
+  },
+  "shown": {
+    "count": 3,
+    "of": 3,
+    "line": null
+  },
+  "hidden": {
+    "switches": [],
+    "slider": null
+  },
+  "notices": [],
+  "notCompared": [],
+  "changes": [
+    {
+      "number": 1,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Header changed",
+      "location": {
+        "kind": "header",
+        "text": "Header"
+      },
+      "where": "Header (runs throughout)",
+      "contentType": "Text",
+      "oldValue": "Acme Corp | Q4 report",
+      "newValue": "Acme Corp | Q1 report",
+      "significance": "Major",
+      "group": "swap: Q4 → Q1",
+      "markers": [],
+      "detail": {
+        "runsThroughout": true,
+        "words": [
+          {
+            "op": "same",
+            "text": "Acme Corp | "
+          },
+          {
+            "op": "removed",
+            "text": "Q4"
+          },
+          {
+            "op": "added",
+            "text": "Q1"
+          },
+          {
+            "op": "same",
+            "text": " report"
+          }
+        ]
+      }
+    },
+    {
+      "number": 2,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "underHeading",
+        "heading": "Quarterly report",
+        "text": "Under \"Quarterly report\""
+      },
+      "where": "Under \"Quarterly report\"",
+      "contentType": "Text",
+      "oldValue": "The Q4 results are ahead of plan.",
+      "newValue": "The Q1 results are ahead of plan.",
+      "significance": "Major",
+      "group": "swap: Q4 → Q1",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "Q4"
+          },
+          {
+            "op": "added",
+            "text": "Q1"
+          },
+          {
+            "op": "same",
+            "text": " results are ahead of plan."
+          }
+        ]
+      }
+    },
+    {
+      "number": 3,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Table row changed",
+      "location": {
+        "kind": "tableRow",
+        "table": 1,
+        "row": 2,
+        "text": "Table 1, row 2"
+      },
+      "where": "Table 1, row 2",
+      "contentType": "Table",
+      "oldValue": "Q4 | 1,400",
+      "newValue": "Q1 | 1,400",
+      "significance": "Major",
+      "group": "swap: Q4 → Q1",
+      "markers": [],
+      "detail": {
+        "cells": [
+          {
+            "column": 1,
+            "header": "Quarter",
+            "oldValue": "Q4",
+            "newValue": "Q1"
+          }
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "id": "swap: Q4 → Q1",
+      "label": "Header changed, Text changed, Table row changed · 3 places",
+      "swap": "“Q4” → “Q1”",
+      "members": [
+        1,
+        2,
+        3
+      ]
+    }
+  ]
+}

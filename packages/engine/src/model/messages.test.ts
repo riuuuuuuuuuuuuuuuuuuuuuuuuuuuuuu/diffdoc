@@ -115,3 +115,19 @@ test('a change of spacing keeps its wording (Stage 8 Part G, decision 178)', () 
   assert.equal(MESSAGES.spacingWords(1, 1, 0, true), '1 space and 1 tab added');
   assert.equal(MESSAGES.spacingWords(0, 0, 2, false), '2 line breaks removed');
 });
+
+test('the exports keep their wording (Stage 9 Part B, plan decisions 1, 2, 9 and 14)', () => {
+  assert.equal(MESSAGES.exportReport, 'Export Report');
+  assert.equal(MESSAGES.exportPrivacy, 'Exports hold the words and pictures of your files. They are made on your device.');
+  assert.equal(MESSAGES.exportGps, 'This export includes location data from your pictures.');
+  assert.equal(MESSAGES.leftOutTitle, 'Left out of this export');
+  assert.equal(MESSAGES.everyChangeIncluded, 'Every change is included.');
+  assert.equal(MESSAGES.leftOutType('Modified'), 'Modified changes are left out by a filter.');
+  assert.equal(MESSAGES.leftOutContent('Formatting'), 'Formatting changes are left out by the Content filter.');
+  assert.equal(MESSAGES.leftOutSearch('Q1'), 'Only the changes that match the search “Q1” are included.');
+  assert.equal(MESSAGES.leftOutSwitch('Ignore spacing', 9), '9 changes hidden by Ignore spacing.');
+  assert.equal(MESSAGES.leftOutSwitch('Ignore spacing', 1), '1 change hidden by Ignore spacing.');
+  assert.equal(MESSAGES.leftOutSwitch('Ignore capitals', 0), 'Ignore capitals hides nothing here.');
+  assert.equal(MESSAGES.leftOutSensitivity(30, 2), 'Sensitivity set to ignore colour differences under 30%: 2 changes hidden at this sensitivity.');
+  assert.equal(MESSAGES.leftOutSensitivity(5, 0), 'Sensitivity set to ignore colour differences under 5%.');
+});

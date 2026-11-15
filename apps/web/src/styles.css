@@ -326,6 +326,58 @@ button.dropzone:disabled { cursor: progress; }
 .results__title h1 { font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; }
 .results__title h1:focus, .results__title h1:focus-visible { outline: none; box-shadow: none; }
 .results__head .device-note { margin-left: auto; }
+/* Stage 9 Part B (plan decision 2): the Export Report button at the right of the head, as the mockup draws it, and
+   "Processed on your device" under it. The menu is a disclosure list under the button. */
+.results__side { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.results__side .device-note { margin-left: 0; }
+.export { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.export__button { gap: 8px; border-radius: 10px; font-weight: 500; min-height: 44px; }
+.export__button svg { color: var(--primary); }
+.export__off { max-width: 280px; color: var(--muted); font-size: 0.8rem; text-align: right; }
+.export__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: 320px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.export__menu[hidden] { display: none; }
+.export__list { margin: 0; padding: 0; list-style: none; }
+.export__choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.export__choice:hover { background: var(--blue-bg); }
+.export__name { font-weight: 600; font-size: 0.9rem; }
+.export__hint { color: var(--muted); font-size: 0.8rem; }
+.export__privacy { margin-top: 4px; padding: 8px 10px 4px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.8rem; }
+.export__gps { margin-top: 0; padding-top: 0; border-top: 0; color: var(--text); font-weight: 500; }
+/* On a phone the head stacks: the button full width under the summary, and the menu opens as a list under it,
+   pushing the content down (no floating popup). */
+@media (max-width: 640px) {
+  .results__side { flex: 1 1 100%; align-items: stretch; }
+  .export { align-items: stretch; }
+  .export__button { width: 100%; }
+  .export__off { max-width: none; text-align: left; }
+  .export__menu { position: static; width: auto; box-shadow: none; }
+}
 
 .summary { display: flex; flex-wrap: wrap; gap: 0 4px; margin-top: 2px; color: var(--muted); font-size: 0.95rem; }
 /* Decision 64: what a Word result does not compare. Neutral: never red or yellow. */

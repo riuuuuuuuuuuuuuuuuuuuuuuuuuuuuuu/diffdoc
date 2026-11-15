@@ -1,0 +1,139 @@
+{
+  "format": "diffdoc-result",
+  "version": 1,
+  "files": {
+    "old": {
+      "name": "old.png",
+      "sizeBytes": 4400,
+      "format": "png",
+      "dimensions": {
+        "width": 800,
+        "height": 600
+      }
+    },
+    "new": {
+      "name": "new.png",
+      "sizeBytes": 4394,
+      "format": "png",
+      "dimensions": {
+        "width": 800,
+        "height": 600
+      }
+    }
+  },
+  "leftOut": {
+    "everythingIncluded": true,
+    "lines": [
+      "Every change is included."
+    ]
+  },
+  "date": {
+    "exportedAt": "2026-11-15T22:00:00+01:00",
+    "comparedAt": "2026-11-15T21:58:00+01:00"
+  },
+  "settings": {
+    "switches": [],
+    "slider": {
+      "cutoff": 0.1235,
+      "default": 0.1235
+    },
+    "filters": {
+      "hiddenTypes": [],
+      "hiddenContents": []
+    },
+    "search": null
+  },
+  "summary": {
+    "total": 3,
+    "added": 0,
+    "removed": 0,
+    "modified": 3,
+    "line": "3 changes detected · 0 added · 0 removed · 3 modified"
+  },
+  "shown": {
+    "count": 3,
+    "of": 3,
+    "line": null
+  },
+  "hidden": {
+    "switches": [],
+    "slider": 0
+  },
+  "notices": [],
+  "notCompared": [],
+  "changes": [
+    {
+      "number": 1,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Area changed",
+      "location": {
+        "kind": "area",
+        "area": 1,
+        "position": "top left",
+        "text": "Area 1 · top left"
+      },
+      "where": "Area 1 · top left",
+      "contentType": "Image",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "box": {
+          "x": 70,
+          "y": 60,
+          "width": 120,
+          "height": 120
+        }
+      }
+    },
+    {
+      "number": 2,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Area changed",
+      "location": {
+        "kind": "area",
+        "area": 2,
+        "position": "centre",
+        "text": "Area 2 · centre"
+      },
+      "where": "Area 2 · centre",
+      "contentType": "Image",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "box": {
+          "x": 340,
+          "y": 240,
+          "width": 121,
+          "height": 111
+        }
+      }
+    },
+    {
+      "number": 3,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Area changed",
+      "location": {
+        "kind": "area",
+        "area": 3,
+        "position": "bottom right",
+        "text": "Area 3 · bottom right"
+      },
+      "where": "Area 3 · bottom right",
+      "contentType": "Image",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "box": {
+          "x": 560,
+          "y": 420,
+          "width": 160,
+          "height": 110
+        }
+      }
+    }
+  ],
+  "groups": []
+}

@@ -1,0 +1,2632 @@
+{
+  "format": "diffdoc-result",
+  "version": 1,
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "sizeBytes": 16142,
+      "format": "txt"
+    },
+    "new": {
+      "name": "new.txt",
+      "sizeBytes": 15558,
+      "format": "txt"
+    }
+  },
+  "leftOut": {
+    "everythingIncluded": true,
+    "lines": [
+      "Every change is included."
+    ]
+  },
+  "date": {
+    "exportedAt": "2026-11-15T22:00:00+01:00",
+    "comparedAt": "2026-11-15T21:58:00+01:00"
+  },
+  "settings": {
+    "switches": [
+      {
+        "option": "ignoreSpacing",
+        "name": "Ignore spacing",
+        "on": false
+      },
+      {
+        "option": "ignoreCapitals",
+        "name": "Ignore capitals",
+        "on": false
+      },
+      {
+        "option": "ignorePunctuation",
+        "name": "Ignore punctuation",
+        "on": false
+      }
+    ],
+    "slider": null,
+    "filters": {
+      "hiddenTypes": [],
+      "hiddenContents": []
+    },
+    "search": null
+  },
+  "summary": {
+    "total": 100,
+    "added": 20,
+    "removed": 20,
+    "modified": 60,
+    "line": "100 changes detected · 20 added · 20 removed · 60 modified"
+  },
+  "shown": {
+    "count": 100,
+    "of": 100,
+    "line": null
+  },
+  "hidden": {
+    "switches": [],
+    "slider": null
+  },
+  "notices": [],
+  "notCompared": [],
+  "changes": [
+    {
+      "number": 1,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 7,
+        "text": "Line 7"
+      },
+      "where": "Line 7",
+      "contentType": "Text",
+      "oldValue": "The damp lighthouse behind the square plants trees after lunch.",
+      "newValue": "The wise lighthouse behind the square plants trees after lunch.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "damp"
+          },
+          {
+            "op": "added",
+            "text": "wise"
+          },
+          {
+            "op": "same",
+            "text": " lighthouse behind the square plants trees after lunch."
+          }
+        ]
+      }
+    },
+    {
+      "number": 2,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 13,
+        "text": "Line 13"
+      },
+      "where": "Line 13",
+      "contentType": "Text",
+      "oldValue": "The silver tower behind the square welcomes visitors on Monday.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 3,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 15,
+        "text": "Line 15"
+      },
+      "where": "Line 15",
+      "contentType": "Text",
+      "newValue": "Grey badger sleeps among reeds.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 4,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 19,
+        "text": "Line 19"
+      },
+      "where": "Line 19",
+      "contentType": "Text",
+      "oldValue": "The lively canal across the valley opens on the first of May.",
+      "newValue": "The crimson canal across the valley opens on the first of May.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "lively"
+          },
+          {
+            "op": "added",
+            "text": "crimson"
+          },
+          {
+            "op": "same",
+            "text": " canal across the valley opens on the first of May."
+          }
+        ]
+      }
+    },
+    {
+      "number": 5,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 23,
+        "text": "Line 23"
+      },
+      "where": "Line 265 → Line 23",
+      "oldLocation": {
+        "kind": "line",
+        "line": 265,
+        "text": "Line 265"
+      },
+      "contentType": "Text",
+      "oldValue": "The patient orchard across the valley closes in the autumn.",
+      "newValue": "The patient orchard across the valley closes in the autumn.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 6,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 31,
+        "text": "Line 31"
+      },
+      "where": "Line 31",
+      "contentType": "Text",
+      "oldValue": "The lively pier next to the school needs repairs in the autumn.",
+      "newValue": "The fluffy pier next to the school needs repairs in the autumn.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "lively"
+          },
+          {
+            "op": "added",
+            "text": "fluffy"
+          },
+          {
+            "op": "same",
+            "text": " pier next to the school needs repairs in the autumn."
+          }
+        ]
+      }
+    },
+    {
+      "number": 7,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 37,
+        "text": "Line 37"
+      },
+      "where": "Line 37",
+      "contentType": "Text",
+      "oldValue": "The tidy dairy by the old road lends tools before dawn.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 8,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 39,
+        "text": "Line 39"
+      },
+      "where": "Line 39",
+      "contentType": "Text",
+      "newValue": "Brown beaver sings upon mossy logs.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 9,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 43,
+        "text": "Line 43"
+      },
+      "where": "Line 43",
+      "contentType": "Text",
+      "oldValue": "The sturdy garden by the old road hosts a fair at dusk.",
+      "newValue": "The mossy garden by the old road hosts a fair at dusk.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "sturdy"
+          },
+          {
+            "op": "added",
+            "text": "mossy"
+          },
+          {
+            "op": "same",
+            "text": " garden by the old road hosts a fair at dusk."
+          }
+        ]
+      }
+    },
+    {
+      "number": 10,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 47,
+        "text": "Line 47"
+      },
+      "where": "Line 289 → Line 47",
+      "oldLocation": {
+        "kind": "line",
+        "line": 289,
+        "text": "Line 289"
+      },
+      "contentType": "Text",
+      "oldValue": "The silver cottage under the cliffs welcomes visitors at dusk.",
+      "newValue": "The silver cottage under the cliffs welcomes visitors at dusk.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 11,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 55,
+        "text": "Line 55"
+      },
+      "where": "Line 55",
+      "contentType": "Text",
+      "oldValue": "The crowded quarry next to the school needs repairs at noon.",
+      "newValue": "The woolly quarry next to the school needs repairs at noon.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "crowded"
+          },
+          {
+            "op": "added",
+            "text": "woolly"
+          },
+          {
+            "op": "same",
+            "text": " quarry next to the school needs repairs at noon."
+          }
+        ]
+      }
+    },
+    {
+      "number": 12,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 61,
+        "text": "Line 61"
+      },
+      "where": "Line 61",
+      "contentType": "Text",
+      "oldValue": "The clever stable beside the park opens in the autumn.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 13,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 63,
+        "text": "Line 63"
+      },
+      "where": "Line 63",
+      "contentType": "Text",
+      "newValue": "Spotted falcon swims within tall grass.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 14,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 67,
+        "text": "Line 67"
+      },
+      "where": "Line 67",
+      "contentType": "Text",
+      "oldValue": "The clever dairy behind the square closes each weekend.",
+      "newValue": "The spotted dairy behind the square closes each weekend.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "clever"
+          },
+          {
+            "op": "added",
+            "text": "spotted"
+          },
+          {
+            "op": "same",
+            "text": " dairy behind the square closes each weekend."
+          }
+        ]
+      }
+    },
+    {
+      "number": 15,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 71,
+        "text": "Line 71"
+      },
+      "where": "Line 313 → Line 71",
+      "oldLocation": {
+        "kind": "line",
+        "line": 313,
+        "text": "Line 313"
+      },
+      "contentType": "Text",
+      "oldValue": "The patient ferry by the old road welcomes visitors every spring.",
+      "newValue": "The patient ferry by the old road welcomes visitors every spring.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 16,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 79,
+        "text": "Line 79"
+      },
+      "where": "Line 79",
+      "contentType": "Text",
+      "oldValue": "The slender lighthouse near the river plants trees after lunch.",
+      "newValue": "The bold lighthouse near the river plants trees after lunch.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "slender"
+          },
+          {
+            "op": "added",
+            "text": "bold"
+          },
+          {
+            "op": "same",
+            "text": " lighthouse near the river plants trees after lunch."
+          }
+        ]
+      }
+    },
+    {
+      "number": 17,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 85,
+        "text": "Line 85"
+      },
+      "where": "Line 85",
+      "contentType": "Text",
+      "oldValue": "The quiet bridge under the cliffs hosts a fair in late summer.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 18,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 87,
+        "text": "Line 87"
+      },
+      "where": "Line 87",
+      "contentType": "Text",
+      "newValue": "Striped fox roams inside hedges.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 19,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 91,
+        "text": "Line 91"
+      },
+      "where": "Line 91",
+      "contentType": "Text",
+      "oldValue": "The smooth theatre near the river plants trees on Monday.",
+      "newValue": "The frosty theatre near the river plants trees on Monday.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "smooth"
+          },
+          {
+            "op": "added",
+            "text": "frosty"
+          },
+          {
+            "op": "same",
+            "text": " theatre near the river plants trees on Monday."
+          }
+        ]
+      }
+    },
+    {
+      "number": 20,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 95,
+        "text": "Line 95"
+      },
+      "where": "Line 337 → Line 95",
+      "oldLocation": {
+        "kind": "line",
+        "line": 337,
+        "text": "Line 337"
+      },
+      "contentType": "Text",
+      "oldValue": "The tidy dairy at the harbour wall gets new paint before dawn.",
+      "newValue": "The tidy dairy at the harbour wall gets new paint before dawn.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 21,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 103,
+        "text": "Line 103"
+      },
+      "where": "Line 103",
+      "contentType": "Text",
+      "oldValue": "The slender orchard at the harbour wall gets new paint at dusk.",
+      "newValue": "The rosy orchard at the harbour wall gets new paint at dusk.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "slender"
+          },
+          {
+            "op": "added",
+            "text": "rosy"
+          },
+          {
+            "op": "same",
+            "text": " orchard at the harbour wall gets new paint at dusk."
+          }
+        ]
+      }
+    },
+    {
+      "number": 22,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 109,
+        "text": "Line 109"
+      },
+      "where": "Line 109",
+      "contentType": "Text",
+      "oldValue": "The crowded castle at the harbour wall lends tools on the first of May.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 23,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 111,
+        "text": "Line 111"
+      },
+      "where": "Line 111",
+      "contentType": "Text",
+      "newValue": "Young hedgehog hides past midnight.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 24,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 115,
+        "text": "Line 115"
+      },
+      "where": "Line 115",
+      "contentType": "Text",
+      "oldValue": "The proud canal in the north quarter gets new paint on Tuesday.",
+      "newValue": "The jolly canal in the north quarter gets new paint on Tuesday.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "proud"
+          },
+          {
+            "op": "added",
+            "text": "jolly"
+          },
+          {
+            "op": "same",
+            "text": " canal in the north quarter gets new paint on Tuesday."
+          }
+        ]
+      }
+    },
+    {
+      "number": 25,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 119,
+        "text": "Line 119"
+      },
+      "where": "Line 361 → Line 119",
+      "oldLocation": {
+        "kind": "line",
+        "line": 361,
+        "text": "Line 361"
+      },
+      "contentType": "Text",
+      "oldValue": "The rough museum in the north quarter hosts a fair on Tuesday.",
+      "newValue": "The rough museum in the north quarter hosts a fair on Tuesday.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 26,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 127,
+        "text": "Line 127"
+      },
+      "where": "Line 127",
+      "contentType": "Text",
+      "oldValue": "The clever station near the river closes twice a year.",
+      "newValue": "The dainty station near the river closes twice a year.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "clever"
+          },
+          {
+            "op": "added",
+            "text": "dainty"
+          },
+          {
+            "op": "same",
+            "text": " station near the river closes twice a year."
+          }
+        ]
+      }
+    },
+    {
+      "number": 27,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 133,
+        "text": "Line 133"
+      },
+      "where": "Line 133",
+      "contentType": "Text",
+      "oldValue": "The tidy theatre by the old road welcomes visitors twice a year.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 28,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 135,
+        "text": "Line 135"
+      },
+      "where": "Line 135",
+      "contentType": "Text",
+      "newValue": "Aged heron nests amid ferns.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 29,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 139,
+        "text": "Line 139"
+      },
+      "where": "Line 139",
+      "contentType": "Text",
+      "oldValue": "The sleepy quarry near the river opens at noon.",
+      "newValue": "The keen quarry near the river opens at noon.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "sleepy"
+          },
+          {
+            "op": "added",
+            "text": "keen"
+          },
+          {
+            "op": "same",
+            "text": " quarry near the river opens at noon."
+          }
+        ]
+      }
+    },
+    {
+      "number": 30,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 143,
+        "text": "Line 143"
+      },
+      "where": "Line 385 → Line 143",
+      "oldLocation": {
+        "kind": "line",
+        "line": 385,
+        "text": "Line 385"
+      },
+      "contentType": "Text",
+      "oldValue": "The noisy barge under the cliffs needs repairs in the autumn.",
+      "newValue": "The noisy barge under the cliffs needs repairs in the autumn.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 31,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 151,
+        "text": "Line 151"
+      },
+      "where": "Line 151",
+      "contentType": "Text",
+      "oldValue": "The amber museum across the valley welcomes visitors on the first of May.",
+      "newValue": "The polished museum across the valley welcomes visitors on the first of May.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "amber"
+          },
+          {
+            "op": "added",
+            "text": "polished"
+          },
+          {
+            "op": "same",
+            "text": " museum across the valley welcomes visitors on the first of May."
+          }
+        ]
+      }
+    },
+    {
+      "number": 32,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 157,
+        "text": "Line 157"
+      },
+      "where": "Line 157",
+      "contentType": "Text",
+      "oldValue": "The sunny school under the cliffs needs repairs on Monday.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 33,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 159,
+        "text": "Line 159"
+      },
+      "where": "Line 159",
+      "contentType": "Text",
+      "newValue": "Small otter feeds along streams.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 34,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 163,
+        "text": "Line 163"
+      },
+      "where": "Line 163",
+      "contentType": "Text",
+      "oldValue": "The brisk pier near the river closes every spring.",
+      "newValue": "The snowy pier near the river closes every spring.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "brisk"
+          },
+          {
+            "op": "added",
+            "text": "snowy"
+          },
+          {
+            "op": "same",
+            "text": " pier near the river closes every spring."
+          }
+        ]
+      }
+    },
+    {
+      "number": 35,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 167,
+        "text": "Line 167"
+      },
+      "where": "Line 409 → Line 167",
+      "oldLocation": {
+        "kind": "line",
+        "line": 409,
+        "text": "Line 409"
+      },
+      "contentType": "Text",
+      "oldValue": "The eager cottage near the river lends tools at noon.",
+      "newValue": "The eager cottage near the river lends tools at noon.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 36,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 175,
+        "text": "Line 175"
+      },
+      "where": "Line 175",
+      "contentType": "Text",
+      "oldValue": "The distant tower across the valley sells tickets in the autumn.",
+      "newValue": "The olive tower across the valley sells tickets in the autumn.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "distant"
+          },
+          {
+            "op": "added",
+            "text": "olive"
+          },
+          {
+            "op": "same",
+            "text": " tower across the valley sells tickets in the autumn."
+          }
+        ]
+      }
+    },
+    {
+      "number": 37,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 181,
+        "text": "Line 181"
+      },
+      "where": "Line 181",
+      "contentType": "Text",
+      "oldValue": "The lively quarry at the harbour wall opens in the autumn.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 38,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 183,
+        "text": "Line 183"
+      },
+      "where": "Line 183",
+      "contentType": "Text",
+      "newValue": "Shy owl hunts during storms.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 39,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 187,
+        "text": "Line 187"
+      },
+      "where": "Line 187",
+      "contentType": "Text",
+      "oldValue": "The tidy tram near the river gets new paint at noon.",
+      "newValue": "The breezy tram near the river gets new paint at noon.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "tidy"
+          },
+          {
+            "op": "added",
+            "text": "breezy"
+          },
+          {
+            "op": "same",
+            "text": " tram near the river gets new paint at noon."
+          }
+        ]
+      }
+    },
+    {
+      "number": 40,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 191,
+        "text": "Line 191"
+      },
+      "where": "Line 433 → Line 191",
+      "oldLocation": {
+        "kind": "line",
+        "line": 433,
+        "text": "Line 433"
+      },
+      "contentType": "Text",
+      "oldValue": "The rapid barge beside the park opens in late summer.",
+      "newValue": "The rapid barge beside the park opens in late summer.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 41,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 199,
+        "text": "Line 199"
+      },
+      "where": "Line 199",
+      "contentType": "Text",
+      "oldValue": "The careful castle near the river hosts a fair before dawn.",
+      "newValue": "The cosy castle near the river hosts a fair before dawn.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "careful"
+          },
+          {
+            "op": "added",
+            "text": "cosy"
+          },
+          {
+            "op": "same",
+            "text": " castle near the river hosts a fair before dawn."
+          }
+        ]
+      }
+    },
+    {
+      "number": 42,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 205,
+        "text": "Line 205"
+      },
+      "where": "Line 205",
+      "contentType": "Text",
+      "oldValue": "The plain bakery beside the park lends tools at noon.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 43,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 207,
+        "text": "Line 207"
+      },
+      "where": "Line 207",
+      "contentType": "Text",
+      "newValue": "Tame rabbit waits around ponds.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 44,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 211,
+        "text": "Line 211"
+      },
+      "where": "Line 211",
+      "contentType": "Text",
+      "oldValue": "The rapid barge beside the park hosts a fair each weekend.",
+      "newValue": "The misty barge beside the park hosts a fair each weekend.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "rapid"
+          },
+          {
+            "op": "added",
+            "text": "misty"
+          },
+          {
+            "op": "same",
+            "text": " barge beside the park hosts a fair each weekend."
+          }
+        ]
+      }
+    },
+    {
+      "number": 45,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 215,
+        "text": "Line 215"
+      },
+      "where": "Line 457 → Line 215",
+      "oldLocation": {
+        "kind": "line",
+        "line": 457,
+        "text": "Line 457"
+      },
+      "contentType": "Text",
+      "oldValue": "The slender tower across the valley needs repairs after lunch.",
+      "newValue": "The slender tower across the valley needs repairs after lunch.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 46,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 223,
+        "text": "Line 223"
+      },
+      "where": "Line 223",
+      "contentType": "Text",
+      "oldValue": "The silver chapel behind the square lends tools in late summer.",
+      "newValue": "The icy chapel behind the square lends tools in late summer.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "silver"
+          },
+          {
+            "op": "added",
+            "text": "icy"
+          },
+          {
+            "op": "same",
+            "text": " chapel behind the square lends tools in late summer."
+          }
+        ]
+      }
+    },
+    {
+      "number": 47,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 229,
+        "text": "Line 229"
+      },
+      "where": "Line 229",
+      "contentType": "Text",
+      "oldValue": "The fresh garden beside the park lends tools every spring.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 48,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 231,
+        "text": "Line 231"
+      },
+      "where": "Line 231",
+      "contentType": "Text",
+      "newValue": "Wild robin rests beneath oak roots.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 49,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 235,
+        "text": "Line 235"
+      },
+      "where": "Line 235",
+      "contentType": "Text",
+      "oldValue": "The early quarry by the old road gets new paint on Tuesday.",
+      "newValue": "The lucky quarry by the old road gets new paint on Tuesday.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "early"
+          },
+          {
+            "op": "added",
+            "text": "lucky"
+          },
+          {
+            "op": "same",
+            "text": " quarry by the old road gets new paint on Tuesday."
+          }
+        ]
+      }
+    },
+    {
+      "number": 50,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 239,
+        "text": "Line 239"
+      },
+      "where": "Line 481 → Line 239",
+      "oldLocation": {
+        "kind": "line",
+        "line": 481,
+        "text": "Line 481"
+      },
+      "contentType": "Text",
+      "oldValue": "The large market near the river plants trees each weekend.",
+      "newValue": "The large market near the river plants trees each weekend.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 51,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 247,
+        "text": "Line 247"
+      },
+      "where": "Line 247",
+      "contentType": "Text",
+      "oldValue": "The silver theatre behind the square gets new paint each weekend.",
+      "newValue": "The ivory theatre behind the square gets new paint each weekend.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "silver"
+          },
+          {
+            "op": "added",
+            "text": "ivory"
+          },
+          {
+            "op": "same",
+            "text": " theatre behind the square gets new paint each weekend."
+          }
+        ]
+      }
+    },
+    {
+      "number": 52,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 253,
+        "text": "Line 253"
+      },
+      "where": "Line 253",
+      "contentType": "Text",
+      "oldValue": "The sunny library beside the park hosts a fair every spring.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 53,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 255,
+        "text": "Line 255"
+      },
+      "where": "Line 255",
+      "contentType": "Text",
+      "newValue": "Grey salmon sleeps among reeds.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 54,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 259,
+        "text": "Line 259"
+      },
+      "where": "Line 259",
+      "contentType": "Text",
+      "oldValue": "The brisk pier behind the square rings a bell twice a year.",
+      "newValue": "The pale pier behind the square rings a bell twice a year.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "brisk"
+          },
+          {
+            "op": "added",
+            "text": "pale"
+          },
+          {
+            "op": "same",
+            "text": " pier behind the square rings a bell twice a year."
+          }
+        ]
+      }
+    },
+    {
+      "number": 55,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 263,
+        "text": "Line 263"
+      },
+      "where": "Line 25 → Line 263",
+      "oldLocation": {
+        "kind": "line",
+        "line": 25,
+        "text": "Line 25"
+      },
+      "contentType": "Text",
+      "oldValue": "The lively stable across the valley welcomes visitors on Tuesday.",
+      "newValue": "The lively stable across the valley welcomes visitors on Tuesday.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 56,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 271,
+        "text": "Line 271"
+      },
+      "where": "Line 271",
+      "contentType": "Text",
+      "oldValue": "The smooth pier beside the park gets new paint twice a year.",
+      "newValue": "The grand pier beside the park gets new paint twice a year.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "smooth"
+          },
+          {
+            "op": "added",
+            "text": "grand"
+          },
+          {
+            "op": "same",
+            "text": " pier beside the park gets new paint twice a year."
+          }
+        ]
+      }
+    },
+    {
+      "number": 57,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 277,
+        "text": "Line 277"
+      },
+      "where": "Line 277",
+      "contentType": "Text",
+      "oldValue": "The lonely meadow beside the park sells tickets every spring.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 58,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 279,
+        "text": "Line 279"
+      },
+      "where": "Line 279",
+      "contentType": "Text",
+      "newValue": "Brown squirrel sings upon mossy logs.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 59,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 283,
+        "text": "Line 283"
+      },
+      "where": "Line 283",
+      "contentType": "Text",
+      "oldValue": "The simple canal across the valley plants trees on Monday.",
+      "newValue": "The cobalt canal across the valley plants trees on Monday.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "simple"
+          },
+          {
+            "op": "added",
+            "text": "cobalt"
+          },
+          {
+            "op": "same",
+            "text": " canal across the valley plants trees on Monday."
+          }
+        ]
+      }
+    },
+    {
+      "number": 60,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 287,
+        "text": "Line 287"
+      },
+      "where": "Line 49 → Line 287",
+      "oldLocation": {
+        "kind": "line",
+        "line": 49,
+        "text": "Line 49"
+      },
+      "contentType": "Text",
+      "oldValue": "The quiet barge in the north quarter plants trees in late summer.",
+      "newValue": "The quiet barge in the north quarter plants trees in late summer.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 61,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 295,
+        "text": "Line 295"
+      },
+      "where": "Line 295",
+      "contentType": "Text",
+      "oldValue": "The quiet workshop in the north quarter needs repairs twice a year.",
+      "newValue": "The dusty workshop in the north quarter needs repairs twice a year.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "quiet"
+          },
+          {
+            "op": "added",
+            "text": "dusty"
+          },
+          {
+            "op": "same",
+            "text": " workshop in the north quarter needs repairs twice a year."
+          }
+        ]
+      }
+    },
+    {
+      "number": 62,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 301,
+        "text": "Line 301"
+      },
+      "where": "Line 301",
+      "contentType": "Text",
+      "oldValue": "The humble tram across the valley needs repairs in the autumn.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 63,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 303,
+        "text": "Line 303"
+      },
+      "where": "Line 303",
+      "contentType": "Text",
+      "newValue": "Spotted swan swims within tall grass.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 64,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 307,
+        "text": "Line 307"
+      },
+      "where": "Line 307",
+      "contentType": "Text",
+      "oldValue": "The large mill behind the square opens on Tuesday.",
+      "newValue": "The zesty mill behind the square opens on Tuesday.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "large"
+          },
+          {
+            "op": "added",
+            "text": "zesty"
+          },
+          {
+            "op": "same",
+            "text": " mill behind the square opens on Tuesday."
+          }
+        ]
+      }
+    },
+    {
+      "number": 65,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 311,
+        "text": "Line 311"
+      },
+      "where": "Line 73 → Line 311",
+      "oldLocation": {
+        "kind": "line",
+        "line": 73,
+        "text": "Line 73"
+      },
+      "contentType": "Text",
+      "oldValue": "The early vineyard in the north quarter rings a bell at noon.",
+      "newValue": "The early vineyard in the north quarter rings a bell at noon.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 66,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 319,
+        "text": "Line 319"
+      },
+      "where": "Line 319",
+      "contentType": "Text",
+      "oldValue": "The sleepy museum next to the school hosts a fair twice a year.",
+      "newValue": "The dreamy museum next to the school hosts a fair twice a year.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "sleepy"
+          },
+          {
+            "op": "added",
+            "text": "dreamy"
+          },
+          {
+            "op": "same",
+            "text": " museum next to the school hosts a fair twice a year."
+          }
+        ]
+      }
+    },
+    {
+      "number": 67,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 325,
+        "text": "Line 325"
+      },
+      "where": "Line 325",
+      "contentType": "Text",
+      "oldValue": "The silver meadow near the river hosts a fair before dawn.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 68,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 327,
+        "text": "Line 327"
+      },
+      "where": "Line 327",
+      "contentType": "Text",
+      "newValue": "Striped toad roams inside hedges.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 69,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 331,
+        "text": "Line 331"
+      },
+      "where": "Line 331",
+      "contentType": "Text",
+      "oldValue": "The fresh stable under the cliffs closes twice a year.",
+      "newValue": "The velvet stable under the cliffs closes twice a year.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "fresh"
+          },
+          {
+            "op": "added",
+            "text": "velvet"
+          },
+          {
+            "op": "same",
+            "text": " stable under the cliffs closes twice a year."
+          }
+        ]
+      }
+    },
+    {
+      "number": 70,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 335,
+        "text": "Line 335"
+      },
+      "where": "Line 97 → Line 335",
+      "oldLocation": {
+        "kind": "line",
+        "line": 97,
+        "text": "Line 97"
+      },
+      "contentType": "Text",
+      "oldValue": "The brisk orchard in the north quarter rings a bell in the autumn.",
+      "newValue": "The brisk orchard in the north quarter rings a bell in the autumn.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 71,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 343,
+        "text": "Line 343"
+      },
+      "where": "Line 343",
+      "contentType": "Text",
+      "oldValue": "The proud theatre under the cliffs welcomes visitors on the first of May.",
+      "newValue": "The happy theatre under the cliffs welcomes visitors on the first of May.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "proud"
+          },
+          {
+            "op": "added",
+            "text": "happy"
+          },
+          {
+            "op": "same",
+            "text": " theatre under the cliffs welcomes visitors on the first of May."
+          }
+        ]
+      }
+    },
+    {
+      "number": 72,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 349,
+        "text": "Line 349"
+      },
+      "where": "Line 349",
+      "contentType": "Text",
+      "oldValue": "The faint quarry next to the school sells tickets on Monday.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 73,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 351,
+        "text": "Line 351"
+      },
+      "where": "Line 351",
+      "contentType": "Text",
+      "newValue": "Young weasel hides past midnight.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 74,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 355,
+        "text": "Line 355"
+      },
+      "where": "Line 355",
+      "contentType": "Text",
+      "oldValue": "The crowded market behind the square opens before dawn.",
+      "newValue": "The teal market behind the square opens before dawn.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "crowded"
+          },
+          {
+            "op": "added",
+            "text": "teal"
+          },
+          {
+            "op": "same",
+            "text": " market behind the square opens before dawn."
+          }
+        ]
+      }
+    },
+    {
+      "number": 75,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 359,
+        "text": "Line 359"
+      },
+      "where": "Line 121 → Line 359",
+      "oldLocation": {
+        "kind": "line",
+        "line": 121,
+        "text": "Line 121"
+      },
+      "contentType": "Text",
+      "oldValue": "The narrow mill on the hill hosts a fair in late summer.",
+      "newValue": "The narrow mill on the hill hosts a fair in late summer.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 76,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 367,
+        "text": "Line 367"
+      },
+      "where": "Line 367",
+      "contentType": "Text",
+      "oldValue": "The sunny cottage near the river plants trees after lunch.",
+      "newValue": "The glossy cottage near the river plants trees after lunch.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "sunny"
+          },
+          {
+            "op": "added",
+            "text": "glossy"
+          },
+          {
+            "op": "same",
+            "text": " cottage near the river plants trees after lunch."
+          }
+        ]
+      }
+    },
+    {
+      "number": 77,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 373,
+        "text": "Line 373"
+      },
+      "where": "Line 373",
+      "contentType": "Text",
+      "oldValue": "The golden vineyard under the cliffs needs repairs at dusk.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 78,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 375,
+        "text": "Line 375"
+      },
+      "where": "Line 375",
+      "contentType": "Text",
+      "newValue": "Aged wren nests amid ferns.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 79,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 379,
+        "text": "Line 379"
+      },
+      "where": "Line 379",
+      "contentType": "Text",
+      "oldValue": "The gentle bridge near the river opens at noon.",
+      "newValue": "The nimble bridge near the river opens at noon.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "gentle"
+          },
+          {
+            "op": "added",
+            "text": "nimble"
+          },
+          {
+            "op": "same",
+            "text": " bridge near the river opens at noon."
+          }
+        ]
+      }
+    },
+    {
+      "number": 80,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 383,
+        "text": "Line 383"
+      },
+      "where": "Line 145 → Line 383",
+      "oldLocation": {
+        "kind": "line",
+        "line": 145,
+        "text": "Line 145"
+      },
+      "contentType": "Text",
+      "oldValue": "The lonely school near the river opens before dawn.",
+      "newValue": "The lonely school near the river opens before dawn.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 81,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 391,
+        "text": "Line 391"
+      },
+      "where": "Line 391",
+      "contentType": "Text",
+      "oldValue": "The amber workshop near the river opens on the first of May.",
+      "newValue": "The shiny workshop near the river opens on the first of May.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "amber"
+          },
+          {
+            "op": "added",
+            "text": "shiny"
+          },
+          {
+            "op": "same",
+            "text": " workshop near the river opens on the first of May."
+          }
+        ]
+      }
+    },
+    {
+      "number": 82,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 397,
+        "text": "Line 397"
+      },
+      "where": "Line 397",
+      "contentType": "Text",
+      "oldValue": "The brisk station in the north quarter rings a bell on Tuesday.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 83,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 399,
+        "text": "Line 399"
+      },
+      "where": "Line 399",
+      "contentType": "Text",
+      "newValue": "Small lynx feeds along streams.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 84,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 403,
+        "text": "Line 403"
+      },
+      "where": "Line 403",
+      "contentType": "Text",
+      "oldValue": "The amber library across the valley sells tickets twice a year.",
+      "newValue": "The witty library across the valley sells tickets twice a year.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "amber"
+          },
+          {
+            "op": "added",
+            "text": "witty"
+          },
+          {
+            "op": "same",
+            "text": " library across the valley sells tickets twice a year."
+          }
+        ]
+      }
+    },
+    {
+      "number": 85,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 407,
+        "text": "Line 407"
+      },
+      "where": "Line 169 → Line 407",
+      "oldLocation": {
+        "kind": "line",
+        "line": 169,
+        "text": "Line 169"
+      },
+      "contentType": "Text",
+      "oldValue": "The faint pier on the hill welcomes visitors in late summer.",
+      "newValue": "The faint pier on the hill welcomes visitors in late summer.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 86,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 415,
+        "text": "Line 415"
+      },
+      "where": "Line 415",
+      "contentType": "Text",
+      "oldValue": "The distant mill by the old road welcomes visitors in late summer.",
+      "newValue": "The merry mill by the old road welcomes visitors in late summer.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "distant"
+          },
+          {
+            "op": "added",
+            "text": "merry"
+          },
+          {
+            "op": "same",
+            "text": " mill by the old road welcomes visitors in late summer."
+          }
+        ]
+      }
+    },
+    {
+      "number": 87,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 421,
+        "text": "Line 421"
+      },
+      "where": "Line 421",
+      "contentType": "Text",
+      "oldValue": "The tidy pier behind the square lends tools on the first of May.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 88,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 423,
+        "text": "Line 423"
+      },
+      "where": "Line 423",
+      "contentType": "Text",
+      "newValue": "Shy mole hunts during storms.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 89,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 427,
+        "text": "Line 427"
+      },
+      "where": "Line 427",
+      "contentType": "Text",
+      "oldValue": "The careful stable across the valley needs repairs on Monday.",
+      "newValue": "The royal stable across the valley needs repairs on Monday.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "careful"
+          },
+          {
+            "op": "added",
+            "text": "royal"
+          },
+          {
+            "op": "same",
+            "text": " stable across the valley needs repairs on Monday."
+          }
+        ]
+      }
+    },
+    {
+      "number": 90,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 431,
+        "text": "Line 431"
+      },
+      "where": "Line 193 → Line 431",
+      "oldLocation": {
+        "kind": "line",
+        "line": 193,
+        "text": "Line 193"
+      },
+      "contentType": "Text",
+      "oldValue": "The steady bakery across the valley gets new paint at dusk.",
+      "newValue": "The steady bakery across the valley gets new paint at dusk.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 91,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 439,
+        "text": "Line 439"
+      },
+      "where": "Line 439",
+      "contentType": "Text",
+      "oldValue": "The large quarry across the valley closes before dawn.",
+      "newValue": "The fancy quarry across the valley closes before dawn.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "large"
+          },
+          {
+            "op": "added",
+            "text": "fancy"
+          },
+          {
+            "op": "same",
+            "text": " quarry across the valley closes before dawn."
+          }
+        ]
+      }
+    },
+    {
+      "number": 92,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 445,
+        "text": "Line 445"
+      },
+      "where": "Line 445",
+      "contentType": "Text",
+      "oldValue": "The lively vineyard across the valley hosts a fair every spring.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 93,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 447,
+        "text": "Line 447"
+      },
+      "where": "Line 447",
+      "contentType": "Text",
+      "newValue": "Tame newt waits around ponds.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 94,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 451,
+        "text": "Line 451"
+      },
+      "where": "Line 451",
+      "contentType": "Text",
+      "oldValue": "The bright garden near the river rings a bell every spring.",
+      "newValue": "The chilly garden near the river rings a bell every spring.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "bright"
+          },
+          {
+            "op": "added",
+            "text": "chilly"
+          },
+          {
+            "op": "same",
+            "text": " garden near the river rings a bell every spring."
+          }
+        ]
+      }
+    },
+    {
+      "number": 95,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 455,
+        "text": "Line 455"
+      },
+      "where": "Line 217 → Line 455",
+      "oldLocation": {
+        "kind": "line",
+        "line": 217,
+        "text": "Line 217"
+      },
+      "contentType": "Text",
+      "oldValue": "The tidy meadow under the cliffs rings a bell at noon.",
+      "newValue": "The tidy meadow under the cliffs rings a bell at noon.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 96,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 463,
+        "text": "Line 463"
+      },
+      "where": "Line 463",
+      "contentType": "Text",
+      "oldValue": "The lonely quarry next to the school opens twice a year.",
+      "newValue": "The scarlet quarry next to the school opens twice a year.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "lonely"
+          },
+          {
+            "op": "added",
+            "text": "scarlet"
+          },
+          {
+            "op": "same",
+            "text": " quarry next to the school opens twice a year."
+          }
+        ]
+      }
+    },
+    {
+      "number": 97,
+      "symbol": "−",
+      "type": "Removed",
+      "label": "Paragraph removed",
+      "location": {
+        "kind": "line",
+        "line": 469,
+        "text": "Line 469"
+      },
+      "where": "Line 469",
+      "contentType": "Text",
+      "oldValue": "The golden canal at the harbour wall sells tickets in late summer.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 98,
+      "symbol": "+",
+      "type": "Added",
+      "label": "Paragraph added",
+      "location": {
+        "kind": "line",
+        "line": 471,
+        "text": "Line 471"
+      },
+      "where": "Line 471",
+      "contentType": "Text",
+      "newValue": "Wild stoat rests beneath oak roots.",
+      "significance": "Major",
+      "markers": []
+    },
+    {
+      "number": 99,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Text changed",
+      "location": {
+        "kind": "line",
+        "line": 475,
+        "text": "Line 475"
+      },
+      "where": "Line 475",
+      "contentType": "Text",
+      "oldValue": "The eager library behind the square gets new paint on Tuesday.",
+      "newValue": "The hazy library behind the square gets new paint on Tuesday.",
+      "significance": "Major",
+      "markers": [],
+      "detail": {
+        "words": [
+          {
+            "op": "same",
+            "text": "The "
+          },
+          {
+            "op": "removed",
+            "text": "eager"
+          },
+          {
+            "op": "added",
+            "text": "hazy"
+          },
+          {
+            "op": "same",
+            "text": " library behind the square gets new paint on Tuesday."
+          }
+        ]
+      }
+    },
+    {
+      "number": 100,
+      "symbol": "~",
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "location": {
+        "kind": "line",
+        "line": 479,
+        "text": "Line 479"
+      },
+      "where": "Line 241 → Line 479",
+      "oldLocation": {
+        "kind": "line",
+        "line": 241,
+        "text": "Line 241"
+      },
+      "contentType": "Text",
+      "oldValue": "The crowded garden in the north quarter lends tools on Tuesday.",
+      "newValue": "The crowded garden in the north quarter lends tools on Tuesday.",
+      "significance": "Major",
+      "markers": []
+    }
+  ],
+  "groups": []
+}
