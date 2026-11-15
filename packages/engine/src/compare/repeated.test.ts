@@ -7,7 +7,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compareFiles } from '../compare.ts';
 import { summarize } from '../model/result.ts';
+import { readFileSync } from 'node:fs';
 import type { ChangeCard } from '../model/change.ts';
+import type { DocumentModel } from '../model/document.ts';
+import { buildWordView } from '../view/word.ts';
+import { isSwapGroup } from './repeated.ts';
+import { refOf } from './refs.ts';
 
 const file = (name: string, paragraphs: readonly string[]) =>
   ({ name, bytes: new TextEncoder().encode(paragraphs.join('\n\n') + '\n') });
@@ -116,3 +121,26 @@ test('the summary still counts every card (decision 167)', async () => {
   const cards = await compare(twelve('Q4'), twelve('Q1'));
   assert.deepEqual(summarize(cards), { total: 12, added: 0, removed: 0, modified: 12 });
 });
+
+// Stage 8 Part F: a card copied to carry its swap group keeps its place in the document views
+// (refs.ts). Before, a Word or PDF card of a swap lost it, so Side by Side showed the old and the
+// new paragraph apart (the docx-20 gap), Redline showed them as removed and added, and no view
+// could jump to them.
+const PAIRS = new URL('../../../../answer-key/pairs/', import.meta.url);
+const pairFile = (dir: string, name: string) => ({ name, bytes: new Uint8Array(readFileSync(new URL(`${dir}/${name}`, PAIRS))) });
+
+for (const [dir, ext] of [['docx-20-repeated-swap', 'docx'], ['pdf-33-repeated-swap', 'pdf']] as const) {
+  test(`${dir}: every card of the swap keeps its place in the views`, async () => {
+    let docs: [DocumentModel, DocumentModel] | undefined;
+    const outcome = await compareFiles(pairFile(dir, `old.${ext}`), pairFile(dir, `new.${ext}`), {}, { onDocuments: (a, b) => { docs = [a, b]; } });
+    assert.equal(outcome.kind, 'result');
+    if (outcome.kind !== 'result' || !docs) return;
+    const swapCards = outcome.changes.filter((c) => isSwapGroup(c.group));
+    assert.equal(swapCards.length, 3, 'three places share the swap group');
+    for (const card of swapCards) assert.ok(refOf(card), `${card.label} at ${JSON.stringify(card.location)} has its place`);
+    const view = buildWordView(docs[0], docs[1], outcome.changes);
+    outcome.changes.forEach((card, k) => assert.ok(view.targets[k], `${card.label} jumps somewhere`));
+    // The changed paragraph is one row, old beside new, never an old-only row and a new-only row.
+    assert.ok(view.rows.every((r) => r.kind !== 'old' && r.kind !== 'new'), 'no row stands on one side only');
+  });
+}

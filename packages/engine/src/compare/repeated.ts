@@ -17,6 +17,7 @@
 import type { ChangeCard, GroupId, WordPart } from '../model/change.ts';
 import type { CompareOptions } from './options.ts';
 import { diffWords, tokenize } from './words.ts';
+import { refOf, withRef } from './refs.ts';
 
 /** What went and what came, as words: exact, case-sensitive, spacing evened out. */
 export interface Swap {
@@ -114,6 +115,12 @@ export function groupRepeatedSwaps(cards: readonly ChangeCard[], options: Compar
   }
   return cards.map((card) => {
     const group = groupOf.get(card);
-    return group === undefined ? card : { ...card, group } as ChangeCard;
+    if (group === undefined) return card;
+    // The card is copied to carry its group, so its place in the document views (refs.ts) goes
+    // with it: without it a Word or PDF card of a swap had no place in Side by Side, Redline or
+    // Text View (Stage 8 Part F, found in the docx-20 gap). The card itself is unchanged.
+    const copy = { ...card, group } as ChangeCard;
+    const ref = refOf(card);
+    return ref ? withRef(copy, ref) : copy;
   });
 }
