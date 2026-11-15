@@ -82,3 +82,11 @@ test('the filters keep their wording (Stage 8 Part E1, decision 173)', () => {
   assert.equal(MESSAGES.showAll, 'Show all');
   assert.equal(MESSAGES.noChangesMatchFilters, 'No changes match the filters');
 });
+
+test('the row of a repeated swap keeps its wording (Stage 8 Part E2, decision 174)', () => {
+  assert.equal(MESSAGES.groupPlaces(['Text changed'], 12), 'Text changed · 12 places');
+  assert.equal(MESSAGES.groupPlaces(['Header changed', 'Text changed', 'Table row changed'], 3),
+    'Header changed, Text changed, Table row changed · 3 places');
+  assert.equal(MESSAGES.swapWords(['Q4'], ['Q1']), '“Q4” → “Q1”');
+  assert.equal(MESSAGES.swapWords(['end', 'of', 'Q4'], ['start']), '“end of Q4” → “start”');
+});

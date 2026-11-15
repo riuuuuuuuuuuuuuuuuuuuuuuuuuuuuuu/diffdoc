@@ -78,8 +78,17 @@ function cardWords(card: ChangeCard): readonly WordPart[] | undefined {
   }
 }
 
+/** How the name of the group of a swap starts. */
+const SWAP_GROUP = 'swap: ';
+
 /** The name of the group of a swap: the words that went and the words that came. */
-const groupName = (swap: Swap): GroupId => `swap: ${swap.removed.join(' ')} → ${swap.added.join(' ')}` as GroupId;
+const groupName = (swap: Swap): GroupId => `${SWAP_GROUP}${swap.removed.join(' ')} → ${swap.added.join(' ')}` as GroupId;
+
+/**
+ * Whether a group is the group of a repeated swap (SPEC decision 167 (g)), which the change list
+ * shows as one row of places (Stage 8 Part E2, decision 174). Display only.
+ */
+export const isSwapGroup = (group: GroupId | undefined): boolean => group !== undefined && group.startsWith(SWAP_GROUP);
 
 /**
  * The repeated-replacement group over the cards of a comparison (plan decision 2):

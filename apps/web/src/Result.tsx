@@ -5,7 +5,7 @@
 // wording and the document view.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, summarize, summaryLine,
+  CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, isSwapGroup, summarize, summaryLine, swapOf,
   type ChangeCard, type CompareOptions, type ContentType, type FileFormat, type HiddenCounts, type Marker, type PicturesProgress, type Raster, type RecompareRun, type RunOutcome,
   type Switch, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow,
 } from '@diffdoc/engine';
@@ -653,21 +653,41 @@ export function listRows(changes: readonly ChangeCard[], visible?: readonly numb
  * itself when Previous or Next reaches one of them. A Metadata changed group names its fields (decision
  * 93); any other group names the first card's label and the number of cards.
  */
-function ChangeGroup({ first, members, changes, current, go }: { first: number; members: readonly number[]; changes: readonly ChangeCard[]; current: number | undefined; go: (index: number) => void }) {
+function ChangeGroup({ first, members, changes, current, go, options }: {
+  first: number; members: readonly number[]; changes: readonly ChangeCard[]; current: number | undefined; go: (index: number) => void;
+  /** The options the result on screen was compared with: the swap of a card is found with them, as the engine grouped it. */
+  options: CompareOptions;
+}) {
   const [open, setOpen] = useState(false);
   const inside = current !== undefined && members.includes(current);
   useEffect(() => { if (inside) setOpen(true); }, [inside, current]);
   const card = changes[first]!, count = members.length, id = `change-group-${first}`;
-  const label = card.label === 'Metadata changed'
-    ? `Metadata changed · ${count} fields`
+  /**
+   * The row of a repeated swap (Stage 8 Part E2, plan decision 3, SPEC decision 174): "Text changed ·
+   * 12 places", or each label its cards carry, in list order; the swap in words; the first place.
+   */
+  const swap = isSwapGroup(card.group) ? swapOf(card, options) : undefined;
+  const labels = members.map((k) => changes[k]!.label).filter((l, k, all) => all.indexOf(l) === k);
+  const label = swap ? MESSAGES.groupPlaces(labels, count)
+    : card.label === 'Metadata changed' ? `Metadata changed · ${count} fields`
     : `${card.label} · ${count} ${count === 1 ? 'change' : 'changes'}`;
+  // The markers of every card in the group, so none is hidden inside a closed group (decision 174 (c)).
+  const markers = markersOf(changes, members);
+  // A click on the closed row of a swap opens it and jumps to its first place; on the open row it closes it.
+  const onHead = () => {
+    if (swap && !open) { setOpen(true); go(first); return; }
+    setOpen((was) => !was);
+  };
   return (
-    <li className="change-group">
-      <button type="button" className={`change change-group__head${inside && !open ? ' change--current' : ''}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen((was) => !was)}>
+    <li className={`change-group${swap ? ' change-group--swap' : ''}`}>
+      <button type="button" className={`change change-group__head${inside && !open ? ' change--current' : ''}`} aria-expanded={open} aria-controls={id} onClick={onHead}>
         <span className={`symbol symbol--${card.type.toLowerCase()}`} aria-hidden="true">{SYMBOL[card.type]}</span>
         <span className="visually-hidden">{card.type}: </span>
         <span className="change__label">{label}</span>
         <span className="change__where">{cardWhere(card)}</span>
+        {swap && <span className="change__detail change-group__swap">{MESSAGES.swapWords(swap.removed, swap.added)}</span>}
+        {markers.length > 0 && <span className="change__markers"><Markers markers={markers} /></span>}
+        {markers.includes(MESSAGES.markerUnsure) && <span className="change__reason">{MESSAGES.unsureReason}</span>}
         <span className="change-group__toggle" aria-hidden="true">{open ? <ChevronUpIcon /> : <ChevronDownIcon />}</span>
       </button>
       <ol id={id} className="change-group__fields" hidden={!open}>
@@ -1111,7 +1131,8 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
                 {listRows(changes, visible).map((row) => (row.kind === 'card' ? (
                   <li key={row.index}><ChangeButton card={changes[row.index]!} index={row.index} current={current} go={go} /></li>
                 ) : (
-                  <ChangeGroup key={`group-${row.first}`} first={row.first} members={row.members} changes={changes} current={current} go={go} />
+                  <ChangeGroup key={`group-${row.first}`} first={row.first} members={row.members} changes={changes} current={current} go={go}
+                    options={Object.fromEntries(on.map((s) => [s, true])) as CompareOptions} />
                 )))}
               </ol>
             )}

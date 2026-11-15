@@ -183,6 +183,15 @@ export const MESSAGES = {
    */
   noChangesMatchFilters: 'No changes match the filters' as const,
   /**
+   * Stage 8 Part E2 (decision 174): the row of a repeated swap. Its label names the label the
+   * cards share, or each label they carry, in list order, and the number of places:
+   * "Text changed · 12 places". Its second line is the swap in words: "“Q4” → “Q1”".
+   */
+  groupPlaces: (labels: readonly string[], count: number) =>
+    `${labels.join(', ')} · ${count} ${count === 1 ? 'place' : 'places'}` as const,
+  swapWords: (removed: readonly string[], added: readonly string[]) =>
+    `“${removed.join(' ')}” → “${added.join(' ')}”` as const,
+  /**
    * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
    * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so
    * raising a limit changes the line with it (locked decision 5).
