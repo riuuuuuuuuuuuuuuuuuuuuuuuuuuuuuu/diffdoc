@@ -192,11 +192,13 @@ describe('the search (NAV-4, Stage 8 Part F, decision 177)', () => {
     // Typed into the box, they are the search text and nothing else.
     for (const key of ['n', 'p']) fireEvent.change(box(), { target: { value: `budget ${key}` } });
     expect(box().value).toBe('budget p');
-    // "budget p" hides every change, so none is current; out of the box, N moves again.
+    // "budget p" hid every change for a moment; "budget" shows it again, and the same current change
+    // comes back (Stage 8 Part G, decision 178). Out of the box, N moves on from it.
     search('budget');
+    expect(stepper()).toBe('Change 2 of 12');
     box().blur();
     fireEvent.keyDown(document.body, { key: 'n' });
-    expect(stepper()).toBe('Change 1 of 12');
+    expect(stepper()).toBe('Change 3 of 12');
   });
 
   it('Enter and Shift+Enter walk the places, and Esc clears the box', async () => {

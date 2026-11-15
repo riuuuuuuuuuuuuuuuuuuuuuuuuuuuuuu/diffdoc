@@ -107,3 +107,11 @@ test('the search keeps its wording (Stage 8 Part F, decision 177)', () => {
   assert.equal(MESSAGES.searchOnlyText('xyz', 7), 'No change matches “xyz”. It is in 7 places in the text: Enter goes to them.');
   assert.equal(MESSAGES.searchClear, 'Clear');
 });
+
+test('a change of spacing keeps its wording (Stage 8 Part G, decision 178)', () => {
+  assert.equal(MESSAGES.spacingChanged, 'Spacing changed');
+  assert.equal(MESSAGES.spacingWords(2, 0, 0, true), '2 spaces added');
+  assert.equal(MESSAGES.spacingWords(1, 0, 0, false), '1 space removed');
+  assert.equal(MESSAGES.spacingWords(1, 1, 0, true), '1 space and 1 tab added');
+  assert.equal(MESSAGES.spacingWords(0, 0, 2, false), '2 line breaks removed');
+});

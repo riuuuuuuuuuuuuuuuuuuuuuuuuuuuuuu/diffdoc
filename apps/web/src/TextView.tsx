@@ -11,7 +11,7 @@
 // the bottom, as Redline places them; pictures are left out.
 import { memo, useMemo, type ReactNode } from 'react';
 import { MESSAGES, formatLocation, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart } from '@diffdoc/engine';
-import { Highlight, Words } from './words.tsx';
+import { Highlight, Words, spacingOnly } from './words.tsx';
 
 type Row = ViewRow | ViewTable | ViewBand;
 
@@ -140,6 +140,11 @@ function Content({ line, query }: { line: TextLine; query: string | undefined })
   return <Highlight text={line.text} query={query} />;
 }
 
+/** A line whose only change is spacing has the tag "Spacing changed" (Stage 8 Part G, decision 178). */
+const spaced = (line: TextLine) => !line.whole && (line.cells
+  ? line.cells.some((c) => c.words?.some((w) => w.op !== 'same')) && line.cells.every((c) => !c.words?.some((w) => w.op !== 'same') || spacingOnly(c.words))
+  : spacingOnly(line.words));
+
 /** One line, drawn again only when it or its current state changes (Stage 8 Part G): a step redraws two lines, not all. */
 const Line = memo(function Line({ line, isCurrent, query }: { line: TextLine; isCurrent: boolean; query: string | undefined }) {
   return (
@@ -147,6 +152,7 @@ const Line = memo(function Line({ line, isCurrent, query }: { line: TextLine; is
       <span className="text-view__gutter" aria-hidden="true">{line.gutter}</span>
       <span className="text-view__text">
         {line.tag && <span className="para__tag">{line.tag}</span>}
+        {spaced(line) && <span className="para__tag">{MESSAGES.spacingChanged}</span>}
         <Content line={line} query={query} />
       </span>
     </div>

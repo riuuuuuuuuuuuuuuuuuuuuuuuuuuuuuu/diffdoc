@@ -166,7 +166,9 @@ describe('the filters (Stage 8 Part E1, decision 173)', () => {
     expect(container.querySelector('.changes__list')).toBeNull();
     // No current change and no stepper: nothing is shown to step through.
     expect(container.querySelector('.stepper')).toBeNull();
-    expect(showing(container)).toBe('Showing 0 of 100 changes · Show all');
+    // Only one "Show all" (Stage 8 Part G, decision 178): the safety line's. The "Showing 0 of 100" line is left out.
+    expect(showing(container)).toBeUndefined();
+    expect(within(container.querySelector('.changes') as HTMLElement).getAllByRole('button', { name: 'Show all' })).toHaveLength(1);
     expect(summary(container)).toBe('100 changes detected · 20 added · 20 removed · 60 modified');
     // The filters stay on the screen, so they can be turned back on.
     expect(toggle('Added')).toBeTruthy();
@@ -181,7 +183,7 @@ describe('the filters (Stage 8 Part E1, decision 173)', () => {
     fireEvent.keyDown(text, { key: 'Enter' });
     expect(text.checked).toBe(false);
     expect(container.querySelector('.filters__none')).not.toBeNull();
-    expect(showing(container)).toBe('Showing 0 of 100 changes · Show all');
+    expect(showing(container)).toBeUndefined();
     fireEvent.click(text); // a click is what Space does on a checkbox
     expect(text.checked).toBe(true);
     expect(sorted(listed(container))).toHaveLength(100);
@@ -232,6 +234,10 @@ describe('the filters (Stage 8 Part E1, decision 173)', () => {
     fireEvent.click(ignoreSwitch('Ignore formatting'));
     await waitFor(() => expect((ignoreSwitch('Ignore formatting') as HTMLInputElement).checked).toBe(false));
     expect(entry()!.checked).toBe(false);
-    expect(showing(container)).toContain(`of ${shown.changes.length} changes`);
+    // Every card of docx-21 is a Formatting changed card, so the filter hides them all: the safety line says so,
+    // with the one "Show all" (decision 178).
+    expect(shown.changes.every((c) => c.contentType === 'Formatting')).toBe(true);
+    expect(container.querySelector('.filters__none')!.textContent).toBe('No changes match the filters · Show all');
+    expect(showing(container)).toBeUndefined();
   });
 });

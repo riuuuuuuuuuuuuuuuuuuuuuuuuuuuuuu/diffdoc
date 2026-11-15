@@ -218,6 +218,17 @@ export const MESSAGES = {
     `No change matches “${query}”. It is in ${places} ${places === 1 ? 'place' : 'places'} in the text: Enter goes to ${places === 1 ? 'it' : 'them'}.` as const,
   searchClear: 'Clear' as const,
   /**
+   * Stage 8 Part G (decision 178): a change of spacing is made visible. The changed spaces are drawn
+   * as signs ("·" a space, "→" a tab, "↵" a line break), and a line whose only change is spacing has
+   * the tag "Spacing changed". A screen reader hears the spacing in words: "2 spaces added".
+   */
+  spacingChanged: 'Spacing changed' as const,
+  spacingWords: (spaces: number, tabs: number, breaks: number, added: boolean) => {
+    const parts = [[spaces, 'space', 'spaces'], [tabs, 'tab', 'tabs'], [breaks, 'line break', 'line breaks']] as const;
+    const named = parts.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+    return `${named.join(' and ')} ${added ? 'added' : 'removed'}` as string;
+  },
+  /**
    * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
    * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so
    * raising a limit changes the line with it (locked decision 5).

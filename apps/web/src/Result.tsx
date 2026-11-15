@@ -18,7 +18,7 @@ import { PagePicker } from './PagePicker.tsx';
 import { cardPage, changesPerRow, firstChangedRow, isPageOnly, rowBoxes, rowOf, usePageDrawing } from './pdfPages.ts';
 import { SVG_AREA_ID, svgAreaBoxes, svgRowId, svgRowOf, useSvgPicture } from './svgViews.ts';
 import { SvgSourceView } from './SvgSourceView.tsx';
-import { Highlight, SearchQuery, Words } from './words.tsx';
+import { Highlight, SearchQuery, Words, spacingOnly } from './words.tsx';
 import { cardMatches, fileTexts, placesIn } from './search.ts';
 
 /**
@@ -404,6 +404,8 @@ function Paragraph({ p, side, current, oldLine = false, markers = [] }: {
       // A Word picture (decision 149) has no words: its old placeholder is struck through, its new one highlighted.
       body = p.picture ? (side === 'old' ? <del className="del">{p.text}</del> : <ins className="ins">{p.text}</ins>)
         : <Words words={p.words ?? []} side={side} />;
+      // Only the spacing changed: the line says so, as well as the signs of the spaces (decision 178).
+      if (!p.picture && spacingOnly(p.words)) tag = MESSAGES.spacingChanged;
       break;
     case 'movedFrom':
       tag = `Moved to ${otherPlace(p)}`;
@@ -436,6 +438,7 @@ function RedlineParagraph({ p, current, markers = [] }: { p: ViewParagraph; curr
     <div id={elementId(p, 'new')} className={`para${isCurrent ? ' para--current' : ''}`}>
       <LineNumber p={p} />
       <div className="para__text">
+        {spacingOnly(p.words) && <span className="para__tag">{MESSAGES.spacingChanged}</span>}
         <Markers markers={markers} />
         <Words words={p.words ?? []} side="both" />
       </div>
@@ -450,7 +453,8 @@ function TableRowCells({ r, side, current, oldRow = false }: {
   const isCurrent = current !== undefined && r.changes.includes(current);
   const whole = (text: string) => (r.mark === 'removed' || r.mark === 'movedFrom' ? <del className={`del${r.mark === 'movedFrom' ? ' del--moved' : ''}`}><Highlight text={text} /></del>
     : r.mark === 'added' || r.mark === 'movedTo' ? <ins className={`ins${r.mark === 'movedTo' ? ' ins--moved' : ''}`}><Highlight text={text} /></ins> : <Highlight text={text} />);
-  const tag = r.mark === 'movedFrom' ? `Moved to row ${r.otherNumber}` : r.mark === 'movedTo' ? `Moved from row ${r.otherNumber}` : undefined;
+  const tag = r.mark === 'movedFrom' ? `Moved to row ${r.otherNumber}` : r.mark === 'movedTo' ? `Moved from row ${r.otherNumber}`
+    : rowSpacingOnly(r) ? MESSAGES.spacingChanged : undefined;
   return (
     <div id={r.id} className={`trow${isCurrent ? ' para--current' : ''}${oldRow ? ' trow--old' : ''}`}>
       <span className="para__line" aria-hidden="true">{oldRow ? `old row ${r.number}` : `row ${r.number}`}</span>
@@ -463,6 +467,10 @@ function TableRowCells({ r, side, current, oldRow = false }: {
     </div>
   );
 }
+
+/** A table row whose only change is spacing (decision 178): at least one changed cell, and every changed cell only spacing. */
+export const rowSpacingOnly = (r: ViewTableRow) => r.cells.some((c) => c.words?.some((w) => w.op !== 'same'))
+  && r.cells.every((c) => !c.words?.some((w) => w.op !== 'same') || spacingOnly(c.words));
 
 const tableName = (t: ViewTable, side: 'old' | 'new') => {
   const number = side === 'old' ? t.oldNumber : t.newNumber;
@@ -485,6 +493,7 @@ function Band({ b, side, current }: { b: ViewBand; side: 'old' | 'new'; current:
   return (
     <div id={side === 'new' || !b.new ? p.id : undefined} className={`band band--${b.band}${isCurrent ? ' para--current' : ''}`}>
       <span className="band__label">{b.label}</span>
+      {p.mark === 'changed' && spacingOnly(p.words) && <span className="para__tag">{MESSAGES.spacingChanged}</span>}
       <div className="band__text">{body}</div>
     </div>
   );
@@ -548,6 +557,7 @@ function RedlineBand({ b, current }: { b: ViewBand; current: number | undefined 
   return (
     <div id={p.id} className={`band band--${b.band}${!b.new ? ' band--old' : ''}${isCurrent ? ' para--current' : ''}`}>
       <span className="band__label">{b.label}</span>
+      {p.mark === 'changed' && spacingOnly(p.words) && <span className="para__tag">{MESSAGES.spacingChanged}</span>}
       <div className="band__text">{body}</div>
     </div>
   );
@@ -868,7 +878,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     void regroup?.(cutoffAt(next)).then((run) => {
       if (!run || ask !== asked.current) return;
       setRegrouped({ base: given, value: run.result, hidden: run.hidden });
-      setCurrent(undefined);
+      choose(undefined);
     });
   };
   /**
@@ -881,7 +891,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   const showThem = () => {
     setPosition(DEFAULT_POSITION);
     setRegrouped(undefined);
-    setCurrent(undefined);
+    choose(undefined);
   };
   /**
    * Whether something is hidden (Stage 8 Part D2, SPEC decision 172): a switch that hides changes,
@@ -981,16 +991,15 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const heading = useRef<HTMLHeadingElement>(null);
 
-  // A PDF's whole result replaced its result so far (Part E): the selected card keeps its selection, at its new place.
-  const before = useRef(changes);
-  useEffect(() => {
-    const old = before.current;
-    before.current = changes;
-    if (old === changes || current === undefined) return;
-    const card = old[current];
-    const at = card ? changes.findIndex((c) => sameCard(c, card)) : -1;
-    setCurrent(at < 0 ? undefined : at);
-  }, [changes]);
+  /**
+   * The change a filter or the search hid while it was current (Stage 8 Part G, SPEC decision 178): it
+   * comes back as the current change when it is shown again, unless the user picked or stepped to
+   * another change meanwhile. `card` finds it again in a new result (a PDF's whole result, a
+   * comparison again).
+   */
+  const hiddenCurrent = useRef<{ index: number; card: ChangeCard } | undefined>(undefined);
+  /** The user makes a change current (a card, Previous, Next, N, P, a row of Raw Changes): what was kept is let go. */
+  const choose = (index: number | undefined) => { hiddenCurrent.current = undefined; setCurrent(index); };
 
   // The screen changed under a keyboard or screen reader user: start them at the top. The page too: the
   // scroll position of the screen before (a long upload screen on a phone) must not carry over.
@@ -1028,13 +1037,10 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   const filterOn = filters.types.length > 0 || contents.some((c) => filters.contents.includes(c.type));
   /**
    * The filters change: the current change is only ever one that is shown, so a current change the
-   * filters now hide moves to the nearest shown one (decision 173).
+   * filters now hide moves to the nearest shown one (decision 173), and comes back when they show it
+   * again (decision 178; the effect below).
    */
-  const applyFilters = (next: Filters) => {
-    setFilters(next);
-    if (current === undefined || shows(next)(changes[current]!, current)) return;
-    setCurrent(nearestShown(changes.flatMap((card, k) => (shows(next)(card, k) ? [k] : [])), current));
-  };
+  const applyFilters = (next: Filters) => setFilters(next);
   const toggleType = (type: ChangeType) => applyFilters({
     ...filters, types: filters.types.includes(type) ? filters.types.filter((t) => t !== type) : [...filters.types, type],
   });
@@ -1043,13 +1049,58 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   });
   const showAll = () => applyFilters(ALL_ON);
   // The filters stay on the screen while any of them is on, so a filter that is on is never tucked away.
+  // The "Showing 0 of 40" line is left out when the filters hide every change: the safety line in the
+  // list then has the one "Show all" (decision 178). When the search hides every change, its own line
+  // says so, and the "Showing" line keeps its "Show all".
+  const filtersHideAll = visible.length === 0 && !(q && found!.length === 0);
   const filterBlock = (changes.length > 0 || filterOn) && (
-    <FilterBlock filters={filters} contents={contents} shown={visible.length} total={changes.length} filterOn={filterOn}
+    <FilterBlock filters={filters} contents={contents} shown={visible.length} total={changes.length} filterOn={filterOn && !filtersHideAll}
       onType={toggleType} onContent={toggleContent} onShowAll={showAll} />
   );
 
   // The rows of the change list, which Raw Changes follows in the same order (decision 175).
   const rows = listRows(changes, visible);
+  /**
+   * The order the list shows (a group's cards together, where its row is): the order Previous, Next,
+   * N, P, "Change N of M" and Raw Changes all use (Stage 8 Part G, decision 178).
+   */
+  const order = listOrder(rows);
+  /** Every card's place in the whole list, with nothing hidden: what "nearest" is measured in. */
+  const placeOf = useMemo(() => new Map(listOrder(listRows(changes)).map((k, i) => [k, i])), [changes]);
+  const nearestInList = (index: number) => {
+    const best = nearestShown(order.map((k) => placeOf.get(k)!), placeOf.get(index) ?? 0);
+    return best === undefined ? undefined : order.find((k) => placeOf.get(k) === best);
+  };
+
+  /**
+   * The current change is only ever one that is shown (decisions 173 (d) and 177 (d)). When a filter
+   * or the search hides it, it is kept, and the current change is the nearest shown one in the list
+   * (none when nothing is shown). When it is shown again, or the search is cleared, it comes back
+   * (decision 178), unless the user picked or stepped to another change meanwhile. A new result (a
+   * PDF's whole result, a comparison again) finds the current and the kept change at their new places.
+   */
+  const before = useRef(changes);
+  const orderKey = order.join(',');
+  useEffect(() => {
+    let now = current;
+    const old = before.current;
+    if (old !== changes) {
+      before.current = changes;
+      const find = (card: ChangeCard | undefined) => { const at = card ? changes.findIndex((c) => sameCard(c, card)) : -1; return at < 0 ? undefined : at; };
+      if (now !== undefined) now = find(old[now]);
+      const kept = hiddenCurrent.current;
+      if (kept) { const at = find(kept.card); hiddenCurrent.current = at === undefined ? undefined : { index: at, card: kept.card }; }
+    }
+    const kept = hiddenCurrent.current;
+    if (kept && visible.includes(kept.index)) {
+      hiddenCurrent.current = undefined;
+      now = kept.index;
+    } else if (now !== undefined && !visible.includes(now)) {
+      if (!kept) hiddenCurrent.current = { index: now, card: changes[now]! };
+      now = nearestInList(hiddenCurrent.current!.index);
+    }
+    if (now !== current) setCurrent(now);
+  }, [changes, orderKey, current]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The safety line when the filters hide every change (decision 173 (e)): no tick, never "No differences found.". */
   const noneMatch = (
     <p className="filters__none">
@@ -1058,14 +1109,8 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     </p>
   );
 
-  /**
-   * The search changed: the current change is only ever one that is shown, so a current change the
-   * search hides moves to the nearest shown one, as with the filters.
-   */
-  useEffect(() => {
-    if (current !== undefined && !visible.includes(current)) setCurrent(nearestShown(visible, current));
-    setPlaceAt(-1);
-  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The search changed: the walk through its places starts again. The current change follows the effect above. */
+  useEffect(() => { setPlaceAt(-1); }, [q]);
 
   /**
    * Enter and Shift+Enter in the search box go to the next and previous place in the text, in the
@@ -1108,15 +1153,16 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     </p>
   ) : undefined;
 
-  // Previous, Next, N and P walk the changes the filters and the search leave (decisions 173, 177).
-  const at = current === undefined ? -1 : visible.indexOf(current);
-  const go = (index: number) => { if (visible.includes(index)) setCurrent(index); };
+  // Previous, Next, N and P walk the changes the filters and the search leave (decisions 173, 177), in
+  // the order the list shows them (decision 178).
+  const at = current === undefined ? -1 : order.indexOf(current);
+  const go = (index: number) => { if (visible.includes(index)) choose(index); };
   // The same function for every render, so a card of the list is drawn again only when it changes.
   const goNow = useRef(go);
   goNow.current = go;
   const pick = useCallback((index: number) => goNow.current(index), []);
-  const previous = () => { if (visible.length) setCurrent(visible[at < 0 ? 0 : Math.max(0, at - 1)]); };
-  const next = () => { if (visible.length) setCurrent(visible[at < 0 ? 0 : Math.min(visible.length - 1, at + 1)]); };
+  const previous = () => { if (order.length) choose(order[at < 0 ? 0 : Math.max(0, at - 1)]); };
+  const next = () => { if (order.length) choose(order[at < 0 ? 0 : Math.min(order.length - 1, at + 1)]); };
 
   // NAV-1 for a PDF's page views (decision 148): a card takes them to its page. A card only a page can show (an image,
   // a page's layout) opens the Pages view from a text view.
@@ -1345,8 +1391,8 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
               <SearchQuery.Provider value={q}>
               {tab === 'raw' ? (
-                <RawChanges changes={changes} order={listOrder(rows)} current={current}
-                  onPick={(k) => { setCurrent(k); setTab(lastView.current); }}
+                <RawChanges changes={changes} order={order} current={current}
+                  onPick={(k) => { choose(k); setTab(lastView.current); }}
                   empty={changes.length > 0 ? searchNone ?? noneMatch
                     : <p>{hiddenSomething ? MESSAGES.noChangesWithSwitches : verdict}</p>} />
               ) : pageView || svgSourceView || svgPictureView || (shown.view ? (tab === 'side'

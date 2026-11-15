@@ -674,6 +674,9 @@ kbd {
 .ins--moved { text-decoration-style: double; }
 .del--moved .del { background: none; font-weight: 600; }
 .ins--moved .ins { background: none; font-weight: 600; }
+/* A change of spacing (Stage 8 Part G, decision 178): its signs ("·" a space, "→" a tab, "↵" a line
+   break) in the colours of a changed word, so it is never invisible. */
+.ws { padding: 0 1px; font-weight: 700; letter-spacing: 0.05em; white-space: pre; }
 
 .nothing {
   display: flex;
