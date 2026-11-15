@@ -71,6 +71,12 @@ const stepper = () => document.querySelector('.stepper__where')!.textContent;
 const toggle = (type: string) => document.querySelector<HTMLButtonElement>(`.filters__types .filter--${type.toLowerCase()}`)!;
 
 describe('Text View (VIEW-3, Stage 8 Part F, decision 176)', () => {
+  // The comparison itself, on its own, so the tests below only draw and jump (none of them runs long under load).
+  it('text-07: the real engine compares the 100 changes', async () => {
+    const { shown } = await text07();
+    expect(shown.changes).toHaveLength(100);
+  });
+
   // The 100 changes in ten parts of 10, so no one test runs long.
   it.each([0, 10, 20, 30, 40, 50, 60, 70, 80, 90])('text-07: the tab is after Redline, and changes %i to the next 9 can each be jumped to and are marked', async (from) => {
     const { shown } = await text07();
