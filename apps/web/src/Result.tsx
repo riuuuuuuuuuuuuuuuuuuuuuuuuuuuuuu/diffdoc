@@ -1193,7 +1193,9 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     const card = changes[current];
     const id = card && targetId(card, current, shown);
     const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (id) document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+    // Raw Changes jumps too (Stage 8 Part G, plan decision 10): its row of the current change comes into sight.
+    if (tab === 'raw') document.querySelector(`#view-panel [data-raw="${current}"]`)?.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+    else if (id) document.getElementById(id)?.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
     if ((isPicture || pageTab) && window.matchMedia('(max-width: 1023px)').matches) {
       // One column: the pictures are above the list, and the list is not a box of its own. Keep the Previous and Next
       // bar and the pictures in view (a screen that already shows them stays where it is).
