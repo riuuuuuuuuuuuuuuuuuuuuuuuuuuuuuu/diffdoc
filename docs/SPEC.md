@@ -370,11 +370,11 @@ Each requirement has an ID so it can become a build task and be ticked off. **Mu
 
 | ID | Requirement |
 | --- | --- |
-| EXP-1 | JSON: every change with all its fields |
+| EXP-1 | JSON: every change the export holds (EXP-7), with all its fields |
 | EXP-2 | HTML: a single self-contained file that opens in any browser |
 | EXP-3 | PNG: a picture of old, new and the differences |
 | EXP-4 | PDF report, opening with a summary page: the files compared, the date, the totals by category, and a link to the first change |
-| EXP-5 | The PDF report then lists every change with its location, plus thumbnails |
+| EXP-5 | The PDF report then lists every change with its location, plus a thumbnail where a picture of the change exists (an image area, a PDF page, a Word picture, an SVG drawing); a text change shows its words |
 | EXP-6 | Every export is produced on the user's device |
 | EXP-7 | Exports contain exactly what is on screen, including any active filters |
 

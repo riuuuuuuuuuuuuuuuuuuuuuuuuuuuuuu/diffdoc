@@ -318,6 +318,8 @@ Turn the result into files people can keep or send:
 
 All created on the user's device.
 
+**Plan:** `docs/STAGE9_PLAN.md` (written 2026-11-15, branch `claude/s9-plan`; the owner's answers are its section 6). Five parts: B the export model, JSON, and the Export Report button and menu in the result head; C HTML (one file, no script); D PNG; E the PDF report (E1 jsPDF 4.2.1 and the font, accepted by the owner first; E2 the report); F big files, the export walk and the stage done. Every export holds what the list shows, with a "Left out of this export" block at its top. EXP-1 and EXP-5 were reworded with the plan (its decision 13).
+
 **Done when:** all four match what's on screen.
 
 **At this point DiffDoc V1 does everything in the plan.**
