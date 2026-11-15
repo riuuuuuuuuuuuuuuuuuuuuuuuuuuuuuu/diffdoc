@@ -442,3 +442,30 @@ minutes.
 
     npm run build
     node tools/browser-checks/walk.mjs --out review-shots/s8g
+
+## The exports
+
+`exports.mjs` (Stage 9, plan decision 11; started in Part B, SPEC decision 180) serves the built site with `vite
+preview` (the policy header on) and puts one pair of each format through it: TXT (text-07), MD (md-03), Word
+(docx-20), PDF (pdf-06), a scanned PDF (pdf-09, read in the browser), PNG (img-02), JPG (img-12), WEBP (img-09) and
+SVG (svg-08), and text-07 again with Modified off and with the search "tower". For each it opens the Export Report
+menu (by keyboard on the desktop in light and on the phone in dark, by mouse otherwise), saves the JSON export with
+the browser's own download, and checks the file against the screen: its name, its summary line, its count of
+changes and the label and location of every change in the screen's order, the "Left out" block, and, for the pairs
+with a golden file (`apps/web/src/export/golden/`), the whole file without its date. Desktop (1400 px) and phone
+(390 px), light and dark; each run also checks the CSP header, policy violations, console and page errors, requests
+outside the origin, sideways page scroll and that the open menu fits the screen. `--only <pair prefix>` runs one
+pair. Screenshots of the open menu go to `--out`.
+
+    npm run build
+    node tools/browser-checks/exports.mjs --out review-shots/s9b
+
+`export-measure.mjs` measures an export's time, file size and the renderer's memory (summed VmRSS from `/proc`:
+before, peak while it is made, and 3 s after) for the pairs named, in the answer key or in `pairs/`.
+`make-export-pairs.ts` builds the worst cases it is run on (not in the repo): `export-300-pages-text` (one word
+changed on each of 300 pages), `export-300-pages-size` (300 pages, A4 against US Letter), `export-200-areas` (200
+changed squares) and `export-50-megapixels`.
+
+    node tools/browser-checks/make-export-pairs.ts
+    npm run build
+    node tools/browser-checks/export-measure.mjs --exports json text-07-hundred-changes export-300-pages-text
