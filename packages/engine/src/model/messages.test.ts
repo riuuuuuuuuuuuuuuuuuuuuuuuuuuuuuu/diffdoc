@@ -73,3 +73,12 @@ test('the progress line of a comparison again names what was asked (Stage 8 Part
   assert.equal(MESSAGES.noChangesAtSensitivity, 'No changes shown at this sensitivity.');
   assert.equal(MESSAGES.noChangesWithSwitches, 'No changes shown with these switches on.');
 });
+
+test('the filters keep their wording (Stage 8 Part E1, decision 173)', () => {
+  assert.equal(MESSAGES.contentFilter, 'Content');
+  assert.equal(MESSAGES.contentCount('Text', 100), 'Text (100)');
+  assert.equal(MESSAGES.showingChanges(12, 40), 'Showing 12 of 40 changes');
+  assert.equal(MESSAGES.showingChanges(0, 1), 'Showing 0 of 1 change');
+  assert.equal(MESSAGES.showAll, 'Show all');
+  assert.equal(MESSAGES.noChangesMatchFilters, 'No changes match the filters');
+});

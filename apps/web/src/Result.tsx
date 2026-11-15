@@ -5,8 +5,8 @@
 // wording and the document view.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, summarize, summaryLine,
-  type ChangeCard, type CompareOptions, type FileFormat, type HiddenCounts, type Marker, type PicturesProgress, type Raster, type RecompareRun, type RunOutcome,
+  CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, cardWhere, fileDetailRows, formatLocation, summarize, summaryLine,
+  type ChangeCard, type CompareOptions, type ContentType, type FileFormat, type HiddenCounts, type Marker, type PicturesProgress, type Raster, type RecompareRun, type RunOutcome,
   type Switch, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
@@ -296,6 +296,79 @@ function IgnoreBlock({ names, on, hidden, onToggle, disabled, asking, onCancel }
   );
 }
 
+type ChangeType = ChangeCard['type'];
+const CHANGE_TYPES: readonly ChangeType[] = ['Added', 'Removed', 'Modified'];
+
+/** The filters that are turned off (Stage 8 Part E1, plan decision 4): none at the start of every comparison. */
+export interface Filters { readonly types: readonly ChangeType[]; readonly contents: readonly ContentType[] }
+const ALL_ON: Filters = { types: [], contents: [] };
+
+/** Whether a card passes the filters. */
+const passes = (filters: Filters) => (card: ChangeCard) =>
+  !filters.types.includes(card.type) && !filters.contents.includes(card.contentType);
+
+/**
+ * The nearest of the shown changes to `index` (Stage 8 Part E1, decision 173): a filter hid the
+ * current change, so the current change moves to the shown one closest to it in the list, the
+ * later one when two are as close. Undefined when nothing is shown.
+ */
+export function nearestShown(visible: readonly number[], index: number): number | undefined {
+  let best: number | undefined;
+  for (const k of visible) {
+    if (best === undefined || Math.abs(k - index) < Math.abs(best - index)
+      || (Math.abs(k - index) === Math.abs(best - index) && k > best)) best = k;
+  }
+  return best;
+}
+
+/**
+ * The filters (Stage 8 Part E1, plan decision 4, SPEC decision 173): three toggles for the change
+ * types and a Content menu of checkboxes, one for each content type this result has, with its
+ * count. Each toggle is a real button (Tab reaches it, Space and Enter turn it); each content entry
+ * is a real checkbox, which Enter turns as well as Space. While any filter is on, the line under
+ * them says how many changes the list shows, and "Show all" turns every filter back on. The summary
+ * at the top never follows a filter.
+ */
+function FilterBlock({ filters, contents, shown, total, filterOn, onType, onContent, onShowAll }: {
+  filters: Filters; contents: readonly { type: ContentType; count: number }[]; shown: number; total: number; filterOn: boolean;
+  onType: (type: ChangeType) => void; onContent: (type: ContentType) => void; onShowAll: () => void;
+}) {
+  return (
+    <div className="filters">
+      <div className="filters__types" role="group" aria-label="Change types">
+        {CHANGE_TYPES.map((type) => {
+          const on = !filters.types.includes(type);
+          return (
+            <button key={type} type="button" aria-pressed={on} className={`filter filter--${type.toLowerCase()}${on ? ' filter--on' : ''}`}
+              onClick={() => onType(type)}>
+              <span className="filter__symbol" aria-hidden="true">{SYMBOL[type]}</span> <span className="filter__name">{type}</span>
+            </button>
+          );
+        })}
+        <details className="filters__content">
+          <summary>{MESSAGES.contentFilter}</summary>
+          <fieldset className="filters__menu">
+            <legend className="visually-hidden">{MESSAGES.contentFilter}</legend>
+            {contents.map(({ type, count }) => (
+              <label key={type} className="filters__check">
+                <input type="checkbox" checked={!filters.contents.includes(type)} onChange={() => onContent(type)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onContent(type); } }} />
+                <span>{MESSAGES.contentCount(type, count)}</span>
+              </label>
+            ))}
+          </fieldset>
+        </details>
+      </div>
+      {filterOn && (
+        <p className="filters__showing" role="status">
+          {MESSAGES.showingChanges(shown, total)}{' · '}
+          <button type="button" className="ignore__show" onClick={onShowAll}>{MESSAGES.showAll}</button>
+        </p>
+      )}
+    </div>
+  );
+}
+
 /**
  * A paragraph's line number. In redline, a paragraph only the old file has says so in words. A Word
  * paragraph shows its page ("p. 4") instead, or nothing when the page is not known (decision 44).
@@ -547,19 +620,24 @@ type ListRow = { kind: 'card'; index: number } | { kind: 'group'; first: number;
  * group are folded into one line, whichever label they carry. A card with no group, or a group of one card,
  * is a card of its own. Grouping is display only, so the summary and Previous and Next still count every
  * card (section 4).
+ *
+ * `visible`: the cards the filters leave, in order (Stage 8 Part E1, decision 173); every card when
+ * left out. A group shows only its cards that pass the filters, and a group with one card left is a
+ * card of its own.
  */
-export function listRows(changes: readonly ChangeCard[]): ListRow[] {
+export function listRows(changes: readonly ChangeCard[], visible?: readonly number[]): ListRow[] {
   const rows: ListRow[] = [];
+  const order = visible ?? changes.map((_, k) => k);
   // The cards of each group, in the order they come.
   const groups = new Map<NonNullable<ChangeCard['group']>, number[]>();
-  for (let k = 0; k < changes.length; k++) {
+  for (const k of order) {
     const group = changes[k]!.group;
     if (group === undefined) continue;
     const members = groups.get(group);
     if (members) members.push(k); else groups.set(group, [k]);
   }
   const folded = new Set<number>();
-  for (let k = 0; k < changes.length; k++) {
+  for (const k of order) {
     if (folded.has(k)) continue;
     const group = changes[k]!.group;
     const members = group === undefined ? undefined : groups.get(group)!;
@@ -793,9 +871,45 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     heading.current?.focus();
   }, []);
 
-  const go = (index: number) => { if (changes.length > 0) setCurrent(Math.max(0, Math.min(changes.length - 1, index))); };
-  const previous = () => go(current === undefined ? 0 : current - 1);
-  const next = () => go(current === undefined ? 0 : current + 1);
+  /**
+   * The filters (Stage 8 Part E1, plan decision 4, SPEC decision 173): what is turned off. They start
+   * all on for every comparison (a new comparison is a new result screen), and a comparison again (a
+   * switch or the slider) keeps them as they are. A content type the result no longer has keeps its
+   * setting, so it is the same if it comes back.
+   */
+  const [filters, setFilters] = useState<Filters>(ALL_ON);
+  const contents = CONTENT_TYPES.map((type) => ({ type, count: changes.filter((c) => c.contentType === type).length }))
+    .filter((c) => c.count > 0);
+  const visible = changes.flatMap((card, k) => (passes(filters)(card) ? [k] : []));
+  // A filter is on when a type is off, or a content type this result has is off.
+  const filterOn = filters.types.length > 0 || contents.some((c) => filters.contents.includes(c.type));
+  /**
+   * The filters change: the current change is only ever one that is shown, so a current change the
+   * filters now hide moves to the nearest shown one (decision 173).
+   */
+  const applyFilters = (next: Filters) => {
+    setFilters(next);
+    if (current === undefined || passes(next)(changes[current]!)) return;
+    setCurrent(nearestShown(changes.flatMap((card, k) => (passes(next)(card) ? [k] : [])), current));
+  };
+  const toggleType = (type: ChangeType) => applyFilters({
+    ...filters, types: filters.types.includes(type) ? filters.types.filter((t) => t !== type) : [...filters.types, type],
+  });
+  const toggleContent = (type: ContentType) => applyFilters({
+    ...filters, contents: filters.contents.includes(type) ? filters.contents.filter((t) => t !== type) : [...filters.contents, type],
+  });
+  const showAll = () => applyFilters(ALL_ON);
+  // The filters stay on the screen while any of them is on, so a filter that is on is never tucked away.
+  const filterBlock = (changes.length > 0 || filterOn) && (
+    <FilterBlock filters={filters} contents={contents} shown={visible.length} total={changes.length} filterOn={filterOn}
+      onType={toggleType} onContent={toggleContent} onShowAll={showAll} />
+  );
+
+  // Previous, Next, N and P walk the changes the filters leave (decision 173).
+  const at = current === undefined ? -1 : visible.indexOf(current);
+  const go = (index: number) => { if (visible.includes(index)) setCurrent(index); };
+  const previous = () => { if (visible.length) setCurrent(visible[at < 0 ? 0 : Math.max(0, at - 1)]); };
+  const next = () => { if (visible.length) setCurrent(visible[at < 0 ? 0 : Math.min(visible.length - 1, at + 1)]); };
 
   // NAV-1 for a PDF's page views (decision 148): a card takes them to its page. A card only a page can show (an image,
   // a page's layout) opens the Pages view from a text view.
@@ -964,6 +1078,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
         <div className={`results__body${isPicture ? ' results__body--pictures' : ''}`}>
           <aside className="changes" aria-labelledby="changes-title">
             <h2 id="changes-title">Changes</h2>
+            {filterBlock}
             {ignoreRow}
             {slider}
             {hiddenAt > 0 && (
@@ -982,9 +1097,18 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
                   : <span className="nothing__icon"><CheckIcon /></span>}
                 {!hiddenSomething && verdict && <p>{verdict}</p>}
               </div>
+            ) : visible.length === 0 ? (
+              // The filters hide every change (decision 173): never a tick and never "No differences
+              // found.", because the files differ and the changes are only hidden.
+              <div className="changes__nothing" role="status">
+                <p className="filters__none">
+                  {MESSAGES.noChangesMatchFilters}{' · '}
+                  <button type="button" className="ignore__show" onClick={showAll}>{MESSAGES.showAll}</button>
+                </p>
+              </div>
             ) : (
               <ol ref={list} className={`changes__list${isPicture ? ' changes__list--pictures' : ''}`}>
-                {listRows(changes).map((row) => (row.kind === 'card' ? (
+                {listRows(changes, visible).map((row) => (row.kind === 'card' ? (
                   <li key={row.index}><ChangeButton card={changes[row.index]!} index={row.index} current={current} go={go} /></li>
                 ) : (
                   <ChangeGroup key={`group-${row.first}`} first={row.first} members={row.members} changes={changes} current={current} go={go} />
@@ -997,16 +1121,16 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
           <section className="viewer" aria-label="Document" ref={viewer}>
             {tabRow}
 
-            {changes.length > 0 && <div className="stepper">
-              <button type="button" className="pill" onClick={previous} disabled={current === 0} aria-keyshortcuts="P">
+            {visible.length > 0 && <div className="stepper">
+              <button type="button" className="pill" onClick={previous} disabled={at === 0} aria-keyshortcuts="P">
                 <ChevronUpIcon /> Previous
               </button>
               <span className="stepper__where" aria-live="polite">
-                {current === undefined
-                  ? `${changes.length} ${changes.length === 1 ? 'change' : 'changes'}`
-                  : `Change ${current + 1} of ${changes.length}${stepAmount(changes[current])}`}
+                {at < 0
+                  ? `${visible.length} ${visible.length === 1 ? 'change' : 'changes'}`
+                  : `Change ${at + 1} of ${visible.length}${stepAmount(changes[current!])}`}
               </span>
-              <button type="button" className="pill" onClick={next} disabled={current === changes.length - 1} aria-keyshortcuts="N">
+              <button type="button" className="pill" onClick={next} disabled={at === visible.length - 1} aria-keyshortcuts="N">
                 Next <ChevronDownIcon />
               </button>
               <span className="stepper__keys">Keys: <kbd>P</kbd> previous, <kbd>N</kbd> next</span>

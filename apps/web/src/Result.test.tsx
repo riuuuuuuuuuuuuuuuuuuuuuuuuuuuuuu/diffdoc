@@ -778,8 +778,9 @@ describe('the image sensitivity slider (IMG-7, Stage 5 Part E)', () => {
     fireEvent.change(slider, { target: { value: '0' } });
     await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('1 change detected · 0 added · 0 removed · 1 modified'));
     expect(log).toEqual([0.5]);
-    // The card, and the "Show them" of the hidden line under the slider (decision 172).
-    expect(within(changes).getAllByRole('button')).toHaveLength(2);
+    // The card, and the "Show them" of the hidden line under the slider (decision 172). The three
+    // type toggles of the filters (Stage 8 Part E1, decision 173) are buttons of their own, not counted here.
+    expect(within(changes).getAllByRole('button').filter((b) => !b.closest('.filters'))).toHaveLength(2);
     fireEvent.change(slider, { target: { value: '100' } });
     await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('3 changes detected · 0 added · 1 removed · 2 modified'));
     expect(log).toHaveLength(2);

@@ -227,7 +227,7 @@ Every change, in every format, carries the same set of fields. This is what the 
 
 **Text is Text, wherever it lives.** A text edit inside an SVG carries the content type **Text**, not SVG element, so filtering by Text finds it. The SVG element content type is for attribute, style and geometry changes. On the picture side of an SVG comparison, Area changes carry the content type Image, the same as any other picture.
 
-**Counting.** The summary counts **individual changes**. Grouping is a display device in the change list — a group shows as one line with a count beside it — and never changes the numbers in the summary. Filters do change the numbers, because they change what is being shown.
+**Counting.** The summary counts **individual changes**. Grouping is a display device in the change list — a group shows as one line with a count beside it — and never changes the numbers in the summary. **Filters never change the summary** (decision 173): it always shows the full totals of the result. The switches and the image slider do change it, because they change what was compared. The list, its count line ("Showing 12 of 40 changes"), "Change N of M", Previous and Next, and Raw Changes follow the filters.
 
 ---
 
@@ -362,7 +362,7 @@ Each requirement has an ID so it can become a build task and be ticked off. **Mu
 | NAV-5 | Filter by change type: added, removed, modified |
 | NAV-6 | Filter by content type: text, formatting, image, table, page, metadata, SVG element |
 | NAV-7 | Switches to ignore minor differences: spacing, capitals, punctuation, formatting-only changes, and small pixel noise |
-| NAV-8 | The counts in the summary always match what the current filters and switches are showing |
+| NAV-8 | The counts in the summary always match what the current switches and the image slider leave; filters never change the summary, and while a filter is on the list says how many changes it shows ("Showing 12 of 40 changes") (reworded by decision 173) |
 | NAV-9 | A change-marker strip beside the scrollbar (Nice) |
 | NAV-10 | A custom ignore list for chosen words, dates or codes (Nice) |
 
@@ -928,7 +928,7 @@ are built: Part E's are 155 to 158 here; Part C's, Part D's and Part F's follow.
 Stage 8 makes the results smart and easy to move through (the ROADMAP's Stage 8). The decisions are
 written as the parts are built; Part C1's is 167 here, Part C2's are 168 and 169, Part C3's is 170,
 and Part D's are 171 (the switches on the screen) and 172 (the progress line and Cancel, and the
-image slider's hidden line).
+image slider's hidden line). Part E's are 173 (the filters).
 
 - **167. The repeated-replacement group (Stage 8 Part C1, plan decision 2, 2026-11-14).** Two or more **Modified text-bearing cards whose whole change is the same words removed and the same words added** share one group: the group of the repeated swap. The rules, as built:
   - (a) **The text-bearing cards** are **Text changed** (SPEC 3.1, and the text of an element inside an SVG in 3.9, and the text of a scanned page), **Heading changed** and **List item changed** (3.1), **Header changed** and **Footer changed** (3.6), and **Table row changed** (3.3, through the cells that differ).
@@ -982,4 +982,15 @@ image slider's hidden line).
   - (g) **The image slider's hidden line.** Below the default cut-off, the line under the slider says **"N changes hidden at this sensitivity · Show them"**, and "Show them" puts the slider back to the default (the result of the default comparison is on screen again). **Nothing is shown at the default or above it.** The count is the engine's: the worker sends it with the regrouped result, and the screen never counts.
   - (h) **The engine change.** The answer to a `regroup` request now carries the hidden count (`worker/protocol.ts`, `worker/client.ts`, `worker/handler.ts`): the number of changes the default cut-off found, less the number this cut-off shows, never below 0. Nothing else in the engine changed, and no comparison, card, summary, view or notice changed.
   - (i) **An empty list with something hidden is not "no differences".** When the list is empty **and something is hidden** (a switch that hides changes, or the image slider below the default cut-off), the screen shows **no tick** and **not "No differences found."**: it says **"No changes shown at this sensitivity."** for an image, and **"No changes shown with these switches on."** for a document or an SVG. The hidden line and its "Show them" stay as they are. The tick and the engine's verdict are shown only when nothing is hidden.
+  - (j) **The answer key is untouched**: no `expected.json` changed, the plain-text golden file is untouched, and every scored pair stays at 0 missed changes and 0 false alarms (129 pairs scored).
+- **173. The filters (Stage 8 Part E1, plan decision 4, 2026-11-15).** The change list can be cut down by change type and by content type (NAV-5, NAV-6). This rewords NAV-8 and SPEC section 4: **the summary never follows a filter**.
+  - (a) **The controls.** Three toggles, **"+ Added", "− Removed" and "~ Modified"**, all on at the start, and a **"Content" menu** of checkboxes that lists **only the content types this result has**, each with its count ("Text (100)"). Each toggle is a real button with `aria-pressed` (Tab reaches it, Space and Enter turn it); each menu entry is a real checkbox (Space turns it, and Enter does too). The menu is a disclosure (`details`), opened and closed with Enter or Space. A toggle that is off is dashed, muted and struck through, so its state is never colour alone.
+  - (b) **Placement** (plan decision 12): in the change-list column, under "Changes": the toggles and the Content menu, then the Ignore row (or the image slider), then the list. The search box of Part F will go above them. Nothing was added to the header or the tab row.
+  - (c) **The summary at the top always shows the full totals and never changes with a filter.** It follows the switches and the image slider (decisions 171 (d) and 113), because they change what was compared. **The list, "Change N of M", Previous, Next, N and P follow the filters.** While any filter is on, a line under the filters says **"Showing 12 of 40 changes · Show all"**; "Show all" turns every filter back on. The 40 is the number of changes of the result on screen (after the switches and the slider).
+  - (d) **The views still draw every mark**: the document views, the PDF pages and the picture views are not filtered. **The current change is only ever one that is shown**: when a filter hides the current change, the current change moves to **the nearest shown one in the list** (the later one when two are as near), and to none when nothing is shown.
+  - (e) **The safety line.** When the filters hide every change, the list says **"No changes match the filters · Show all"**, with **no tick and never "No differences found."** (the rule of decision 172 (i)): the files differ, and the changes are only hidden. There is no Previous and Next bar then.
+  - (f) **When the filters show.** On every result (documents, PDF, images and SVG) that has at least one change before the filters, and **while any filter is on**, so a filter that is on is never tucked away (the owner's rule, the same as the switches). A filter is on when a type is off, or when a content type this result has is off.
+  - (g) **Reset and keep.** The filters are all on at the start of every comparison (a new comparison is a new result screen). **A comparison again (a switch or the slider) keeps them as they are**, and the counts follow the new result. **A content type that leaves the result keeps its setting**, and is the same when it comes back (`docx-21`: Formatting off, Ignore formatting on and off again: Formatting is still off).
+  - (h) **Groups.** A group shows only its cards that pass the filters, and a group with one card left is a card of its own (decision 174 (d) for the swap group).
+  - (i) **The wording** is in `model/messages.ts`: `MESSAGES.contentFilter`, `MESSAGES.contentCount`, `MESSAGES.showingChanges`, `MESSAGES.showAll` and `MESSAGES.noChangesMatchFilters`. Nothing in the engine changed beyond the wording.
   - (j) **The answer key is untouched**: no `expected.json` changed, the plain-text golden file is untouched, and every scored pair stays at 0 missed changes and 0 false alarms (129 pairs scored).

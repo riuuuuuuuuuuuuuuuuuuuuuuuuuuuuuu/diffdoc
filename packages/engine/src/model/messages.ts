@@ -165,6 +165,24 @@ export const MESSAGES = {
   noChangesAtSensitivity: 'No changes shown at this sensitivity.' as const,
   noChangesWithSwitches: 'No changes shown with these switches on.' as const,
   /**
+   * Stage 8 Part E1 (decision 173): the filters. The Content menu's name, and one entry per
+   * content type the result has, with its count: "Text (100)".
+   */
+  contentFilter: 'Content' as const,
+  contentCount: (type: string, count: number) => `${type} (${count})` as const,
+  /**
+   * Stage 8 Part E1 (decision 173): while any filter is on, the line under the filters says how
+   * many changes the list shows: "Showing 12 of 40 changes". The summary never follows a filter.
+   */
+  showingChanges: (shown: number, total: number) =>
+    `Showing ${shown} of ${total} ${total === 1 ? 'change' : 'changes'}` as const,
+  showAll: 'Show all' as const,
+  /**
+   * Stage 8 Part E1 (decision 173): the filters hide every change. Never "No differences found."
+   * and never a tick: the files differ, and the changes are only hidden (the rule of decision 172 (i)).
+   */
+  noChangesMatchFilters: 'No changes match the filters' as const,
+  /**
    * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
    * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so
    * raising a limit changes the line with it (locked decision 5).

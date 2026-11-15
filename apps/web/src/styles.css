@@ -391,6 +391,39 @@ button.dropzone:disabled { cursor: progress; }
 .ignore__hidden { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
 .ignore__show { font: inherit; color: var(--primary); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
 .ignore__show:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 4px; }
+/* Stage 8 Part E1 (decision 173): the filters, under "Changes" and above the Ignore row (plan decision 12). A toggle that
+   is on is filled and outlined in its colour; one that is off is dashed and muted, so the state is never colour alone. */
+.filters { margin: 0 6px 10px; padding: 0 0 10px; border-bottom: 1px solid var(--border); }
+.filters__types { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
+.filter {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px;
+  border: 1px dashed var(--dash); border-radius: 999px; background: none; color: var(--subtle);
+  font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.filter:focus-visible, .filters__content summary:focus-visible, .filters__check input:focus-visible { outline: none; box-shadow: var(--focus); }
+.filter__symbol { font-weight: 700; }
+.filter--on { border-style: solid; color: var(--text); }
+.filter--added.filter--on { border-color: var(--green); background: var(--green-bg); }
+.filter--removed.filter--on { border-color: var(--red); background: var(--red-bg); }
+.filter--modified.filter--on { border-color: var(--yellow); background: var(--yellow-bg); }
+.filter--added .filter__symbol { color: var(--green); }
+.filter--removed .filter__symbol { color: var(--red); }
+.filter--modified .filter__symbol { color: var(--yellow); }
+.filter:not(.filter--on) .filter__symbol { color: var(--subtle); }
+.filter:not(.filter--on) .filter__name { text-decoration: line-through; }
+.filters__content { position: relative; font-size: 0.85rem; }
+.filters__content summary {
+  display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: 999px; color: var(--text); cursor: pointer; list-style: none;
+}
+.filters__content summary::-webkit-details-marker { display: none; }
+.filters__content summary::after { content: '▾'; margin-left: 6px; color: var(--subtle); }
+.filters__content[open] summary::after { content: '▴'; }
+.filters__menu { display: grid; gap: 4px; margin: 6px 0 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.filters__check { display: flex; align-items: center; gap: 8px; color: var(--text); cursor: pointer; }
+.filters__check input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); border-radius: 4px; }
+.filters__showing { margin: 8px 0 0; font-size: 0.8rem; color: var(--muted); }
+.filters__none { margin: 0; }
 /* Stage 8 Part D2: the progress line while the files are compared again. It sits above the Ignore row,
    outside the fieldset, so the Cancel button in it is never disabled with the switches. */
 .ignore__pending { margin: 0 6px 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
