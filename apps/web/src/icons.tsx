@@ -142,3 +142,13 @@ export const SourceIcon = () => (
 export const TableIcon = () => (
   <Icon size={18}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14h18M9 9v11" /></Icon>
 );
+
+/** Text View (Stage 8 Part F): lines of plain text. */
+export const TextIcon = () => (
+  <Icon size={18}><path d="M4 6h16M4 10h16M4 14h12M4 18h9" /></Icon>
+);
+
+/** The search box (Stage 8 Part F). */
+export const SearchIcon = () => (
+  <Icon size={16}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></Icon>
+);

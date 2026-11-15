@@ -90,3 +90,11 @@ test('the row of a repeated swap keeps its wording (Stage 8 Part E2, decision 17
   assert.equal(MESSAGES.swapWords(['Q4'], ['Q1']), '“Q4” → “Q1”');
   assert.equal(MESSAGES.swapWords(['end', 'of', 'Q4'], ['start']), '“end of Q4” → “start”');
 });
+
+test('Text View keeps its wording (Stage 8 Part F, decision 176)', () => {
+  assert.equal(MESSAGES.textViewRemoved('old line 12', 'The silver tower behind the square…'), '− removed (old line 12): The silver tower behind the square…');
+  assert.equal(MESSAGES.textViewRemoved('', 'A Word paragraph'), '− removed: A Word paragraph');
+  assert.equal(MESSAGES.textViewMovedTo('line 30', 'The patient orchard…'), 'moved to line 30: The patient orchard…');
+  assert.equal(MESSAGES.textViewMovedFrom('Line 12'), 'Moved from Line 12');
+  assert.equal(MESSAGES.textViewAbsent, 'This change is not in Text View.');
+});

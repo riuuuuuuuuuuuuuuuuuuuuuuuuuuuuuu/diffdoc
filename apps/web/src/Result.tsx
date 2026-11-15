@@ -12,7 +12,8 @@ import {
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
 import { canvasRatioMove } from './pictureGeometry.ts';
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, PagesIcon, RedlineIcon, ShieldIcon, SliderIcon, SourceIcon, TableIcon } from './icons.tsx';
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ColumnsIcon, FadeIcon, FileIcon, FlickerIcon, InfoIcon, OverlayIcon, PagesIcon, RedlineIcon, ShieldIcon, SliderIcon, SourceIcon, TableIcon, TextIcon } from './icons.tsx';
+import { TextView } from './TextView.tsx';
 import { PagePicker } from './PagePicker.tsx';
 import { cardPage, changesPerRow, firstChangedRow, isPageOnly, rowBoxes, rowOf, usePageDrawing } from './pdfPages.ts';
 import { SVG_AREA_ID, svgAreaBoxes, svgRowId, svgRowOf, useSvgPicture } from './svgViews.ts';
@@ -29,15 +30,15 @@ export type Shown = Extract<RunOutcome, { kind: 'result' }> & { readonly pending
 export interface PictureSources { readonly old: PictureSource; readonly new: PictureSource }
 
 /** `pages`: a PDF page's Side by Side picture view (Stage 6 Part F); `side` there is the text's Side by Side. */
-type Tab = 'redline' | 'raw' | 'pages' | 'source' | PictureMode;
+type Tab = 'redline' | 'text' | 'raw' | 'pages' | 'source' | PictureMode;
 type TabEntry = { id: Tab; name: string; icon: ReactNode };
 const SIDE_TAB: TabEntry = { id: 'side', name: 'Side by Side', icon: <ColumnsIcon /> };
 /**
- * A document: Side by Side, Redline and Raw Changes (VIEW-4, Stage 8 Part E3, SPEC decision 175). The text
- * tabs stay together; Text View (Part F) will go after Redline.
+ * A document: Side by Side, Redline, Text View (VIEW-3, Stage 8 Part F, SPEC decision 176) and Raw Changes
+ * (VIEW-4, Stage 8 Part E3, SPEC decision 175). The text tabs stay together.
  */
 const DOCUMENT_TABS: TabEntry[] = [SIDE_TAB, { id: 'redline', name: 'Redline', icon: <RedlineIcon /> },
-  { id: 'raw', name: 'Raw Changes', icon: <TableIcon /> }];
+  { id: 'text', name: 'Text View', icon: <TextIcon /> }, { id: 'raw', name: 'Raw Changes', icon: <TableIcon /> }];
 /** A picture (VIEW-5 to VIEW-9): no Redline, which is a one-column text view (VIEW-14). */
 const PICTURE_TABS: TabEntry[] = [SIDE_TAB, { id: 'overlay', name: 'Overlay', icon: <OverlayIcon /> },
   { id: 'slider', name: 'Slider', icon: <SliderIcon /> },
@@ -1071,7 +1072,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   };
 
   const pictureView = isPicture && pictures && (
-    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' || tab === 'raw' || tab === 'pages' || tab === 'source' ? 'side' : tab}
+    <PictureViewer old={pictures.old} current={pictures.new} boxes={pictureBoxes(changes)} selected={current} details={shown.fileDetails} mode={tab === 'redline' || tab === 'text' || tab === 'raw' || tab === 'pages' || tab === 'source' ? 'side' : tab}
       move={given.pictures?.toNew ?? canvasRatioMove(pictures.old.size, pictures.new.size)} />
   );
 
@@ -1235,6 +1236,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
                     : <p>{hiddenSomething ? MESSAGES.noChangesWithSwitches : verdict}</p>} />
               ) : pageView || svgSourceView || svgPictureView || (shown.view ? (tab === 'side'
                 ? <SideBySide rows={shown.view.rows} current={current} shown={shown} />
+                : tab === 'text' ? <TextView rows={shown.view.rows} current={current} />
                 : <Redline rows={shown.view.rows} current={current} changes={changes} />) : pictureView)}
             </div>
           </section>

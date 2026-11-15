@@ -57,9 +57,9 @@ const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent?.trim
 const picker = () => screen.getByRole('combobox', { name: /Page, 4 in all/ }) as HTMLSelectElement;
 
 describe('the tab row of a PDF result (VIEW-13, VIEW-14)', () => {
-  it('is one row: the three text views (Raw Changes since Stage 8 Part E3, decision 175), then the five page views', () => {
+  it('is one row: the four text views (Raw Changes since Stage 8 Part E3, decision 175; Text View since Part F, decision 176), then the five page views', () => {
     show();
-    expect(tabNames()).toEqual(['Side by Side', 'Redline', 'Raw Changes', 'Pages', 'Overlay', 'Slider', 'Fade', 'Flicker']);
+    expect(tabNames()).toEqual(['Side by Side', 'Redline', 'Text View', 'Raw Changes', 'Pages', 'Overlay', 'Slider', 'Fade', 'Flicker']);
     expect(screen.getByRole('tab', { name: 'Side by Side' }).getAttribute('aria-selected')).toBe('true');
   });
 
@@ -87,7 +87,7 @@ describe('the tab row of a PDF result (VIEW-13, VIEW-14)', () => {
   it('a PDF result without a page list (the engine gave none) keeps the text views only', () => {
     const { pdfPages: _, ...rest } = pdf();
     show(rest as Shown);
-    expect(tabNames()).toEqual(['Side by Side', 'Redline', 'Raw Changes']);
+    expect(tabNames()).toEqual(['Side by Side', 'Redline', 'Text View', 'Raw Changes']);
   });
 
   it('on a 390 px phone the seven tabs wrap four, then three, each at least 44 px tall (styles)', async () => {

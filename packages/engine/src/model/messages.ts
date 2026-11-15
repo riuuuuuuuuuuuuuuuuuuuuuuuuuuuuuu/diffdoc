@@ -192,6 +192,19 @@ export const MESSAGES = {
   swapWords: (removed: readonly string[], added: readonly string[]) =>
     `“${removed.join(' ')}” → “${added.join(' ')}”` as const,
   /**
+   * Stage 8 Part F (decision 176): Text View shows the new file's wording, so something only the
+   * old file has (a paragraph, a table, a table row, a header or footer) is one short struck line in
+   * its place, so its card can be jumped to, with the first words of the old wording (the owner's
+   * answer of 2026-11-15): "− removed (old line 12): The silver tower behind the square…". The old
+   * place of a moved one says where it went: "moved to line 30: The patient orchard…".
+   */
+  textViewRemoved: (where: string, preview: string) =>
+    `− removed${where ? ` (${where})` : ''}${preview ? `: ${preview}` : ''}` as string,
+  textViewMovedTo: (where: string, preview: string) => `moved to ${where}${preview ? `: ${preview}` : ''}` as string,
+  textViewMovedFrom: (where: string) => `Moved from ${where}` as const,
+  /** Stage 8 Part F (decision 176): the current change has no line in Text View (a picture, a document property). */
+  textViewAbsent: 'This change is not in Text View.' as const,
+  /**
    * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
    * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so
    * raising a limit changes the line with it (locked decision 5).

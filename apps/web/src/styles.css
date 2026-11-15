@@ -882,3 +882,26 @@ kbd {
 .raw__row--current td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
 .raw__none { color: var(--subtle); }
 .raw__empty { padding: 24px 12px; }
+
+/* Text View (VIEW-3, Stage 8 Part F, SPEC decision 176): one column of the new file's plain wording, in a
+   monospace face like a plain text file, with the line or page numbers in the gutter. The marks are Redline's. */
+.text-view { padding: 10px 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-size: 0.86rem; }
+.text-view__line { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: 8px; padding: 1px 4px 1px 0; border-radius: 4px; scroll-margin: 80px; }
+.text-view__gutter { color: var(--subtle); font-size: 0.75rem; text-align: right; padding-top: 0.15em; font-variant-numeric: tabular-nums; }
+.text-view__text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.text-view__line--table .text-view__text { color: var(--muted); font-weight: 600; }
+.text-view__gone { font-style: italic; }
+.text-view__sep { color: var(--subtle); }
+.tabs--document { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 480px) {
+  .text-view { font-size: 0.8rem; padding: 8px 6px; }
+  .text-view__line { grid-template-columns: 2.8em minmax(0, 1fr); gap: 4px; }
+  .tabs--document { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.text-view__absent { margin: 0 0 8px; padding: 6px 10px; border: 1px dashed var(--border); border-radius: 6px; color: var(--muted); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 0.85rem; }
+.text-view__line--band .para__tag { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+
+/* A PDF's tab row with Text View (decision 176): nine tabs, five to a row, three on a phone. */
+.tabs--pdf { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (min-width: 1440px) { .tabs--pdf { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .tabs--pdf { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

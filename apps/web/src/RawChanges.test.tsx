@@ -172,8 +172,8 @@ describe('Raw Changes (VIEW-4, Stage 8 Part E3, decision 175)', () => {
     // views; the full PDF row is checked in PdfPageViews.test.tsx.
     const pdf = await kept(...pair('pdf-33-repeated-swap', 'pdf'));
     render(<Result shown={pdf.shown} onBack={() => {}} />);
-    expect(Array.from(document.querySelectorAll('[role="tab"]')).map((t) => t.textContent?.trim()).slice(0, 3))
-      .toEqual(['Side by Side', 'Redline', 'Raw Changes']);
+    expect(Array.from(document.querySelectorAll('[role="tab"]')).map((t) => t.textContent?.trim()).slice(0, 4))
+      .toEqual(['Side by Side', 'Redline', 'Text View', 'Raw Changes']);
     fireEvent.click(tab('raw')!);
     expect(rawRows().map((r) => r.cells[2]!.textContent)).toEqual(['Page 1', 'Page 2', 'Page 3']);
     cleanup();

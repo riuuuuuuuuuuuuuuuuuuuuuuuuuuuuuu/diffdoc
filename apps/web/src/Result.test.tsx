@@ -111,7 +111,7 @@ describe('Word pictures (Stage 6 Part G, decision 149)', () => {
     for (const label of ['Image added', 'Image removed', 'Image changed']) expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Under "Site photos"').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Table 1, row 2').length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side', 'Redline', 'Raw Changes']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side', 'Redline', 'Text View', 'Raw Changes']);
   });
 
   it('draws each picture as a framed placeholder row: added highlighted, removed and the old side of a change struck through', () => {
@@ -223,7 +223,7 @@ describe('Word section layout (Stage 6 Part H, decision 150)', () => {
   it('a portrait to landscape card shows its label, Section 1 and the old to new values', () => {
     show(word(section('Portrait', 'Landscape')));
     expect(list().map(line)).toEqual([['Page layout changed', 'Section 1', 'Portrait → Landscape']]);
-    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side', 'Redline', 'Raw Changes']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side', 'Redline', 'Text View', 'Raw Changes']);
   });
 
   it('an A4 to US Letter card shows the paper names', () => {
@@ -697,9 +697,10 @@ describe('Redline is not offered for pictures (VIEW-14, Stage 5 Part F1)', () =>
     expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side', 'Overlay', 'Slider', 'Fade', 'Flicker']);
     expect(screen.queryByRole('tab', { name: 'Redline' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Raw Changes' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Text View' })).toBeNull();
     pictures.unmount();
     render(<Result shown={await txt()} onBack={() => {}} />);
-    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side', 'Redline', 'Raw Changes']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Side by Side', 'Redline', 'Text View', 'Raw Changes']);
   });
 
   it('also without the pictures made yet', () => {
