@@ -424,3 +424,21 @@ scroll. Screenshots go to `--out`.
 
     npm run build
     node tools/browser-checks/text-view-search.mjs --out review-shots/s8f
+
+## The walk
+
+`walk.mjs` (Stage 8 Part G, plan decision 10, SPEC decision 178) serves the built site with `vite preview` (the
+policy header on), with the motion reduced, on a desktop (1400 px) and a phone (390 px). It walks text-07's 100
+changes with N and back with P in Side by Side, Redline, Text View and Raw Changes: at every step "Change N of 100"
+counts one on and the current change is marked and on screen. Then the same with a filter on (Modified off, 40
+changes) and with a switch on (Ignore spacing). Then one pair of each format end to end in every tab it has: PDF
+(pdf-33, the page views show the change's page), Word (docx-20), TXT (text-08), MD (md-01), SVG (svg-08, a step
+from a picture view opens Source), PNG (img-02), JPG (img-29), WEBP (img-09) and a scanned PDF (pdf-29, read in
+the browser). Last, the Stage 8 "done when": text-10, text-12 and text-13 with their switch keep exactly the answer
+key's changes and the hidden line names the switch, and img-35 finds its edit at the default and only the slider at
+Low hides it, with the hidden line. Each run also checks the CSP header, policy violations, console and page
+errors, requests outside the origin and sideways page scroll. `--only <pair prefix>` runs one part. About 3
+minutes.
+
+    npm run build
+    node tools/browser-checks/walk.mjs --out review-shots/s8g
