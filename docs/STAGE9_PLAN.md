@@ -401,10 +401,20 @@ The owner answered the questions on 2026-11-15; the answers are as written here.
     pages; the other N are listed without a picture." (N is the real count.) **Part E2's PDF report
     thumbnails follow the same rule, unless its own measurements show it needs less.**
 16. **The owner's acceptances of 2026-11-16.** (a) **The ten golden JSON files** in
-    `apps/web/src/export/golden/` are **accepted**, and are now protected like an `expected.json`
-    (decision 11 (a)): they are never rewritten to make a test pass without the owner's explicit
-    approval. (b) **The decisions taken without the owner in Parts B and C** (the ones listed in
-    `review-shots/s9-overnight.md`) are **accepted as written**.
+   `apps/web/src/export/golden/` are **accepted**, and are now protected like an `expected.json`
+   (decision 11 (a)): they are never rewritten to make a test pass without the owner's explicit
+   approval. (b) **The decisions taken without the owner in Parts B and C** (the ones listed in
+   `review-shots/s9-overnight.md`) are **accepted as written**.
+17. **The owner's answer for Part E1, the font (2026-11-16).** The font of the PDF report is
+   **Noto Sans Regular**: one TTF file (the static TrueType instance of NotoSans v2.015, 431,364
+   bytes; Latin, Greek and Cyrillic), from the **official Noto fonts release on GitHub** (the
+   notofonts organisation, `notofonts/latin-greek-cyrillic`, the `NotoSans-v2.015` release), under
+   the **SIL Open Font License**. It is fetched by `scripts/fetch-pdf-font.mjs`, which checks the
+   SHA-256 of the release and of both files it takes out of it; it is **not in the repository**;
+   the site serves it from **our own origin** (`/fonts/NotoSans-Regular.ttf`), and its **OFL
+   licence is served in full next to it** (`/fonts/OFL-NotoSans.txt`), as the OCR model's licence
+   is. Text in a script the font lacks (Chinese, Japanese, Arabic, Hindi) is drawn by the browser
+   into a small picture and put in the PDF, so it stays readable (decision 7 (c)).
 
 ---
 
@@ -442,6 +452,8 @@ All four were answered by the owner on 2026-11-15: decision 14 in section 6.
   export holds.
 - **Part E1, the font files.** Which Noto Sans files exactly (the weights, the scripts), and whether
   they live in the repository or are fetched with a SHA-256 check as the OCR model is.
+  **Answered on 2026-11-16: decision 17** (Noto Sans Regular, one TTF, fetched with a SHA-256
+  check, not in the repository, served by our own site with its OFL licence beside it).
 - **Part E2, "totals by category".** EXP-4 asks for the totals by category: by change type only (the
   summary line), or by change type and by content type (recommended: both, as the summary and the
   Content menu show them).
