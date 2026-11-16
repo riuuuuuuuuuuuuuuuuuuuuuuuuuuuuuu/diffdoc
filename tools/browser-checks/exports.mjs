@@ -22,9 +22,10 @@
 //   npm run build && node tools/browser-checks/exports.mjs --out review-shots/s9b
 // Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md).
 // Exits 1 when a check fails.
+import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { preview } from 'vite';
 // The geometry of the PNG export (apps/web/src/export/pngLayout.ts): where the pictures are drawn
@@ -50,13 +51,32 @@ const port = await freePort();
 const server = await preview({ root: WEB, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: { outDir: dist }, preview: { host: '127.0.0.1', port, strictPort: true, open: false } });
 const origin = `http://127.0.0.1:${port}`;
 
+// The PDF report is read back with pdf.js (the engine's own PDF library), served by a second
+// server of the check's own: the site itself is never asked for anything but its own files.
+const pdfjsDir = fileURLToPath(new URL('../../node_modules/pdfjs-dist/legacy/build/', import.meta.url));
+const pdfTypes = { '.mjs': 'text/javascript', '.map': 'application/json', '.html': 'text/html' };
+const pdfPort = await freePort();
+const pdfServer = createServer((req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (path === '/' || path === '/index.html') {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end('<!doctype html><title>pdf</title><script type="module">import * as pdfjs from "/pdf.mjs"; window.pdfjs = pdfjs;</script>');
+    return;
+  }
+  const file = join(pdfjsDir, path.replace(/^\//, ''));
+  if (!existsSync(file)) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': pdfTypes[extname(file)] ?? 'application/octet-stream' });
+  res.end(readFileSync(file));
+}).listen(pdfPort, '127.0.0.1');
+const pdfOrigin = `http://127.0.0.1:${pdfPort}`;
+
 let failed = false, count = 0;
 const check = (ok, line) => { count++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); if (!ok) failed = true; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const withoutDate = ({ date: _date, ...rest }) => rest;
 
-/** The exports the menu lists: the ones built so far (Part B: JSON; Part C: HTML; Part D: PNG). */
-const BUILT = ['JSON', 'HTML', 'PNG'];
+/** The exports the menu lists: the ones built so far (Part B: JSON; Part C: HTML; Part D: PNG; Part E2a: the PDF report). */
+const BUILT = ['JSON', 'HTML', 'PNG', 'PDF report'];
 /** The policy inside every HTML export (export/html.ts, plan decision 5); the report is also served under it. */
 const HTML_POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
 
@@ -448,8 +468,112 @@ async function pngChecks(page, label, mode, pair) {
   return facts;
 }
 
+/**
+ * The rows of the screen's list, in order: a group's row, then the cards of the group. Each row is
+ * the card's symbol, its label and its location, the three things the report writes for every
+ * change.
+ */
+const screenRows = (page) => page.evaluate(() => {
+  const norm = (t) => (t ?? '').replace(/\s+/g, ' ').trim();
+  const out = [];
+  for (const li of document.querySelectorAll('.changes__list > li')) {
+    const head = li.querySelector('.change-group__head');
+    if (head) out.push({ group: true, symbol: norm(head.querySelector('.symbol')?.textContent), label: norm(head.querySelector('.change__label')?.textContent), where: norm(head.querySelector('.change__where')?.textContent) });
+    for (const card of li.querySelectorAll('[data-change]')) out.push({ group: false, symbol: norm(card.querySelector('.symbol')?.textContent), label: norm(card.querySelector('.change__label')?.textContent), where: norm(card.querySelector('.change__where')?.textContent) });
+  }
+  return out;
+});
+
+/**
+ * The PDF report (Stage 9 Part E2a, plan decisions 1, 7 and 8): the file the browser saves is read
+ * back with pdf.js, and
+ * - its text says, in order, what the screen's list says;
+ * - its summary page holds the summary on screen;
+ * - its link to the first change points at that change's entry.
+ *
+ * pdf.js is served by a server of the check's own: the site itself is never asked for anything but
+ * its own files.
+ */
+async function pdfChecks(readerPage, page, label, mode, pair) {
+  await openMenu(page, mode.keyboard);
+  const file = await choose(page, 'pdf', mode.keyboard, 180_000);
+  check(/^diffdoc-.+-\d{4}-\d{2}-\d{2}\.pdf$/.test(file.name), `${label}: the PDF file is named ${file.name}`);
+  const bytes = readFileSync(file.path);
+  check(bytes.length > 1000, `${label}: the PDF report is ${bytes.length.toLocaleString('en')} bytes`);
+  const read = await readerPage.evaluate(async (data) => {
+    const pdfjs = window.pdfjs;
+    pdfjs.GlobalWorkerOptions.workerSrc = `${location.origin}/pdf.worker.mjs`;
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const pdf = await pdfjs.getDocument({ data: bytes }).promise;
+    const pages = [];
+    for (let number = 1; number <= pdf.numPages; number++) {
+      const page = await pdf.getPage(number);
+      const content = await page.getTextContent();
+      const annotations = await page.getAnnotations();
+      const links = [];
+      for (const annotation of annotations) {
+        if (annotation.subtype !== 'Link') continue;
+        let dest = -1;
+        try { if (annotation.dest && annotation.dest[0]) dest = await pdf.getPageIndex(annotation.dest[0]); } catch (e) { dest = -1; }
+        links.push({ dest, rect: annotation.rect });
+      }
+      pages.push({ text: content.items.map((item) => item.str).join(' '), links });
+    }
+    return { pages, numPages: pdf.numPages };
+  }, bytes.toString('base64'));
+  const norm = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
+  // The arrows ("→", "↵") are not in the report's font: they are pictures in the PDF (decision 7
+  // (c)), so they are not in the text pdf.js reads back. They are dropped from both sides.
+  const plain = (text) => norm(norm(text).replace(/[→↵]/g, ''));
+  const whole = plain(read.pages.map((p) => p.text).join(' '));
+  // The screen's list, row by row, and the report's text: the same rows, in the same order.
+  const rows = await screenRows(page);
+  let at = 0;
+  let missing = null;
+  for (const row of rows) {
+    const label = plain(row.label);
+    const where = plain(row.where);
+    const labelAt = whole.indexOf(label, at);
+    if (labelAt < 0) { missing = `the label "${row.label}"`; break; }
+    const whereAt = label ? whole.indexOf(where, labelAt + label.length) : labelAt;
+    if (whereAt < 0) { missing = `the location "${row.where}" of "${row.label}"`; break; }
+    at = whereAt + where.length;
+  }
+  check(missing === null, `${label}: the report says, in order, what the screen's list says (${rows.length} rows)${missing ? `: ${missing} is missing` : ''}`);
+  // The summary page: the summary on screen.
+  const summary = await summaryText(page);
+  check(summary === null || whole.includes(plain(summary)), `${label}: the report's summary is "${summary}"`);
+  // The markers of the screen's cards ("Read from a scan", "Unsure") and a group's swap: the report
+  // writes them too.
+  const markers = await page.evaluate(() => Array.from(document.querySelectorAll('.changes__list .marker')).map((m) => m.textContent));
+  const missingMarker = markers.find((marker) => !whole.includes(plain(marker)));
+  check(markers.length === 0 || missingMarker === undefined,
+    `${label}: the report holds the markers of the cards (${JSON.stringify([...new Set(markers)])})${missingMarker ? `: "${missingMarker}" is missing` : ''}`);
+  const swap = await page.evaluate(() => Array.from(document.querySelectorAll('.changes__list .change-group__swap')).map((m) => m.textContent));
+  const missingSwap = swap.find((text) => !whole.includes(plain(text)));
+  check(swap.length === 0 || missingSwap === undefined,
+    `${label}: the report holds the swap of the group${swap.length ? ` (${JSON.stringify(swap)})` : ''}${missingSwap ? `: "${missingSwap}" is missing` : ''}`);
+  // The link to the first change: it points at the page the first change's entry is on. The entry
+  // is the change's number, its symbol and its label ("1. − Paragraph removed"). A group's row is
+  // not a change: the link points at the first card of the group.
+  const cards = rows.filter((row) => !row.group);
+  const first = cards[0];
+  const entry = first ? plain(`${cards.indexOf(first) + 1}. ${first.symbol} ${first.label}`) : '';
+  const pageOfFirst = entry ? read.pages.findIndex((p) => plain(p.text).includes(entry)) : -1;
+  const link = read.pages[0]?.links[0];
+  check(!!link && link.dest === pageOfFirst,
+    `${label}: the summary page's link points at the first change (page ${(link?.dest ?? -1) + 1} of ${read.numPages}; the first change is on page ${pageOfFirst + 1})`);
+  await page.screenshot({ path: join(out, `${pair}-pdf-menu-${mode.name}.png`) });
+  return read;
+}
+
 const browser = await chromium.launch();
 try {
+  // The reader that reads the PDF reports back with pdf.js.
+  const readerContext = await browser.newContext();
+  const readerPage = await readerContext.newPage();
+  await readerPage.goto(pdfOrigin + '/');
+  await readerPage.waitForFunction(() => window.pdfjs !== undefined);
   for (const mode of MODES) {
     for (const pair of PAIRS) {
       const label = `${mode.name}, ${pair.label}`;
@@ -457,6 +581,9 @@ try {
       const json = await jsonChecks(run.page, label, mode, pair, pair.golden);
       await htmlChecks(browser, run.page, label, mode, json, pair.dir, pair.html ?? {});
       await pngChecks(run.page, label, mode, pair);
+      // The PDF report (Part E2a): the desktop only, so the check does not make four reports of
+      // every pair; the text of the report is the same in every colour and on every screen.
+      if (mode.name === 'desktop') await pdfChecks(readerPage, run.page, label, mode, pair.dir);
       check(same(json.leftOut, { everythingIncluded: true, lines: ['Every change is included.'] }), `${label}: the "Left out" block says ${JSON.stringify(json.leftOut.lines)}`);
       await end(run, label);
     }
@@ -490,6 +617,7 @@ try {
       await run.page.locator('.filters__types .filter--modified').click();
       let json = await jsonChecks(run.page, label, mode, pair, 'text-07-modified-off');
       await htmlChecks(browser, run.page, label, mode, json, 'text-07-modified-off');
+      if (mode.name === 'desktop') await pdfChecks(readerPage, run.page, label, mode, 'text-07-modified-off');
       check(same(json.leftOut.lines, ['Modified changes are left out by a filter.']) && json.shown.line === 'Showing 40 of 100 changes',
         `${label}: "Left out" says ${JSON.stringify(json.leftOut.lines)}, "${json.shown.line}"`);
       await end(run, label);
@@ -499,6 +627,7 @@ try {
       await run.page.evaluate(() => document.activeElement?.blur?.());
       json = await jsonChecks(run.page, label2, mode, pair, 'text-07-search');
       await htmlChecks(browser, run.page, label2, mode, json, 'text-07-search');
+      if (mode.name === 'desktop') await pdfChecks(readerPage, run.page, label2, mode, 'text-07-search');
       check(same(json.leftOut.lines, ['Only the changes that match the search “tower” are included.']), `${label2}: "Left out" says ${JSON.stringify(json.leftOut.lines)}`);
       await end(run, label2);
     }
@@ -556,6 +685,7 @@ try {
 } finally {
   await browser.close();
   await server.close();
+  await new Promise((r) => pdfServer.close(r));
 }
 console.log(`\n${count} checks, ${failed ? 'some FAILED' : 'all passed'}.`);
 if (!failed) console.log('Every export matches the screen, on every screen and in both colours.');
