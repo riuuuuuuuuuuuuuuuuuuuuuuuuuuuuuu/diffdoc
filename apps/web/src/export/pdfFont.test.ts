@@ -56,6 +56,18 @@ describe("the PDF report's font", () => {
     ]);
   });
 
+  it.skipIf(!fetched)('keeps the full stop of a right-to-left sentence with the sentence', () => {
+    // The full stop is drawn with the Arabic words, so it stands at the end of the sentence and not
+    // at the end of the line (the owner's fix of 2026-11-16).
+    const runs = textRuns('Arabic: الكسول.', cmap);
+    expect(runs.map((run) => [run.text, run.picture])).toEqual([
+      ['Arabic: ', false],
+      ['الكسول.', true],
+    ]);
+    // A Latin sentence keeps its full stop as real text.
+    expect(textRuns('The dog.', cmap).map((run) => [run.text, run.picture])).toEqual([['The dog.', false]]);
+  });
+
   it('keeps every character of the line, whichever run it is in', () => {
     const text = 'Latin Ω and 中文';
     expect(textRuns(text, cmap).map((run) => run.text).join('')).toBe(text);

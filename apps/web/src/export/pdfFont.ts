@@ -112,6 +112,14 @@ export function canDrawAsText(codePoint: number, cmap: ReadonlySet<number>): boo
   return SIMPLE_SCRIPT_RANGES.some(([from, to]) => codePoint >= from && codePoint <= to);
 }
 
+/**
+ * Whether a character carries a direction of its own: a letter, a digit or a mark. Everything else
+ * (a full stop, a comma, a bracket, a space) is neutral: it takes the direction of the run it is in.
+ */
+export function isStrong(character: string): boolean {
+  return /[\p{L}\p{N}\p{M}]/u.test(character);
+}
+
 /** One run of a line: the text the font holds, and the text it does not. */
 export interface TextRun {
   readonly text: string;
@@ -119,26 +127,38 @@ export interface TextRun {
   readonly picture: boolean;
 }
 
-/** The runs of a line of text: the text the font holds, and the text it does not. */
+/**
+ * The runs of a line of text: the text the font holds, and the text it does not.
+ *
+ * A character that carries no direction of its own (a full stop, a comma, a bracket, a space) stays
+ * in the run it follows: the full stop of an Arabic sentence is drawn with the sentence, so it is
+ * at the end of it and not at the end of the line (the owner's fix of 2026-11-16).
+ */
 export function textRuns(text: string, cmap: ReadonlySet<number>): TextRun[] {
   const out: TextRun[] = [];
   let current = '';
   let picture: boolean | undefined;
+  const flush = () => {
+    if (current) out.push({ text: current, picture: picture ?? false });
+    current = '';
+  };
   for (const character of text) {
     const codePoint = character.codePointAt(0)!;
-    // A space belongs to the run it is in: the space between two words of a script the font
-    // does not hold is drawn with them, so the words keep their distance.
-    const space = character === ' ' || character === '\t';
-    const isPicture = space ? (picture ?? false) : !canDrawAsText(codePoint, cmap);
-    if (picture === undefined) picture = isPicture;
-    if (isPicture !== picture) {
-      out.push({ text: current, picture });
-      current = '';
-      picture = isPicture;
+    if (isStrong(character)) {
+      const isPicture = !canDrawAsText(codePoint, cmap);
+      if (picture === undefined) picture = isPicture;
+      else if (isPicture !== picture) {
+        flush();
+        picture = isPicture;
+      }
+    } else if (picture === undefined) {
+      // A neutral character before any strong one: it takes the kind of the run that follows, or
+      // its own when the font cannot draw it (the arrows of the Text View, for instance).
+      picture = !canDrawAsText(codePoint, cmap);
     }
     current += character;
   }
-  if (current) out.push({ text: current, picture: picture ?? false });
+  flush();
   return out;
 }
 
