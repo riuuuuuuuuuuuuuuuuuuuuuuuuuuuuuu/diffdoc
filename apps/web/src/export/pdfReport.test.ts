@@ -144,8 +144,9 @@ describe('the plan of the PDF report (Stage 9 Part E2a, decisions 1, 7 and 8)', 
     const group = report.entries.find((entry) => entry.kind === 'group');
     expect(group?.kind).toBe('group');
     expect(group && 'label' in group ? group.label : '').toContain('Text changed');
-    // The swap in words, as the screen writes it.
-    expect(group && 'swap' in group ? group.swap : '').toBe('“Q4” → “Q1”');
+    // The swap in words, as the screen writes it, with the arrow as the word "to" (the report's
+    // font has no glyph for the arrow).
+    expect(group && 'swap' in group ? group.swap : '').toBe('“Q4” to “Q1”');
     // The row's words: the cells joined the Text View's way.
     const row = report.entries.find((entry) => entry.kind === 'change' && entry.change.label === 'Table row changed');
     const words = row?.kind === 'change' ? row.change.words ?? [] : [];
@@ -164,6 +165,25 @@ describe('the plan of the PDF report (Stage 9 Part E2a, decisions 1, 7 and 8)', 
     // The text once: no arrow, and the text is not written twice.
     expect(text).not.toContain('→');
     expect(change?.kind === 'change' ? change.change.muted ?? [] : []).toEqual([]);
+    // The location line writes the arrow as the word "to": the report's font has no glyph for it,
+    // and a word is real text (the owner's fix of 2026-11-16, the second round).
+    expect(change?.kind === 'change' ? change.change.where : '').toMatch(/^Line \d+ to Line \d+$/);
+  });
+
+  it('text-01: a card with marked words says what changed once, and a card without them says the old and the new value', async () => {
+    // A Text changed card: its marked words are the report's account of the change, so the old and
+    // the new value are not written again (the owner's fix of 2026-11-16, the second round).
+    const text01 = await reportFor({ ...CASES[0]!, name: 'text-01', dir: 'text-01-words-edited', ext: ['txt', 'txt'] });
+    const marked = text01.report.entries.find((entry) => entry.kind === 'change' && entry.change.words?.length);
+    expect(marked?.kind).toBe('change');
+    expect(marked?.kind === 'change' ? marked.change.muted ?? [] : []).toEqual([]);
+    // A card with no marked words (a formatting change): the report says the old and the new value.
+    const property = await reportFor({ ...CASES[0]!, name: 'md-03', dir: 'md-03-bold-added', ext: ['md', 'md'], switches: RICH });
+    const quiet = property.report.entries.find((entry) => entry.kind === 'change');
+    expect(quiet?.kind).toBe('change');
+    expect(quiet?.kind === 'change' ? quiet.change.words ?? [] : []).toEqual([]);
+    expect(quiet?.kind === 'change' ? quiet.change.muted ?? [] : []).toHaveLength(1);
+    expect(quiet?.kind === 'change' ? (quiet.change.muted ?? [])[0] : '').toContain('→');
   });
 
   it('img-34: the area cards have their crops (the picture of the change, decision 8)', async () => {

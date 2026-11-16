@@ -522,17 +522,18 @@ async function pdfChecks(readerPage, page, label, mode, pair) {
     return { pages, numPages: pdf.numPages };
   }, bytes.toString('base64'));
   const norm = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
-  // The arrows ("→", "↵") are not in the report's font: they are pictures in the PDF (decision 7
-  // (c)), so they are not in the text pdf.js reads back. They are dropped from both sides.
-  const plain = (text) => norm(norm(text).replace(/[→↵]/g, ''));
-  const whole = plain(read.pages.map((p) => p.text).join(' '));
+  // The report writes the arrow of the screen's own wording as the word "to" (the report's font
+  // has no glyph for the arrow), so the screen's arrow is written as the word here too: nothing is
+  // dropped from the comparison.
+  const asReport = (text) => norm(norm(text).replace(/\s*→\s*/g, ' to '));
+  const whole = norm(read.pages.map((p) => p.text).join(' '));
   // The screen's list, row by row, and the report's text: the same rows, in the same order.
   const rows = await screenRows(page);
   let at = 0;
   let missing = null;
   for (const row of rows) {
-    const label = plain(row.label);
-    const where = plain(row.where);
+    const label = asReport(row.label);
+    const where = asReport(row.where);
     const labelAt = whole.indexOf(label, at);
     if (labelAt < 0) { missing = `the label "${row.label}"`; break; }
     const whereAt = label ? whole.indexOf(where, labelAt + label.length) : labelAt;
@@ -540,17 +541,23 @@ async function pdfChecks(readerPage, page, label, mode, pair) {
     at = whereAt + where.length;
   }
   check(missing === null, `${label}: the report says, in order, what the screen's list says (${rows.length} rows)${missing ? `: ${missing} is missing` : ''}`);
+  // The moved cards: the report's line shows both places and the word that joins them.
+  const moved = rows.filter((row) => row.where.includes('→'));
+  const missingMoved = moved.find((row) => !whole.includes(asReport(row.where)));
+  check(moved.length === 0 || missingMoved === undefined,
+    `${label}: every moved card shows both places and the word "to" (${moved.length} moved cards)${missingMoved ? `: "${missingMoved.where}" is missing` : ''}`);
+  for (const row of moved) console.log(`     moved: ${asReport(row.where)}`);
   // The summary page: the summary on screen.
   const summary = await summaryText(page);
-  check(summary === null || whole.includes(plain(summary)), `${label}: the report's summary is "${summary}"`);
+  check(summary === null || whole.includes(asReport(summary)), `${label}: the report's summary is "${summary}"`);
   // The markers of the screen's cards ("Read from a scan", "Unsure") and a group's swap: the report
   // writes them too.
   const markers = await page.evaluate(() => Array.from(document.querySelectorAll('.changes__list .marker')).map((m) => m.textContent));
-  const missingMarker = markers.find((marker) => !whole.includes(plain(marker)));
+  const missingMarker = markers.find((marker) => !whole.includes(asReport(marker)));
   check(markers.length === 0 || missingMarker === undefined,
     `${label}: the report holds the markers of the cards (${JSON.stringify([...new Set(markers)])})${missingMarker ? `: "${missingMarker}" is missing` : ''}`);
   const swap = await page.evaluate(() => Array.from(document.querySelectorAll('.changes__list .change-group__swap')).map((m) => m.textContent));
-  const missingSwap = swap.find((text) => !whole.includes(plain(text)));
+  const missingSwap = swap.find((text) => !whole.includes(asReport(text)));
   check(swap.length === 0 || missingSwap === undefined,
     `${label}: the report holds the swap of the group${swap.length ? ` (${JSON.stringify(swap)})` : ''}${missingSwap ? `: "${missingSwap}" is missing` : ''}`);
   // The link to the first change: it points at the page the first change's entry is on. The entry
@@ -558,8 +565,8 @@ async function pdfChecks(readerPage, page, label, mode, pair) {
   // not a change: the link points at the first card of the group.
   const cards = rows.filter((row) => !row.group);
   const first = cards[0];
-  const entry = first ? plain(`${cards.indexOf(first) + 1}. ${first.symbol} ${first.label}`) : '';
-  const pageOfFirst = entry ? read.pages.findIndex((p) => plain(p.text).includes(entry)) : -1;
+  const entry = first ? asReport(`${cards.indexOf(first) + 1}. ${first.symbol} ${first.label}`) : '';
+  const pageOfFirst = entry ? read.pages.findIndex((p) => asReport(p.text).includes(entry)) : -1;
   const link = read.pages[0]?.links[0];
   check(!!link && link.dest === pageOfFirst,
     `${label}: the summary page's link points at the first change (page ${(link?.dest ?? -1) + 1} of ${read.numPages}; the first change is on page ${pageOfFirst + 1})`);

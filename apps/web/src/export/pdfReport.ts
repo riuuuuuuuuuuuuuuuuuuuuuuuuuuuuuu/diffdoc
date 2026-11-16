@@ -119,6 +119,17 @@ function pictureKindOf(format: string, label: string): PdfPictureKind | undefine
   return undefined;
 }
 
+/**
+ * The arrow of the screen's own wording ("Line 265 → Line 23", "“Q4” → “Q1”"), as the report
+ * writes it: **the word "to"**. The report's font has no glyph for the arrow (the known limit of
+ * decision 7 (c)), and a word is real text: it can be selected, searched and read aloud, and the
+ * browser check can prove that a moved card's line shows both places and the word that joins them.
+ * The report's own line of old and new values keeps the arrow, which is drawn as a picture.
+ */
+export function withWordArrow(text: string): string {
+  return text.replace(/\s*→\s*/g, ' to ');
+}
+
 /** The changed properties of an SVG element card, as lines of words ("fill: red → blue"). */
 function elementProperties(card: ChangeCard | undefined): string[] | undefined {
   if (!card || card.label !== 'Element changed') return undefined;
@@ -149,12 +160,18 @@ function wordsOf(change: ExportChange, words: readonly WordPart[] | undefined): 
   return undefined;
 }
 
-/** The quiet lines of a change: the old and the new value, or an element's changed properties. */
-function mutedOf(change: ExportChange, card: ChangeCard | undefined): string[] | undefined {
+/**
+ * The quiet lines of a change: the old and the new value, or an element's changed properties.
+ *
+ * The old and the new value are written **only for a card that has no marked words** (a metadata
+ * or a property change, a formatting change): a card whose words are marked already says what
+ * changed, and writing the two values again would say it twice (the owner's fix of 2026-11-16).
+ */
+function mutedOf(change: ExportChange, card: ChangeCard | undefined, marked: boolean): string[] | undefined {
   const properties = elementProperties(card);
   if (properties?.length) return properties;
-  // A card with two values says what they were ("120 px up → 90 px up"); a move says its text once.
-  if (change.oldValue !== undefined && change.newValue !== undefined && change.oldLocation === undefined) {
+  // A card with two values and no marked words says what they were ("120 px up → 90 px up").
+  if (!marked && change.oldValue !== undefined && change.newValue !== undefined && change.oldLocation === undefined) {
     return [`${change.oldValue} → ${change.newValue}`];
   }
   return undefined;
@@ -196,13 +213,14 @@ export function buildReport(data: PdfReportInput): PdfReport {
     const card = input.result.changes[input.order[number - 1]!];
     const picture = pictureKindOf(model.files.old.format, change.label);
     const words = wordsOf(change, data.words?.get(number));
-    const muted = mutedOf(change, card);
+    const muted = mutedOf(change, card, words !== undefined);
     return {
       number: change.number,
       symbol: change.symbol,
       type: change.type,
       label: change.label,
-      where: change.where,
+      // The location line writes the arrow as the word "to" (see withWordArrow).
+      where: withWordArrow(change.where),
       markers: change.markers,
       ...(change.unsure ? { unsure: change.unsure } : {}),
       ...(change.detailLine ? { detail: change.detailLine } : {}),
@@ -222,13 +240,13 @@ export function buildReport(data: PdfReportInput): PdfReport {
       entries.push({ kind: 'change', change: changeAt(change.number) });
       continue;
     }
-    entries.push({ kind: 'group', label: group.label, where: change.where, ...(group.swap ? { swap: group.swap } : {}) });
+    entries.push({ kind: 'group', label: group.label, where: withWordArrow(change.where), ...(group.swap ? { swap: withWordArrow(group.swap) } : {}) });
     for (const member of group.members) entries.push({ kind: 'change', change: changeAt(member) });
     k += group.members.length - 1;
   }
   const first = model.changes[0];
   if (first) {
-    summary.push({ kind: 'link', text: MESSAGES.pdfFirstChange(`${first.symbol} ${first.label} — ${first.where}`), change: first.number });
+    summary.push({ kind: 'link', text: MESSAGES.pdfFirstChange(`${first.symbol} ${first.label} — ${withWordArrow(first.where)}`), change: first.number });
   }
   return { summary, entries, ...(data.drawings ? { drawings: data.drawings } : {}) };
 }

@@ -68,6 +68,24 @@ describe("the PDF report's font", () => {
     expect(textRuns('The dog.', cmap).map((run) => [run.text, run.picture])).toEqual([['The dog.', false]]);
   });
 
+  it.skipIf(!fetched)('writes the sign of a change as real text', () => {
+    // The change's symbol ("~", "+", "−") is a sign and not a letter: it is real text, so the line
+    // reads as the screen writes it.
+    expect(textRuns('~  Text changed', cmap).map((run) => [run.text, run.picture])).toEqual([['~  Text changed', false]]);
+  });
+
+  it.skipIf(!fetched)('draws the arrow as a picture of its own, so it is visible', () => {
+    // The font has no glyph for the arrow: it cannot join a text run (the run would come out with a
+    // hole in it), so it is drawn as a picture, the way the E1 sample drew it (the owner's fix of
+    // 2026-11-16, the second round).
+    const runs = textRuns('Line 265 → Line 23', cmap);
+    expect(runs.map((run) => [run.text, run.picture])).toEqual([
+      ['Line 265 ', false],
+      ['→ ', true],
+      ['Line 23', false],
+    ]);
+  });
+
   it('keeps every character of the line, whichever run it is in', () => {
     const text = 'Latin Ω and 中文';
     expect(textRuns(text, cmap).map((run) => run.text).join('')).toBe(text);

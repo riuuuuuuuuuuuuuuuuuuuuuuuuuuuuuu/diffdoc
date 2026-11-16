@@ -133,6 +133,11 @@ export interface TextRun {
  * A character that carries no direction of its own (a full stop, a comma, a bracket, a space) stays
  * in the run it follows: the full stop of an Arabic sentence is drawn with the sentence, so it is
  * at the end of it and not at the end of the line (the owner's fix of 2026-11-16).
+ *
+ * A character the font **cannot** draw (the arrows, "→" and "↵") cannot join a text run: the font
+ * has no glyph for it and the run would come out with a hole in it. It is drawn as a picture of its
+ * own, the way the E1 sample drew it, so it is visible (the owner's fix of 2026-11-16, the second
+ * round: the arrows were missing from the report).
  */
 export function textRuns(text: string, cmap: ReadonlySet<number>): TextRun[] {
   const out: TextRun[] = [];
@@ -151,10 +156,18 @@ export function textRuns(text: string, cmap: ReadonlySet<number>): TextRun[] {
         flush();
         picture = isPicture;
       }
-    } else if (picture === undefined) {
-      // A neutral character before any strong one: it takes the kind of the run that follows, or
-      // its own when the font cannot draw it (the arrows of the Text View, for instance).
-      picture = !canDrawAsText(codePoint, cmap);
+    } else {
+      const drawable = canDrawAsText(codePoint, cmap);
+      if (!drawable && picture === false) {
+        // The font cannot draw it and the run is text: the run would have a hole in it. The
+        // character starts a picture of its own, so it is visible.
+        flush();
+        picture = true;
+      } else if (picture === undefined) {
+        // A neutral character before any strong one: it takes the kind of the run that follows, or
+        // its own when the font cannot draw it (the arrows of the Text View, for instance).
+        picture = !drawable;
+      }
     }
     current += character;
   }
