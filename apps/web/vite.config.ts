@@ -108,9 +108,60 @@ function tesseractFiles(): Plugin {
   };
 }
 
+// The font of the PDF report (Stage 9 Part E1, plan decision 7 and the owner's answer of
+// 2026-11-16): Noto Sans Regular, one TTF file, fetched by scripts/fetch-pdf-font.mjs (SHA-256
+// checked) into answer-key/.cache/pdf-font/. The site serves it from our own origin at /fonts/,
+// with the SIL Open Font License in full next to it, as the OCR model's licence is served.
+//
+// The font is not in the repository: without it the build says so and leaves it out;
+// scripts/fetch-pdf-font.mjs fetches it first.
+const PDF_FONT_DIR = fileURLToPath(new URL('../../answer-key/.cache/pdf-font/', import.meta.url));
+const PDF_FONT_FILES: ReadonlyMap<string, string> = new Map([
+  // The font itself, and the licence that comes with it (the OFL, in full).
+  ['NotoSans-Regular.ttf', 'NotoSans-Regular.ttf'],
+  ['OFL-NotoSans.txt', 'OFL.txt'],
+]);
+
+function pdfFontFiles(): Plugin {
+  return {
+    name: 'diffdoc-pdf-font-files',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const path = /^\/fonts\/([^?#]+)/.exec(request.url ?? '')?.[1];
+        const file = path && PDF_FONT_FILES.get(path);
+        if (!file) return next();
+        const type = file.endsWith('.ttf') ? 'font/ttf' : 'text/plain; charset=utf-8';
+        response.setHeader('Content-Type', type);
+        response.end(readFileSync(`${PDF_FONT_DIR}${file}`));
+      });
+    },
+    generateBundle() {
+      for (const [name, file] of PDF_FONT_FILES) {
+        const path = `${PDF_FONT_DIR}${file}`;
+        if (!existsSync(path)) {
+          this.warn(`The PDF report's font is missing: run "node scripts/fetch-pdf-font.mjs" before the build.`);
+          continue;
+        }
+        this.emitFile({ type: 'asset', fileName: `fonts/${name}`, source: readFileSync(path) });
+      }
+    },
+  };
+}
+
+// jsPDF's optional extras (Stage 9 Part E1, plan decision 7): html2canvas, dompurify, canvg and
+// core-js are optional dependencies of jsPDF, and its ES build imports the first three of them by
+// name. We never use the parts that need them, so those imports are pointed at a stub: none of
+// the four libraries is in the site, and scripts/check-build.mjs fails the build if one ever is.
+const PDF_EXTRAS = fileURLToPath(new URL('./src/export/pdfExtras.ts', import.meta.url));
+
 export default defineConfig({
-  plugins: [react(), contentSecurityPolicy(), pdfjsFiles(), tesseractFiles()],
-  resolve: { alias: [{ find: /^decode-named-character-reference$/, replacement: ENTITY_DECODER }] },
+  plugins: [react(), contentSecurityPolicy(), pdfjsFiles(), tesseractFiles(), pdfFontFiles()],
+  resolve: {
+    alias: [
+      { find: /^decode-named-character-reference$/, replacement: ENTITY_DECODER },
+      { find: /^(html2canvas|dompurify|canvg|core-js)$/, replacement: PDF_EXTRAS },
+    ],
+  },
   build: { target: 'es2022' },
   // The comparison worker is an ES module, so code it imports on demand (pdf.js,
   // only for PDFs: PERF-4) becomes separate files fetched from our own site.

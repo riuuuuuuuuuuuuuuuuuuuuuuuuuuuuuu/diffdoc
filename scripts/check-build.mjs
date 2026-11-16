@@ -9,9 +9,15 @@
 // Node one (readers/pdf/ocr.node.ts, tesseract.js) belongs to the answer key and the
 // engine's tests only, and the site's own reading engine comes later (Part E).
 //
-// Run after the build: node scripts/check-build.mjs
-// Exits with code 1 if the site carries Node code, or if the engine's browser
-// surface reaches the Node drawer.
+// And the PDF report's maker must not bring jsPDF's optional extras with it (Stage 9
+// Part E1, plan decision 7): html2canvas, dompurify, canvg and core-js are optional
+// dependencies of jsPDF, and its ES build imports the first three of them by name.
+// The build points those imports at a stub (apps/web/src/export/pdfExtras.ts), so
+// none of the four libraries is in the site.
+//
+// Run after the build: node scripts/check-build.mjs [dir of the built site]
+// Exits with code 1 if the site carries Node code, if the engine's browser surface
+// reaches the Node drawer, or if one of jsPDF's optional extras is in the site.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -20,6 +26,36 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'apps', 'web', 'dist');
 const engine = join(root, 'packages', 'engine', 'src');
+
+/**
+ * jsPDF's optional extras (Stage 9 Part E1, plan decision 7). None of them may be in the built
+ * site: the report draws its own pages and never renders HTML or SVG with jsPDF.
+ */
+const OPTIONAL_EXTRAS = ['html2canvas', 'dompurify', 'canvg', 'core-js'];
+
+/**
+ * A marker of each library's own code. The names alone are not enough: jsPDF has options named
+ * after some of them ("html2canvas", "dompurify"), so its own words are not a library.
+ */
+const EXTRA_MARKERS = {
+  html2canvas: ['DocumentCloner', 'canvas-container'],
+  dompurify: ['ALLOWED_TAGS', 'isClobbered'],
+  canvg: ['Canvg', 'PathElement'],
+  'core-js': ['__core-js_shared__'],
+};
+
+/**
+ * A word only jsPDF has: the file that holds it is the PDF report's own chunk, and that chunk
+ * must carry none of the four optional extras.
+ */
+const JSPDF_MARKER = 'addFileToVFS';
+
+/** Whether the text loads a package by name (a dynamic import, a static import or a require). */
+function loadsPackage(text, name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:import|require)\\s*\\(\\s*["']${escaped}["']\\s*\\)`).test(text)
+    || new RegExp(`(?:from|import)\\s*["']${escaped}["']`).test(text);
+}
 
 /** Every file under a folder, as paths relative to it. */
 function filesUnder(folder, extension) {
@@ -62,9 +98,46 @@ for (const file of filesUnder(dist, '.js')) {
   if (/__vite-browser-external/.test(text)) problems.push(`${name} carries a module Vite could not bundle`);
 }
 
+// 3. jsPDF's optional extras: the site may not load them, and their code may not be in the site.
+for (const file of filesUnder(dist, '.js')) {
+  const name = file.slice(dist.length + 1);
+  const text = readFileSync(file, 'utf8');
+  for (const extra of OPTIONAL_EXTRAS) {
+    if (loadsPackage(text, extra)) problems.push(`${name} loads ${extra}`);
+  }
+  // The code of the three that no other library of ours carries. core-js is the exception:
+  // the site's PDF reader (pdf.js, Stage 6) already carries a copy of it inside its worker,
+  // before the PDF report existed. What matters is that the PDF report's own code adds none,
+  // which the next rule looks at.
+  for (const extra of ['html2canvas', 'dompurify', 'canvg']) {
+    for (const marker of EXTRA_MARKERS[extra]) {
+      if (text.includes(marker)) problems.push(`${name} carries the code of ${extra} (${marker})`);
+    }
+  }
+}
+// A chunk of one of them would be named after it.
+for (const file of filesUnder(dist, '.js')) {
+  const name = file.slice(dist.length + 1);
+  const base = name.split('/').pop() ?? name;
+  for (const extra of OPTIONAL_EXTRAS) {
+    if (base.startsWith(`${extra}-`) || base === `${extra}.js`) problems.push(`${name} is a chunk of ${extra}`);
+  }
+}
+// The chunk that holds jsPDF (the PDF report's own code) carries no core-js either.
+for (const file of filesUnder(dist, '.js')) {
+  const name = file.slice(dist.length + 1);
+  const text = readFileSync(file, 'utf8');
+  if (!text.includes(JSPDF_MARKER)) continue;
+  for (const marker of EXTRA_MARKERS['core-js']) {
+    if (text.includes(marker)) problems.push(`${name} carries the code of core-js (${marker})`);
+  }
+}
+
 if (problems.length) {
   console.log(`${problems.length} problem(s) in the site:`);
   for (const problem of problems) console.log(`  - ${problem}`);
   process.exit(1);
 }
 console.log('The site carries no Node code: no sharp, no Node drawing, no Node reading engine, no Node built-in.');
+console.log(`The site carries none of jsPDF's optional extras: ${OPTIONAL_EXTRAS.join(', ')}.`);
+
