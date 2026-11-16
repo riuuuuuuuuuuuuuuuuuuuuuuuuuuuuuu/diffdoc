@@ -356,7 +356,12 @@ try {
       const run = await open(browser, dir, ['old.pdf', 'new.pdf'], mode);
       await openMenu(run.page, false);
       // The export of 300 changed pages draws 50 page pairs: it takes a while (17 s measured alone).
-      const file = await choose(run.page, 'html', false, 300_000);
+      // The wait is 60 s: the export itself takes 17 s alone, and the 30 s the check waited for by
+      // default ran out when the machine was busy. The time the export took is printed below.
+      const started = Date.now();
+      const file = await choose(run.page, 'html', false, 60_000);
+      const seconds = (Date.now() - started) / 1000;
+      console.log(`     the export of the 300-page pair took ${seconds.toFixed(1)} s`);
       const html = readFileSync(file.path, 'utf8');
       const report = await openReport(browser, html, mode);
       const facts = await report.page.evaluate(() => ({
