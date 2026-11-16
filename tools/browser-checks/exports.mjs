@@ -27,6 +27,10 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { preview } from 'vite';
+// The geometry of the PNG export (apps/web/src/export/pngLayout.ts): where the pictures are drawn
+// and how big they are. The check says what the drawing should hold; the layout's own test says
+// what the layout holds.
+import { PNG_COLUMN, PNG_GAP, PNG_MARGIN, pngPictureSize } from '../../apps/web/src/export/pngLayout.ts';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const [v] = args.splice(i, 2).slice(1); return v; };
@@ -51,8 +55,8 @@ const check = (ok, line) => { count++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${li
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const withoutDate = ({ date: _date, ...rest }) => rest;
 
-/** The exports the menu lists: the ones built so far (Part B: JSON; Part C: HTML). */
-const BUILT = ['JSON', 'HTML'];
+/** The exports the menu lists: the ones built so far (Part B: JSON; Part C: HTML; Part D: PNG). */
+const BUILT = ['JSON', 'HTML', 'PNG'];
 /** The policy inside every HTML export (export/html.ts, plan decision 5); the report is also served under it. */
 const HTML_POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
 
@@ -117,6 +121,9 @@ async function end(run, label) {
 /** Opens the menu (by keyboard: focus and Enter; else a click) and returns what it lists and says. */
 async function openMenu(page, keyboard) {
   const button = page.locator('.export__button');
+  // The button is off while the pictures are drawn (a PDF's pages, an SVG's drawings): the wait is
+  // for the button, not a longer one for anything else.
+  await page.waitForFunction(() => !document.querySelector('.export__button')?.disabled, undefined, { timeout: 600000 });
   if (keyboard) { await button.focus(); await page.keyboard.press('Enter'); } else await button.click();
   await page.waitForSelector('#export-menu:not([hidden])');
   return {
@@ -289,6 +296,154 @@ async function htmlChecks(browser, page, label, mode, json, pair, extra = {}) {
   return { bytes: html.length };
 }
 
+/**
+ * The PNG export (Stage 9 Part D, plan decision 6): the file the browser saves is decoded and its size
+ * and its boxes are checked.
+ *
+ * - the picture is within the limit of decision 6: the whole PNG at most 16 megapixels;
+ * - the numbered boxes are where the screen draws them: the boxes of the screen's picture view (the
+ *   old pane's and the new pane's, in the picture's own pixels) and the boxes found in the picture,
+ *   compared after the scale of the drawing is taken out.
+ *
+ * The boxes are found in the picture by their colour (the screen's own box colours): the top and the
+ * bottom edge of a box are the only long runs of that colour, and the middle of a box is not.
+ */
+const BOX_COLOURS = { Added: [22, 163, 74], Removed: [220, 38, 38], Modified: [245, 181, 10] };
+
+/** The screen's picture view: each pane's picture (its own size) and the boxes on it (its own pixels). */
+const screenBoxes = (page) => page.evaluate(() => Array.from(document.querySelectorAll('.pv__panes .pv__pane')).map((pane) => {
+  const picture = pane.querySelector('img, canvas');
+  return {
+    size: picture ? { width: Number(picture.getAttribute('width')), height: Number(picture.getAttribute('height')) } : undefined,
+    boxes: Array.from(pane.querySelectorAll('.pic-box')).map((el) => ({
+      x: parseFloat(el.style.left), y: parseFloat(el.style.top),
+      width: parseFloat(el.style.width), height: parseFloat(el.style.height),
+    })),
+  };
+}));
+
+/** The PNG export of the result on screen, decoded and checked against the screen. */
+async function pngChecks(page, label, mode, pair) {
+  await openMenu(page, mode.keyboard);
+  const file = await choose(page, 'png', mode.keyboard);
+  check(/^diffdoc-.+-\d{4}-\d{2}-\d{2}\.png$/.test(file.name), `${label}: the PNG file is named ${file.name}`);
+  const b64 = readFileSync(file.path).toString('base64');
+  // The picture is decoded by the browser that made it.
+  const facts = await page.evaluate(async ({ b64, colours }) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const width = bitmap.width, height = bitmap.height;
+    const canvas = new OffscreenCanvas(width, height);
+    const context = canvas.getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    const data = context.getImageData(0, 0, width, height).data;
+    const isColour = (i, colour) => data[i] === colour[0] && data[i + 1] === colour[1] && data[i + 2] === colour[2] && data[i + 3] > 200;
+    const boxes = [];
+    for (const [name, colour] of Object.entries(colours)) {
+      // The long runs of the colour: the top and the bottom edge of a box.
+      const runs = [];
+      for (let y = 0; y < height; y++) {
+        let start = -1;
+        const row = y * width;
+        for (let x = 0; x < width; x++) {
+          const hit = isColour((row + x) * 4, colour);
+          if (hit && start < 0) start = x;
+          else if (!hit && start >= 0) { if (x - start >= 8) runs.push({ y, start, end: x }); start = -1; }
+        }
+        if (start >= 0 && width - start >= 8) runs.push({ y, start, end: width });
+      }
+      // The runs of the same line are one edge (a stroke is a few pixels thick).
+      const edges = [];
+      for (const run of runs.sort((a, b) => a.y - b.y)) {
+        const last = edges[edges.length - 1];
+        if (last && last.start === run.start && last.end === run.end && run.y <= last.y1 + 1) { last.y1 = run.y; continue; }
+        edges.push({ y0: run.y, y1: run.y, start: run.start, end: run.end });
+      }
+      // The top edge of a box and its bottom edge: the same line, further down.
+      const used = new Set();
+      for (const top of edges) {
+        let bottom = null;
+        for (const other of edges) {
+          if (other === top || other.y0 <= top.y1 || used.has(other)) continue;
+          if (Math.abs(other.end - top.end) > 2 || Math.abs(other.start - top.start) > 2) continue;
+          if (!bottom || other.y0 < bottom.y0) bottom = other;
+        }
+        if (!bottom) continue;
+        used.add(bottom);
+        const x = Math.min(top.start, bottom.start), y = top.y0;
+        // A box has its sides too, all the way down: a line of that colour (a struck word in a
+        // document) is not a box.
+        const side = (xx, yy) => {
+          const row = yy * width;
+          for (let d = -3; d <= 3; d++) if (isColour((row + xx + d) * 4, colour)) return true;
+          return false;
+        };
+        let sides = true;
+        for (let n = 0; n <= 4; n++) {
+          const yy = Math.floor(y + ((bottom.y0 - y) * n) / 4);
+          if (!side(x, yy) || !side(top.end - 1, yy)) { sides = false; break; }
+        }
+        if (!sides) continue;
+        // A box is on a picture, and a picture in the PNG is at most 4,000 px on its longer side.
+        if (top.end - x > 4000 || bottom.y1 - y > 4000) continue;
+        // A box is hollow: its middle is not the colour (a shape of that colour is not a box).
+        let inside = 0, total = 0;
+        for (let yy = y + 5; yy < bottom.y0 - 3; yy += 4) {
+          const inside_row = yy * width;
+          for (let xx = x + 5; xx < top.end - 3; xx += 4) { total++; if (isColour((inside_row + xx) * 4, colour)) inside++; }
+        }
+        if (total && inside / total > 0.4) continue;
+        boxes.push({ name, x, y, width: top.end - x, height: bottom.y1 - y });
+      }
+    }
+    return { width, height, boxes };
+  }, { b64, colours: BOX_COLOURS });
+  check(facts.width * facts.height <= 16_000_000, `${label}: the PNG is within 16 megapixels (${facts.width} × ${facts.height} = ${(facts.width * facts.height / 1e6).toFixed(1)} MP)`);
+  check(facts.width <= 4000, `${label}: no picture in the PNG is over 4,000 px wide (the PNG is ${facts.width} px wide)`);
+  // The screen's picture view: an image result opens on it, a PDF on its text view and an SVG on
+  // its source view, so the view with the boxes is opened when there are boxes to compare.
+  let panes = await screenBoxes(page);
+  if (panes.length === 0 && facts.boxes.length) {
+    for (const tab of ['pages', 'side']) {
+      if (!(await page.locator(`#tab-${tab}`).count())) continue;
+      await page.locator(`#tab-${tab}`).click();
+      await page.waitForSelector('.pv__panes .pv__pane', { timeout: 60000 }).catch(() => {});
+      panes = await screenBoxes(page);
+      if (panes.length) break;
+    }
+  }
+  const left = facts.boxes.filter((b) => b.x < facts.width / 2);
+  const right = facts.boxes.filter((b) => b.x >= facts.width / 2);
+  if (panes.length === 2) {
+    // The old picture is on the left, the new one on the right, as on the screen.
+    const screen = panes[0].boxes.length + panes[1].boxes.length;
+    check(facts.boxes.length === screen, `${label}: the PNG has ${facts.boxes.length} boxes, the screen ${screen}`);
+    for (const [side, found, pane, at] of [['old', left, panes[0], PNG_MARGIN], ['new', right, panes[1], PNG_MARGIN + PNG_COLUMN + PNG_GAP]]) {
+      const boxes = pane.boxes;
+      if (!boxes.length || !pane.size || found.length !== boxes.length) continue;
+      // The picture is drawn in its column, at the size the layout gives it.
+      const drawn = pngPictureSize(pane.size, PNG_COLUMN);
+      const scale = drawn.width / pane.size.width;
+      const a = [...found].sort((p, q) => p.y - q.y || p.x - q.x);
+      const b = [...boxes].sort((p, q) => p.y - q.y || p.x - q.x);
+      // The picture's place in the PNG, out of the first box (the top block's height is the layout's).
+      const pictureY = a[0].y - b[0].y * scale;
+      for (let k = 0; k < a.length; k++) {
+        // The middle of the box: the stroke of a box is the same on both sides, so the middle is
+        // where the screen draws it.
+        const dx = (a[k].x + a[k].width / 2) - (at + (b[k].x + b[k].width / 2) * scale);
+        const dy = (a[k].y + a[k].height / 2) - (pictureY + (b[k].y + b[k].height / 2) * scale);
+        const dw = a[k].width - b[k].width * scale;
+        check(Math.abs(dx) <= 2 && Math.abs(dy) <= 2 && Math.abs(dw) <= 5,
+          `${label}: the ${side} box ${k + 1} is where the screen draws it (${Math.round(dx)} px to the side, ${Math.round(dy)} px down, ${Math.round(dw)} px wide off)`);
+      }
+    }
+  } else {
+    check(facts.boxes.length === 0, `${label}: the PNG has no box (the screen shows no picture)`);
+  }
+  return facts;
+}
+
 const browser = await chromium.launch();
 try {
   for (const mode of MODES) {
@@ -297,6 +452,7 @@ try {
       const run = await open(browser, join(pairs, pair.dir), pair.files, mode);
       const json = await jsonChecks(run.page, label, mode, pair, pair.golden);
       await htmlChecks(browser, run.page, label, mode, json, pair.dir, pair.html ?? {});
+      await pngChecks(run.page, label, mode, pair);
       check(same(json.leftOut, { everythingIncluded: true, lines: ['Every change is included.'] }), `${label}: the "Left out" block says ${JSON.stringify(json.leftOut.lines)}`);
       await end(run, label);
     }
@@ -381,6 +537,15 @@ try {
       check(facts.scripts === 0 && !report.watch.dialogs.length && !report.watch.requests.length && !report.watch.errors.length,
         `${label}: the HTML ran no script, made no request, no error`);
       await report.context.close();
+      // The PNG export of the same pair: the page pairs it draws, and the changes it leaves out.
+      await openMenu(run.page, false);
+      const png = await choose(run.page, 'png', false, 120_000);
+      const size = await run.page.evaluate(async ({ b64 }) => {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        return { width: bitmap.width, height: bitmap.height };
+      }, { b64: readFileSync(png.path).toString('base64') });
+      check(size.width * size.height <= 16_000_000, `${label}: the PNG is within 16 megapixels (${size.width} × ${size.height} = ${(size.width * size.height / 1e6).toFixed(1)} MP)`);
       await end(run, label);
     }
   }

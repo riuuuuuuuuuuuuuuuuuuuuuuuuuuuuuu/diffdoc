@@ -239,10 +239,15 @@ export const MESSAGES = {
   exportJsonHint: 'Every change with all its fields, for other programs' as const,
   exportHtml: 'HTML' as const,
   exportHtmlHint: 'One page that opens in any browser, with no script' as const,
+  exportPng: 'PNG' as const,
+  exportPngHint: 'One picture of the old and the new, with the changes marked' as const,
   /** Stage 9 Part C: while an export is made, the button is off and says so. */
   exportMaking: (name: string) => `Making the ${name} export…` as const,
   exportOffComparing: 'Export is off while the files are compared again.' as const,
   exportOffPages: 'Export is off until the pictures and page layout are checked.' as const,
+  /** Stage 9 Part D: an SVG's two drawings are drawn as soon as the result opens; an export made
+   * before they are ready would hold no picture, so the button is off until they are. */
+  exportOffDrawing: 'Export is off until the drawings are ready.' as const,
   exportPrivacy: 'Exports hold the words and pictures of your files. They are made on your device.' as const,
   exportGps: 'This export includes location data from your pictures.' as const,
   /**
@@ -267,6 +272,13 @@ export const MESSAGES = {
    */
   leftOutPagePictures: (shown: number, leftOut: number) =>
     `Page pictures are shown for the first ${shown} changed pages; the other ${leftOut} are listed without a picture.` as string,
+  /**
+   * Stage 9 Part D (plan decision 6): the PNG export stops when the picture would be too tall, and says
+   * how many changes are not in it. The line is at the top of the picture (in the "Left out" block) and at
+   * its foot.
+   */
+  pngMoreChanges: (count: number) =>
+    `and ${count} more ${count === 1 ? 'change' : 'changes'}: see the PDF or HTML export` as string,
   /** Stage 9 Part B (plan decision 14 (a)): the time an export was made, and the time of the comparison when it differs. */
   exportedAt: 'Exported at' as const,
   comparedAt: 'Compared at' as const,

@@ -131,3 +131,9 @@ test('the exports keep their wording (Stage 9 Part B, plan decisions 1, 2, 9 and
   assert.equal(MESSAGES.leftOutSensitivity(30, 2), 'Sensitivity set to ignore colour differences under 30%: 2 changes hidden at this sensitivity.');
   assert.equal(MESSAGES.leftOutSensitivity(5, 0), 'Sensitivity set to ignore colour differences under 5%.');
 });
+
+test('the PNG export keeps its wording (Stage 9 Part D, plan decision 6)', () => {
+  assert.equal(MESSAGES.exportPng, 'PNG');
+  assert.equal(MESSAGES.pngMoreChanges(37), 'and 37 more changes: see the PDF or HTML export');
+  assert.equal(MESSAGES.pngMoreChanges(1), 'and 1 more change: see the PDF or HTML export');
+});

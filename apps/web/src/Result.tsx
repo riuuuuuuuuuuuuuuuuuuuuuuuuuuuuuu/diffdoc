@@ -27,7 +27,10 @@ import { exportModel, holdsGps, zoneOffsetOf, type ExportInput } from './export/
 import { jsonBlob } from './export/json.ts';
 import { renderHtml } from './export/html.ts';
 import { htmlViews } from './export/htmlViews.ts';
+import { pngBlob } from './export/png.ts';
+import { pngViews } from './export/pngViews.ts';
 import { exportFileName, saveFile } from './export/save.ts';
+import { pictureBoxes } from './pictureBoxes.ts';
 
 /**
  * A result on screen. `pending`: a PDF's result so far, while its pages are still drawn and compared as pictures
@@ -774,12 +777,6 @@ function SearchBox({ query, onChange, onStep, onClear, status, inputRef }: {
   );
 }
 
-/** The numbered boxes of the area cards (IMG-3): Area removed on the old picture, Area added and Area changed on the new one. */
-function pictureBoxes(changes: readonly ChangeCard[]): PictureBox[] {
-  return changes.flatMap((card, id) => (isArea(card)
-    ? [{ id, number: card.location.area, type: card.type, side: card.label === 'Area removed' ? 'old' : 'new', box: card.detail.box } as const] : []));
-}
-
 /**
  * `pictures`: the two files as pictures, for an image result (undefined for documents, and until the page
  * has made them).
@@ -1304,11 +1301,31 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     });
     return new Blob([renderHtml(exportModel(input, views.leftOut ?? []), input, views)], { type: 'text/html' });
   };
+  /**
+   * The PNG export (Stage 9 Part D, plan decision 6): the model, and the views the picture holds:
+   * the pairs of pictures (an image pair, an SVG's drawings, a PDF's page pairs), the key of the
+   * changes that are shown as boxes, and the changed places of the documents.
+   */
+  const makePng = async (input: ExportInput) => {
+    const model = exportModel(input);
+    const views = await pngViews({
+      shown, model, order: input.order,
+      pictures: isPicture ? pictures : undefined, imageBoxes: isPicture ? pictureBoxes(changes) : undefined,
+      svg: svgPicture?.kind === 'drawn' ? { areas: svgPicture.areas, note: svgPicture.note } : undefined,
+      pdfFiles: isPdf ? pdfFiles : undefined,
+    });
+    return pngBlob(model, input, views);
+  };
   const exportChoices: readonly ExportChoice[] = [
     { id: 'json', name: MESSAGES.exportJson, hint: MESSAGES.exportJsonHint, run: () => void saveExport(MESSAGES.exportJson, 'json', (input) => jsonBlob(exportModel(input))) },
     { id: 'html', name: MESSAGES.exportHtml, hint: MESSAGES.exportHtmlHint, run: () => void saveExport(MESSAGES.exportHtml, 'html', makeHtml) },
+    { id: 'png', name: MESSAGES.exportPng, hint: MESSAGES.exportPngHint, run: () => void saveExport(MESSAGES.exportPng, 'png', makePng) },
   ];
-  const exportOff = making ? MESSAGES.exportMaking(making) : askedFor ? MESSAGES.exportOffComparing : shown.pending ? MESSAGES.exportOffPages : undefined;
+  // The SVG's drawings are drawn as soon as the result opens: an export made before they are ready
+  // would hold no picture, so the button is off until they are (decision 2).
+  const svgDrawing = isSvg && svgPicture?.kind === 'drawing';
+  const exportOff = making ? MESSAGES.exportMaking(making) : askedFor ? MESSAGES.exportOffComparing
+    : svgDrawing ? MESSAGES.exportOffDrawing : shown.pending ? MESSAGES.exportOffPages : undefined;
 
   // Decision 64: what a Word result does not compare. Quiet information, never a change and never counted.
   const info = shown.notices.filter((m) => INFO_NOTICES.has(m));
