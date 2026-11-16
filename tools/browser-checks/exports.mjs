@@ -128,8 +128,8 @@ async function openMenu(page, keyboard) {
 }
 
 /** Chooses an export from the open menu (by keyboard: Tab to it and Enter) and returns the saved file. */
-async function choose(page, id, keyboard) {
-  const wait = page.waitForEvent('download');
+async function choose(page, id, keyboard, timeout = 30_000) {
+  const wait = page.waitForEvent('download', { timeout });
   if (keyboard) {
     // The entries follow the button: Tab until the entry has the focus.
     for (let k = 0; k < 6; k++) {
@@ -355,7 +355,8 @@ try {
       const mode = MODES[0];
       const run = await open(browser, dir, ['old.pdf', 'new.pdf'], mode);
       await openMenu(run.page, false);
-      const file = await choose(run.page, 'html', false);
+      // The export of 300 changed pages draws 50 page pairs: it takes a while (17 s measured alone).
+      const file = await choose(run.page, 'html', false, 300_000);
       const html = readFileSync(file.path, 'utf8');
       const report = await openReport(browser, html, mode);
       const facts = await report.page.evaluate(() => ({
