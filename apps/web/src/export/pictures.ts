@@ -17,30 +17,36 @@ export function fitWithin(size: Size, max: number): Size {
   return { width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
 }
 
+/** A drawing surface: a page canvas. */
+type Surface = HTMLCanvasElement;
+
 /** A canvas of this size, or undefined where the browser has none (a test). */
-function canvasOf(size: Size): HTMLCanvasElement | undefined {
+function canvasOf(size: Size): Surface | undefined {
   if (typeof document === 'undefined') return undefined;
-  const canvas = document.createElement('canvas');
-  canvas.width = size.width;
-  canvas.height = size.height;
   try {
+    const canvas = document.createElement('canvas');
+    canvas.width = size.width;
+    canvas.height = size.height;
     return canvas.getContext('2d') ? canvas : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** The canvas as PNG data (a `data:image/png;base64,...` URL), made off the canvas as a Blob first. */
-async function pngOf(canvas: HTMLCanvasElement): Promise<string | undefined> {
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) return undefined;
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let binary = '';
-  for (let k = 0; k < bytes.length; k += 0x8000) binary += String.fromCharCode(...bytes.subarray(k, k + 0x8000));
+const context2d = (surface: Surface) => surface.getContext('2d')!;
+
+/**
+ * The canvas as PNG data (a `data:image/png;base64,...` URL). Made with `toDataURL`, which encodes
+ * at once: the browser's asynchronous encoders (`toBlob`, `convertToBlob`) wait for an idle moment
+ * of the page and gave up waiting only after 1 s each on the result screen (measured in Part C:
+ * the 400 crops of a 200-area pair took 203 s that way).
+ */
+async function pngOf(canvas: Surface): Promise<string | undefined> {
+  const url = canvas.toDataURL('image/png');
   // Free the canvas's pixels at once (PRV-6).
   canvas.width = 0;
   canvas.height = 0;
-  return `data:image/png;base64,${btoa(binary)}`;
+  return url.startsWith('data:image/png;base64,') ? url : undefined;
 }
 
 /** Pixels the site already holds (a crop, an upright picture, a drawn page) as PNG data. */
@@ -48,11 +54,11 @@ export async function rasterPng(raster: Raster, max = EXPORT_PICTURE_MAX): Promi
   const size = fitWithin(raster, max);
   const full = canvasOf(raster);
   if (!full) return undefined;
-  full.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(raster.data), raster.width, raster.height), 0, 0);
+  context2d(full).putImageData(new ImageData(new Uint8ClampedArray(raster.data), raster.width, raster.height), 0, 0);
   if (size.width === raster.width && size.height === raster.height) return pngOf(full);
   const small = canvasOf(size);
   if (!small) return undefined;
-  const context = small.getContext('2d')!;
+  const context = context2d(small);
   context.imageSmoothingQuality = 'high';
   context.drawImage(full, 0, 0, size.width, size.height);
   full.width = 0;
@@ -75,7 +81,7 @@ export async function urlPng(url: string, size: Size, max = EXPORT_PICTURE_MAX, 
     img.src = url;
   });
   if (!image) { canvas.width = 0; canvas.height = 0; return undefined; }
-  const context = canvas.getContext('2d')!;
+  const context = context2d(canvas);
   context.imageSmoothingQuality = 'high';
   // A drawing (an SVG) has white behind its transparent parts, as the site compares it (decision 153 (a)).
   if (white) { context.fillStyle = '#ffffff'; context.fillRect(0, 0, drawn.width, drawn.height); }
