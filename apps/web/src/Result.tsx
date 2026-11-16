@@ -785,8 +785,15 @@ function SearchBox({ query, onChange, onStep, onClear, status, inputRef }: {
  * `pictures`: the two files as pictures, for an image result (undefined for documents, and until the page
  * has made them).
  */
-export function Result({ shown: given, onBack, pictures, regroup, recompare, onCancel, pdfFiles }: {
-  shown: Shown; onBack: () => void; pictures?: PictureSources | undefined;
+export function Result({ shown: given, comparison = 0, onBack, pictures, regroup, recompare, onCancel, pdfFiles }: {
+  shown: Shown;
+  /**
+   * The comparison the result belongs to (Stage 9 Part F): it changes when a new comparison starts, and
+   * not when a PDF's result is replaced by the whole one (its pages are drawn). The switches and the
+   * slider belong to a comparison, not to a result object.
+   */
+  comparison?: number;
+  onBack: () => void; pictures?: PictureSources | undefined;
   /** A PDF pair: the Files the user chose, from which the page views draw a page when it is shown (Part F). */
   pdfFiles?: { readonly old: File; readonly new: File } | undefined;
   /**
@@ -805,26 +812,26 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
    */
   onCancel?: (() => void) | undefined;
 }) {
-  // What the slider last gave, for this result only.
-  const [regrouped, setRegrouped] = useState<{ base: Shown; value: Shown; hidden: number } | undefined>(undefined);
+  // What the slider last gave, for this comparison only.
+  const [regrouped, setRegrouped] = useState<{ base: number; value: Shown; hidden: number } | undefined>(undefined);
   /**
    * The switches that are on, the result of the last comparison again and the hidden counts
-   * (Stage 8 Part D). They belong to one result: a new comparison starts with every switch off again
-   * (plan decision 5), so the state is dropped when the result changes.
+   * (Stage 8 Part D). They belong to one comparison: a new comparison starts with every switch off again
+   * (plan decision 5), so the state is dropped when the comparison changes.
    */
   const [switches, setSwitches] = useState<{
-    base: Shown; on: readonly Switch[]; value?: Shown; hidden: HiddenCounts;
-  }>({ base: given, on: [], hidden: {} });
+    base: number; on: readonly Switch[]; value?: Shown; hidden: HiddenCounts;
+  }>({ base: comparison, on: [], hidden: {} });
   /**
    * A comparison again in flight (Stage 8 Part D2, decision 172): `want` is what was asked for. The
    * switches on screen stay as the result on screen until the new result comes.
    */
-  const [asking, setAsking] = useState<{ base: Shown; want: readonly Switch[] } | undefined>(undefined);
-  const mine = switches.base === given;
+  const [asking, setAsking] = useState<{ base: number; want: readonly Switch[] } | undefined>(undefined);
+  const mine = switches.base === comparison;
   const on = mine ? switches.on : [];
   const hidden = mine ? switches.hidden : {};
-  const shown = (mine ? switches.value : undefined) ?? (regrouped?.base === given ? regrouped.value : given);
-  const askedFor = asking?.base === given ? asking.want : undefined;
+  const shown = (mine ? switches.value : undefined) ?? (regrouped?.base === comparison ? regrouped.value : given);
+  const askedFor = asking?.base === comparison ? asking.want : undefined;
   /** Cancel the comparison again in flight: the worker stops waiting for it, and the files stay. */
   const cancelPending = () => {
     setAsking(undefined);
@@ -843,7 +850,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     const ask = ++asked.current;
     void regroup?.(cutoffAt(next)).then((run) => {
       if (!run || ask !== asked.current) return;
-      setRegrouped({ base: given, value: run.result, hidden: run.hidden });
+      setRegrouped({ base: comparison, value: run.result, hidden: run.hidden });
       choose(undefined);
     });
   };
@@ -853,7 +860,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
    * sends it with the regrouped result); the screen never counts. "Show them" puts the slider back
    * to the default, and the result of the default comparison is on screen again.
    */
-  const hiddenAt = hasSlider && position < DEFAULT_POSITION && regrouped?.base === given ? regrouped.hidden : 0;
+  const hiddenAt = hasSlider && position < DEFAULT_POSITION && regrouped?.base === comparison ? regrouped.hidden : 0;
   const showThem = () => {
     setPosition(DEFAULT_POSITION);
     setRegrouped(undefined);
@@ -890,14 +897,14 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
       onCancel?.();
       return;
     }
-    setAsking({ base: given, want: next });
+    setAsking({ base: comparison, want: next });
     const options = Object.fromEntries(next.map((s) => [s, true])) as CompareOptions;
     void recompare(options).then((run) => {
       if (ask !== askedSwitches.current) return;
       setAsking(undefined);
       if (run.kind === 'recompared' && run.outcome.kind === 'result') {
         const value = run.outcome;
-        setSwitches((was) => (was.base === given ? { ...was, on: next, value, hidden: run.hidden } : was));
+        setSwitches((was) => (was.base === comparison ? { ...was, on: next, value, hidden: run.hidden } : was));
       }
       // A comparison again that was cancelled, that failed or that was refused leaves the result on
       // screen alone, and the switches with it (decision 172).

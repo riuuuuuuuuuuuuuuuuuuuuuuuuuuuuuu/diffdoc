@@ -43,6 +43,8 @@ const NO_FILES: ChosenFiles = { old: undefined, new: undefined };
 export function App() {
   const [files, setFiles] = useState<ChosenFiles>(NO_FILES);
   const [result, setResult] = useState<Shown | undefined>(undefined);
+  /** The comparison the result on screen belongs to: a new comparison starts a new one (Stage 9 Part F). */
+  const [comparison, setComparison] = useState(0);
   /** Why a comparison stopped after its result screen was shown (a PDF failing while its pages were drawn). */
   const [stopped, setStopped] = useState<Stopped | undefined>(undefined);
   const shownNow = useRef(result);
@@ -65,6 +67,9 @@ export function App() {
    */
   const show = (next: Shown, replaces?: Shown) => {
     setStopped(undefined);
+    // The comparison a result belongs to (Stage 9 Part F): a PDF's result is replaced when its pages are drawn, and
+    // that is the same comparison. The switches and the slider belong to a comparison, not to a result object.
+    if (replaces === undefined) setComparison((n) => n + 1);
     setResult((now) => (replaces === undefined || now === replaces ? next : now));
   };
   const stop = (why: Stopped, replaces: Shown) => {
@@ -108,7 +113,7 @@ export function App() {
         <button type="button" className="pill pill--icon" onClick={newComparison}><RefreshIcon /> New Comparison</button>
       </Topbar>
       {/* Back keeps the two files chosen; Home and New Comparison start again. */}
-      <Result shown={result} onBack={() => setResult(undefined)} pictures={pictures} pdfFiles={pdfFiles}
+      <Result shown={result} comparison={comparison} onBack={() => setResult(undefined)} pictures={pictures} pdfFiles={pdfFiles}
         regroup={(sensitivity) => comparer.regroup(sensitivity)}
         // The switches (Stage 8 Part D): the worker compares the same files again, from what it kept.
         recompare={(options) => comparer.recompare(options)}

@@ -111,14 +111,31 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     fireEvent.click(spacing);
     await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true));
 
-    // A new comparison: every switch is off again.
+    // A new comparison: every switch is off again. The comparison's number changes (Stage 9 Part F:
+    // the switches belong to a comparison, not to a result object).
     const second = await kept(...pair('text-12-capitals-and-real-edit', 'old.txt', 'new.txt'));
-    rerender(<Result shown={second.shown} onBack={() => {}} recompare={second.recompare} />);
+    rerender(<Result shown={second.shown} comparison={2} onBack={() => {}} recompare={second.recompare} />);
     for (const name of ['Ignore spacing', 'Ignore capitals', 'Ignore punctuation']) {
       expect((screen.getByRole('checkbox', { name }) as HTMLInputElement).checked).toBe(false);
     }
     expect(screen.queryByText(/hidden by/)).toBeNull();
     expect(container.querySelector('.ignore__hidden')).toBeNull();
+  });
+
+  it('the switches work when the result object is replaced (a PDF whose pages are drawn)', async () => {
+    // A PDF pair: the result on screen is the one so far, with its pages still drawn, and then the
+    // whole result replaces it (Stage 6 Part E). The switches belong to the comparison, not to the
+    // result object (Stage 9 Part F), so they still work after the replacement.
+    const files = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
+    const { rerender } = render(<Result shown={files.shown} comparison={1} onBack={() => {}} recompare={files.recompare} />);
+    // The same comparison, a new result object (what a PDF's whole result is).
+    rerender(<Result shown={{ ...files.shown }} comparison={1} onBack={() => {}} recompare={files.recompare} />);
+    const spacing = screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement;
+    expect(spacing.checked).toBe(false);
+    fireEvent.click(spacing);
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true));
+    // The hidden line is there: the engine's own count, for the switch that is on.
+    expect(document.querySelector('.ignore__hidden')!.textContent).toContain('Ignore spacing');
   });
 
   it('text-10: Ignore spacing keeps the real edit and says what it hid', async () => {
