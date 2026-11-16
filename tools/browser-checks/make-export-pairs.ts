@@ -4,11 +4,17 @@
 // - export-300-pages-size: the same 300 pages, A4 against US Letter (300 Page layout changed cards,
 //   each a page the page views draw);
 // - export-200-areas: two 2000 x 1000 PNGs with 200 squares that changed colour (200 Area changed cards);
-// - export-50-megapixels: two 8000 x 6250 PNGs (50 megapixels) with three squares changed.
+// - export-50-megapixels: two 8000 x 6250 PNGs (50 megapixels) with three squares changed;
+// - export-real-photo-png and export-real-photo-webp: the answer key's own real photograph (a
+//   market stall with three edits) as a PNG and as a lossless WEBP, so the PNG and the WEBP are
+//   walked on a real photograph and not on drawn shapes only (Stage 9 Part F). The pixels are the
+//   photograph's own: the answer key's real photos are JPEGs, and no pair is added to the answer key.
+//
 // Usage: node tools/browser-checks/make-export-pairs.ts [out dir]   (default tools/browser-checks/pairs)
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { encode } from 'fast-png';
+import sharp from 'sharp';
 import { buildPdf } from '../../packages/engine/src/readers/pdf/fixture.ts';
 
 const root = process.argv[2] ?? fileURLToPath(new URL('pairs', import.meta.url));
@@ -54,5 +60,19 @@ const big = [{ x: 500, y: 500, size: 400 }, { x: 4000, y: 3000, size: 300 }, { x
 put('export-50-megapixels', 'png',
   picture(8000, 6250, big.map((s) => ({ ...s, rgb: [200, 40, 40] as const }))),
   picture(8000, 6250, big.map((s) => ({ ...s, rgb: [40, 40, 200] as const }))));
+
+// The answer key's own real photograph, as a PNG and as a lossless WEBP (Stage 9 Part F).
+const market = fileURLToPath(new URL('../../answer-key/pairs/img-34-real-market/', import.meta.url));
+const photograph = async (name: string, ext: 'png' | 'webp') => {
+  mkdirSync(`${root}/${name}`, { recursive: true });
+  for (const side of ['old', 'new'] as const) {
+    const bytes = await sharp(`${market}${side}.jpg`)
+      .toFormat(ext, ext === 'webp' ? { lossless: true } : {})
+      .toBuffer();
+    writeFileSync(`${root}/${name}/${side}.${ext}`, bytes);
+  }
+};
+await photograph('export-real-photo-png', 'png');
+await photograph('export-real-photo-webp', 'webp');
 
 console.log(`Written to ${root}`);

@@ -42,6 +42,8 @@ if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${d
 const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
 const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
 const pairs = fileURLToPath(new URL('../../answer-key/pairs/', import.meta.url));
+/** This check's own scratch folder: the pairs made on demand (make-export-pairs.ts). */
+const scratch = fileURLToPath(new URL('pairs/', import.meta.url));
 const goldenDir = fileURLToPath(new URL('../../apps/web/src/export/golden/', import.meta.url));
 const fixtures = fileURLToPath(new URL('../../apps/web/src/export/fixtures/', import.meta.url));
 mkdirSync(out, { recursive: true });
@@ -71,6 +73,7 @@ const pdfServer = createServer((req, res) => {
 const pdfOrigin = `http://127.0.0.1:${pdfPort}`;
 
 let failed = false, count = 0;
+let currentStep = 'start';
 const check = (ok, line) => { count++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); if (!ok) failed = true; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const withoutDate = ({ date: _date, ...rest }) => rest;
@@ -87,7 +90,10 @@ const MODES = [
   { name: 'phone-dark', viewport: { width: 390, height: 844 }, dark: true, keyboard: true },
 ];
 
-/** One pair of each format. `golden`: the golden file the export must equal (without its date). */
+/**
+ * One pair of each format. `golden`: the golden file the export must equal (without its date).
+ * `root`: where the pair's folder is (the answer key, or this check's own scratch folder).
+ */
 const PAIRS = [
   { label: 'TXT text-07', dir: 'text-07-hundred-changes', files: ['old.txt', 'new.txt'], golden: 'text-07-hundred-changes' },
   { label: 'MD md-03', dir: 'md-03-bold-added', files: ['old.md', 'new.md'], golden: 'md-03-bold-added' },
@@ -101,6 +107,11 @@ const PAIRS = [
   // market stall with three edits. The answer key's own pairs; no pair is added.
   { label: 'JPG img-35 (a real photo, noise and a small edit)', dir: 'img-35-noise-and-small-edit', files: ['old.jpg', 'new.jpg'], html: { pictures: 2, boxes: 1 } },
   { label: 'JPG img-34 (a real photo, three edits)', dir: 'img-34-real-market', files: ['old.jpg', 'new.jpg'], html: { pictures: 2, boxes: 3 } },
+  // The same real photograph as a PNG and as a WEBP (Stage 9 Part F): the answer key's real photos are
+  // JPEGs, so the other two picture formats are walked on the same photograph, made by
+  // make-export-pairs.ts (the scratch folder, not the answer key). The edits are the market's own.
+  { label: 'PNG a real photograph (the market, as a PNG)', dir: 'export-real-photo-png', files: ['old.png', 'new.png'], root: scratch, html: { pictures: 2, boxes: 3 } },
+  { label: 'WEBP a real photograph (the market, as a WEBP)', dir: 'export-real-photo-webp', files: ['old.webp', 'new.webp'], root: scratch, html: { pictures: 2, boxes: 3 } },
   { label: 'SVG svg-08', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'], golden: 'svg-08-moved-and-changed', html: { pictures: 2 } },
 ].filter((p) => !only || p.dir.startsWith(only));
 
@@ -108,9 +119,10 @@ const PAIRS = [
 async function open(browser, dir, files, mode) {
   const context = await browser.newContext({ viewport: mode.viewport, colorScheme: mode.dark ? 'dark' : 'light', acceptDownloads: true });
   const page = await context.newPage();
-  const errors = [], outside = [];
+  const errors = [], outside = [], failedRequests = [];
   let policy = null;
   page.on('request', (r) => { const u = r.url(); if (!u.startsWith(origin) && !u.startsWith('blob:') && !u.startsWith('data:')) outside.push(u); });
+  page.on('requestfailed', (r) => { failedRequests.push(`${r.url().startsWith('blob:') ? 'a blob URL' : r.url()} (${r.failure()?.errorText})`); });
   page.on('response', (r) => { if (r.url() === origin + '/') policy = r.headers()['content-security-policy'] ?? null; });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
@@ -127,7 +139,7 @@ async function open(browser, dir, files, mode) {
   await page.getByRole('button', { name: 'Compare Files' }).click();
   await page.waitForSelector('main.results', { timeout: 600000 });
   await page.waitForFunction(() => !document.querySelector('.pending'), undefined, { timeout: 600000 });
-  return { context, page, errors, outside, policy: () => policy };
+  return { context, page, errors, outside, failedRequests, policy: () => policy };
 }
 
 /** The checks every run ends with: the origin, the console, the policy and the sideways scroll. */
@@ -138,7 +150,7 @@ async function end(run, label) {
   check(width[0] <= width[1], `${label}: no sideways page scroll (${width[0]} <= ${width[1]})`);
   const violations = await page.evaluate(() => window.__violations ?? []);
   check(!violations.length, `${label}: no policy violation${violations.length ? `: ${violations.join('; ')}` : ''}`);
-  check(!run.errors.length && !run.outside.length, `${label}: no console or page error, no request outside our origin${run.errors.length ? `: ${run.errors.join(' | ')}` : ''}${run.outside.length ? `: ${run.outside.join(', ')}` : ''}`);
+  check(!run.errors.length && !run.outside.length && !run.failedRequests.length, `${label}: no console or page error, no request outside our origin${run.errors.length ? `: ${run.errors.join(' | ')}` : ''}${run.outside.length ? `: ${run.outside.join(', ')}` : ''}${run.failedRequests.length ? `: FAILED ${run.failedRequests.join(', ')}` : ''}`);
   await run.context.close();
 }
 
@@ -179,6 +191,102 @@ const screenList = (page) => page.$$eval('.changes__list [data-change]', (els) =
 })));
 const summaryText = (page) => page.locator('.summary').count().then((n) => (n ? page.locator('.summary').first().textContent() : null));
 
+/** The cards the screen's list shows. */
+const cardCount = (page) => page.locator('.changes__list [data-change]').count();
+/** The line under the filters: "Showing 12 of 40 changes · Show all", or the safety line. */
+const showingLine = (page) => page.locator('.filters__showing, .filters__none').first().textContent();
+
+/**
+ * Waits until the list stops changing: the worker's answer (a regrouped result, a comparison again)
+ * is there when the screen settles. The wait is at least `min` milliseconds, so a fast answer is
+ * not mistaken for a finished one.
+ */
+async function settle(page, selector = '.changes__list', min = 1500) {
+  const started = Date.now();
+  let last = null, same = 0;
+  for (let k = 0; k < 200; k++) {
+    const now = await page.evaluate((sel) => document.querySelector(sel)?.textContent ?? '', selector);
+    if (now === last) same++; else { same = 0; last = now; }
+    if (same >= 3 && Date.now() - started >= min) return now;
+    await page.waitForTimeout(400);
+  }
+  return last;
+}
+
+/**
+ * Turns a type filter off: the first one that hides something here, or the first one there is. The
+ * filter is client-side, so the list follows at once (decision 173).
+ */
+async function turnAFilterOff(page) {
+  for (const type of ['Added', 'Removed', 'Modified']) {
+    const selector = `.filters__types .filter--${type.toLowerCase()}`;
+    const button = page.locator(selector);
+    if (!(await button.count())) continue;
+    const before = await cardCount(page);
+    await button.click();
+    await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'false', selector, { timeout: 60000 });
+    const after = await cardCount(page);
+    if (after < before) return { type, hidden: before - after };
+    // This filter hides nothing here: put it back on and try the next one.
+    await button.click();
+    await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true', selector, { timeout: 60000 });
+  }
+  return undefined;
+}
+
+/** Puts every filter back on ("Show all"). */
+async function showAll(page) {
+  const button = page.locator('.filters__showing .ignore__show, .filters__none .ignore__show');
+  if (await button.count()) {
+    await button.click();
+    await page.waitForFunction(() => !document.querySelector('.filters__showing') && !document.querySelector('.filters__none'), undefined, { timeout: 60000 });
+  }
+}
+
+/**
+ * Turns a switch on: the first one that hides something here, or the first one there is. The files
+ * are compared again, and the hidden line (the engine's own count) is what says the answer has
+ * come (decision 172).
+ */
+async function turnASwitchOn(page) {
+  const names = await page.locator('.ignore__switch span').allInnerTexts();
+  let first;
+  for (const name of names) {
+    await page.getByRole('checkbox', { name }).click();
+    await page.waitForFunction(() => document.querySelector('.ignore__hidden') !== null, undefined, { timeout: 600000 });
+    const line = (await page.locator('.ignore__hidden').first().textContent()) ?? '';
+    const hidden = Number(/^(\d+)\s+changes? hidden/.exec(line)?.[1] ?? 0);
+    if (hidden > 0) return { name, hidden, line };
+    if (!first) first = { name, hidden, line };
+    // This switch hides nothing here: turn it off and try the next one.
+    await page.getByRole('checkbox', { name }).click();
+    await page.waitForFunction(() => document.querySelector('.ignore__hidden') === null, undefined, { timeout: 600000 });
+  }
+  // No switch hides anything here: the first one is turned on anyway, so the export names a switch.
+  if (first) {
+    await page.getByRole('checkbox', { name: first.name }).click();
+    await page.waitForFunction(() => document.querySelector('.ignore__hidden') !== null, undefined, { timeout: 600000 });
+  }
+  return first;
+}
+
+/**
+ * Moves the image slider to Low, where the cut-off hides the most (a picture result has no switch:
+ * the slider is what it has, decision 172).
+ */
+async function turnTheSliderDown(page) {
+  const slider = page.getByRole('slider', { name: 'Sensitivity' });
+  if (!(await slider.count())) return undefined;
+  await slider.focus();
+  await page.keyboard.press('Home');
+  await settle(page, '.changes__list', 3000);
+  const label = (await page.locator('.sensitivity__note').allInnerTexts()).join(' ');
+  const percent = Number(/under (\d+)%/.exec(label)?.[1] ?? '0');
+  const line = (await page.locator('.sensitivity__hidden').count()) ? ((await page.locator('.sensitivity__hidden').first().textContent()) ?? '') : '';
+  const hidden = Number(/^(\d+)\s+changes? hidden/.exec(line)?.[1] ?? 0);
+  return { percent, hidden, line };
+}
+
 /** The JSON export of the result on screen, checked against the screen. */
 async function jsonChecks(page, label, mode, pair, goldenName) {
   const menu = await openMenu(page, mode.keyboard);
@@ -187,7 +295,7 @@ async function jsonChecks(page, label, mode, pair, goldenName) {
     `${label}: the menu's foot says ${JSON.stringify(menu.privacy)}`);
   const width = mode.viewport.width;
   check(menu.box && menu.box.x >= 0 && menu.box.x + menu.box.width <= width, `${label}: the open menu fits the screen (${Math.round(menu.box?.x ?? -1)} to ${Math.round((menu.box?.x ?? 0) + (menu.box?.width ?? 0))} of ${width})`);
-  await page.screenshot({ path: join(out, `${pair.dir}-${goldenName === pair.golden ? '' : `${goldenName}-`}menu-${mode.name}.png`) });
+  await page.screenshot({ path: join(out, `${pair.dir}-${goldenName ?? 'state'}menu-${mode.name}.png`) });
   const file = await choose(page, 'json', mode.keyboard);
   check(/^diffdoc-.+-\d{4}-\d{2}-\d{2}\.json$/.test(file.name), `${label}: the file is named ${file.name}`);
   const json = JSON.parse(readFileSync(file.path, 'utf8'));
@@ -339,21 +447,51 @@ const screenBoxes = (page) => page.evaluate(() => Array.from(document.querySelec
   const picture = pane.querySelector('img, canvas');
   return {
     size: picture ? { width: Number(picture.getAttribute('width')), height: Number(picture.getAttribute('height')) } : undefined,
-    boxes: Array.from(pane.querySelectorAll('.pic-box')).map((el) => ({
+    // The ghost of the selected change is not a box of the result: the export does not draw it.
+    boxes: Array.from(pane.querySelectorAll('.pic-box:not(.pic-box--ghost)')).map((el) => ({
       x: parseFloat(el.style.left), y: parseFloat(el.style.top),
       width: parseFloat(el.style.width), height: parseFloat(el.style.height),
+      type: (el.className.match(/pic-box--(\w+)/)?.[1] ?? 'modified'),
     })),
   };
 }));
 
-/** The PNG export of the result on screen, decoded and checked against the screen. */
-async function pngChecks(page, label, mode, pair) {
+/** The middle of a list of numbers. */
+const median = (numbers) => {
+  const sorted = [...numbers].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+};
+
+/**
+ * The PNG export of the result on screen, decoded and checked against the screen.
+ *
+ * `exact`: every box the screen shows is in the PNG too. That is so when the export holds every
+ * change; with a filter on, the export holds the changes the list shows, so it draws fewer boxes
+ * than the screen's picture view (the view is not filtered, decision 173 (d)).
+ */
+async function pngChecks(page, label, mode, pair, exact = true) {
   await openMenu(page, mode.keyboard);
   const file = await choose(page, 'png', mode.keyboard);
   check(/^diffdoc-.+-\d{4}-\d{2}-\d{2}\.png$/.test(file.name), `${label}: the PNG file is named ${file.name}`);
   const b64 = readFileSync(file.path).toString('base64');
+  /**
+   * The screen's picture view: a document has none, and its PNG holds the changed places and not
+   * boxes, so the boxes of a document's PNG are not looked for (Stage 9 Part D, decision 6). A
+   * picture result and an SVG have one: it is opened, so the boxes can be compared with it.
+   */
+  let panes = await screenBoxes(page);
+  if (panes.length === 0) {
+    for (const tab of ['pages', 'side']) {
+      if (!(await page.locator(`#tab-${tab}`).count())) continue;
+      await page.locator(`#tab-${tab}`).click();
+      await page.waitForSelector('.pv__panes .pv__pane', { timeout: 60000 }).catch(() => {});
+      panes = await screenBoxes(page);
+      if (panes.length) break;
+    }
+  }
+  const lookForBoxes = panes.length === 2;
   // The picture is decoded by the browser that made it.
-  const facts = await page.evaluate(async ({ b64, colours }) => {
+  const facts = await page.evaluate(async ({ b64, colours, lookForBoxes }) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
     const width = bitmap.width, height = bitmap.height;
@@ -361,9 +499,11 @@ async function pngChecks(page, label, mode, pair) {
     const context = canvas.getContext('2d');
     context.drawImage(bitmap, 0, 0);
     const data = context.getImageData(0, 0, width, height).data;
+    // The pixels are kept, so a box too small to be found by the search can be looked for in them.
+    window.__png = { data, width, height };
     const isColour = (i, colour) => data[i] === colour[0] && data[i + 1] === colour[1] && data[i + 2] === colour[2] && data[i + 3] > 200;
     const boxes = [];
-    for (const [name, colour] of Object.entries(colours)) {
+    for (const [name, colour] of lookForBoxes ? Object.entries(colours) : []) {
       // The long runs of the colour: the top and the bottom edge of a box.
       const runs = [];
       for (let y = 0; y < height; y++) {
@@ -421,48 +561,87 @@ async function pngChecks(page, label, mode, pair) {
       }
     }
     return { width, height, boxes };
-  }, { b64, colours: BOX_COLOURS });
+  }, { b64, colours: BOX_COLOURS, lookForBoxes });
   check(facts.width * facts.height <= 16_000_000, `${label}: the PNG is within 16 megapixels (${facts.width} × ${facts.height} = ${(facts.width * facts.height / 1e6).toFixed(1)} MP)`);
   check(facts.width <= 4000, `${label}: no picture in the PNG is over 4,000 px wide (the PNG is ${facts.width} px wide)`);
-  // The screen's picture view: an image result opens on it, a PDF on its text view and an SVG on
-  // its source view, so the view with the boxes is opened when there are boxes to compare.
-  let panes = await screenBoxes(page);
-  if (panes.length === 0 && facts.boxes.length) {
-    for (const tab of ['pages', 'side']) {
-      if (!(await page.locator(`#tab-${tab}`).count())) continue;
-      await page.locator(`#tab-${tab}`).click();
-      await page.waitForSelector('.pv__panes .pv__pane', { timeout: 60000 }).catch(() => {});
-      panes = await screenBoxes(page);
-      if (panes.length) break;
-    }
-  }
   const left = facts.boxes.filter((b) => b.x < facts.width / 2);
   const right = facts.boxes.filter((b) => b.x >= facts.width / 2);
   if (panes.length === 2) {
-    // The old picture is on the left, the new one on the right, as on the screen.
     const screen = panes[0].boxes.length + panes[1].boxes.length;
-    check(facts.boxes.length === screen, `${label}: the PNG has ${facts.boxes.length} boxes, the screen ${screen}`);
+    check(exact ? facts.boxes.length === screen : facts.boxes.length <= screen,
+      `${label}: the PNG has ${facts.boxes.length} boxes, the screen ${screen}${exact ? '' : ' (the export holds the changes the list shows)'}`);
+    // The old picture is on the left, the new one on the right, as on the screen. Every box of the
+    // screen is drawn in the PNG: the ones the search finds are where the screen draws them, and a
+    // box too small to be found by the search is proved by its own pixels.
     for (const [side, found, pane, at] of [['old', left, panes[0], PNG_MARGIN], ['new', right, panes[1], PNG_MARGIN + PNG_COLUMN + PNG_GAP]]) {
       const boxes = pane.boxes;
-      if (!boxes.length || !pane.size || found.length !== boxes.length) continue;
+      if (!boxes.length || !pane.size) continue;
       // The picture is drawn in its column, at the size the layout gives it.
       const drawn = pngPictureSize(pane.size, PNG_COLUMN);
       const scale = drawn.width / pane.size.width;
-      const a = [...found].sort((p, q) => p.y - q.y || p.x - q.x);
-      const b = [...boxes].sort((p, q) => p.y - q.y || p.x - q.x);
-      // The picture's place in the PNG, out of the first box (the top block's height is the layout's).
-      const pictureY = a[0].y - b[0].y * scale;
-      for (let k = 0; k < a.length; k++) {
-        // The middle of the box: the stroke of a box is the same on both sides, so the middle is
-        // where the screen draws it.
-        const dx = (a[k].x + a[k].width / 2) - (at + (b[k].x + b[k].width / 2) * scale);
-        const dy = (a[k].y + a[k].height / 2) - (pictureY + (b[k].y + b[k].height / 2) * scale);
-        const dw = a[k].width - b[k].width * scale;
-        check(Math.abs(dx) <= 2 && Math.abs(dy) <= 2 && Math.abs(dw) <= 5,
-          `${label}: the ${side} box ${k + 1} is where the screen draws it (${Math.round(dx)} px to the side, ${Math.round(dy)} px down, ${Math.round(dw)} px wide off)`);
+      // The boxes of the screen and the boxes found in the picture are matched by their left edge
+      // (the drawing keeps it), and the picture's place in the PNG follows from them.
+      const pairs = [];
+      for (const f of found) {
+        for (const b of boxes) {
+          if (Math.abs(f.x - (at + b.x * scale)) > 3) continue;
+          pairs.push({ f, b, pictureY: f.y - b.y * scale });
+        }
+      }
+      const pictureY = pairs.length ? median(pairs.map((p) => p.pictureY)) : undefined;
+      // Every box found in the picture is a box of the screen.
+      const extra = found.filter((f) => !pairs.some((p) => p.f === f));
+      check(extra.length === 0, `${label}: the PNG draws no box the screen does not show (${extra.length})`);
+      for (const [k, b] of boxes.entries()) {
+        const pair = pairs.find((p) => p.b === b);
+        if (pair && pictureY !== undefined) {
+          // The middle of the box: the stroke of a box is the same on both sides, so the middle is
+          // where the screen draws it.
+          const dx = (pair.f.x + pair.f.width / 2) - (at + (b.x + b.width / 2) * scale);
+          const dy = (pair.f.y + pair.f.height / 2) - (pictureY + (b.y + b.height / 2) * scale);
+          const dw = pair.f.width - b.width * scale;
+          check(Math.abs(dx) <= 2 && Math.abs(dy) <= 2 && Math.abs(dw) <= 5,
+            `${label}: the ${side} box ${k + 1} is where the screen draws it (${Math.round(dx)} px to the side, ${Math.round(dy)} px down, ${Math.round(dw)} px wide off)`);
+          continue;
+        }
+        if (!exact) {
+          // The change this box belongs to is not in the export (a filter hid it): the export draws
+          // the changes the list shows, and the picture view is not filtered (decision 173 (d)).
+          continue;
+        }
+        if (pictureY === undefined) {
+          check(false, `${label}: the ${side} box ${k + 1} is not in the PNG at all (${b.width} × ${b.height} px in the picture)`);
+          continue;
+        }
+        // A box too small to be found by the search (its run is under eight pixels): the PNG must
+        // draw it all the same, so its own pixels are looked for where the screen draws it.
+        const colour = BOX_COLOURS[b.type[0].toUpperCase() + b.type.slice(1)] ?? BOX_COLOURS.Modified;
+        const expected = {
+          x: at + b.x * scale, y: (pictureY ?? 0) + b.y * scale,
+          width: Math.max(1, b.width * scale), height: Math.max(1, b.height * scale),
+        };
+        const drawn2 = await page.evaluate(({ x, y, width, height, colour }) => {
+          const png = window.__png;
+          if (!png) return false;
+          const { data, width: w } = png;
+          const isColour = (i, c) => data[i] === c[0] && data[i + 1] === c[1] && data[i + 2] === c[2] && data[i + 3] > 200;
+          // The top edge of the box, and the left edge: the stroke of a box is a few pixels thick.
+          for (const dy of [-2, -1, 0, 1, 2]) {
+            const row = Math.round(y) + dy;
+            if (row < 0 || row >= png.height) continue;
+            for (let xx = Math.round(x); xx < Math.round(x + width); xx++) {
+              if (xx < 0 || xx >= w) continue;
+              if (isColour((row * w + xx) * 4, colour)) return true;
+            }
+          }
+          return false;
+        }, { ...expected, colour });
+        check(drawn2,
+          `${label}: the ${side} box ${k + 1} is drawn where the screen draws it (${b.width} × ${b.height} px in the picture, too small for the search to find)`);
       }
     }
   } else {
+    // A document: its PNG holds the changed places, and no box (Part D's decision 6).
     check(facts.boxes.length === 0, `${label}: the PNG has no box (the screen shows no picture)`);
   }
   return facts;
@@ -494,7 +673,7 @@ const screenRows = (page) => page.evaluate(() => {
  * pdf.js is served by a server of the check's own: the site itself is never asked for anything but
  * its own files.
  */
-async function pdfChecks(readerPage, page, label, mode, pair) {
+async function pdfChecks(readerPage, page, label, mode, pair, json) {
   await openMenu(page, mode.keyboard);
   const file = await choose(page, 'pdf', mode.keyboard, 180_000);
   check(/^diffdoc-.+-\d{4}-\d{2}-\d{2}\.pdf$/.test(file.name), `${label}: the PDF file is named ${file.name}`);
@@ -560,6 +739,11 @@ async function pdfChecks(readerPage, page, label, mode, pair) {
   const missingSwap = swap.find((text) => !whole.includes(asReport(text)));
   check(swap.length === 0 || missingSwap === undefined,
     `${label}: the report holds the swap of the group${swap.length ? ` (${JSON.stringify(swap)})` : ''}${missingSwap ? `: "${missingSwap}" is missing` : ''}`);
+  // The "Left out" block is at the top of the report (decision 1): every line of it is in the report.
+  const leftOut = json?.leftOut?.lines ?? [];
+  const missingLeftOut = leftOut.find((line) => !whole.includes(asReport(line)));
+  check(leftOut.length === 0 || missingLeftOut === undefined,
+    `${label}: the report holds the "Left out" block${leftOut.length ? ` (${JSON.stringify(leftOut)})` : ''}${missingLeftOut ? `: "${missingLeftOut}" is missing` : ''}`);
   // The link to the first change: it points at the page the first change's entry is on. The entry
   // is the change's number, its symbol and its label ("1. − Paragraph removed"). A group's row is
   // not a change: the link points at the first card of the group.
@@ -568,10 +752,36 @@ async function pdfChecks(readerPage, page, label, mode, pair) {
   const entry = first ? asReport(`${cards.indexOf(first) + 1}. ${first.symbol} ${first.label}`) : '';
   const pageOfFirst = entry ? read.pages.findIndex((p) => asReport(p.text).includes(entry)) : -1;
   const link = read.pages[0]?.links[0];
-  check(!!link && link.dest === pageOfFirst,
-    `${label}: the summary page's link points at the first change (page ${(link?.dest ?? -1) + 1} of ${read.numPages}; the first change is on page ${pageOfFirst + 1})`);
+  if (cards.length === 0) {
+    // Nothing is shown, so the report has no first change to link to.
+    check(!link, `${label}: the summary page has no link, because the list is empty`);
+  } else {
+    check(!!link && link.dest === pageOfFirst,
+      `${label}: the summary page's link points at the first change (page ${(link?.dest ?? -1) + 1} of ${read.numPages}; the first change is on page ${pageOfFirst + 1})`);
+  }
   await page.screenshot({ path: join(out, `${pair}-pdf-menu-${mode.name}.png`) });
   return read;
+}
+
+/**
+ * The four exports of the result on screen, each checked against the screen: the JSON (its counts
+ * and its list), the HTML (its list, opened under the strict policy), the PNG (its size and its
+ * boxes) and the PDF report (its text, read back with pdf.js).
+ */
+async function exportsOf(browser, readerPage, page, label, mode, pair, goldenName, html, exact = true) {
+  currentStep = `${label}: json`;
+  await page.evaluate((s) => { window.__step = s; }, currentStep);
+  const json = await jsonChecks(page, label, mode, pair, goldenName);
+  currentStep = `${label}: html`;
+  await page.evaluate((s) => { window.__step = s; }, currentStep);
+  await htmlChecks(browser, page, label, mode, json, pair.dir, html ?? {});
+  currentStep = `${label}: png`;
+  await page.evaluate((s) => { window.__step = s; }, currentStep);
+  await pngChecks(page, label, mode, pair, exact);
+  currentStep = `${label}: pdf`;
+  await page.evaluate((s) => { window.__step = s; }, currentStep);
+  await pdfChecks(readerPage, page, label, mode, pair.dir, json);
+  return json;
 }
 
 const browser = await chromium.launch();
@@ -584,14 +794,48 @@ try {
   for (const mode of MODES) {
     for (const pair of PAIRS) {
       const label = `${mode.name}, ${pair.label}`;
-      const run = await open(browser, join(pairs, pair.dir), pair.files, mode);
-      const json = await jsonChecks(run.page, label, mode, pair, pair.golden);
-      await htmlChecks(browser, run.page, label, mode, json, pair.dir, pair.html ?? {});
-      await pngChecks(run.page, label, mode, pair);
-      // The PDF report (Part E2a): the desktop only, so the check does not make four reports of
-      // every pair; the text of the report is the same in every colour and on every screen.
-      if (mode.name === 'desktop') await pdfChecks(readerPage, run.page, label, mode, pair.dir);
+      const run = await open(browser, join(pair.root ?? pairs, pair.dir), pair.files, mode);
+      // 1. Nothing left out: the four exports are the screen's.
+      const json = await exportsOf(browser, readerPage, run.page, label, mode, pair, pair.golden, pair.html ?? {});
       check(same(json.leftOut, { everythingIncluded: true, lines: ['Every change is included.'] }), `${label}: the "Left out" block says ${JSON.stringify(json.leftOut.lines)}`);
+      // 2. A filter on: the export holds what the list shows, and the block names the filter.
+      const filter = await turnAFilterOff(run.page);
+      if (filter) {
+        const label2 = `${label}, a filter on (${filter.type})`;
+        const json2 = await exportsOf(browser, readerPage, run.page, label2, mode, pair, undefined, {}, false);
+        check(json2.leftOut.lines.includes(`${filter.type} changes are left out by a filter.`),
+          `${label2}: the "Left out" block says ${JSON.stringify(json2.leftOut.lines)}`);
+        // The export's "Showing N of M changes" is the screen's: N cards are shown, M are there.
+        const shown = await cardCount(run.page);
+        const total = Number(/^(\d+) changes? detected/.exec((await summaryText(run.page)) ?? '')?.[1] ?? '0');
+        check(json2.shown.line === `Showing ${shown} of ${total} ${total === 1 ? 'change' : 'changes'}`,
+          `${label2}: the export says "${json2.shown.line}", the screen shows ${shown} of ${total}`);
+        await showAll(run.page);
+      } else {
+        check(false, `${label}: the result has no type filter to turn off`);
+      }
+      // 3. A switch on (or the slider, for a picture): the export names the switch and its count.
+      const switched = await turnASwitchOn(run.page);
+      if (switched) {
+        const label2 = `${label}, a switch on (${switched.name})`;
+        const json2 = await exportsOf(browser, readerPage, run.page, label2, mode, pair, undefined, {}, false);
+        const line = switched.hidden > 0 ? `${switched.hidden} ${switched.hidden === 1 ? 'change' : 'changes'} hidden by ${switched.name}.` : `${switched.name} hides nothing here.`;
+        check(json2.leftOut.lines.includes(line), `${label2}: the "Left out" block says ${JSON.stringify(json2.leftOut.lines)}`);
+        check(json2.hidden.switches.some((s) => s.name === switched.name && s.count === switched.hidden),
+          `${label2}: the export holds the switch's hidden count (${JSON.stringify(json2.hidden.switches)})`);
+      } else {
+        // A picture result has no switch: the slider is what it has (decision 172).
+        const slider = await turnTheSliderDown(run.page);
+        if (slider) {
+          const label2 = `${label}, the slider at Low`;
+          const json2 = await exportsOf(browser, readerPage, run.page, label2, mode, pair, undefined, {}, false);
+          check(json2.leftOut.lines.some((l) => l.startsWith(`Sensitivity set to ignore colour differences under ${slider.percent}%`)),
+            `${label2}: the "Left out" block says ${JSON.stringify(json2.leftOut.lines)}`);
+          check(json2.hidden.slider === slider.hidden, `${label2}: the export holds the slider's hidden count (${json2.hidden.slider}, the screen ${slider.hidden})`);
+        } else {
+          check(false, `${label}: the result has neither a switch nor a slider`);
+        }
+      }
       await end(run, label);
     }
     if (!only || 'safety'.startsWith(only)) {
@@ -624,7 +868,7 @@ try {
       await run.page.locator('.filters__types .filter--modified').click();
       let json = await jsonChecks(run.page, label, mode, pair, 'text-07-modified-off');
       await htmlChecks(browser, run.page, label, mode, json, 'text-07-modified-off');
-      if (mode.name === 'desktop') await pdfChecks(readerPage, run.page, label, mode, 'text-07-modified-off');
+      if (mode.name === 'desktop') await pdfChecks(readerPage, run.page, label, mode, 'text-07-modified-off', json);
       check(same(json.leftOut.lines, ['Modified changes are left out by a filter.']) && json.shown.line === 'Showing 40 of 100 changes',
         `${label}: "Left out" says ${JSON.stringify(json.leftOut.lines)}, "${json.shown.line}"`);
       await end(run, label);
@@ -634,7 +878,7 @@ try {
       await run.page.evaluate(() => document.activeElement?.blur?.());
       json = await jsonChecks(run.page, label2, mode, pair, 'text-07-search');
       await htmlChecks(browser, run.page, label2, mode, json, 'text-07-search');
-      if (mode.name === 'desktop') await pdfChecks(readerPage, run.page, label2, mode, 'text-07-search');
+      if (mode.name === 'desktop') await pdfChecks(readerPage, run.page, label2, mode, 'text-07-search', json);
       check(same(json.leftOut.lines, ['Only the changes that match the search “tower” are included.']), `${label2}: "Left out" says ${JSON.stringify(json.leftOut.lines)}`);
       await end(run, label2);
     }
@@ -686,6 +930,10 @@ try {
         return { width: bitmap.width, height: bitmap.height };
       }, { b64: readFileSync(png.path).toString('base64') });
       check(size.width * size.height <= 16_000_000, `${label}: the PNG is within 16 megapixels (${size.width} × ${size.height} = ${(size.width * size.height / 1e6).toFixed(1)} MP)`);
+      // The PDF report of the same pair: the 300 changes, and the 50 page pairs it draws.
+      const started2 = Date.now();
+      await pdfChecks(readerPage, run.page, `${label}, the PDF report`, mode, 'export-300-pages-size');
+      console.log(`     the PDF report of the 300-page pair took ${((Date.now() - started2) / 1000).toFixed(1)} s`);
       await end(run, label);
     }
   }
