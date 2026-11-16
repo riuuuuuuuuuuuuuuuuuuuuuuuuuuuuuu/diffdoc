@@ -150,7 +150,7 @@ with no request outside our origin; `npm run check` passes with 129 pairs scored
   link to its place in the view.
 - Safety (decision 5): the policy inside the file, no script, one escape function for every piece
   of file text and every file name, pictures re-drawn as PNG data at most 2,000 px on the longer
-  side.
+  side (a PDF's page pictures at most 1,200 px: decision 15).
 - Light and dark inside the file (the colour rule of SPEC section 2: green, red, yellow only in the
   list and counts; symbols always).
 - The HTML safety test (decision 11): fixtures under `apps/web/src/export/fixtures/` (a TXT and an
@@ -270,9 +270,10 @@ the engine; the exports are checked by:
 
 ---
 
-## 6. Decisions (approved 2026-11-15)
+## 6. Decisions (approved 2026-11-15, and again on 2026-11-16 for Part C)
 
-The owner answered the questions on 2026-11-15; the answers are as written here.
+The owner answered the questions on 2026-11-15; the answers are as written here. Decisions 15 and
+16 are the owner's answers and acceptances of 2026-11-16 (Part C).
 
 1. **What an export holds: what the list shows** (EXP-7). The changes the filters and the search
    leave, in list order (decision 178 (b): a group's cards together); the summary with the full
@@ -391,6 +392,19 @@ The owner answered the questions on 2026-11-15; the answers are as written here.
     content type. (e) **Size rule:** the PNG export follows decision 6 (pictures up to 4,000 px,
     the whole PNG up to 16 megapixels); the 2,000 px of decision 10 is for pictures inside the HTML
     export and the PDF report only. Decision 10 is reworded to say so.
+15. **The owner's answers of 2026-11-16 (Part C, the STOP of the overnight run).** (a) **A PDF's
+    page pictures inside the HTML export are at most 1,200 px on the longer side** (the other
+    pictures of an export keep the 2,000 px of decision 10). (b) **One HTML file holds at most 50
+    page pairs with pictures: the first 50 changed pages in list order.** The pages that are left
+    out **keep their changes in the list, with their location**, and the "Left out" block at the
+    top says how many are without a picture: "Page pictures are shown for the first 50 changed
+    pages; the other N are listed without a picture." (N is the real count.) **Part E2's PDF report
+    thumbnails follow the same rule, unless its own measurements show it needs less.**
+16. **The owner's acceptances of 2026-11-16.** (a) **The ten golden JSON files** in
+    `apps/web/src/export/golden/` are **accepted**, and are now protected like an `expected.json`
+    (decision 11 (a)): they are never rewritten to make a test pass without the owner's explicit
+    approval. (b) **The decisions taken without the owner in Parts B and C** (the ones listed in
+    `review-shots/s9-overnight.md`) are **accepted as written**.
 
 ---
 
@@ -403,8 +417,11 @@ The owner answered the questions on 2026-11-15; the answers are as written here.
   is reached by its link.
 - The views in an export are not filtered, as on screen (decision 173 (d)); only the list is.
 - A long document's PNG is cut at 16 megapixels; the cut is said at the top and at the foot.
-- Pictures inside the HTML and PDF are at most 2,000 px on their longer side, and in the PNG at most
-  4,000 px, so a very small detail of a large picture may be hard to see.
+- Pictures inside the HTML and PDF are at most 2,000 px on their longer side (a PDF's page pictures
+  at most 1,200 px, decision 15), and in the PNG at most 4,000 px, so a very small detail of a large
+  picture may be hard to see.
+- The HTML export holds at most 50 page pairs with pictures (decision 15): the pages that are left
+  out keep their changes in the list, with their location, but have no picture.
 - The exports hold the files' own words and pictures, and the values of Metadata changed cards; the
   site cannot know where the user saves them.
 - An export is not possible while a comparison again runs or a PDF's pages are still drawn.
