@@ -162,7 +162,18 @@ export default defineConfig({
       { find: /^(html2canvas|dompurify|canvg|core-js)$/, replacement: PDF_EXTRAS },
     ],
   },
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        // The PDF maker's spike page (Stage 9 Part E1): the maker, the font and the sample report,
+        // in the browser, on the built site. Part E2 removes it: the PDF report then comes from the
+        // Export Report menu, with the report itself.
+        'pdf-maker': fileURLToPath(new URL('./pdf-maker.html', import.meta.url)),
+      },
+    },
+  },
   // The comparison worker is an ES module, so code it imports on demand (pdf.js,
   // only for PDFs: PERF-4) becomes separate files fetched from our own site.
   worker: { format: 'es' },

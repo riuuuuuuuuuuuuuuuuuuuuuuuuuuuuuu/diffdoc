@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DiffDoc: the PDF report's maker (Stage 9 Part E1)</title>
+  </head>
+  <body>
+    <h1>The PDF report's maker (Stage 9 Part E1 spike)</h1>
+    <p>
+      This page is the Part E1 spike: it makes the sample report with jsPDF and the font we serve
+      from our own site. Part E2 removes this page and puts the PDF report in the Export Report
+      menu, with the report itself.
+    </p>
+    <label>Old file <input type="file" id="old" /></label>
+    <label>New file <input type="file" id="new" /></label>
+    <p>
+      <button id="compare" type="button">Compare the two files</button>
+      <button id="make" type="button">Make the sample report</button>
+      <button id="makeStandard" type="button">Make it without the font (to measure the font)</button>
+    </p>
+    <pre id="log"></pre>
+    <script type="module" src="/src/spike/pdfMakerSpike.ts"></script>
+  </body>
+</html>
