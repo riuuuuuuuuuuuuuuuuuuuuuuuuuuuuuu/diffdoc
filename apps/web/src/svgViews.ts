@@ -9,7 +9,7 @@
 // The pictures on screen are the cleaned files themselves, drawn by the browser as images;
 // the pixels the picture engine compared are let go as soon as it has compared them.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MESSAGES, formatLocation, type AreaCard, type Box, type PictureDraw, type SvgMapping, type SvgSourceView } from '@diffdoc/engine';
 import { drawSvgPair } from './svgPair.ts';
 import type { PictureBox, PictureSource } from './PictureView.tsx';
@@ -41,13 +41,16 @@ export type SvgPicture =
 export function useSvgPicture(shown: Shown): SvgPicture | undefined {
   const draw = shown.pictureDraw;
   const [picture, setPicture] = useState<SvgPicture | undefined>(undefined);
+  /**
+   * The URLs of the picture on screen. They are let go when that picture is off the screen, and
+   * not before: an image that is still loading its URL fails when the URL goes (Stage 9 Part F).
+   */
+  const urls = useRef<readonly string[]>([]);
   useEffect(() => {
     if (!draw) { setPicture(undefined); return; }
     let live = true;
-    const urls: string[] = [];
     const source = (text: string, name: string): PictureSource => {
       const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
-      urls.push(url);
       return { name, size: draw.size, url };
     };
     setPicture({ kind: 'drawing' });
@@ -62,9 +65,20 @@ export function useSvgPicture(shown: Shown): SvgPicture | undefined {
         note: outcome.note,
       });
     });
-    // The blob URLs are let go when the result goes (PRV-6).
-    return () => { live = false; for (const url of urls) URL.revokeObjectURL(url); };
+    // The picture on screen is not let go here: it is still on the screen, and its images may
+    // still be loading. The picture effect below lets it go when it is off the screen (PRV-6).
+    return () => { live = false; };
   }, [draw]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * The picture that was on screen is off the screen now (or the result is gone): its URLs can go
+   * (PRV-6). The images on it have loaded by then, because the browser takes them off the screen
+   * first (Stage 9 Part F).
+   */
+  useEffect(() => {
+    const previous = urls.current;
+    urls.current = picture?.kind === 'drawn' ? [picture.old.url, picture.new.url].filter((url): url is string => url !== undefined) : [];
+    return () => { for (const url of previous) URL.revokeObjectURL(url); };
+  }, [picture]);
   return picture;
 }
 
