@@ -154,6 +154,8 @@ export interface PngViewsInput {
   readonly svg?: { readonly areas: readonly AreaCard[]; readonly note: string } | undefined;
   /** A PDF pair: the Files the user chose, from which a page is drawn. */
   readonly pdfFiles?: { readonly old: File; readonly new: File } | undefined;
+  /** Whether the export was asked to stop: no page is drawn any more (plan decision 10). */
+  readonly cancelled?: (() => boolean) | undefined;
 }
 
 /** The two picture sources of an image result. */
@@ -224,6 +226,7 @@ export async function pngViews(input: PngViewsInput): Promise<PngViews> {
     const pageRows = shown.pdfPages.rows;
     let height = 0;
     for (const k of [...pageOnly]) {
+      if (input.cancelled?.()) break;
       const index = order[k]!;
       const card = cardAt(k)!;
       const at = cardPage(card, index, shown);

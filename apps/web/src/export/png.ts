@@ -19,6 +19,8 @@ import { rasterBitmap, textBitmap, urlBitmap } from './pngPictures.ts';
 import type { PngSource, PngViews } from './pngViews.ts';
 import type { ExportInput, ExportModel } from './model.ts';
 import { readableLocal, zoneOffsetOf } from './model.ts';
+import type { ExportRun } from './run.ts';
+import { noRun } from './run.ts';
 
 /** How long the worker may take before the page draws the picture itself. */
 const WORKER_TIMEOUT_MS = 60_000;
@@ -44,11 +46,15 @@ async function bitmapOf(source: PngSource): Promise<ImageBitmap | undefined> {
 }
 
 /** The pixels of every source of the export, by the id the layout knows them by. */
-async function bitmapsOf(sources: readonly PngSource[]): Promise<Map<string, ImageBitmap>> {
+async function bitmapsOf(sources: readonly PngSource[], run: ExportRun): Promise<Map<string, ImageBitmap>> {
   const out = new Map<string, ImageBitmap>();
+  let done = 0;
   for (const source of sources) {
+    if (run.cancelled()) break;
     const bitmap = await bitmapOf(source);
     if (bitmap) out.set(source.id, bitmap);
+    done++;
+    run.progress?.(done, sources.length);
   }
   return out;
 }
@@ -78,25 +84,35 @@ async function drawOnPage(layout: PngLayout, pictures: ReadonlyMap<string, Image
 }
 
 /** The picture drawn in a worker, off the page's main thread. Undefined where the browser has none. */
-async function drawInWorker(layout: PngLayout, pictures: ReadonlyMap<string, ImageBitmap>): Promise<Blob | undefined> {
+async function drawInWorker(layout: PngLayout, pictures: ReadonlyMap<string, ImageBitmap>, run: ExportRun): Promise<Blob | undefined> {
   if (typeof Worker !== 'function') return undefined;
+  let worker: Worker | undefined;
   try {
     const { default: PngWorker } = await import('./pngWorker.ts?worker');
-    const worker = new PngWorker();
+    worker = new PngWorker();
     const list = [...pictures].map(([id, bitmap]) => ({ id, bitmap }));
     const blob = await new Promise<Blob>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('the worker took too long')), WORKER_TIMEOUT_MS);
-      worker.onmessage = (event: MessageEvent<{ blob?: Blob; error?: string }>) => {
+      // The Cancel stops the drawing: the worker is ended and the picture is never made (plan decision 10).
+      const stop = setInterval(() => {
+        if (!run.cancelled()) return;
+        clearInterval(stop);
         clearTimeout(timer);
-        if (event.data.blob) resolve(event.data.blob);
-        else reject(new Error(event.data.error ?? 'the worker failed'));
+        worker?.terminate();
+        reject(new Error('the export was cancelled'));
+      }, 100);
+      const finish = (action: () => void) => { clearInterval(stop); clearTimeout(timer); action(); };
+      worker!.onmessage = (event: MessageEvent<{ blob?: Blob; error?: string }>) => {
+        if (event.data.blob) finish(() => resolve(event.data.blob!));
+        else finish(() => reject(new Error(event.data.error ?? 'the worker failed')));
       };
-      worker.onerror = (event) => { clearTimeout(timer); reject(new Error(event.message || 'the worker failed')); };
-      worker.postMessage({ layout, pictures: list }, list.map((p) => p.bitmap as Transferable));
+      worker!.onerror = (event) => finish(() => reject(new Error(event.message || 'the worker failed')));
+      worker!.postMessage({ layout, pictures: list }, list.map((p) => p.bitmap as Transferable));
     });
     worker.terminate();
     return blob;
   } catch {
+    worker?.terminate();
     return undefined;
   }
 }
@@ -105,9 +121,10 @@ async function drawInWorker(layout: PngLayout, pictures: ReadonlyMap<string, Ima
  * The PNG export of the result on screen: the picture, as a Blob the browser can save.
  *
  * `model` is the export model (decision 180 (a)), `input` what the screen handed over, and `views`
- * what the picture holds (pngViews.ts).
+ * what the picture holds (pngViews.ts). `run` says how far the export is and whether it was
+ * stopped: a stopped export gives back nothing, so nothing is saved (plan decision 10).
  */
-export async function pngBlob(model: ExportModel, input: ExportInput, views: PngViews): Promise<Blob> {
+export async function pngBlob(model: ExportModel, input: ExportInput, views: PngViews, run: ExportRun = noRun): Promise<Blob | undefined> {
   const measure = measurer();
   if (!measure) throw new Error('the picture could not be drawn');
   const offset = input.zoneOffsetMinutes ?? zoneOffsetOf(input.exportedAt);
@@ -127,8 +144,10 @@ export async function pngBlob(model: ExportModel, input: ExportInput, views: Png
     cutLine: MESSAGES.pngMoreChanges,
     measure,
   });
-  const pictures = await bitmapsOf(views.sources);
-  const blob = await drawInWorker(layout, pictures) ?? await drawOnPage(layout, pictures);
+  const pictures = await bitmapsOf(views.sources, run);
+  // A stopped export makes no picture (plan decision 10).
+  const blob = run.cancelled() ? undefined
+    : await drawInWorker(layout, pictures, run) ?? (run.cancelled() ? undefined : await drawOnPage(layout, pictures));
   // The pixels are let go as soon as the picture is made (PRV-6).
   for (const bitmap of pictures.values()) bitmap.close();
   return blob;

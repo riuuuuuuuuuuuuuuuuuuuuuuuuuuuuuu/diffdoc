@@ -49,8 +49,10 @@ export interface HtmlViewsInput {
   readonly svg?: { readonly areas: readonly AreaCard[]; readonly note: string } | undefined;
   /** A PDF pair: the Files the user chose, from which a page is drawn. */
   readonly pdfFiles?: { readonly old: File; readonly new: File } | undefined;
-  /** Called after each picture, so a long export can say how far it is. */
+  /** Called after each picture, so a long export can say how far it is (plan decision 10). */
   readonly onPicture?: ((done: number, all: number) => void) | undefined;
+  /** Whether the export was asked to stop: the pictures are not drawn any more (plan decision 10). */
+  readonly cancelled?: (() => boolean) | undefined;
 }
 
 /**
@@ -77,17 +79,37 @@ export function pagePairsOf(shown: Shown, order: readonly number[], cap = PAGE_P
 export async function htmlViews(input: HtmlViewsInput): Promise<HtmlViews> {
   const { shown, order } = input;
   const listed = new Set(order);
+  /**
+   * The pictures this export draws, and how many it will draw (plan decision 10): the line under
+   * the button says how far it is. The count is known before the first picture is drawn, so the
+   * line can say "0 of 100 pictures".
+   */
+  const areaCards = order.filter((k) => isArea(shown.changes[k]!)).length;
+  const pagePairs = input.pdfFiles && shown.pdfPages?.rows.length ? pagePairsOf(shown, order) : undefined;
+  const all = areaCards * 2 + (input.pictures ? 2 : 0) + (shown.pictureDraw ? 2 : 0) + (pagePairs ? pagePairs.rows.length * 2 : 0);
+  let drawn = 0;
+  const stopped = (): boolean => input.cancelled?.() ?? false;
+  const one = async <T>(picture: Promise<T>): Promise<T | undefined> => {
+    if (stopped()) return undefined;
+    const made = await picture;
+    if (made === undefined) return undefined;
+    drawn++;
+    input.onPicture?.(drawn, all);
+    return made;
+  };
   const crops = new Map<number, { old?: string; new?: string }>();
   for (const k of order) {
     const card = shown.changes[k]!;
     if (!isArea(card)) continue;
-    const [o, n] = await Promise.all([rasterPng(card.detail.crops.old, CROP_MAX), rasterPng(card.detail.crops.new, CROP_MAX)]);
+    const o = await one(rasterPng(card.detail.crops.old, CROP_MAX));
+    const n = await one(rasterPng(card.detail.crops.new, CROP_MAX));
     crops.set(k, { ...(o ? { old: o } : {}), ...(n ? { new: n } : {}) });
+    if (stopped()) break;
   }
   const pictures: ExportPicturePair[] = [];
   // An image pair: the two pictures with the area boxes (IMG-3).
   if (input.pictures) {
-    const [o, n] = [await sourcePng(input.pictures.old), await sourcePng(input.pictures.new)];
+    const [o, n] = [await one(sourcePng(input.pictures.old)), await one(sourcePng(input.pictures.new))];
     const boxes = (input.imageBoxes ?? []).map((b) => {
       const card = shown.changes[b.id];
       return exportBox(b, card ? `${card.label}, ${formatLocation(card.location)}` : '');
@@ -97,7 +119,7 @@ export async function htmlViews(input: HtmlViewsInput): Promise<HtmlViews> {
   // An SVG pair: the two cleaned drawings, with the picture areas (never counted, SPEC 3.9).
   const draw = shown.pictureDraw;
   if (draw) {
-    const [o, n] = [await svgPng(draw.old, draw.size), await svgPng(draw.new, draw.size)];
+    const [o, n] = [await one(svgPng(draw.old, draw.size)), await one(svgPng(draw.new, draw.size))];
     const boxes = input.svg ? svgAreaBoxes(input.svg.areas, draw).map((b) => exportBox(b, b.name ?? '')) : [];
     pictures.push({
       title: 'Drawings', kind: 'drawing', boxes, note: input.svg?.note,
@@ -107,24 +129,24 @@ export async function htmlViews(input: HtmlViewsInput): Promise<HtmlViews> {
   // A PDF pair: the page pairs that hold a picture or page layout change the export lists.
   const rows = shown.pdfPages?.rows ?? [];
   const leftOut: string[] = [];
-  if (input.pdfFiles && rows.length) {
-    const pairs = pagePairsOf(shown, order);
+  if (input.pdfFiles && rows.length && pagePairs) {
+    const pairs = pagePairs;
     if (pairs.leftOut > 0) leftOut.push(MESSAGES.leftOutPagePictures(PAGE_PICTURE_CAP, pairs.leftOut));
-    for (const [done, r] of pairs.rows.entries()) {
+    for (const r of pairs.rows) {
       const row: PageRow = rows[r]!;
-      const drawn = await drawPagePair(input.pdfFiles, row);
-      const boxes = rowBoxes(shown, row, drawn?.new ? { width: drawn.new.width, height: drawn.new.height } : undefined)
+      const drawnPage = await drawPagePair(input.pdfFiles, row);
+      const boxes = rowBoxes(shown, row, drawnPage?.new ? { width: drawnPage.new.width, height: drawnPage.new.height } : undefined)
         .filter((b) => listed.has(b.id)).map((b) => exportBox(b, b.name ?? ''));
-      const o = drawn?.old && await rasterPng(drawn.old, PAGE_PICTURE_MAX);
-      const n = drawn?.new && await rasterPng(drawn.new, PAGE_PICTURE_MAX);
+      const o = drawnPage?.old && await one(rasterPng(drawnPage.old, PAGE_PICTURE_MAX));
+      const n = drawnPage?.new && await one(rasterPng(drawnPage.new, PAGE_PICTURE_MAX));
       pictures.push({
         title: rowName(row), kind: 'page',
-        note: !drawn ? MESSAGES.pageNotDrawn : row.old === undefined ? MESSAGES.onlyInNewFile : row.new === undefined ? MESSAGES.onlyInOldFile : undefined,
+        note: !drawnPage ? MESSAGES.pageNotDrawn : row.old === undefined ? MESSAGES.onlyInNewFile : row.new === undefined ? MESSAGES.onlyInOldFile : undefined,
         boxes,
-        ...(o && drawn?.old ? { old: { src: o, size: { width: drawn.old.width, height: drawn.old.height } } } : {}),
-        ...(n && drawn?.new ? { new: { src: n, size: { width: drawn.new.width, height: drawn.new.height } } } : {}),
+        ...(o && drawnPage?.old ? { old: { src: o, size: { width: drawnPage.old.width, height: drawnPage.old.height } } } : {}),
+        ...(n && drawnPage?.new ? { new: { src: n, size: { width: drawnPage.new.width, height: drawnPage.new.height } } } : {}),
       });
-      input.onPicture?.(done + 1, pairs.rows.length);
+      if (stopped()) break;
     }
   }
   return {

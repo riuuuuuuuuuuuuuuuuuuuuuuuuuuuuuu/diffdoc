@@ -33,6 +33,7 @@ import { PdfMaker, drawPdfReport } from './export/pdf.ts';
 import { buildReport } from './export/pdfReport.ts';
 import { pdfViews } from './export/pdfViews.ts';
 import { exportFileName, saveFile } from './export/save.ts';
+import type { ExportRun } from './export/run.ts';
 import { pictureBoxes } from './pictureBoxes.ts';
 
 /**
@@ -1289,12 +1290,26 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   const [progress, setProgress] = useState<string | undefined>(undefined);
   const [canCancel, setCanCancel] = useState(false);
   const cancelExport = useRef<(() => void) | undefined>(undefined);
-  const saveExport = async (name: string, extension: string, make: (input: ExportInput) => Blob | undefined | Promise<Blob | undefined>) => {
+  /**
+   * The export is made, and it says how far it is and whether it was stopped (plan decision 10).
+   * Every export gets the same two things, so the JSON, the HTML, the PNG and the PDF report all
+   * behave the same way.
+   */
+  const saveExport = async (name: string, extension: string, unit: 'changes' | 'pictures',
+    make: (input: ExportInput, run: ExportRun) => Blob | undefined | Promise<Blob | undefined>) => {
     const input = exportInput();
     setMaking(name);
     const timer = setTimeout(() => setCanCancel(true), 1000);
+    const token = { cancelled: false };
+    const run: ExportRun = {
+      progress: (done, total) => setProgress(unit === 'pictures'
+        ? MESSAGES.exportMakingPictures(name, done, total)
+        : MESSAGES.exportMakingProgress(name, done, total)),
+      cancelled: () => token.cancelled,
+    };
+    cancelExport.current = () => { token.cancelled = true; };
     try {
-      const blob = await make(input);
+      const blob = await make(input, run);
       // Nothing is saved when the export was cancelled (plan decision 10).
       if (blob) saveFile(exportFileName(shown.fileDetails.new.name, extension, input.exportedAt, zoneOffsetOf(input.exportedAt)), blob);
     } finally {
@@ -1310,12 +1325,16 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
    * has, with its pictures drawn again as PNG (export/htmlViews.ts). The export's own "Left out"
    * lines (the page pictures that are cut, plan decision 15 (b)) go into the model's block.
    */
-  const makeHtml = async (input: ExportInput) => {
+  const makeHtml = async (input: ExportInput, run: ExportRun) => {
     const views = await htmlViews({
       shown, order: input.order, pictures: isPicture ? pictures : undefined, imageBoxes: isPicture ? pictureBoxes(changes) : undefined,
       svg: svgPicture?.kind === 'drawn' ? { areas: svgPicture.areas, note: svgPicture.note } : undefined,
       pdfFiles: isPdf ? pdfFiles : undefined,
+      onPicture: (done, all) => run.progress?.(done, all),
+      cancelled: run.cancelled,
     });
+    // A stopped export makes no file (plan decision 10).
+    if (run.cancelled()) return undefined;
     return new Blob([renderHtml(exportModel(input, views.leftOut ?? []), input, views)], { type: 'text/html' });
   };
   /**
@@ -1323,45 +1342,42 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
    * the pairs of pictures (an image pair, an SVG's drawings, a PDF's page pairs), the key of the
    * changes that are shown as boxes, and the changed places of the documents.
    */
-  const makePng = async (input: ExportInput) => {
+  const makePng = async (input: ExportInput, run: ExportRun) => {
     const model = exportModel(input);
     const views = await pngViews({
       shown, model, order: input.order,
       pictures: isPicture ? pictures : undefined, imageBoxes: isPicture ? pictureBoxes(changes) : undefined,
       svg: svgPicture?.kind === 'drawn' ? { areas: svgPicture.areas, note: svgPicture.note } : undefined,
       pdfFiles: isPdf ? pdfFiles : undefined,
+      cancelled: run.cancelled,
     });
-    return pngBlob(model, input, views);
+    // A stopped export makes no picture (plan decision 10).
+    if (run.cancelled()) return undefined;
+    return pngBlob(model, input, views, run);
   };
   /**
    * The PDF report (Stage 9 Part E2a, plan decisions 1, 7, 8 and 10): the model, the plan of the
    * report (its summary page and its changes) and the pictures, drawn as the report reaches each
    * change. The report says how far it is, and Cancel stops it: nothing is saved then.
    */
-  const makePdf = async (input: ExportInput) => {
+  const makePdf = async (input: ExportInput, run: ExportRun) => {
     const views = await pdfViews({ shown, order: input.order, pdfFiles: isPdf ? pdfFiles : undefined });
     const model = exportModel(input, views.leftOut);
     const plan = buildReport({ model, input, words: views.words, ...(views.drawings ? { drawings: views.drawings } : {}) });
     const pdf = await PdfMaker.create();
-    const token = { cancelled: false };
-    cancelExport.current = () => { token.cancelled = true; };
-    try {
-      const finished = await drawPdfReport(pdf, plan, {
-        pictureOf: views.pictureOf,
-        onProgress: (done, total) => setProgress(MESSAGES.exportMakingProgress(MESSAGES.exportPdf, done, total)),
-        cancelled: () => token.cancelled,
-      });
-      if (!finished) return undefined;
-      return new Blob([pdf.bytes()], { type: 'application/pdf' });
-    } finally {
-      cancelExport.current = undefined;
-    }
+    const finished = await drawPdfReport(pdf, plan, {
+      pictureOf: views.pictureOf,
+      onProgress: (done, total) => run.progress?.(done, total),
+      cancelled: run.cancelled,
+    });
+    if (!finished) return undefined;
+    return new Blob([pdf.bytes()], { type: 'application/pdf' });
   };
   const exportChoices: readonly ExportChoice[] = [
-    { id: 'json', name: MESSAGES.exportJson, hint: MESSAGES.exportJsonHint, run: () => void saveExport(MESSAGES.exportJson, 'json', (input) => jsonBlob(exportModel(input))) },
-    { id: 'html', name: MESSAGES.exportHtml, hint: MESSAGES.exportHtmlHint, run: () => void saveExport(MESSAGES.exportHtml, 'html', makeHtml) },
-    { id: 'png', name: MESSAGES.exportPng, hint: MESSAGES.exportPngHint, run: () => void saveExport(MESSAGES.exportPng, 'png', makePng) },
-    { id: 'pdf', name: MESSAGES.exportPdf, hint: MESSAGES.exportPdfHint, run: () => void saveExport(MESSAGES.exportPdf, 'pdf', makePdf) },
+    { id: 'json', name: MESSAGES.exportJson, hint: MESSAGES.exportJsonHint, run: () => void saveExport(MESSAGES.exportJson, 'json', 'changes', (input) => jsonBlob(exportModel(input))) },
+    { id: 'html', name: MESSAGES.exportHtml, hint: MESSAGES.exportHtmlHint, run: () => void saveExport(MESSAGES.exportHtml, 'html', 'pictures', makeHtml) },
+    { id: 'png', name: MESSAGES.exportPng, hint: MESSAGES.exportPngHint, run: () => void saveExport(MESSAGES.exportPng, 'png', 'pictures', makePng) },
+    { id: 'pdf', name: MESSAGES.exportPdf, hint: MESSAGES.exportPdfHint, run: () => void saveExport(MESSAGES.exportPdf, 'pdf', 'changes', makePdf) },
   ];
   // The SVG's drawings are drawn as soon as the result opens: an export made before they are ready
   // would hold no picture, so the button is off until they are (decision 2).

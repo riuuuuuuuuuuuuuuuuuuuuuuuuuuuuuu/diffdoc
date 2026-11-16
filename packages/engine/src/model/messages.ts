@@ -249,6 +249,12 @@ export const MESSAGES = {
   exportPdfHint: 'A PDF of the changes, to read, print or send' as const,
   exportMakingProgress: (name: string, done: number, total: number) =>
     `Making the ${name}: ${done} of ${total} ${total === 1 ? 'change' : 'changes'}` as const,
+  /**
+   * Stage 9 Part F (plan decision 10): the progress line of an export whose slow work is its
+   * pictures, not its changes: "Making the HTML export: 20 of 100 pictures".
+   */
+  exportMakingPictures: (name: string, done: number, total: number) =>
+    `Making the ${name} export: ${done} of ${total} ${total === 1 ? 'picture' : 'pictures'}` as const,
   /** Stage 9 Part E2 (plan decision 10): the button that stops a slow export. */
   exportCancel: 'Cancel' as const,
   /** Stage 9 Part C: while an export is made, the button is off and says so. */
