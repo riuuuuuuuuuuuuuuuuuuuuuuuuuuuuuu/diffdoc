@@ -8,6 +8,12 @@ import type { Raster, Size } from '@diffdoc/engine';
 /** The longest side of a picture inside the HTML export and the PDF report (plan decision 10). */
 export const EXPORT_PICTURE_MAX = 2000;
 
+/**
+ * The longest side of a PDF page picture inside the HTML export (plan decision 15 (a)): the page
+ * pictures are at most 1,200 px, so a file with many changed pages stays small.
+ */
+export const PAGE_PICTURE_MAX = 1200;
+
 /** How long a picture may take to load before it is left out of the export. */
 const LOAD_TIMEOUT_MS = 10_000;
 

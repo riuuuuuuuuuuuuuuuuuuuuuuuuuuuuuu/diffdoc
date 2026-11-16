@@ -58,6 +58,8 @@ export interface ExportBox {
 /** One pair of pictures in the view: an image pair, an SVG pair's drawings, or one PDF page pair. */
 export interface ExportPicturePair {
   readonly title: string;
+  /** What the pair is, so the file can tell a page picture from an image picture (plan decision 15 (a)). */
+  readonly kind: 'image' | 'drawing' | 'page';
   readonly old?: ExportPicture | undefined;
   readonly new?: ExportPicture | undefined;
   readonly boxes: readonly ExportBox[];
@@ -77,6 +79,8 @@ export interface HtmlViews {
   readonly pictures?: readonly ExportPicturePair[] | undefined;
   /** An area card's crops, by its place in the result's changes. */
   readonly crops?: ReadonlyMap<number, { readonly old?: string; readonly new?: string }> | undefined;
+  /** The export's own "Left out" lines (plan decision 15 (b)): the page pictures that are cut. */
+  readonly leftOut?: readonly string[] | undefined;
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -296,7 +300,7 @@ function pictureSide(picture: ExportPicture | undefined, side: 'old' | 'new', ti
 }
 
 function picturesHtml(pairs: readonly ExportPicturePair[], numbers: Numbers, placed: Set<number>): string {
-  return pairs.map((pair) => `<section class="pics"><h3>${esc(pair.title)}</h3>${pair.note ? `<p class="pics__note">${esc(pair.note)}</p>` : ''}`
+  return pairs.map((pair) => `<section class="pics pics--${pair.kind}"><h3>${esc(pair.title)}</h3>${pair.note ? `<p class="pics__note">${esc(pair.note)}</p>` : ''}`
     + `<div class="pics__pair">${pictureSide(pair.old, 'old', pair.title, pair.boxes, numbers, placed)}${pictureSide(pair.new, 'new', pair.title, pair.boxes, numbers, placed)}</div></section>`).join('');
 }
 
@@ -324,7 +328,7 @@ export function renderHtml(model: ExportModel, input: ExportInput, views: HtmlVi
   const parts: string[] = [];
   if (views.rows?.length) parts.push(`<section class="view"><h2>Side by Side</h2>${sideBySide(views.rows, model.files, input.result.changes, numbers, placed)}</section>`);
   if (views.svgSource) parts.push(`<section class="view"><h2>Source</h2>${svgSource(views.svgSource, model.files, numbers, placed)}</section>`);
-  if (views.pictures?.length) parts.push(`<section class="view view--pictures"><h2>${esc(views.rows?.length ? 'Pages' : 'Pictures')}</h2>${picturesHtml(views.pictures, numbers, placed)}</section>`);
+  if (views.pictures?.length) parts.push(`<section class="view view--pictures"><h2>${esc(views.pictures.some((p) => p.kind === 'page') ? 'Pages' : 'Pictures')}</h2>${picturesHtml(views.pictures, numbers, placed)}</section>`);
   const view = parts.join('');
   const dates = [`${MESSAGES.exportedAt} ${readableLocal(input.exportedAt, offset)}`,
     ...(model.date.comparedAt ? [`${MESSAGES.comparedAt} ${readableLocal(input.comparedAt, offset)}`] : [])];

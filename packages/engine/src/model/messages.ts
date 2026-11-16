@@ -260,6 +260,13 @@ export const MESSAGES = {
     (count > 0 ? `${count} ${count === 1 ? 'change' : 'changes'} hidden by ${name}.` : `${name} hides nothing here.`) as string,
   leftOutSensitivity: (percent: number, hidden: number) =>
     `Sensitivity set to ignore colour differences under ${percent}%${hidden > 0 ? `: ${hidden} ${hidden === 1 ? 'change' : 'changes'} hidden at this sensitivity` : ''}.` as string,
+  /**
+   * Stage 9 Part C (plan decision 15 (b)): the HTML export's page pictures are cut at a number of
+   * page pairs. The pages that are left out keep their changes in the list, with their location;
+   * this line says so at the top of the export.
+   */
+  leftOutPagePictures: (shown: number, leftOut: number) =>
+    `Page pictures are shown for the first ${shown} changed pages; the other ${leftOut} are listed without a picture.` as string,
   /** Stage 9 Part B (plan decision 14 (a)): the time an export was made, and the time of the comparison when it differs. */
   exportedAt: 'Exported at' as const,
   comparedAt: 'Compared at' as const,

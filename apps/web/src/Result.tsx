@@ -1293,7 +1293,8 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   };
   /**
    * The HTML export (Stage 9 Part C, plan decision 5): the model, and the view the result already
-   * has, with its pictures drawn again as PNG (export/htmlViews.ts).
+   * has, with its pictures drawn again as PNG (export/htmlViews.ts). The export's own "Left out"
+   * lines (the page pictures that are cut, plan decision 15 (b)) go into the model's block.
    */
   const makeHtml = async (input: ExportInput) => {
     const views = await htmlViews({
@@ -1301,7 +1302,7 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
       svg: svgPicture?.kind === 'drawn' ? { areas: svgPicture.areas, note: svgPicture.note } : undefined,
       pdfFiles: isPdf ? pdfFiles : undefined,
     });
-    return new Blob([renderHtml(exportModel(input), input, views)], { type: 'text/html' });
+    return new Blob([renderHtml(exportModel(input, views.leftOut ?? []), input, views)], { type: 'text/html' });
   };
   const exportChoices: readonly ExportChoice[] = [
     { id: 'json', name: MESSAGES.exportJson, hint: MESSAGES.exportJsonHint, run: () => void saveExport(MESSAGES.exportJson, 'json', (input) => jsonBlob(exportModel(input))) },

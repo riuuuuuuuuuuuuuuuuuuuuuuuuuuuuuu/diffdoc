@@ -245,17 +245,28 @@ async function htmlChecks(browser, page, label, mode, json, pair, extra = {}) {
     srcs: Array.from(document.querySelectorAll('[src]')).map((i) => i.getAttribute('src').slice(0, 22)),
     drawn: Array.from(document.images).filter((i) => i.complete && i.naturalWidth > 0).length,
     widest: Math.max(0, ...Array.from(document.images).map((i) => Math.max(i.naturalWidth, i.naturalHeight))),
+    // A PDF's page pictures are at most 1,200 px (plan decision 15 (a)); the others at most 2,000.
+    pageWidest: Math.max(0, ...Array.from(document.querySelectorAll('.pics--page img')).map((i) => Math.max(i.naturalWidth, i.naturalHeight))),
+    otherWidest: Math.max(0, ...Array.from(document.images).filter((i) => !i.closest('.pics--page')).map((i) => Math.max(i.naturalWidth, i.naturalHeight))),
+    pagePairs: document.querySelectorAll('.pics--page').length,
+    changes: document.querySelectorAll('.changes__list [data-change]').length,
+    links: document.querySelectorAll('a.change').length,
     boxes: document.querySelectorAll('.box').length,
     events: Array.from(document.querySelectorAll('*')).flatMap((el) => Array.from(el.attributes).filter((a) => a.name.startsWith('on')).map((a) => a.name)),
     width: [document.documentElement.scrollWidth, window.innerWidth],
   }));
   check(facts.scripts === 0 && !facts.events.length, `${label}: the HTML has no script and no event attribute`);
   check(same(facts.policy, [`Content-Security-Policy: ${HTML_POLICY}`]), `${label}: the HTML carries its own policy ${JSON.stringify(facts.policy)}`);
-  check(same(facts.leftOut, json.leftOut.lines), `${label}: the HTML's "Left out" block is the JSON's ${JSON.stringify(facts.leftOut)}`);
+  // The HTML's "Left out" block is the JSON's, plus the HTML's own lines (the page pictures that are cut).
+  const own = facts.leftOut.slice(json.leftOut.lines.length);
+  check(same(facts.leftOut.slice(0, json.leftOut.lines.length), json.leftOut.lines)
+    && own.every((l) => l.startsWith('Page pictures are shown for the first')),
+    `${label}: the HTML's "Left out" block is the JSON's plus its own ${JSON.stringify(facts.leftOut)}`);
   check(json.summary.total === 0 ? facts.summary === null : facts.summary === json.summary.line, `${label}: the HTML's summary is "${facts.summary}"`);
   check(facts.hrefs.every((h) => h.startsWith('#')) && facts.broken === 0, `${label}: every link is a # link to a place in the file (${facts.hrefs.length} links, ${facts.broken} broken)`);
   check(facts.srcs.every((s) => s.startsWith('data:image/png;base64')) && facts.drawn === facts.srcs.length, `${label}: every picture is PNG data and drawn (${facts.drawn} of ${facts.srcs.length})`);
-  check(facts.widest <= 2000, `${label}: no picture is over 2,000 px on its longer side (${facts.widest})`);
+  check(facts.otherWidest <= 2000, `${label}: no picture is over 2,000 px on its longer side (${facts.otherWidest})`);
+  check(facts.pageWidest <= 1200, `${label}: no page picture is over 1,200 px on its longer side (${facts.pageWidest}, ${facts.pagePairs} page pairs)`);
   if (extra.pictures !== undefined) check(facts.srcs.length >= extra.pictures, `${label}: the HTML holds the pictures (${facts.srcs.length}, at least ${extra.pictures})`);
   if (extra.boxes !== undefined) check(facts.boxes === extra.boxes, `${label}: the pictures carry ${facts.boxes} numbered boxes (screen: ${extra.boxes})`);
   if (extra.texts) {
@@ -330,6 +341,41 @@ try {
       await htmlChecks(browser, run.page, label2, mode, json, 'text-07-search');
       check(same(json.leftOut.lines, ['Only the changes that match the search “tower” are included.']), `${label2}: "Left out" says ${JSON.stringify(json.leftOut.lines)}`);
       await end(run, label2);
+    }
+  }
+  if (!only || 'export-300-pages-size'.startsWith(only)) {
+    // The HTML export's page pictures (plan decision 15): a PDF with 300 changed pages holds 50 page
+    // pairs with pictures (the first 50 in list order), each at most 1,200 px on its longer side;
+    // the other 250 pages keep their changes in the list, and the "Left out" block at the top says
+    // how many are without a picture. The pair is built on demand (make-export-pairs.ts).
+    const dir = join(fileURLToPath(new URL('pairs/', import.meta.url)), 'export-300-pages-size');
+    if (!existsSync(dir)) console.log('the 300-page pair is not built: node tools/browser-checks/make-export-pairs.ts');
+    else {
+      const label = 'desktop, 300 changed pages';
+      const mode = MODES[0];
+      const run = await open(browser, dir, ['old.pdf', 'new.pdf'], mode);
+      await openMenu(run.page, false);
+      const file = await choose(run.page, 'html', false);
+      const html = readFileSync(file.path, 'utf8');
+      const report = await openReport(browser, html, mode);
+      const facts = await report.page.evaluate(() => ({
+        leftOut: Array.from(document.querySelectorAll('.left-out li')).map((l) => l.textContent),
+        pagePairs: document.querySelectorAll('.pics--page').length,
+        changes: document.querySelectorAll('.changes__list [data-change]').length,
+        links: document.querySelectorAll('a.change').length,
+        widest: Math.max(0, ...Array.from(document.querySelectorAll('.pics--page img')).map((i) => Math.max(i.naturalWidth, i.naturalHeight))),
+        scripts: document.scripts.length,
+      }));
+      check(facts.pagePairs === 50, `${label}: the HTML holds 50 page pairs with pictures (${facts.pagePairs})`);
+      check(facts.widest <= 1200, `${label}: no page picture is over 1,200 px on its longer side (${facts.widest})`);
+      check(facts.changes === 300, `${label}: the HTML's list holds all 300 changes (${facts.changes})`);
+      check(facts.links === 50, `${label}: only the 50 pages with a picture are links (${facts.links})`);
+      check(same(facts.leftOut, ['Page pictures are shown for the first 50 changed pages; the other 250 are listed without a picture.']),
+        `${label}: the "Left out" block says ${JSON.stringify(facts.leftOut)}`);
+      check(facts.scripts === 0 && !report.watch.dialogs.length && !report.watch.requests.length && !report.watch.errors.length,
+        `${label}: the HTML ran no script, made no request, no error`);
+      await report.context.close();
+      await end(run, label);
     }
   }
 } finally {
