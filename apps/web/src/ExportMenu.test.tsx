@@ -1,7 +1,7 @@
 // Screen tests for the Export Report button and its menu, and the JSON export (Stage 9 Part B, plan
 // decisions 1, 2, 4, 9 and 14): the button sits at the right of the result head with "Processed on
-// your device" under it, on every result; the menu lists only the exports that are built (JSON, HTML from Part C and
-// PNG from Part D); its
+// your device" under it, on every result; the menu lists only the exports that are built (JSON, HTML from Part C,
+// PNG from Part D and the PDF report from Part E2a); its
 // foot has the privacy line, and the location line only when the export holds a "GPS position"
 // Metadata changed card (not when a filter or the search hides it); the button is off, with the
 // reason in words, while the files are compared again or a PDF's pages are still drawn; and the JSON
@@ -18,6 +18,7 @@ import { MESSAGES, compareFiles, type CompareOptions, type HiddenCounts, type In
 import { hiddenCounts, type Recompare } from '../../../packages/engine/src/compare.ts';
 import { useDecoder } from '../../../packages/engine/src/readers/raster/browser.ts';
 import { sharpDecoder } from '../../../packages/engine/src/readers/raster/sharp-decoder.node.ts';
+import { ExportMenu } from './ExportMenu.tsx';
 import { Result, type Shown } from './Result.tsx';
 import { exportFileName } from './export/save.ts';
 
@@ -133,7 +134,7 @@ describe('the Export Report button and its menu (Stage 9 Part B, plan decisions 
     fireEvent.click(button());
     expect(button().getAttribute('aria-expanded')).toBe('true');
     expect(menu().hidden).toBe(false);
-    expect(choices()).toEqual(['JSON', 'HTML', 'PNG']);
+    expect(choices()).toEqual(['JSON', 'HTML', 'PNG', 'PDF report']);
     expect(privacy()).toEqual([MESSAGES.exportPrivacy]);
     // Esc closes the menu and gives the focus back to the button.
     document.querySelector<HTMLButtonElement>('[data-export="json"]')!.focus();
@@ -171,6 +172,25 @@ describe('the Export Report button and its menu (Stage 9 Part B, plan decisions 
     render(<Result shown={{ ...shown, pending: { done: 0, pairs: 1 } }} onBack={() => {}} />);
     expect(button().disabled).toBe(true);
     expect(document.querySelector('#export-off')!.textContent).toBe(MESSAGES.exportOffPages);
+  });
+});
+
+describe('the Cancel of a slow export (Stage 9 Part E2a, plan decision 10)', () => {
+  it('is there while the export is made, and stops it', () => {
+    let cancelled = 0;
+    render(<ExportMenu choices={[]} offReason={MESSAGES.exportMakingProgress(MESSAGES.exportPdf, 40, 100)} gps={false}
+      onCancel={() => { cancelled++; }} />);
+    expect(document.querySelector('#export-off')!.textContent).toBe(MESSAGES.exportMakingProgress(MESSAGES.exportPdf, 40, 100));
+    const cancel = document.querySelector<HTMLButtonElement>('.export__cancel')!;
+    expect(cancel.textContent).toBe(MESSAGES.exportCancel);
+    fireEvent.click(cancel);
+    expect(cancelled).toBe(1);
+  });
+
+  it('is not there when no export is being made', () => {
+    render(<ExportMenu choices={[]} gps={false} />);
+    expect(document.querySelector('#export-off')).toBeNull();
+    expect(document.querySelector('.export__cancel')).toBeNull();
   });
 });
 

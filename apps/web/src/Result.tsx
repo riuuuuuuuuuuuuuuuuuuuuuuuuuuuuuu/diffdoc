@@ -29,6 +29,9 @@ import { renderHtml } from './export/html.ts';
 import { htmlViews } from './export/htmlViews.ts';
 import { pngBlob } from './export/png.ts';
 import { pngViews } from './export/pngViews.ts';
+import { PdfMaker, drawPdfReport } from './export/pdf.ts';
+import { buildReport } from './export/pdfReport.ts';
+import { pdfViews } from './export/pdfViews.ts';
 import { exportFileName, saveFile } from './export/save.ts';
 import { pictureBoxes } from './pictureBoxes.ts';
 
@@ -1279,13 +1282,27 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
   });
   /** The export being made, by name, while it is made: the button is off and says so. */
   const [making, setMaking] = useState<string | undefined>(undefined);
-  const saveExport = async (name: string, extension: string, make: (input: ExportInput) => Blob | Promise<Blob>) => {
+  /**
+   * A slow export says how far it is, and can be stopped (plan decision 10). The line and the
+   * Cancel appear after about a second: a quick export is over before they are needed.
+   */
+  const [progress, setProgress] = useState<string | undefined>(undefined);
+  const [canCancel, setCanCancel] = useState(false);
+  const cancelExport = useRef<(() => void) | undefined>(undefined);
+  const saveExport = async (name: string, extension: string, make: (input: ExportInput) => Blob | undefined | Promise<Blob | undefined>) => {
     const input = exportInput();
     setMaking(name);
+    const timer = setTimeout(() => setCanCancel(true), 1000);
     try {
-      saveFile(exportFileName(shown.fileDetails.new.name, extension, input.exportedAt, zoneOffsetOf(input.exportedAt)), await make(input));
+      const blob = await make(input);
+      // Nothing is saved when the export was cancelled (plan decision 10).
+      if (blob) saveFile(exportFileName(shown.fileDetails.new.name, extension, input.exportedAt, zoneOffsetOf(input.exportedAt)), blob);
     } finally {
+      clearTimeout(timer);
       setMaking(undefined);
+      setProgress(undefined);
+      setCanCancel(false);
+      cancelExport.current = undefined;
     }
   };
   /**
@@ -1316,15 +1333,40 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
     });
     return pngBlob(model, input, views);
   };
+  /**
+   * The PDF report (Stage 9 Part E2a, plan decisions 1, 7, 8 and 10): the model, the plan of the
+   * report (its summary page and its changes) and the pictures, drawn as the report reaches each
+   * change. The report says how far it is, and Cancel stops it: nothing is saved then.
+   */
+  const makePdf = async (input: ExportInput) => {
+    const views = await pdfViews({ shown, order: input.order, pdfFiles: isPdf ? pdfFiles : undefined });
+    const model = exportModel(input, views.leftOut);
+    const plan = buildReport({ model, input, words: views.words, ...(views.drawings ? { drawings: views.drawings } : {}) });
+    const pdf = await PdfMaker.create();
+    const token = { cancelled: false };
+    cancelExport.current = () => { token.cancelled = true; };
+    try {
+      const finished = await drawPdfReport(pdf, plan, {
+        pictureOf: views.pictureOf,
+        onProgress: (done, total) => setProgress(MESSAGES.exportMakingProgress(MESSAGES.exportPdf, done, total)),
+        cancelled: () => token.cancelled,
+      });
+      if (!finished) return undefined;
+      return new Blob([pdf.bytes()], { type: 'application/pdf' });
+    } finally {
+      cancelExport.current = undefined;
+    }
+  };
   const exportChoices: readonly ExportChoice[] = [
     { id: 'json', name: MESSAGES.exportJson, hint: MESSAGES.exportJsonHint, run: () => void saveExport(MESSAGES.exportJson, 'json', (input) => jsonBlob(exportModel(input))) },
     { id: 'html', name: MESSAGES.exportHtml, hint: MESSAGES.exportHtmlHint, run: () => void saveExport(MESSAGES.exportHtml, 'html', makeHtml) },
     { id: 'png', name: MESSAGES.exportPng, hint: MESSAGES.exportPngHint, run: () => void saveExport(MESSAGES.exportPng, 'png', makePng) },
+    { id: 'pdf', name: MESSAGES.exportPdf, hint: MESSAGES.exportPdfHint, run: () => void saveExport(MESSAGES.exportPdf, 'pdf', makePdf) },
   ];
   // The SVG's drawings are drawn as soon as the result opens: an export made before they are ready
   // would hold no picture, so the button is off until they are (decision 2).
   const svgDrawing = isSvg && svgPicture?.kind === 'drawing';
-  const exportOff = making ? MESSAGES.exportMaking(making) : askedFor ? MESSAGES.exportOffComparing
+  const exportOff = making ? (canCancel && progress ? progress : MESSAGES.exportMaking(making)) : askedFor ? MESSAGES.exportOffComparing
     : svgDrawing ? MESSAGES.exportOffDrawing : shown.pending ? MESSAGES.exportOffPages : undefined;
 
   // Decision 64: what a Word result does not compare. Quiet information, never a change and never counted.
@@ -1351,7 +1393,8 @@ export function Result({ shown: given, onBack, pictures, regroup, recompare, onC
         {/* Stage 9 Part B (plan decision 2): the Export Report button at the right of the head, as the mockup
             draws it, and "Processed on your device" under it. */}
         <div className="results__side">
-          <ExportMenu choices={exportChoices} offReason={exportOff} gps={holdsGps(changes, order)} />
+          <ExportMenu choices={exportChoices} offReason={exportOff} gps={holdsGps(changes, order)}
+            onCancel={canCancel && cancelExport.current ? () => cancelExport.current?.() : undefined} />
           <p className="device-note"><ShieldIcon /> Processed on your device</p>
         </div>
       </div>

@@ -334,6 +334,13 @@ button.dropzone:disabled { cursor: progress; }
 .export__button { gap: 8px; border-radius: 10px; font-weight: 500; min-height: 44px; }
 .export__button svg { color: var(--primary); }
 .export__off { max-width: 280px; color: var(--muted); font-size: 0.8rem; text-align: right; }
+/* Stage 9 Part E2 (plan decision 10): the progress line of a slow export, and the Cancel that stops it. */
+.export__off-row { display: flex; justify-content: flex-end; align-items: baseline; gap: 8px; }
+.export__cancel {
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: 0.8rem; padding: 2px 10px; cursor: pointer;
+}
+.export__cancel:hover { border-color: var(--primary); color: var(--primary); }
 .export__menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -376,6 +383,7 @@ button.dropzone:disabled { cursor: progress; }
   .export { align-items: stretch; }
   .export__button { width: 100%; }
   .export__off { max-width: none; text-align: left; }
+  .export__off-row { justify-content: flex-start; }
   .export__menu { position: static; width: auto; box-shadow: none; }
 }
 

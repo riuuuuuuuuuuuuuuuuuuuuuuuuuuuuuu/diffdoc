@@ -16,12 +16,14 @@ export interface ExportChoice {
   readonly run: () => void;
 }
 
-export function ExportMenu({ choices, offReason, gps }: {
+export function ExportMenu({ choices, offReason, gps, onCancel }: {
   choices: readonly ExportChoice[];
   /** Why the button is off, in words; undefined when it is on. */
   offReason?: string | undefined;
   /** Whether the export would hold location data (plan decision 9, decision 14 (b)). */
   gps: boolean;
+  /** Stops a slow export (plan decision 10): the button appears while the export is made. */
+  onCancel?: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -44,7 +46,12 @@ export function ExportMenu({ choices, offReason, gps }: {
         onClick={() => setOpen((was) => !was)}>
         <DownloadIcon /> {MESSAGES.exportReport}
       </button>
-      {offReason !== undefined && <p id="export-off" className="export__off" role="status">{offReason}</p>}
+      {offReason !== undefined && (
+        <div className="export__off-row">
+          <p id="export-off" className="export__off" role="status">{offReason}</p>
+          {onCancel && <button type="button" className="export__cancel" onClick={onCancel}>{MESSAGES.exportCancel}</button>}
+        </div>
+      )}
       <div id="export-menu" className="export__menu" hidden={!open}>
         <ul className="export__list" aria-label={MESSAGES.exportReport}>
           {choices.map((choice) => (
