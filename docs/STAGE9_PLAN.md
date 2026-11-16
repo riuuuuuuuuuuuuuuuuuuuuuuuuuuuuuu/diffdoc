@@ -1,12 +1,16 @@
 # Stage 9 plan: exports
 
-**State (2026-11-16): the plan is written; Parts B, C, D and E1 are built (branches
-`claude/s9-part-b` to `claude/s9-part-e1`, stacked, nothing merged).** The plan was written on
+**State (2026-11-16: the plan is written; Parts B, C, D and E1 are built (branches
+`claude/s9-part-b` to `claude/s9-part-e1`, stacked, nothing merged), and **Part E2a is under way**
+(branch `claude/s9-part-e2a`).** The plan was written on
 branch `claude/s9-plan` from master (`19175a1`). The owner answered the design questions on
 2026-11-15; the answers are section 6 (decision 14 holds the answers to section 8), and the report
 of the plan is `review-shots/s9-plan.md`. **Part E1 is done** (the maker, the font and the sample
 report; SPEC decision 183; report `review-shots/s9e1.md`): the owner accepts the sample report
-before Part E2 (the report itself) is built.
+before Part E2 (the report itself) is built. **Part E2a** (the report itself, the menu entry, the
+progress line and the Cancel, the four fixes of the E1 sample, and the E1 spike is gone; SPEC
+decision 184; report `review-shots/s9e2a.md`). **Part E2b (the measurements of the big files) is
+not started.**
 
 This plan follows `docs/ROADMAP.md` Stage 9 and the SPEC (EXP-1 to EXP-7, the PRV rules, the
 security policy of decisions 140 and 159, and decisions 167 to 179). Where it changes a SPEC line,
@@ -212,18 +216,39 @@ went to the owner.
 - One sample report to the owner: lines in Latin, Greek, Cyrillic, Chinese, Japanese, Arabic and
   Hindi, a change of each kind, a picture card.
 
-**E2, the report.**
-- Start: the "totals by category" point of section 8 goes to the owner.
+**E2, the report.** E2a is the report itself and the menu entry; E2b measures the big files.
+
+**E2a, the report (done: branch `claude/s9-part-e2a`, SPEC decision 184, report
+`review-shots/s9e2a.md`).**
+- `export/pdf.ts` (the maker and the report's drawing), `export/pdfReport.ts` (the plan of the
+  report: what it holds, as plain data), `export/pdfViews.ts` (the words and the pictures it needs
+  from the result on screen).
+- The summary page, then every change the list shows, in list order, with its words and a thumbnail
+  where a picture of the change exists (decision 8).
+- "PDF report" in the Export Report menu, with the progress line and the Cancel (decision 10).
+- The four fixes of the E1 sample (the owner's list of 2026-11-16).
+- The E1 spike is gone: the page, its build entry, the sample and its check.
+- The tests: the plan of the report in Node, and the browser check reads the saved PDF back with
+  pdf.js.
+
+**E2b, the measurements (not started).**
+- Start: nothing is open.
+- The time and the browser's peak memory of the worst cases (decision 10): `text-07`, a 300-page
+  pair with every page changed, the 300-page scan pair and a 200-area picture pair, and the memory
+  after Cancel.
+
+- Start: the "totals by category" point of section 8 goes to the owner (answered: decision 14 (d)).
 - `export/pdf.ts` (decisions 1, 7, 8): the summary page (the files compared, the date, the totals,
   the "Left out" block, and a link to the first change), then every change the list shows, in list
   order, with its location, markers, the "Unsure" line, its words, and a thumbnail where a picture
-  of the change exists.
+  of the change exists. **Built in E2a.**
 - Page thumbnails drawn for the report at a low resolution, through the existing page drawing.
+  **Built in E2a.**
 - Tests: the browser check reads the saved PDF back with pdf.js and compares its text, in order,
   with the screen list, the summary page's totals with the summary, and checks the link to the
-  first change points at its entry.
+  first change points at its entry. **Built in E2a.**
 - Time and peak memory measured on `text-07`, a 300-page pair with every page changed, the
-  300-page scan pair and a 200-area picture pair, and the memory after Cancel.
+  300-page scan pair and a 200-area picture pair, and the memory after Cancel. **E2b.**
 
 **Files touched:** `apps/web/package.json`, `package-lock.json`, new `export/pdf.ts`,
 `export/fonts.ts`, the font and its licence, `vite.config.ts`, `scripts/check-build.mjs`, tests,
@@ -417,6 +442,16 @@ The owner answered the questions on 2026-11-15; the answers are as written here.
    licence is served in full next to it** (`/fonts/OFL-NotoSans.txt`), as the OCR model's licence
    is. Text in a script the font lacks (Chinese, Japanese, Arabic, Hindi) is drawn by the browser
    into a small picture and put in the PDF, so it stays readable (decision 7 (c)).
+18. **The owner's answers for Part E2a (2026-11-16).** (a) **The E1 sample report is accepted**
+   (`review-shots/s9e1/sample.pdf`), and Part E2a may replace the spike with the report itself.
+   (b) **A Word picture card has no picture in the PDF report in Part E2a**, and no engine change
+   is made for it: the engine does not give the page the picture's pixels. **The report says so in
+   words on the card**, so a reader is never left guessing: "The picture is not shown in this
+   report; open the comparison in DiffDoc to see it." It is a known limit in SPEC decision 184, and
+   the ROADMAP's Stage 10 holds one line: the worker could send the picture as it sends the area
+   crops. (c) **An SVG pair shows the two drawings once, after the list of the changes**: the
+   SVG's picture areas are not change cards (they are never in the list and never counted, SPEC
+   3.9), so there is no change to attach a crop to.
 
 ---
 
