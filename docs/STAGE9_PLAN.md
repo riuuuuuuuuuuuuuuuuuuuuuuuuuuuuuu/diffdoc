@@ -1,16 +1,15 @@
 # Stage 9 plan: exports
 
-**State (2026-11-16: the plan is written; Parts B, C, D and E1 are built (branches
-`claude/s9-part-b` to `claude/s9-part-e1`, stacked, nothing merged), and **Part E2a is under way**
-(branch `claude/s9-part-e2a`).** The plan was written on
+**State (2026-11-16: the plan is written; Parts B, C, D, E1 and E2a are built (branches
+`claude/s9-part-b` to `claude/s9-part-e2a`, stacked, nothing merged).** The plan was written on
 branch `claude/s9-plan` from master (`19175a1`). The owner answered the design questions on
 2026-11-15; the answers are section 6 (decision 14 holds the answers to section 8), and the report
 of the plan is `review-shots/s9-plan.md`. **Part E1 is done** (the maker, the font and the sample
 report; SPEC decision 183; report `review-shots/s9e1.md`): the owner accepts the sample report
-before Part E2 (the report itself) is built. **Part E2a** (the report itself, the menu entry, the
-progress line and the Cancel, the four fixes of the E1 sample, and the E1 spike is gone; SPEC
-decision 184; report `review-shots/s9e2a.md`). **Part E2b (the measurements of the big files) is
-not started.**
+before Part E2 (the report itself) is built. **Part E2a is done** (the report itself, the menu
+entry, the progress line and the Cancel, the four fixes of the E1 sample, and the E1 spike is
+gone; SPEC decision 184; report `review-shots/s9e2a.md`). **Part E2b (the measurements of the big
+files) is not started.**
 
 This plan follows `docs/ROADMAP.md` Stage 9 and the SPEC (EXP-1 to EXP-7, the PRV rules, the
 security policy of decisions 140 and 159, and decisions 167 to 179). Where it changes a SPEC line,

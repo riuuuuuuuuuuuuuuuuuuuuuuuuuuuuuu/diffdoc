@@ -356,6 +356,8 @@ A switch on a 300-page Word file re-compares in about the time of the first comp
 
 **Memory, a 50-megapixel picture pair (Stage 9 Part D, 2026-11-16).** A 50-megapixel picture pair holds about 1 GB in the browser before any export; the PNG export adds about 150 MiB (Stage 9 Part D). The comparison is what holds the memory (the engine keeps both decoded pictures for the slider); the export's own share is the browser decoding the picture a second time. The owner accepted this on 2026-11-16 (SPEC decision 182 (g)).
 
+**Word picture cards carry no pixels to the page (Stage 9 Part E2a, 2026-11-16).** The PDF report shows a Word picture card's words, but not the picture: the engine does not give the page the picture's pixels, and Part E2a changed no engine. The report says so in words on the card, so a reader is never left guessing (SPEC decision 184 (b)). The worker could send the old and the new picture as it sends the area crops, and then the report would hold the picture too.
+
 **Moved pictures of different sharpness (SPEC decision 124 limit d).** A picture brought down through an accepted move is still sampled bilinearly, not area-averaged, and not sharpness-matched: a sharp 4x upscale of a soft portrait, also turned 2°, gives 36 Area cards. An area average through the move (reduce the new picture by a whole factor first, then sample) and a fit on the moved frame would cover it.
 
 **Alignment, wrong move at 35 MP (found 2026-10-25, not investigated).** A 7246 x 4830 sharpened photo against its 3623 x 2415 soft copy (the same content, canvas exactly halved) was given a move of scale 82% and shift 2003, 1609 (Image shifted, Image scaled and an Area changed reported). The same build at 36 and 40 MP gave no move. Scratch pair, not in the answer key.
