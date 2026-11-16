@@ -47,6 +47,15 @@ describe("the PDF report's font", () => {
     ]);
   });
 
+  it.skipIf(!fetched)('keeps the words of a script it does not hold in one picture', () => {
+    // The space between two Arabic words is drawn with them, so the words keep their distance.
+    const runs = textRuns('Arabic: الثعلب البني', cmap);
+    expect(runs.map((run) => [run.text, run.picture])).toEqual([
+      ['Arabic: ', false],
+      ['الثعلب البني', true],
+    ]);
+  });
+
   it('keeps every character of the line, whichever run it is in', () => {
     const text = 'Latin Ω and 中文';
     expect(textRuns(text, cmap).map((run) => run.text).join('')).toBe(text);

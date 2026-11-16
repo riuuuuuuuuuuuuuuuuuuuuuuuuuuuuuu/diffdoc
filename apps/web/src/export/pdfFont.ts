@@ -126,7 +126,10 @@ export function textRuns(text: string, cmap: ReadonlySet<number>): TextRun[] {
   let picture: boolean | undefined;
   for (const character of text) {
     const codePoint = character.codePointAt(0)!;
-    const isPicture = !canDrawAsText(codePoint, cmap);
+    // A space belongs to the run it is in: the space between two words of a script the font
+    // does not hold is drawn with them, so the words keep their distance.
+    const space = character === ' ' || character === '\t';
+    const isPicture = space ? (picture ?? false) : !canDrawAsText(codePoint, cmap);
     if (picture === undefined) picture = isPicture;
     if (isPicture !== picture) {
       out.push({ text: current, picture });
