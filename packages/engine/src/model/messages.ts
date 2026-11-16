@@ -241,6 +241,16 @@ export const MESSAGES = {
   exportHtmlHint: 'One page that opens in any browser, with no script' as const,
   exportPng: 'PNG' as const,
   exportPngHint: 'One picture of the old and the new, with the changes marked' as const,
+  /**
+   * Stage 9 Part E2 (plan decision 8): the PDF report in the menu, and the progress line while it is
+   * made (plan decision 10): "Making the PDF report: 40 of 100 changes".
+   */
+  exportPdf: 'PDF report' as const,
+  exportPdfHint: 'A PDF of the changes, to read, print or send' as const,
+  exportMakingProgress: (name: string, done: number, total: number) =>
+    `Making the ${name}: ${done} of ${total} ${total === 1 ? 'change' : 'changes'}` as const,
+  /** Stage 9 Part E2 (plan decision 10): the button that stops a slow export. */
+  exportCancel: 'Cancel' as const,
   /** Stage 9 Part C: while an export is made, the button is off and says so. */
   exportMaking: (name: string) => `Making the ${name} export…` as const,
   exportOffComparing: 'Export is off while the files are compared again.' as const,
@@ -272,6 +282,23 @@ export const MESSAGES = {
    */
   leftOutPagePictures: (shown: number, leftOut: number) =>
     `Page pictures are shown for the first ${shown} changed pages; the other ${leftOut} are listed without a picture.` as string,
+  /**
+   * Stage 9 Part E2a (the owner's answer of 2026-11-16): a Word picture card's picture is not in
+   * the PDF report: the engine does not give the page the picture's pixels, and no engine change is
+   * made in Part E2a. The report says so, so a reader is never left guessing.
+   */
+  pdfNoPicture: 'The picture is not shown in this report; open the comparison in DiffDoc to see it.' as const,
+  /**
+   * Stage 9 Part E2 (plan decisions 1, 7 and 8): the PDF report's own wording: its title, the
+   * headings of its summary page, and the link to the first change.
+   */
+  pdfTitle: 'DiffDoc — PDF report' as const,
+  pdfTotalsByType: 'Totals by change type' as const,
+  pdfTotalsByContent: 'Totals by content type' as const,
+  pdfChanges: 'Changes' as const,
+  pdfFirstChange: (text: string) => `First change: ${text}` as const,
+  /** Stage 9 Part E2 (the owner's answer of 2026-11-16): the two drawings of an SVG pair, after the list. */
+  pdfDrawings: 'The two drawings' as const,
   /**
    * Stage 9 Part D (plan decision 6): the PNG export stops when the picture would be too tall, and says
    * how many changes are not in it. The line is at the top of the picture (in the "Left out" block) and at

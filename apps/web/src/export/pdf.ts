@@ -1,13 +1,18 @@
-// The maker of the PDF report (Stage 9 Part E1, plan decision 7): jsPDF 4.2.1, pinned exactly,
-// with our own font (pdfFont.ts). jsPDF is loaded only when a PDF is made (PERF-4), so a
-// comparison that is never exported never fetches it.
+// The maker of the PDF report (Stage 9 Part E1, plan decision 7; the report itself in Part E2a,
+// plan decisions 1, 7 and 8): jsPDF 4.2.1, pinned exactly, with our own font (pdfFont.ts). jsPDF is
+// loaded only when a PDF is made (PERF-4), so a comparison that is never exported never fetches it.
 //
 // The maker writes the report's text as real text (the font is embedded as a subset), and draws
 // what the font does not hold as a picture (pdfText.ts). Every page is A4 and every position is
 // in points.
+//
+// The report (drawPdfReport) is drawn from the plan of export/pdfReport.ts, which is made from the
+// export model, so the report cannot disagree with the screen.
 import type { jsPDF } from 'jspdf';
+import { MESSAGES, type WordPart } from '@diffdoc/engine';
 import { PDF_FONT_FILE, PDF_FONT_NAME, PDF_FONT_URL, fetchPdfFont, fontCmap, textRuns, toBase64 } from './pdfFont.ts';
 import { measureText, textPicture } from './pdfText.ts';
+import type { PdfEntry, PdfPicture, PdfReport, PdfSummaryItem } from './pdfReport.ts';
 
 /** The colours of the report: the screen's own (the light theme), so the PDF reads like the site. */
 export const PDF_COLOURS = {
@@ -16,6 +21,7 @@ export const PDF_COLOURS = {
   added: '#16a34a',
   removed: '#dc2626',
   modified: '#a16207',
+  link: '#1463ff',
 } as const;
 
 /** How a line of text is drawn. */
@@ -31,6 +37,22 @@ export const PDF_BODY_SIZE = 10.5;
 
 /** The distance between two lines of text, in points. */
 export const PDF_LINE_HEIGHT = 15;
+
+/** The margin of the report, in points. */
+export const PDF_MARGIN = 48;
+
+/** The width the text of the report takes. */
+export const PDF_TEXT_WIDTH = 595 - PDF_MARGIN * 2;
+
+/** The colour of the background of a highlighted word (the screen's own). */
+const HIGHLIGHT = '#e3f6ea';
+
+/**
+ * The gap between two words that would touch (the owner's fix of 2026-11-16): the old word struck
+ * through in red and the new word highlighted in green keep a little distance, so the reader sees
+ * where one ends and the other begins.
+ */
+export const PDF_WORD_GAP = 3;
 
 export interface PdfMakerOptions {
   /** Where the font is fetched from (our own origin). */
@@ -70,6 +92,21 @@ export class PdfMaker {
   /** The height of the page, in points. */
   get height(): number {
     return this.doc.internal.pageSize.getHeight();
+  }
+
+  /** The number of the page being drawn, from 1. */
+  get page(): number {
+    return this.doc.getCurrentPageInfo().pageNumber;
+  }
+
+  /** How many pages the PDF has. */
+  get pages(): number {
+    return this.doc.getNumberOfPages();
+  }
+
+  /** Draws on another page of the same PDF (the summary page's link to the first change). */
+  setPage(page: number): void {
+    this.doc.setPage(page);
   }
 
   /** The width a line of text takes, in points. */
@@ -154,13 +191,275 @@ export class PdfMaker {
     this.doc.line(x1, y1, x2, y2);
   }
 
+  /**
+   * A link to another page of the same PDF: the summary page's link to the first change (decision
+   * 8). `page` is the page to go to, from 1; `top` is where on it, in points from the top.
+   */
+  link(x: number, y: number, width: number, height: number, page: number, top: number): void {
+    // jsPDF's link takes the page as the pages are numbered (the first page is 1).
+    this.doc.link(x, y, width, height, { pageNumber: page, top, magFactor: 'XYZ' });
+  }
+
   /** Starts a new page. */
   newPage(): void {
     this.doc.addPage();
   }
 
   /** The PDF's bytes. */
-  bytes(): Uint8Array {
-    return new Uint8Array(this.doc.output('arraybuffer') as ArrayBuffer);
+  bytes(): ArrayBuffer {
+    return this.doc.output('arraybuffer') as ArrayBuffer;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The report itself.
+
+/** What the drawing tells the screen while it works (plan decision 10). */
+export interface PdfDrawOptions {
+  /** Called after each change, so a slow report can say how far it is. */
+  readonly onProgress?: ((done: number, total: number) => void) | undefined;
+  /** Whether the report should stop (the user pressed Cancel). */
+  readonly cancelled?: (() => boolean) | undefined;
+  /**
+   * The picture of a change, drawn when the change is reached: the crops of an image area, or the
+   * page pair of a page card (decision 8). The browser draws it again, so nothing of the user's own
+   * bytes goes into the report (PRV-6).
+   */
+  readonly pictureOf?: ((change: number) => Promise<PdfPicture | undefined>) | undefined;
+}
+
+/** Where the report is on the page: the next line, and a new page when a line does not fit. */
+class Cursor {
+  y: number;
+  constructor(private readonly pdf: PdfMaker) {
+    this.y = PDF_MARGIN + 26;
+  }
+
+  /** Makes room for `needed` points; a new page starts when they are not there. */
+  room(needed: number): void {
+    if (this.y + needed > this.pdf.height - PDF_MARGIN) {
+      this.pdf.newPage();
+      this.y = PDF_MARGIN + 26;
+    }
+  }
+}
+
+/** The colour of a change's symbol and label: the type's own colour (the colour rule of SPEC section 2). */
+const typeColour = (type: 'Added' | 'Removed' | 'Modified') =>
+  type === 'Added' ? PDF_COLOURS.added : type === 'Removed' ? PDF_COLOURS.removed : PDF_COLOURS.modified;
+
+/**
+ * The words of a change, as the screen draws them: the removed words struck through in red, the
+ * added words highlighted in green, the others in the text's colour. Two words that would touch
+ * keep a small gap between them (the owner's fix of 2026-11-16). The cursor is left below them.
+ */
+function drawWords(pdf: PdfMaker, words: readonly WordPart[], cursor: Cursor, x: number, width: number): void {
+  const size = PDF_BODY_SIZE;
+  let at = x;
+  let baseline = cursor.y;
+  let previous: WordPart | undefined;
+  for (const word of words) {
+    if (!word.text) continue;
+    const touches = previous !== undefined && !/\s$/.test(previous.text) && !/^\s/.test(word.text);
+    if (touches) at += PDF_WORD_GAP;
+    const wordWidth = pdf.widthOf(word.text, size);
+    if (at > x && at + wordWidth > x + width) {
+      baseline += PDF_LINE_HEIGHT;
+      at = x;
+    }
+    if (word.op === 'added') {
+      pdf.highlight(at, baseline - size * 0.85, wordWidth, size * 1.15, HIGHLIGHT);
+      pdf.line(word.text, at, baseline, { size, colour: PDF_COLOURS.added });
+    } else if (word.op === 'removed') {
+      pdf.line(word.text, at, baseline, { size, colour: PDF_COLOURS.removed });
+      pdf.strike(at, baseline - size * 0.28, at + wordWidth, baseline - size * 0.28, PDF_COLOURS.removed);
+    } else {
+      pdf.line(word.text, at, baseline, { size, colour: PDF_COLOURS.text });
+    }
+    at += wordWidth;
+    previous = word;
+  }
+  cursor.y = baseline + PDF_LINE_HEIGHT;
+}
+
+/** The width a picture is drawn at: it fits its column, and its own size is kept. */
+function pictureWidth(size: { width: number; height: number }, max: number): { width: number; height: number } {
+  const scale = Math.min(1, max / Math.max(1, size.width));
+  return { width: Math.max(1, size.width * scale), height: Math.max(1, size.height * scale) };
+}
+
+/**
+ * A quiet line of the report: the location, the markers, the detail, the values. It wraps, so a
+ * long one never runs off the page.
+ */
+function quietLine(pdf: PdfMaker, cursor: Cursor, text: string, x: number, width: number, size = 9.5): void {
+  cursor.room(PDF_LINE_HEIGHT * 2);
+  cursor.y = pdf.paragraph(text, x, cursor.y, width, { size, colour: PDF_COLOURS.muted });
+}
+
+/** The thumbnail of a change (decision 8): its crops, or the page pair with the box on it. */
+function drawPicture(pdf: PdfMaker, picture: PdfPicture, cursor: Cursor): void {
+  const max = picture.kind === 'page' ? 230 : 150;
+  const old = picture.old ? pictureWidth(picture.old, max) : undefined;
+  const newer = picture.new ? pictureWidth(picture.new, max) : undefined;
+  const gap = 20;
+  const height = Math.max(old?.height ?? 0, newer?.height ?? 0);
+  cursor.room(height + 16);
+  if (picture.title) {
+    pdf.line(picture.title, PDF_MARGIN + 14, cursor.y, { size: 9, colour: PDF_COLOURS.muted });
+    cursor.y += PDF_LINE_HEIGHT - 4;
+  }
+  let at = PDF_MARGIN + 14;
+  if (picture.old && old) {
+    pdf.picture(picture.old.src, at, cursor.y, old.width, old.height);
+    pdf.line('Old', at, cursor.y + old.height + 10, { size: 8, colour: PDF_COLOURS.muted });
+    at += old.width + gap;
+  }
+  if (picture.new && newer) {
+    pdf.picture(picture.new.src, at, cursor.y, newer.width, newer.height);
+    pdf.line('New', at, cursor.y + newer.height + 10, { size: 8, colour: PDF_COLOURS.muted });
+  }
+  cursor.y += height + 22;
+}
+
+/**
+ * Draws the report: the summary page, then every change the list shows, in list order.
+ *
+ * The summary page holds the files compared, the times, the notices, the "Left out of this export"
+ * block, the totals by change type and by content type, and a link to the first change (decision 8).
+ * Every change holds its symbol and label, its location, its markers, its group, its words and a
+ * thumbnail where a picture of the change exists.
+ *
+ * Returns false when the report was cancelled: nothing is saved then (plan decision 10).
+ */
+export async function drawPdfReport(pdf: PdfMaker, report: PdfReport, options: PdfDrawOptions = {}): Promise<boolean> {
+  const cursor = new Cursor(pdf);
+  // Where the summary page's link to the first change is, and where the first change is.
+  let linkAt: { x: number; y: number; width: number } | undefined;
+  let firstAt: { page: number; y: number } | undefined;
+
+  for (const item of report.summary) {
+    drawSummaryItem(pdf, cursor, item, (at) => { linkAt = at; });
+  }
+  if (!report.entries.length) {
+    // Nothing to link to: the report is the summary page alone.
+    return !options.cancelled?.();
+  }
+
+  // The changes start on a new page.
+  pdf.newPage();
+  cursor.y = PDF_MARGIN + 26;
+  pdf.line(MESSAGES.pdfChanges, PDF_MARGIN, cursor.y, { size: 14 });
+  cursor.y += PDF_LINE_HEIGHT + 10;
+
+  const total = report.entries.length;
+  let done = 0;
+  for (const entry of report.entries) {
+    if (options.cancelled?.()) return false;
+    if (entry.kind === 'group') {
+      cursor.room(PDF_LINE_HEIGHT * 2);
+      const width = pdf.line(entry.label, PDF_MARGIN + 14, cursor.y, { size: PDF_BODY_SIZE, colour: PDF_COLOURS.text });
+      if (entry.swap) pdf.line(entry.swap, PDF_MARGIN + 14 + width + 8, cursor.y, { size: PDF_BODY_SIZE, colour: PDF_COLOURS.muted });
+      cursor.y += PDF_LINE_HEIGHT;
+      quietLine(pdf, cursor, entry.where, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
+      continue;
+    }
+    const change = entry.change;
+    if (!firstAt) firstAt = { page: pdf.page, y: cursor.y - PDF_LINE_HEIGHT - 6 };
+    cursor.room(PDF_LINE_HEIGHT * 2);
+    pdf.line(`${change.number}.`, PDF_MARGIN, cursor.y, { size: 9.5, colour: PDF_COLOURS.muted });
+    pdf.line(`${change.symbol}  ${change.label}`, PDF_MARGIN + 26, cursor.y, { size: PDF_BODY_SIZE, colour: typeColour(change.type) });
+    cursor.y += PDF_LINE_HEIGHT;
+    quietLine(pdf, cursor, change.where, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
+    if (change.markers.length) quietLine(pdf, cursor, change.markers.join(' · '), PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
+    if (change.unsure) quietLine(pdf, cursor, change.unsure, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
+    if (change.detail) quietLine(pdf, cursor, change.detail, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
+    if (change.words?.length) {
+      cursor.room(PDF_LINE_HEIGHT * 2);
+      drawWords(pdf, change.words, cursor, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
+    }
+    for (const line of change.muted ?? []) quietLine(pdf, cursor, line, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
+    if (change.note) quietLine(pdf, cursor, change.note, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
+    if (change.picture) {
+      const picture = await options.pictureOf?.(change.number);
+      if (picture) drawPicture(pdf, picture, cursor);
+    }
+    cursor.y += 6;
+    done++;
+    options.onProgress?.(done, total);
+  }
+
+  // The two drawings of an SVG pair, once, after the list (the owner's answer of 2026-11-16).
+  if (report.drawings) {
+    cursor.room(PDF_LINE_HEIGHT * 2);
+    pdf.line(MESSAGES.pdfDrawings, PDF_MARGIN, cursor.y, { size: 12 });
+    cursor.y += PDF_LINE_HEIGHT + 6;
+    const max = 230;
+    const old = report.drawings.old ? pictureWidth(report.drawings.old, max) : undefined;
+    const newer = report.drawings.new ? pictureWidth(report.drawings.new, max) : undefined;
+    cursor.room((old?.height ?? 0) + 30);
+    let at = PDF_MARGIN;
+    if (report.drawings.old && old) {
+      pdf.picture(report.drawings.old.src, at, cursor.y, old.width, old.height);
+      pdf.line('Old Version', at, cursor.y + old.height + 10, { size: 8, colour: PDF_COLOURS.muted });
+      at += old.width + 20;
+    }
+    if (report.drawings.new && newer) {
+      pdf.picture(report.drawings.new.src, at, cursor.y, newer.width, newer.height);
+      pdf.line('New Version', at, cursor.y + newer.height + 10, { size: 8, colour: PDF_COLOURS.muted });
+    }
+    cursor.y += (old?.height ?? 0) + 24;
+  }
+
+  // The summary page's link to the first change (decision 8): it is added at the end, when the
+  // place of the first change is known.
+  if (linkAt && firstAt) {
+    const last = pdf.page;
+    pdf.setPage(1);
+    pdf.link(linkAt.x, linkAt.y, linkAt.width, PDF_LINE_HEIGHT, firstAt.page, firstAt.y);
+    pdf.setPage(last);
+  }
+  return !options.cancelled?.();
+}
+
+/** One line of the summary page. */
+function drawSummaryItem(pdf: PdfMaker, cursor: Cursor, item: PdfSummaryItem, onLink: (at: { x: number; y: number; width: number }) => void): void {
+  switch (item.kind) {
+    case 'title':
+      cursor.room(PDF_LINE_HEIGHT * 2);
+      pdf.line(item.text, PDF_MARGIN, cursor.y, { size: 19 });
+      cursor.y += PDF_LINE_HEIGHT + 12;
+      return;
+    case 'name':
+      cursor.room(PDF_LINE_HEIGHT * 2);
+      cursor.y = pdf.paragraph(item.text, PDF_MARGIN, cursor.y, PDF_TEXT_WIDTH, { size: 14 });
+      return;
+    case 'heading':
+      cursor.room(PDF_LINE_HEIGHT * 2);
+      pdf.line(item.text, PDF_MARGIN, cursor.y, { size: 12 });
+      cursor.y += PDF_LINE_HEIGHT + 4;
+      return;
+    case 'summary':
+      cursor.room(PDF_LINE_HEIGHT * 2);
+      pdf.line(item.text, PDF_MARGIN, cursor.y, { size: 11 });
+      cursor.y += PDF_LINE_HEIGHT + 4;
+      return;
+    case 'bullet':
+      cursor.room(PDF_LINE_HEIGHT * 2);
+      cursor.y = pdf.paragraph(`· ${item.text}`, PDF_MARGIN + 10, cursor.y, PDF_TEXT_WIDTH - 10, { size: 10, colour: PDF_COLOURS.muted });
+      return;
+    case 'link': {
+      cursor.room(PDF_LINE_HEIGHT);
+      const width = pdf.line(item.text, PDF_MARGIN, cursor.y, { size: 10.5, colour: PDF_COLOURS.link });
+      pdf.strike(PDF_MARGIN, cursor.y + 3, PDF_MARGIN + width, cursor.y + 3, PDF_COLOURS.link, 0.5);
+      onLink({ x: PDF_MARGIN, y: cursor.y - PDF_BODY_SIZE, width });
+      cursor.y += PDF_LINE_HEIGHT;
+      return;
+    }
+    case 'muted':
+    default:
+      cursor.room(PDF_LINE_HEIGHT * 2);
+      cursor.y = pdf.paragraph(item.text, PDF_MARGIN, cursor.y, PDF_TEXT_WIDTH, { size: 10, colour: PDF_COLOURS.muted });
+      return;
   }
 }
