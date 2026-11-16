@@ -2,7 +2,7 @@
 // type, the detail line under its location, its markers and the "Unsure" line. The change list on
 // the screen and every export use these, so the screen and the exports can never word a card
 // differently. Moved out of Result.tsx word for word; nothing on the screen changed.
-import { MESSAGES, cardWhere, isSwapGroup, swapOf, type ChangeCard, type CompareOptions, type Marker } from '@diffdoc/engine';
+import { MESSAGES, cardWhere, isSwapGroup, swapOf, type ChangeCard, type CompareOptions, type Marker, type ViewCell, type WordPart } from '@diffdoc/engine';
 
 /** SPEC section 2: the type as a symbol as well as a colour. */
 export const SYMBOL: Record<ChangeCard['type'], string> = { Added: '+', Removed: '−', Modified: '~' };
@@ -63,6 +63,28 @@ export const unsureLine = (markers: readonly Marker[]): string | undefined =>
 
 /** The location line of a card: its location, a move's old place first, "(runs throughout)" (decision 86). */
 export const whereLine = (card: ChangeCard): string => cardWhere(card);
+
+/**
+ * The separator between a table row's cells (Stage 9 Part D): the Text View writes a row's cells as
+ * "Q4 | 1,400", and every export that writes a row as one line of words writes it the same way.
+ */
+export const CELL_SEPARATOR = ' | ';
+
+/**
+ * A table row's cells as one line of words, the cells separated by " | " (the Text View's way).
+ * This is the one place that joins the cells: the PNG export writes a row this way, and the PDF
+ * report will too (Stage 9 Part E). A row whose cells are joined without a separator reads as one
+ * number ("Q41,400"), which is a false picture of the change.
+ */
+export function tableRowWords(cells: readonly ViewCell[]): WordPart[] {
+  const out: WordPart[] = [];
+  cells.forEach((cell, k) => {
+    if (k > 0) out.push({ op: 'same', text: CELL_SEPARATOR });
+    if (cell.words?.length) out.push(...cell.words);
+    else out.push({ op: 'same', text: cell.text });
+  });
+  return out;
+}
 
 /**
  * The words of a group's row (decisions 128 (c), 152 (c) and 174): a repeated swap names each label

@@ -25,7 +25,7 @@
 // Every attribute value the file holds is made here from numbers and fixed words, except `alt`
 // and `title`, which go through `esc` too.
 import { MESSAGES, fileDetailRows, formatSize, type ChangeCard, type FileDetails, type SvgSourceLine, type SvgSourceView, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart } from '@diffdoc/engine';
-import { SYMBOL, markersOf } from '../cardText.ts';
+import { CELL_SEPARATOR, SYMBOL, markersOf } from '../cardText.ts';
 import type { ExportChange, ExportInput, ExportModel } from './model.ts';
 import { readableLocal, zoneOffsetOf } from './model.ts';
 
@@ -222,10 +222,13 @@ function tableRow(r: ViewTableRow, side: 'old' | 'new', numbers: Numbers, placed
     : r.mark === 'added' || r.mark === 'movedTo' ? `<ins class="ins${r.mark === 'movedTo' ? ' ins--moved' : ''}">${esc(text)}</ins>` : esc(text));
   const rowSpacing = r.cells.some((c) => c.words?.some((w) => w.op !== 'same')) && r.cells.every((c) => !c.words?.some((w) => w.op !== 'same') || spacingOnly(c.words));
   const tag = r.mark === 'movedFrom' ? `Moved to row ${r.otherNumber}` : r.mark === 'movedTo' ? `Moved from row ${r.otherNumber}` : rowSpacing ? MESSAGES.spacingChanged : undefined;
+  // The cells are separated as the Text View separates them, so the row's text reads "Q4 | 1,400" and
+  // never "Q41,400" (the separator is for the text; a screen reader reads the cells one by one).
+  const cells = r.cells.map((c, k) => `<div class="tcell">${k > 0 ? `<span class="tcell__sep" aria-hidden="true">${esc(CELL_SEPARATOR)}</span>` : ''}${c.words ? words(c.words, side) : whole(c.text)}</div>`).join('');
   return `<div class="trow"><span class="para__line" aria-hidden="true">row ${r.number}</span>`
     + `<div class="trow__cells" style="grid-template-columns: repeat(${Math.max(1, r.cells.length)}, minmax(0, 1fr))">${anchors(r.changes, numbers, placed)}`
     + `${tag ? `<span class="para__tag trow__tag">${esc(tag)}</span>` : ''}`
-    + `${r.cells.map((c) => `<div class="tcell">${c.words ? words(c.words, side) : whole(c.text)}</div>`).join('')}</div></div>`;
+    + `${cells}</div></div>`;
 }
 
 const tableName = (t: ViewTable, side: 'old' | 'new') => `Table ${(side === 'old' ? t.oldNumber : t.newNumber) ?? ''}${t.page !== undefined ? ` · p. ${t.page}` : ''}`;
@@ -426,6 +429,7 @@ a.change:hover,a.change:focus-visible{background:var(--bg);border-color:var(--pr
 .trow__cells{display:grid;border-top:1px solid var(--border);border-left:1px solid var(--border)}
 .trow__tag{grid-column:1/-1;justify-self:start;margin:2px 4px}
 .tcell{padding:3px 6px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);white-space:pre-wrap;overflow-wrap:anywhere}
+.tcell__sep{color:var(--subtle)}
 .band{margin:6px 0;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg)}
 .band__label{display:block;color:var(--muted);font-size:.75rem;font-weight:600}.band__text{white-space:pre-wrap;overflow-wrap:anywhere}
 .del{background:var(--red-bg);color:inherit;text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2px;border-radius:3px}

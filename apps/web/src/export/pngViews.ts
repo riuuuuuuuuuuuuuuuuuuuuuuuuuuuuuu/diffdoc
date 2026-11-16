@@ -10,11 +10,12 @@
 //
 // The pictures are not drawn here: they are handed over as sources (a blob URL of the user's file,
 // the pixels of a page, the cleaned text of an SVG), and the drawing makes them (png.ts).
-import { MESSAGES, type AreaCard, type ChangeCard, type Raster, type Size, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow } from '@diffdoc/engine';
+import { MESSAGES, type AreaCard, type ChangeCard, type Raster, type Size, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart } from '@diffdoc/engine';
 import type { PictureBox, PictureSource } from '../PictureView.tsx';
 import type { Shown } from '../Result.tsx';
 import { cardPage, drawPagePair, isPageOnly, rowBoxes, rowName, rowOf } from '../pdfPages.ts';
 import { svgAreaBoxes } from '../svgViews.ts';
+import { tableRowWords } from '../cardText.ts';
 import type { ExportChange, ExportModel } from './model.ts';
 import { PNG_COLUMN, pngPictureSize, type PngBox, type PngKeyRow, type PngPair, type PngPictureSide, type PngRow, type PngTextPart } from './pngLayout.ts';
 
@@ -53,15 +54,18 @@ const PICTURE_BUDGET = 5000;
 const boxesOf = (boxes: readonly PictureBox[], side: 'old' | 'new'): PngBox[] =>
   boxes.filter((b) => b.side === side).map((b) => ({ number: b.number, type: b.type, box: b.box }));
 
+/** The pieces of a line of words: the words both files have, the old ones and the new ones. */
+export function partsOfWords(words: readonly WordPart[], side: 'old' | 'new'): PngTextPart[] {
+  return words.flatMap<PngTextPart>((w) => {
+    if (w.op === 'same') return [{ text: w.text, op: 'same' as const }];
+    if (w.op === 'removed') return side === 'old' ? [{ text: w.text, op: 'old' as const }] : [];
+    return side === 'new' ? [{ text: w.text, op: 'new' as const }] : [];
+  });
+}
+
 /** The pieces of a changed place: the words both files have, the old ones and the new ones. */
 export function partsOf(paragraph: ViewParagraph, side: 'old' | 'new'): PngTextPart[] {
-  if (paragraph.words?.length) {
-    return paragraph.words.flatMap<PngTextPart>((w) => {
-      if (w.op === 'same') return [{ text: w.text, op: 'same' as const }];
-      if (w.op === 'removed') return side === 'old' ? [{ text: w.text, op: 'old' as const }] : [];
-      return side === 'new' ? [{ text: w.text, op: 'new' as const }] : [];
-    });
-  }
+  if (paragraph.words?.length) return partsOfWords(paragraph.words, side);
   if (paragraph.mark === 'removed' || paragraph.mark === 'movedFrom') return [{ text: paragraph.text, op: 'old' }];
   if (paragraph.mark === 'added' || paragraph.mark === 'movedTo') return [{ text: paragraph.text, op: 'new' }];
   return [{ text: paragraph.text, op: 'same' }];
@@ -77,18 +81,12 @@ function tagOf(paragraph: ViewParagraph | undefined): string | undefined {
   return undefined;
 }
 
-/** The cells of a table row, as one line of words. */
+/**
+ * The cells of a table row, as one line of words. The cells are separated by " | " (the Text View's
+ * way, and the one place that joins them: cardText.ts), so a row never reads as one number.
+ */
 function cellsOf(row: ViewTableRow, side: 'old' | 'new'): PngTextPart[] {
-  return row.cells.flatMap((cell) => {
-    if (cell.words?.length) {
-      return cell.words.flatMap<PngTextPart>((w) => {
-        if (w.op === 'same') return [{ text: w.text, op: 'same' as const }];
-        if (w.op === 'removed') return side === 'old' ? [{ text: w.text, op: 'old' as const }] : [];
-        return side === 'new' ? [{ text: w.text, op: 'new' as const }] : [];
-      });
-    }
-    return [{ text: cell.text, op: 'same' as const }];
-  });
+  return partsOfWords(tableRowWords(row.cells), side);
 }
 
 /** Where a change is in the view: the old side, the new side and the note about the place. */

@@ -77,6 +77,10 @@ const PAIRS = [
   { label: 'PNG img-02', dir: 'img-02-several-areas-edited', files: ['old.png', 'new.png'], golden: 'img-02-several-areas-edited', html: { pictures: 8, boxes: 3 } },
   { label: 'JPG img-12', dir: 'img-12-camera-data-edited', files: ['old.jpg', 'new.jpg'], golden: 'img-12-camera-data-edited', html: { pictures: 2, boxes: 0 } },
   { label: 'WEBP img-09', dir: 'img-09-png-vs-webp', files: ['old.png', 'new.webp'], html: { pictures: 2, boxes: 0 } },
+  // Real photographs, not drawn shapes (Stage 9 Part D): a noise picture with one small edit, and a
+  // market stall with three edits. The answer key's own pairs; no pair is added.
+  { label: 'JPG img-35 (a real photo, noise and a small edit)', dir: 'img-35-noise-and-small-edit', files: ['old.jpg', 'new.jpg'], html: { pictures: 2, boxes: 1 } },
+  { label: 'JPG img-34 (a real photo, three edits)', dir: 'img-34-real-market', files: ['old.jpg', 'new.jpg'], html: { pictures: 2, boxes: 3 } },
   { label: 'SVG svg-08', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'], golden: 'svg-08-moved-and-changed', html: { pictures: 2 } },
 ].filter((p) => !only || p.dir.startsWith(only));
 

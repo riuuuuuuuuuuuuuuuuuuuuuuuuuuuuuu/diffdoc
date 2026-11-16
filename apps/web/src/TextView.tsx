@@ -11,6 +11,7 @@
 // the bottom, as Redline places them; pictures are left out.
 import { memo, useMemo, type ReactNode } from 'react';
 import { MESSAGES, formatLocation, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart } from '@diffdoc/engine';
+import { CELL_SEPARATOR } from './cardText.ts';
 import { Highlight, Words, spacingOnly } from './words.tsx';
 
 type Row = ViewRow | ViewTable | ViewBand;
@@ -129,7 +130,7 @@ function Content({ line, query }: { line: TextLine; query: string | undefined })
   if (line.kind === 'gone') return <del className="del text-view__gone"><Highlight text={line.text} query={query} /></del>;
   if (line.cells) {
     const cells = line.cells.map((c, k) => (
-      <span key={k}>{k > 0 && <span className="text-view__sep" aria-hidden="true"> | </span>}
+      <span key={k}>{k > 0 && <span className="text-view__sep" aria-hidden="true">{CELL_SEPARATOR}</span>}
         {c.words ? <Words words={c.words} side="both" query={query} /> : <Highlight text={c.text} query={query} />}</span>
     ));
     return line.whole === 'added' ? <ins className="ins">{cells}</ins> : line.whole === 'moved' ? <ins className="ins ins--moved">{cells}</ins> : <>{cells}</>;

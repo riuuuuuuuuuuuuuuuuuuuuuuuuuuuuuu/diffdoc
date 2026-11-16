@@ -27,7 +27,7 @@ import { isAreaCard, pictureBoxes } from '../pictureBoxes.ts';
 import type { Shown } from '../Result.tsx';
 import { exportModel, type ExportInput } from './model.ts';
 import { layoutPng, PNG_COLUMN, PNG_MAX_PIXELS, pngPictureSize, type PngLayout, type PngMeasure } from './pngLayout.ts';
-import { pngViews, type PictureSources } from './pngViews.ts';
+import { pngViews, type PictureSources, type PngViews } from './pngViews.ts';
 
 // JPEG and WebP are decoded by the browser on the site; in Node, sharp stands in, as in the answer key (decision 89).
 useDecoder(sharpDecoder);
@@ -114,7 +114,7 @@ function picturesOf(shown: Shown): PictureSources | undefined {
 }
 
 /** The layout of the picture of a pair. */
-async function layoutFor(c: Case): Promise<{ layout: PngLayout; shown: Shown; total: number }> {
+async function layoutFor(c: Case): Promise<{ layout: PngLayout; shown: Shown; total: number; views: PngViews }> {
   const shown = await resultOf(c.dir, c.ext);
   const input = inputOf(shown, c);
   const model = exportModel(input);
@@ -135,7 +135,7 @@ async function layoutFor(c: Case): Promise<{ layout: PngLayout; shown: Shown; to
     cutLine: MESSAGES.pngMoreChanges,
     measure,
   });
-  return { layout, shown, total: views.total };
+  return { layout, shown, total: views.total, views };
 }
 
 describe('the layout of the PNG export (Stage 9 Part D, decision 6)', () => {
@@ -194,6 +194,14 @@ describe('the layout of the PNG export (Stage 9 Part D, decision 6)', () => {
     if (struck[0]!.kind !== 'text' || highlighted[0]!.kind !== 'text') throw new Error('a text step');
     expect(struck[0]!.fill).toBe('#dc2626');
     expect(highlighted[0]!.fill).toBe('#16a34a');
+  });
+
+  it('docx-20: a table row\'s cells are separated, so the row never reads as one number', async () => {
+    const { views } = await layoutFor(CASES[5]!);
+    const row = views.rows.find((r) => r.label === 'Table row changed')!;
+    // "Q4 | 1,400" and not "Q41,400": the cells are joined the way the Text View joins them.
+    expect(row.old?.map((p) => p.text).join('')).toBe('Q4 | 1,400');
+    expect(row.new?.map((p) => p.text).join('')).toBe('Q1 | 1,400');
   });
 
   it('docx-20: the three changes of the swap are in the picture', async () => {

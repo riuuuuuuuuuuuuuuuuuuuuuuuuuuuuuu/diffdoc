@@ -107,6 +107,16 @@ describe('the HTML export\'s list is the screen\'s list (Stage 9 Part C, decisio
     expect(doc.querySelectorAll('a.change')).toHaveLength(screen.length);
   });
 
+  it('docx-20: a table row\'s cells are separated, so the row never reads as one number', async () => {
+    render(<Result shown={await shownOf(keyPair('docx-20-repeated-swap', 'docx'))} onBack={() => {}} />);
+    const { doc } = await savedHtml();
+    // The cells are in their own columns, and the separator between them is in the text too: the row
+    // reads "Q4 | 1,400" and not "Q41,400" (the Text View's way).
+    const rows = Array.from(doc.querySelectorAll('.trow__cells')).map((r) => norm(r.textContent));
+    expect(rows).toContain('Q4 | 1,400');
+    expect(rows).toContain('Q1 | 1,400');
+  });
+
   it('docx-20 (a swap group, open as a details row), svg-08 (an element moved and changed) and md-03 (a detail line)', async () => {
     for (const [dir, ext, links] of [['docx-20-repeated-swap', 'docx', 3], ['svg-08-moved-and-changed', 'svg', 2], ['md-03-bold-added', 'md', 1]] as const) {
       render(<Result shown={await shownOf(keyPair(dir, ext))} onBack={() => {}} />);
