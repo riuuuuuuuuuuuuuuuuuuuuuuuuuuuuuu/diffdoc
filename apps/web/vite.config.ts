@@ -167,10 +167,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
-        // The PDF maker's spike page (Stage 9 Part E1): the maker, the font and the sample report,
-        // in the browser, on the built site. Part E2 removes it: the PDF report then comes from the
-        // Export Report menu, with the report itself.
-        'pdf-maker': fileURLToPath(new URL('./pdf-maker.html', import.meta.url)),
       },
     },
   },
