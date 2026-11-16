@@ -10,6 +10,10 @@
 // SVG; then the File details. Every change in the list is a plain `#` link to its place in the view,
 // so jumping works with no script.
 //
+// A PDF's page pictures are at most 1,200 px on their longer side, and one file holds at most 50
+// page pairs with pictures (plan decision 15); the pages left out keep their changes in the list,
+// with their location, and the model's "Left out" block says how many are without a picture.
+//
 // Safety (decision 5), the reason this file is written the way it is:
 // - a Content-Security-Policy inside the file: `default-src 'none'; img-src data:; style-src
 //   'unsafe-inline'`, so nothing can be fetched and no script can run even if one were there;
@@ -37,7 +41,7 @@ export function esc(text: string): string {
 const PNG_DATA = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
 export const pngSrc = (url: string): string | undefined => (PNG_DATA.test(url) ? url : undefined);
 
-/** A picture made for the export: PNG data at most 2,000 px on the longer side, and the size its boxes are measured in. */
+/** A picture made for the export: PNG data (at most 2,000 px on the longer side; a PDF's page pictures at most 1,200 px, plan decision 15), and the size its boxes are measured in. */
 export interface ExportPicture {
   readonly src: string;
   /** The size the boxes are given in (the picture's own pixels, or a page's pixels at 150 dpi). */
