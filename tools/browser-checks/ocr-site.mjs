@@ -178,7 +178,15 @@ async function readResult(page) {
   const summary = (await page.locator('.summary').count())
     ? (await page.locator('.summary').first().textContent())?.replace(/\s+/g, ' ').trim() ?? ''
     : '';
-  const verdict = (await page.locator('.nothing > h2').allTextContents()).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  // The engine's verdict, where the screen draws it now: the heading of the "nothing" section (a
+  // result with no changes, no slider and no Ignore row) and the paragraph in the changes column (a
+  // result with the Ignore row, which is every PDF). The old place alone (.nothing > h2) missed the
+  // verdict of a PDF since Stage 8 Part D1 (671dc64), when the Ignore row took the "nothing" section
+  // away and Part D2 (e7178e3) drew the verdict in the changes column instead.
+  const verdict = [
+    ...(await page.locator('.nothing > h2').allTextContents()),
+    ...(await page.locator('.changes__nothing > p').allTextContents()),
+  ].map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const messages = (await page.locator('.message').allTextContents()).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const notes = (await page.locator('.info-notes li').allTextContents()).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   return { summary, verdict, messages, notes };
