@@ -27,6 +27,10 @@ const dist = resolve(option('--dist', 'apps/web/dist'));
 const exportsAsked = option('--exports', 'json').split(',');
 const runs = Number(option('--runs', '1'));
 const cancel = args.includes('--cancel');
+/** With --half <seconds>: the Cancel is pressed that many seconds after the export starts. */
+const half = Number(option('--half', '0')) * 1000;
+// The pairs are the arguments that are not options.
+const pairs = args.filter((a) => !a.startsWith('--'));
 const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
 const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
 const roots = [fileURLToPath(new URL('../../answer-key/pairs/', import.meta.url)), fileURLToPath(new URL('pairs/', import.meta.url))];
@@ -65,37 +69,71 @@ async function cancelExport(page, id) {
   const started = Date.now();
   let saved = false;
   page.on('download', () => { saved = true; });
+  let peak = rendererMiB();
+  // The memory is sampled every two seconds here: a sample reads every process of /proc, and on a
+  // slow filesystem that takes the page's own work away from it (the export measured 3x slower with
+  // a sample every 200 ms).
+  const timer = setInterval(() => { peak = Math.max(peak, rendererMiB()); }, 2000);
   await page.locator('.export__button').click();
   await page.locator(`[data-export="${id}"]`).click();
   const button = page.locator('.export__cancel');
-  // The Cancel appears after about a second: an export that is over before that cannot be stopped.
-  const appeared = await button.waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
+  /**
+   * The Cancel appears after about a second, but only when the page is free: the report of a big
+   * pair holds the page while it draws (the first picture takes seconds). So the wait ends when the
+   * Cancel is there, or when the export is over (the line under the button is gone).
+   */
+  let appeared = false;
+  for (let k = 0; k < 150; k++) {
+    if (await button.count()) { appeared = true; break; }
+    if (!(await page.locator('#export-off').count())) break;
+    await page.waitForTimeout(200);
+  }
   if (!appeared) {
+    clearInterval(timer);
     await page.waitForTimeout(1000);
-    return { cancelled: false, saved, seconds: (Date.now() - started) / 1000, line: await page.locator('#export-off').textContent().catch(() => '') };
+    return { cancelled: false, saved, seconds: (Date.now() - started) / 1000, peak, line: await page.locator('#export-off').textContent().catch(() => '') };
   }
   // Half-way: the progress line says how far the export is ("Making the HTML export: 20 of 50 pictures").
   const line = page.locator('#export-off');
   let atHalf = '';
-  for (let k = 0; k < 1200; k++) {
-    const text = (await line.textContent().catch(() => '')) ?? '';
-    const m = /: (\d+) of (\d+)/.exec(text);
-    if (m && Number(m[1]) >= Number(m[2]) / 2) { atHalf = text; break; }
-    await page.waitForTimeout(100);
+  if (half > 0) {
+    // A fixed time: the export is stopped that many seconds after it started.
+    const until = Date.now() + half;
+    while (Date.now() < until) await page.waitForTimeout(200);
+    atHalf = (await line.textContent().catch(() => '')) ?? '';
+  } else {
+    // Half-way: the progress line says how far the export is ("Making the HTML export: 20 of 50
+    // pictures"). The wait runs in the page (one call, the browser's own timer), so it does not slow
+    // the export down: the page is busy while the report draws.
+    await page.waitForFunction(() => {
+      const text = document.querySelector('#export-off')?.textContent ?? '';
+      const m = /: (\d+) of (\d+)/.exec(text);
+      return !!m && Number(m[1]) >= Number(m[2]) / 2;
+    }, undefined, { timeout: 600_000, polling: 1000 }).catch(() => {});
+    atHalf = (await line.textContent().catch(() => '')) ?? '';
   }
   const atCancel = (Date.now() - started) / 1000;
   const before = rendererMiB();
-  await button.click();
+  // The Cancel is there, but the export may be over before the click lands: then it saved its file
+  // as usual and there was nothing to stop.
+  let clicked = false;
+  try { await button.click({ timeout: 5000 }); clicked = true; } catch { clicked = false; }
+  if (!clicked) {
+    clearInterval(timer);
+    await page.waitForTimeout(1000);
+    return { cancelled: false, saved, seconds: atCancel, peak, line: atHalf, before, late: true };
+  }
   await page.waitForTimeout(3000);
   const after3 = rendererMiB();
   await page.waitForTimeout(12000);
   const after15 = rendererMiB();
-  return { cancelled: true, saved, atCancel, after3, after15, line: atHalf, before };
+  clearInterval(timer);
+  return { cancelled: true, saved, atCancel, after3, after15, peak, line: atHalf, before };
 }
 
 const browser = await chromium.launch();
 try {
-  for (const pair of args) {
+  for (const pair of pairs) {
     const dir = roots.map((r) => join(r, pair)).find((d) => existsSync(d));
     if (!dir) { console.log(`${pair}: not found`); continue; }
     for (let run = 1; run <= runs; run++) {
@@ -118,9 +156,9 @@ try {
           const before = rendererMiB();
           const out = await cancelExport(page, id);
           if (!out.cancelled) {
-            console.log(`${pair} run ${run}: ${id} was over before the Cancel appeared (${out.seconds.toFixed(1)} s, "${out.line}"): nothing to stop, nothing saved (${out.saved ? 'BUT SOMETHING WAS SAVED' : 'nothing saved'}), renderer ${before} -> ${rendererMiB()} MiB`);
+            console.log(`${pair} run ${run}: ${id} was over before the Cancel could be pressed (${out.seconds.toFixed(1)} s${out.late ? ', the Cancel was there but the export ended first' : ''}): it saved its file as usual and there was nothing to stop (${out.saved ? 'the file was saved' : 'nothing was saved'}), renderer ${before} -> peak ${out.peak} -> ${rendererMiB()} MiB`);
           } else {
-            console.log(`${pair} run ${run}: ${id} cancelled half-way (${out.atCancel.toFixed(1)} s, "${out.line}"), renderer ${before} -> ${out.after3} MiB 3 s after -> ${out.after15} MiB 15 s after, saved: ${out.saved ? 'SOMETHING WAS SAVED' : 'nothing'}${outside.length ? `, OUTSIDE REQUESTS: ${outside.join(', ')}` : ''}`);
+            console.log(`${pair} run ${run}: ${id} cancelled half-way (${out.atCancel.toFixed(1)} s, "${out.line}"), renderer ${before} -> peak ${out.peak} -> ${out.after3} MiB 3 s after -> ${out.after15} MiB 15 s after, saved: ${out.saved ? 'SOMETHING WAS SAVED' : 'nothing'}${outside.length ? `, OUTSIDE REQUESTS: ${outside.join(', ')}` : ''}`);
           }
           continue;
         }
