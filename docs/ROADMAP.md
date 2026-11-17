@@ -332,8 +332,10 @@ four exports of each, in three states (nothing left out, a filter on, a switch o
 a desktop (1400 px) and a phone (390 px), in light and in dark: every export matches the screen, no
 request leaves our origin and no policy is broken. Final counts: 129 pairs scored, 0 missed changes,
 0 false alarms; `npm run eval:slow` passes. The measured worst cases are in SPEC decision 185 (b):
-nothing is over 30 s, and the 50-megapixel picture pair is over the 1 GB line because the
-comparison holds about 1 GB before any export (the owner's acceptance of 2026-11-16). What is not
+the slowest is the PDF report of a 300-page pair at 23.1 s (it holds the same 50 page pictures as
+the HTML export; the page pictures are JPEG, so jsPDF only copies the bytes), and the
+50-megapixel picture pair is over the 1 GB line because the comparison holds about 1 GB before any
+export (the owner's acceptance of 2026-11-16). What is not
 fully done is listed in the report and in the plan's section 7 (among them: a Word picture card has
 no picture in the PDF report; text in a script the PDF's font lacks is a picture in the report;
 Firefox, Safari and real phones are Stage 11).

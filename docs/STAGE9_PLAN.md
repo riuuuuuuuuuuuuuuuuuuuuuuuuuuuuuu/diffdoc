@@ -458,6 +458,18 @@ The owner answered the questions on 2026-11-15; the answers are as written here.
    SVG's picture areas are not change cards (they are never in the list and never counted, SPEC
    3.9), so there is no change to attach a crop to.
 
+19. **The owner's answers for Part F's PDF report (2026-11-17).** (a) **The page pictures of the PDF
+    report are JPEG at quality 0.85, made by the browser's own canvas**, so jsPDF only copies the
+    bytes: the time was measured first, picture by picture (of the 179.6 s the report of the 300
+    changed pages pair took, 130.6 s was jsPDF's `addImage`, 7.2 s the browser's PNG encoding and
+    7.0 s the drawing of the page). **The area crops and the SVG drawings stay PNG** (they are few
+    and small, and their lines stay sharp). The pictures are the same size and the same place.
+    (b) **The report lets the page breathe between the pictures** (it waits for the next frame, at
+    most 50 ms), so **the line and the Cancel appear after about a second** (measured: 1.4 s) and
+    the page is never held for long at a time. (c) **The line while the report is made says
+    "Making the PDF report…"** (not "Making the PDF report export…"). (d) The PDF report of the 300
+    changed pages pair is made by the browser check again, with the waits the check already had.
+
 ---
 
 ## 7. Known limits expected
