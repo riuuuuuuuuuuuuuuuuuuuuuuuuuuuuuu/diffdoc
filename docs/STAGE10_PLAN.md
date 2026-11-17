@@ -8,6 +8,8 @@ on branch `claude/s10-plan` from master (`129e6a1`). The owner answered the desi
 `review-shots/s10-plan.md`. Part B's report is `review-shots/s10-b.md`, and SPEC decision 186 holds
 the proof.
 
+**Part C0 (2026-11-17): the safety suite's list and its limits are planned** (`review-shots/s10-c0.md`): 33 hostile pairs, the time and memory limits and how each is measured, what the code already handles, and five questions for the owner. Nothing of Part C is built.
+
 This plan follows `docs/ROADMAP.md` Stage 10 and the SPEC (PRV-1 to PRV-8, PERF-1 to PERF-5, the
 security policy of decisions 140 and 159, and decisions 167 to 185). Where it changes a SPEC line,
 the owner decided it (section 6); **no SPEC decision is written by this plan.** The two SPEC lines
