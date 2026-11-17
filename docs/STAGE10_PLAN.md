@@ -199,7 +199,8 @@ hang, a crash, a frozen page or a script running.
   - a **malformed** file (truncated, wrong bytes, a broken container);
   - a **zip bomb** (a Word file that unpacks to more than it declares);
   - a **deeply nested** file (XML deeper than 256 levels, an SVG nested deeper than 256 levels, a
-    document with deep nesting);
+    Markdown file nested deeper than 256 levels, a PDF whose objects are nested thousands of levels
+    deep);
   - a **file with a script** (an SVG with a script, and the other formats' equivalents).
   Every one of them is scored like the rest of the key, so the pre-commit hook checks it forever.
 - **The rules** (decision 4): (1) a very large hostile file is built on demand, never committed;
@@ -218,6 +219,38 @@ hang, a crash, a frozen page or a script running.
 inside the limits; the fuzzer runs over every format without a hang, a crash or a script running;
 the 129 existing pairs are still at 0 missed changes and 0 false alarms and no existing
 `expected.json` changed.
+
+**The owner's answers (2026-11-17).** The five design questions are in `review-shots/s10-c0.md`
+section 4, and the list of the hostile pairs with every message, size and limit is the same
+report. The answers are as written here.
+
+1. **The Markdown nesting gets a limit of 256**, in `limits.ts` beside the XML one, refused as
+   unsafe ("This file couldn't be opened safely, so DiffDoc stopped."). Four conditions: **(a)
+   profile where the time goes before choosing the fix** - if DiffDoc's own code is the slow
+   part, that code is fixed so it is not quadratic instead of refusing, and the report says so;
+   **(b) the refusal is decided by a cheap count BEFORE the parser runs**, so the parser never
+   sees the deep file; **(c) prove that the worst allowed file finishes inside the Node time
+   limit** (256 levels, repeated up to about 10 MB); **(d) try the other known slow Markdown
+   inputs** (thousands of unclosed "[", "*", "`" and "<") **and report their times**.
+2. **No product time limit.** A general timeout would also stop good slow files (50 scanned
+   pages take about 11 minutes). **Every hang is fixed at its cause.** If a hostile pair cannot
+   be made to end inside its limit, **Part C STOPS and tells the owner**.
+3. **The pre-commit hook checks the answer only** (the message, the changes). The times and the
+   memory are checked by the hand-run suite and by `tools/browser-checks/safety.mjs`.
+4. **The 10.1 MB pairs (the TXT, the MD and the SVG) are built by the script**, never committed.
+5. **The script-built pairs are scored**, and the answer key builds them before it runs, the way
+   it builds `unsafe-05`'s PDF today.
+
+**What the answers add to Part C:** the Markdown reader gets the nesting limit (answer 1) and
+the four measurements that go with it; the PDF gets a deep-nesting pair (its objects nested
+thousands of levels deep), whose outcome is expected to be the unsafe refusal and which is
+**measured in Part C in Node and in the browser**, and whose fix, if it crashes or hangs instead
+of being refused, is part of Part C; the TXT gets a pair whose bytes are not valid UTF-8 (the
+SPEC's decision 27 names the message; whether such bytes are "binary bytes ... not that
+format" is the one word still asked for). **The memory limit for a refusal is base + 60 MB**
+(the rule of `tools/browser-checks/pdf-pages.mjs:222-224`, whose floor it is, because a
+refusal's peak is about the base): **if a refusal goes over it, Part C STOPS and reports it, and
+the bound is never raised.**
 
 ### Part D: the speed
 
@@ -391,7 +424,10 @@ The owner answered the design questions on 2026-11-17; the answers are as writte
    hostile files are **built by a script on demand** (like `scripts/build-oversized-pdf.mjs`),
    never committed to the repository; (2) every hostile file must end in a clear message or a
    correct result **within a set time and memory limit**, never a hang, a crash, a frozen page or a
-   script running; (3) **no existing `expected.json` changes**.
+    script running; (3) **no existing `expected.json` changes**. **The owner's answers of
+    2026-11-17 to the five design questions are in Part C** (the Markdown nesting limit of 256
+    and its four conditions, no product time limit, the hook checks the answer only, the 10.1 MB
+    pairs built by the script, and the script-built pairs scored).
 5. **The speed and memory targets, and how they are measured.** The targets stay the numbers the
    files already name, and they are measured with an `export-measure.mjs` style tool (the renderer's
    summed VmRSS from `/proc`, the times on an idle machine), with the before and after figures
