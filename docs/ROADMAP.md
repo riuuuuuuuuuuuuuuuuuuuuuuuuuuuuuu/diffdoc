@@ -322,6 +322,22 @@ All created on the user's device.
 
 **Done when:** all four match what's on screen.
 
+**Done (2026-11-16).** Parts B to F are built (SPEC decisions 180 to 185; the last part's report is
+`review-shots/s9f.md`, branch `claude/s9-part-f`). All four exports are made from one export model
+built from the screen's own state, so they cannot disagree with the screen or with each other, and
+each one holds what the list shows, with the "Left out of this export" block at its top. The walk
+over every format (`tools/browser-checks/exports.mjs`): one pair of each format (TXT, MD, Word, PDF,
+a scanned PDF, PNG, JPG, WEBP and SVG, with real photographs where the answer key has them) and the
+four exports of each, in three states (nothing left out, a filter on, a switch or the slider on), on
+a desktop (1400 px) and a phone (390 px), in light and in dark: every export matches the screen, no
+request leaves our origin and no policy is broken. Final counts: 129 pairs scored, 0 missed changes,
+0 false alarms; `npm run eval:slow` passes. The measured worst cases are in SPEC decision 185 (b):
+nothing is over 30 s, and the 50-megapixel picture pair is over the 1 GB line because the
+comparison holds about 1 GB before any export (the owner's acceptance of 2026-11-16). What is not
+fully done is listed in the report and in the plan's section 7 (among them: a Word picture card has
+no picture in the PDF report; text in a script the PDF's font lacks is a picture in the report;
+Firefox, Safari and real phones are Stage 11).
+
 **At this point DiffDoc V1 does everything in the plan.**
 
 ---

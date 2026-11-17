@@ -1,15 +1,17 @@
 # Stage 9 plan: exports
 
-**State (2026-11-16: the plan is written; Parts B, C, D, E1 and E2a are built (branches
-`claude/s9-part-b` to `claude/s9-part-e2a`, stacked, nothing merged).** The plan was written on
+**State (2026-11-16: the plan is written; Parts B, C, D, E1, E2a and F are built (branches
+`claude/s9-part-b` to `claude/s9-part-f`, stacked, nothing merged).** The plan was written on
 branch `claude/s9-plan` from master (`19175a1`). The owner answered the design questions on
 2026-11-15; the answers are section 6 (decision 14 holds the answers to section 8), and the report
 of the plan is `review-shots/s9-plan.md`. **Part E1 is done** (the maker, the font and the sample
 report; SPEC decision 183; report `review-shots/s9e1.md`): the owner accepts the sample report
 before Part E2 (the report itself) is built. **Part E2a is done** (the report itself, the menu
 entry, the progress line and the Cancel, the four fixes of the E1 sample, and the E1 spike is
-gone; SPEC decision 184; report `review-shots/s9e2a.md`). **Part E2b (the measurements of the big
-files) is not started.**
+gone; SPEC decision 184; report `review-shots/s9e2a.md`). **Part F is done** (the progress and the
+Cancel of every export, the measurements of the big files, the memory after a Cancel, the walk over
+every format in three states on four screens, and the stage done; SPEC decision 185; report
+`review-shots/s9f.md`). **The stage is done**: the four exports match what is on screen.
 
 This plan follows `docs/ROADMAP.md` Stage 9 and the SPEC (EXP-1 to EXP-7, the PRV rules, the
 security policy of decisions 140 and 159, and decisions 167 to 179). Where it changes a SPEC line,
@@ -230,11 +232,13 @@ went to the owner.
 - The tests: the plan of the report in Node, and the browser check reads the saved PDF back with
   pdf.js.
 
-**E2b, the measurements (not started).**
+**E2b, the measurements (done in Part F: branch `claude/s9-part-f`, SPEC decision 185, report
+`review-shots/s9f.md`).**
 - Start: nothing is open.
 - The time and the browser's peak memory of the worst cases (decision 10): `text-07`, a 300-page
   pair with every page changed, the 300-page scan pair and a 200-area picture pair, and the memory
-  after Cancel.
+  after Cancel. **Done in Part F: all four exports, every worst case, and the memory 3 s and 15 s
+  after a Cancel.**
 
 - Start: the "totals by category" point of section 8 goes to the owner (answered: decision 14 (d)).
 - `export/pdf.ts` (decisions 1, 7, 8): the summary page (the files compared, the date, the totals,
@@ -247,7 +251,7 @@ went to the owner.
   with the screen list, the summary page's totals with the summary, and checks the link to the
   first change points at its entry. **Built in E2a.**
 - Time and peak memory measured on `text-07`, a 300-page pair with every page changed, the
-  300-page scan pair and a 200-area picture pair, and the memory after Cancel. **E2b.**
+  300-page scan pair and a 200-area picture pair, and the memory after Cancel. **Done in Part F.**
 
 **Files touched:** `apps/web/package.json`, `package-lock.json`, new `export/pdf.ts`,
 `export/fonts.ts`, the font and its licence, `vite.config.ts`, `scripts/check-build.mjs`, tests,
@@ -261,6 +265,8 @@ matches the summary and links to the first change; the measured worst cases are 
 ### Part F: big files, the walk, the stage done
 
 **Goal:** the ROADMAP's "done when": all four match what's on screen.
+
+**Done (branch `claude/s9-part-f`, SPEC decision 185, report `review-shots/s9f.md`).**
 
 - Progress and Cancel finished for every export (decision 10): the line "Making the PDF report:
   40 of 100 changes" after about 1 s, Cancel saves nothing and frees the memory.
