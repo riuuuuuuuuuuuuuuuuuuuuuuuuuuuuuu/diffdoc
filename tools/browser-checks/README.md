@@ -491,3 +491,31 @@ changed squares) and `export-50-megapixels`.
     node tools/browser-checks/make-export-pairs.ts
     npm run build
     node tools/browser-checks/export-measure.mjs --exports json text-07-hundred-changes export-300-pages-text
+
+## The privacy proof
+
+`privacy.mjs` (Stage 10 Part B, plan decision 3) serves the built site with `vite preview` (the
+policy as a header) and does three things.
+
+1. **The request check**: one pair of every format (TXT, MD, Word, PDF, a scanned PDF, PNG, JPG,
+   WEBP, SVG) goes through a real comparison and all four exports, with every request watched:
+   the page's and the workers'. It fails if any request leaves our origin and if the policy
+   reports a violation, and it says which tools each format asked for, so a check that never
+   loaded a format cannot pass quietly. The list of URLs asked for is printed, grouped by origin.
+2. **The self-test**: a deliberate request to another origin must make the check fail. The site's
+   own policy stops the request and the attempt is reported as a violation; the same detector is
+   then run on a context whose policy is switched off, where the request really does leave, so
+   the origin rule itself is proved and not only the violation rule.
+3. **The cold offline proof**: a fresh context with an empty cache, the network turned off right
+   after the first page load and before any comparison, and every format compared and exported.
+   Every raw result is printed: the format, the step, OK or FAILED, and the message or the error
+   exactly as the tool gave it. A hang is a failure: the wait limits are the ones the other checks
+   already use. A second run, with the network down (the server closed) and the site's own worker
+   scripts in the cache, names the tools that fail when the tools are the thing that is cold.
+
+    npm run build
+    node tools/browser-checks/privacy.mjs --out review-shots/s10-b
+    node tools/browser-checks/privacy.mjs --only PDF --part requests   # one format, one part
+
+`--part` is `requests`, `self-test`, `offline` or `all`; `--only` is a format's name. It exits
+with code 1 when a check fails.

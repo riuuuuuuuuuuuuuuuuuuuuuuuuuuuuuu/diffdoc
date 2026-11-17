@@ -318,6 +318,20 @@ export const MESSAGES = {
   exportedAt: 'Exported at' as const,
   comparedAt: 'Compared at' as const,
   /**
+   * Stage 10 Part B (plan decision 3): the "How to check this yourself" text, for Stage 11's
+   * Privacy page. The words are the plan's, word for word (docs/STAGE10_PLAN.md, Part B).
+   *
+   * **DRAFT — IT IS SHOWN NOWHERE, AND IT STAYS A DRAFT UNTIL THE COLD OFFLINE PROOF PASSES.**
+   * The cold offline proof of 2026-11-17 did not pass (review-shots/s10-b.md): on a first visit
+   * with the network off the site's own comparison worker script is not in the browser's cache, so
+   * the comparison ends in "This file couldn't be opened safely, so DiffDoc stopped." The second
+   * sentence of the text ("it still works, because everything happens on your device") is
+   * therefore not proved, and the text must not promise anything the proof did not show (plan
+   * decision 3). The owner chooses the fix; the text is shown only when the proof passes or the
+   * owner changes it.
+   */
+  howToCheckYourself: "How to check this yourself. Open your browser's Network tab (the developer tools) and compare two files: no request carries your file. Or turn off your internet after this page has loaded and compare two files: it still works, because everything happens on your device." as const,
+  /**
    * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
    * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so
    * raising a limit changes the line with it (locked decision 5).

@@ -1,8 +1,10 @@
 # Stage 10 plan: make it private, safe and fast
 
-**State (2026-11-17: the plan is written; no part is built).** The plan was written on branch
+**State (2026-11-17: Part B is built; the request check and the self-test pass, and the cold
+offline proof fails, so the part waits for the owner.)** The plan was written on branch
 `claude/s10-plan` from master (`129e6a1`). The owner answered the design questions on 2026-11-17;
 the answers are section 6. The list of everything waiting for Stage 10 is `review-shots/s10-plan.md`.
+Part B's report is `review-shots/s10-b.md`.
 
 This plan follows `docs/ROADMAP.md` Stage 10 and the SPEC (PRV-1 to PRV-8, PERF-1 to PERF-5, the
 security policy of decisions 140 and 159, and decisions 167 to 185). Where it changes a SPEC line,
@@ -81,11 +83,11 @@ themselves (Stage 11); the mockup polish, the screen reader pass and the deploy 
   the Noto Sans font are fetched from our own site **the first time a format needs them**, and the
   site keeps **no offline copy of its own**. So a run with the network turned off **right after the
   first page load** is the honest run: a scanned PDF or a PDF export may need a tool that has not
-  arrived yet, and the proof would fail for a reason that has nothing to do with the promise. Part
-  B's offline proof is therefore **cold**, writes down **every raw result**, and **if a tool cannot
-  work offline the part stops and the owner chooses the fix** (caching the tools, or changing the
-  text). **The "How to check this yourself" text stays a draft until the cold proof passes**, so
-  the site never promises something the proof did not show.
+  arrived yet, and no file would leave the device, but the text's promise that it still works
+  offline would be false. Part B's offline proof is therefore **cold**, writes down **every raw
+  result**, and **if a tool cannot work offline the part stops and the owner chooses the fix**
+  (caching the tools, or changing the text). **The "How to check this yourself" text stays a
+  draft until the cold proof passes**, so the site never promises something the proof did not show.
 - **A hostile file that hangs the page.** A file that never finishes is worse than a file that is
   refused. Every hostile file has a time and a memory limit (decision 4), and the limits are checked
   before the work, not after.
