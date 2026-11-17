@@ -1,0 +1,28 @@
+{
+  "id": "unsafe-39-pdf-deep-nesting",
+  "category": "Difficult and unsafe files",
+  "specRow": "PDF nested deeper than the parser can follow",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 1635
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 160485
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.pdf holds a page whose /Resources are nested 20,000 dictionaries deep. The PDF parser follows nested dictionaries with no depth limit, so the stack runs out; that is an engine failure and not a damaged file, so the file is refused as unsafe (Stage 3 decision 18).",
+    "Measured in Node on the development machine: a chain of 5,900 levels is read and compared like any other file, and a chain of 6,000 levels is refused (the stack runs out). The depth at which the stack runs out depends on the runtime and on what the process did before, so the pair uses 20,000 levels, well over the line in every state measured."
+  ],
+  "decisions": []
+}

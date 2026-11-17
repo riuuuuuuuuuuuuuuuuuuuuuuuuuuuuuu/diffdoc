@@ -1,0 +1,30 @@
+{
+  "id": "unsafe-19-md-deep-nesting-at-limit",
+  "category": "Difficult and unsafe files",
+  "specRow": "Deep Markdown as big as the limit allows",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.md",
+      "bytes": 53
+    },
+    "new": {
+      "name": "new.md",
+      "bytes": null,
+      "builtBy": "scripts/build-hostile-files.mjs"
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.md is not stored. It is built on demand by scripts/build-hostile-files.mjs: the same 1,000-level nesting, as near 10 MB as it fits (9,900,000 bytes, under the 10 MB text limit, so the size check does not fire first). The nesting is over the limit, so the file is refused as unsafe before the parser runs."
+  ],
+  "decisions": [
+    "Stage 10 decision 187"
+  ]
+}

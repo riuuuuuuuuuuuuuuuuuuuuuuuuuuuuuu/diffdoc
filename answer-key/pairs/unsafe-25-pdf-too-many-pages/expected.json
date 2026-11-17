@@ -1,0 +1,28 @@
+{
+  "id": "unsafe-25-pdf-too-many-pages",
+  "category": "Difficult and unsafe files",
+  "specRow": "PDF with more pages than the limit",
+  "tests": "Limits",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 1635
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": null,
+      "builtBy": "scripts/build-hostile-files.mjs"
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This PDF has 412 pages. DiffDoc compares up to 300 pages.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.pdf is not stored. It is built on demand by scripts/build-hostile-files.mjs: 412 pages, under the 50 MB limit, so the page limit is the one that fires (the page limit of section 7)."
+  ],
+  "decisions": []
+}

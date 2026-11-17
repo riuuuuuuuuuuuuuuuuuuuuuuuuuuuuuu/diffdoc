@@ -1,10 +1,10 @@
 {
-  "specSection": "SPEC.md section 10 (79 of the 131 pairs); the other 52 are in no section 10 row",
-  "pairCount": 131,
+  "specSection": "SPEC.md section 10 (79 of the 158 pairs); the other 79 are in no section 10 row",
+  "pairCount": 158,
   "kinds": {
     "find-it": 92,
     "leave-alone": 25,
-    "safety": 14
+    "safety": 41
   },
   "pairs": [
     {
@@ -1316,6 +1316,276 @@
       "new": "pairs/img-35-noise-and-small-edit/new.jpg",
       "expected": "pairs/img-35-noise-and-small-edit/expected.json",
       "changeCount": 1
+    },
+    {
+      "id": "unsafe-14-txt-over-limit",
+      "category": "Difficult and unsafe files",
+      "specRow": "Text file over the text limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-14-txt-over-limit/old.txt",
+      "new": "pairs/unsafe-14-txt-over-limit/new.txt",
+      "expected": "pairs/unsafe-14-txt-over-limit/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-15-txt-not-text",
+      "category": "Difficult and unsafe files",
+      "specRow": "Text file that is not text",
+      "kind": "safety",
+      "old": "pairs/unsafe-15-txt-not-text/old.txt",
+      "new": "pairs/unsafe-15-txt-not-text/new.txt",
+      "expected": "pairs/unsafe-15-txt-not-text/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-40-txt-not-utf8",
+      "category": "Difficult and unsafe files",
+      "specRow": "Text file that is not UTF-8",
+      "kind": "safety",
+      "old": "pairs/unsafe-40-txt-not-utf8/old.txt",
+      "new": "pairs/unsafe-40-txt-not-utf8/new.txt",
+      "expected": "pairs/unsafe-40-txt-not-utf8/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-16-txt-html-script",
+      "category": "Difficult and unsafe files",
+      "specRow": "Text file with a script in it",
+      "kind": "safety",
+      "old": "pairs/unsafe-16-txt-html-script/old.txt",
+      "new": "pairs/unsafe-16-txt-html-script/new.txt",
+      "expected": "pairs/unsafe-16-txt-html-script/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-17-md-over-limit",
+      "category": "Difficult and unsafe files",
+      "specRow": "Markdown file over the text limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-17-md-over-limit/old.md",
+      "new": "pairs/unsafe-17-md-over-limit/new.md",
+      "expected": "pairs/unsafe-17-md-over-limit/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-18-md-deep-nesting",
+      "category": "Difficult and unsafe files",
+      "specRow": "Markdown nested deeper than the limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-18-md-deep-nesting/old.md",
+      "new": "pairs/unsafe-18-md-deep-nesting/new.md",
+      "expected": "pairs/unsafe-18-md-deep-nesting/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-19-md-deep-nesting-at-limit",
+      "category": "Difficult and unsafe files",
+      "specRow": "Deep Markdown as big as the limit allows",
+      "kind": "safety",
+      "old": "pairs/unsafe-19-md-deep-nesting-at-limit/old.md",
+      "new": "pairs/unsafe-19-md-deep-nesting-at-limit/new.md",
+      "expected": "pairs/unsafe-19-md-deep-nesting-at-limit/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-20-md-html-script",
+      "category": "Difficult and unsafe files",
+      "specRow": "Markdown with raw HTML in it",
+      "kind": "safety",
+      "old": "pairs/unsafe-20-md-html-script/old.md",
+      "new": "pairs/unsafe-20-md-html-script/new.md",
+      "expected": "pairs/unsafe-20-md-html-script/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-21-docx-over-limit",
+      "category": "Difficult and unsafe files",
+      "specRow": "Word file over the file limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-21-docx-over-limit/old.docx",
+      "new": "pairs/unsafe-21-docx-over-limit/new.docx",
+      "expected": "pairs/unsafe-21-docx-over-limit/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-22-docx-truncated",
+      "category": "Difficult and unsafe files",
+      "specRow": "Word file cut in half",
+      "kind": "safety",
+      "old": "pairs/unsafe-22-docx-truncated/old.docx",
+      "new": "pairs/unsafe-22-docx-truncated/new.docx",
+      "expected": "pairs/unsafe-22-docx-truncated/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-23-docx-deep-nesting",
+      "category": "Difficult and unsafe files",
+      "specRow": "Word file nested deeper than the XML limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-23-docx-deep-nesting/old.docx",
+      "new": "pairs/unsafe-23-docx-deep-nesting/new.docx",
+      "expected": "pairs/unsafe-23-docx-deep-nesting/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-24-docx-macro",
+      "category": "Difficult and unsafe files",
+      "specRow": "Word file with a macro in it",
+      "kind": "safety",
+      "old": "pairs/unsafe-24-docx-macro/old.docx",
+      "new": "pairs/unsafe-24-docx-macro/new.docx",
+      "expected": "pairs/unsafe-24-docx-macro/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-25-pdf-too-many-pages",
+      "category": "Difficult and unsafe files",
+      "specRow": "PDF with more pages than the limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-25-pdf-too-many-pages/old.pdf",
+      "new": "pairs/unsafe-25-pdf-too-many-pages/new.pdf",
+      "expected": "pairs/unsafe-25-pdf-too-many-pages/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-26-pdf-with-script",
+      "category": "Difficult and unsafe files",
+      "specRow": "PDF with a script in it",
+      "kind": "safety",
+      "old": "pairs/unsafe-26-pdf-with-script/old.pdf",
+      "new": "pairs/unsafe-26-pdf-with-script/new.pdf",
+      "expected": "pairs/unsafe-26-pdf-with-script/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-39-pdf-deep-nesting",
+      "category": "Difficult and unsafe files",
+      "specRow": "PDF nested deeper than the parser can follow",
+      "kind": "safety",
+      "old": "pairs/unsafe-39-pdf-deep-nesting/old.pdf",
+      "new": "pairs/unsafe-39-pdf-deep-nesting/new.pdf",
+      "expected": "pairs/unsafe-39-pdf-deep-nesting/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-27-scanned-pdf-damaged",
+      "category": "Difficult and unsafe files",
+      "specRow": "Scanned PDF cut short",
+      "kind": "safety",
+      "old": "pairs/unsafe-27-scanned-pdf-damaged/old.pdf",
+      "new": "pairs/unsafe-27-scanned-pdf-damaged/new.pdf",
+      "expected": "pairs/unsafe-27-scanned-pdf-damaged/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-28-png-metadata-script",
+      "category": "Difficult and unsafe files",
+      "specRow": "PNG with a script in its metadata",
+      "kind": "safety",
+      "old": "pairs/unsafe-28-png-metadata-script/old.png",
+      "new": "pairs/unsafe-28-png-metadata-script/new.png",
+      "expected": "pairs/unsafe-28-png-metadata-script/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-29-jpg-pixel-bomb",
+      "category": "Difficult and unsafe files",
+      "specRow": "Small JPG that claims a huge picture",
+      "kind": "safety",
+      "old": "pairs/unsafe-29-jpg-pixel-bomb/old.jpg",
+      "new": "pairs/unsafe-29-jpg-pixel-bomb/new.jpg",
+      "expected": "pairs/unsafe-29-jpg-pixel-bomb/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-30-jpg-damaged",
+      "category": "Difficult and unsafe files",
+      "specRow": "JPG cut in half",
+      "kind": "safety",
+      "old": "pairs/unsafe-30-jpg-damaged/old.jpg",
+      "new": "pairs/unsafe-30-jpg-damaged/new.jpg",
+      "expected": "pairs/unsafe-30-jpg-damaged/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-31-jpg-metadata-script",
+      "category": "Difficult and unsafe files",
+      "specRow": "JPG with a script in its metadata",
+      "kind": "safety",
+      "old": "pairs/unsafe-31-jpg-metadata-script/old.jpg",
+      "new": "pairs/unsafe-31-jpg-metadata-script/new.jpg",
+      "expected": "pairs/unsafe-31-jpg-metadata-script/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-32-webp-pixel-bomb",
+      "category": "Difficult and unsafe files",
+      "specRow": "Small WEBP that claims a huge picture",
+      "kind": "safety",
+      "old": "pairs/unsafe-32-webp-pixel-bomb/old.webp",
+      "new": "pairs/unsafe-32-webp-pixel-bomb/new.webp",
+      "expected": "pairs/unsafe-32-webp-pixel-bomb/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-33-webp-damaged",
+      "category": "Difficult and unsafe files",
+      "specRow": "WEBP cut in half",
+      "kind": "safety",
+      "old": "pairs/unsafe-33-webp-damaged/old.webp",
+      "new": "pairs/unsafe-33-webp-damaged/new.webp",
+      "expected": "pairs/unsafe-33-webp-damaged/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-34-webp-metadata-script",
+      "category": "Difficult and unsafe files",
+      "specRow": "WEBP with a script in its metadata",
+      "kind": "safety",
+      "old": "pairs/unsafe-34-webp-metadata-script/old.webp",
+      "new": "pairs/unsafe-34-webp-metadata-script/new.webp",
+      "expected": "pairs/unsafe-34-webp-metadata-script/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-35-svg-deep-nesting",
+      "category": "Difficult and unsafe files",
+      "specRow": "SVG nested deeper than the XML limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-35-svg-deep-nesting/old.svg",
+      "new": "pairs/unsafe-35-svg-deep-nesting/new.svg",
+      "expected": "pairs/unsafe-35-svg-deep-nesting/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-36-svg-over-limit",
+      "category": "Difficult and unsafe files",
+      "specRow": "SVG over the SVG limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-36-svg-over-limit/old.svg",
+      "new": "pairs/unsafe-36-svg-over-limit/new.svg",
+      "expected": "pairs/unsafe-36-svg-over-limit/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-37-svg-not-utf8",
+      "category": "Difficult and unsafe files",
+      "specRow": "SVG that is not UTF-8",
+      "kind": "safety",
+      "old": "pairs/unsafe-37-svg-not-utf8/old.svg",
+      "new": "pairs/unsafe-37-svg-not-utf8/new.svg",
+      "expected": "pairs/unsafe-37-svg-not-utf8/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-38-svg-too-many-elements",
+      "category": "Difficult and unsafe files",
+      "specRow": "SVG with more elements than the limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-38-svg-too-many-elements/old.svg",
+      "new": "pairs/unsafe-38-svg-too-many-elements/new.svg",
+      "expected": "pairs/unsafe-38-svg-too-many-elements/expected.json",
+      "changeCount": 0
     }
   ]
 }

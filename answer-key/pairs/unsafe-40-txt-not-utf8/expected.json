@@ -1,0 +1,48 @@
+{
+  "id": "unsafe-40-txt-not-utf8",
+  "category": "Difficult and unsafe files",
+  "specRow": "Text file that is not UTF-8",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 20
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 21
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 1",
+      "oldValue": "The sign says: open",
+      "newValue": "The sign says: ope�n",
+      "wordsRemoved": [
+        "open"
+      ],
+      "wordsAdded": [
+        "ope",
+        "�",
+        "n"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "new.txt holds one byte that is not valid UTF-8 (0xFF) and no NUL byte. The reader's answer (the owner's answer to question 6 of Stage 10 Part C, 2026-11-17) is to read the file as UTF-8, so the invalid byte becomes U+FFFD, and to compare the file. The change is reported like any other text change."
+  ],
+  "decisions": []
+}

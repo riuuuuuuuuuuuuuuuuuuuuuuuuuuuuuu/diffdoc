@@ -1,0 +1,29 @@
+{
+  "id": "unsafe-35-svg-deep-nesting",
+  "category": "Difficult and unsafe files",
+  "specRow": "SVG nested deeper than the XML limit",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 2245
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.svg holds 300 nested <g> elements, over the 256-level XML limit. The root counts, so the file is 301 levels deep. It is refused as unsafe before anything is drawn (Stage 6 decision 151)."
+  ],
+  "decisions": [
+    "Stage 6 decision 151"
+  ]
+}

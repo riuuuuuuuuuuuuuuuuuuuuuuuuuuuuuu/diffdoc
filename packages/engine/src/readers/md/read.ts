@@ -26,7 +26,10 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import type { Nodes, PhrasingContent, RootContent } from 'mdast';
 import type { Block, DocumentModel, Inline, RunFormat } from '../../model/document.ts';
 import type { FileDetails } from '../../model/file.ts';
+import { LIMITS } from '../../model/limits.ts';
+import { unsafe } from '../refusal.ts';
 import { decodeText } from '../txt/read.ts';
+import { markdownNestingDepth } from './nesting.ts';
 
 const PLAIN: RunFormat = { bold: false, italic: false, underline: false };
 
@@ -35,6 +38,10 @@ const MAX_DEPTH = 64;
 
 export function readMd(bytes: Uint8Array, name: string): DocumentModel {
   const source = decodeText(bytes);
+  // A file that nests deeper than the limit is refused before the parser runs
+  // (SPEC Stage 10 decision 187): the parser reads a block's content once for
+  // every level of nesting, so a deep file would take it minutes and gigabytes.
+  if (markdownNestingDepth(source) > LIMITS.mdMaxDepth) throw unsafe();
   const tree = fromMarkdown(source);
   const sourceOf = (node: Nodes) => source.slice(node.position?.start.offset ?? 0, node.position?.end.offset ?? 0);
   const lineOf = (node: Nodes) => node.position?.start.line ?? 0;

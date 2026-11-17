@@ -1,0 +1,27 @@
+{
+  "id": "unsafe-15-txt-not-text",
+  "category": "Difficult and unsafe files",
+  "specRow": "Text file that is not text",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 44
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 46
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.txt holds a NUL byte, so its bytes are not text. A file whose name says text and whose bytes are not text is refused as damaged (Stage 3 decision 27)."
+  ],
+  "decisions": []
+}

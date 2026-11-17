@@ -1,0 +1,31 @@
+{
+  "id": "unsafe-26-pdf-with-script",
+  "category": "Difficult and unsafe files",
+  "specRow": "PDF with a script in it",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 1635
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 1838
+    }
+  },
+  "options": {},
+  "notes": [],
+  "changes": [],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "decisions": [
+    "Stage 4 decision 65"
+  ]
+}

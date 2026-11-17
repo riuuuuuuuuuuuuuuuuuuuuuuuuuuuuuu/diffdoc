@@ -1,0 +1,29 @@
+{
+  "id": "unsafe-18-md-deep-nesting",
+  "category": "Difficult and unsafe files",
+  "specRow": "Markdown nested deeper than the limit",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.md",
+      "bytes": 53
+    },
+    "new": {
+      "name": "new.md",
+      "bytes": 511500
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.md holds 1,000 nested blockquotes, one line a level. The Markdown nesting limit is 256 (SPEC Stage 10 decision 187), so the file is refused as unsafe. The refusal is decided by a cheap count before the parser runs, so the parser never sees the file."
+  ],
+  "decisions": [
+    "Stage 10 decision 187"
+  ]
+}

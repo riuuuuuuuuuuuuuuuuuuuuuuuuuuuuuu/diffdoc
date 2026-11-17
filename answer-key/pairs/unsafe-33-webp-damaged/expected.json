@@ -1,0 +1,27 @@
+{
+  "id": "unsafe-33-webp-damaged",
+  "category": "Difficult and unsafe files",
+  "specRow": "WEBP cut in half",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.webp",
+      "bytes": 970
+    },
+    "new": {
+      "name": "new.webp",
+      "bytes": 485
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.webp is the first half of a valid WEBP: the picture data is cut off, so the file cannot be decoded."
+  ],
+  "decisions": []
+}

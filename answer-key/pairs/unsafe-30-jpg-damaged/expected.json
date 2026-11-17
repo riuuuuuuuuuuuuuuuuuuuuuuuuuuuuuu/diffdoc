@@ -1,0 +1,27 @@
+{
+  "id": "unsafe-30-jpg-damaged",
+  "category": "Difficult and unsafe files",
+  "specRow": "JPG cut in half",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 17961
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 8980
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.jpg is the first half of a valid JPG: the picture data is cut off, so the file cannot be decoded."
+  ],
+  "decisions": []
+}

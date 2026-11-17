@@ -1,0 +1,27 @@
+{
+  "id": "unsafe-22-docx-truncated",
+  "category": "Difficult and unsafe files",
+  "specRow": "Word file cut in half",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 2873
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 1436
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.docx is the first half of a valid Word file: the zip's file list is gone, so the container is broken. A broken Word file is damaged."
+  ],
+  "decisions": []
+}

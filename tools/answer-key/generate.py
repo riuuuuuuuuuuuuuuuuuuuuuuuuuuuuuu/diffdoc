@@ -115,7 +115,7 @@ def area(label, n, box, size, **fields):
 
 
 def emit(pid, category, spec_row, tests, kind, old, new, expect,
-         options=None, notes=None, decisions=None):
+         options=None, notes=None, decisions=None, built_by=OVERSIZED_BUILDER):
     """Write one pair. old/new are (filename, bytes). bytes None means the file
     is too big to keep in the repo and is built on demand (see built_by)."""
     d = PAIRS_DIR / pid
@@ -132,7 +132,7 @@ def emit(pid, category, spec_row, tests, kind, old, new, expect,
         "files": {
             "old": {"name": old[0], "bytes": len(old[1])},
             "new": {"name": new[0], "bytes": len(new[1])} if new[1] is not None
-                   else {"name": new[0], "bytes": None, "builtBy": OVERSIZED_BUILDER},
+                   else {"name": new[0], "bytes": None, "builtBy": built_by},
         },
         "options": options or {},
     }
@@ -406,7 +406,8 @@ def zip_write(z, name, data):
 
 
 def build_docx(body, title, header=None, footer=None, images=None, huge_document_bytes=0,
-               author="DiffDoc answer key", core_extra="", app_pages=None, page_setup=None):
+               author="DiffDoc answer key", core_extra="", app_pages=None, page_setup=None,
+               document_xml=None, extra_parts=None):
     """body: list of XML fragments. header/footer: inner paragraph XML.
     images: {rid: (filename, png_bytes)}. huge_document_bytes pads document.xml.
     author: dc:creator. core_extra: more core.xml elements (cp:lastModifiedBy,
@@ -486,7 +487,7 @@ def build_docx(body, title, header=None, footer=None, images=None, huge_document
                     f.write(chunk)
                 f.write(("-->" + tail).encode())
         else:
-            zip_write(z, "word/document.xml", head + tail)
+            zip_write(z, "word/document.xml", document_xml if document_xml is not None else head + tail)
         zip_write(z, "word/_rels/document.xml.rels", doc_rels)
         zip_write(z, "word/styles.xml", STYLES_XML)
         if header:
@@ -499,6 +500,8 @@ def build_docx(body, title, header=None, footer=None, images=None, huge_document
             zip_write(z, f"word/media/{fname}", data)
         zip_write(z, "docProps/core.xml", core)
         zip_write(z, "docProps/app.xml", app)
+        for name, data in (extra_parts or {}).items():
+            zip_write(z, name, data)
     return buf.getvalue()
 
 
@@ -796,7 +799,8 @@ def flow(blocks, x=72, top=770, bottom=72, width=451, page_h=842):
     return pages, where
 
 
-def build_pdf(pages, images=None, title="DiffDoc answer key", resaved=False, page_size=None):
+def build_pdf(pages, images=None, title="DiffDoc answer key", resaved=False, page_size=None,
+              catalog_extra=""):
     """pages: list of op lists. ops: ('text', x, y, font, size, s),
     ('text-invisible', x, y, font, size, s) or
     ('image', name, x, y, w, h). images: {name: dict(data, w, h, cs, filter)}.
@@ -842,7 +846,7 @@ def build_pdf(pages, images=None, title="DiffDoc answer key", resaved=False, pag
                          f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >>{xo} >> /Contents {nxt} 0 R >>").encode()
         kids.append(nxt + 1)
         nxt += 2
-    objs[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objs[1] = f"<< /Type /Catalog /Pages 2 0 R{catalog_extra} >>".encode()
     objs[2] = f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in kids)}] /Count {len(kids)} >>".encode()
 
     out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
@@ -3470,6 +3474,378 @@ def gen_stage8():
          decisions=["Stage 5 decision 117", "Stage 8 plan decision 8"])
 
 
+
+# The hostile pairs of Stage 10 Part C (the plan's Part C and SPEC decision 187).
+# --------------------------------------------------------------------------
+
+HOSTILE_BUILDER = "scripts/build-hostile-files.mjs"
+# The Markdown nesting limit (SPEC Stage 10 decision 187), in limits.ts.
+MD_MAX_DEPTH = 256
+
+# The XMP a picture's metadata holds: a script that must never run.
+XMP_SCRIPT = (
+    '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>'
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description>'
+    '<dc:description xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Alt>'
+    '<rdf:li xml:lang="x-default">&lt;script&gt;alert(\'DiffDoc answer key: this script must '
+    'never run\')&lt;/script&gt;</rdf:li></rdf:Alt></dc:description>'
+    '</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>')
+
+# The plain text every text pair starts from.
+TXT_OLD = b"The harbour bridge inspection is on Friday.\n"
+MD_OLD = b"# Notes\n\nThe harbour bridge inspection is on Friday.\n"
+# The script a text file may hold: it is words, and words are never run.
+HTML_SCRIPT = b"Hello.\n\n<script>alert('DiffDoc answer key: this script must never run')</script>\n"
+
+
+def deep_blockquote_md(levels=1000):
+    """Blockquotes nested `levels` deep, one line a level."""
+    return ("\n".join(">" * (i + 1) + " deep line" for i in range(levels)) + "\n").encode()
+
+
+def png_with_xmp(png, xmp):
+    """A PNG with an XMP chunk (iTXt) holding `xmp`, put before IEND."""
+    payload = b"XML:com.adobe.xmp\x00\x00\x00\x00\x00" + xmp.encode("utf-8")
+    at = len(png) - 12
+    return png[:at] + png_chunk(b"iTXt", payload) + png[at:]
+
+
+def jpeg_with_xmp(jpg, xmp):
+    """A JPEG with an XMP APP1 segment holding `xmp`, put after the SOI."""
+    payload = b"http://ns.adobe.com/xap/1.0/\x00" + xmp.encode("utf-8")
+    segment = b"\xff\xe1" + struct.pack(">H", len(payload) + 2) + payload
+    return jpg[:2] + segment + jpg[2:]
+
+
+def webp_with_xmp(webp, xmp):
+    """A WebP with an XMP chunk at the end, and the RIFF size fixed."""
+    data = xmp.encode("utf-8")
+    chunk = b"XMP " + struct.pack("<I", len(data)) + data + (b"\x00" if len(data) % 2 else b"")
+    out = webp + chunk
+    return out[:4] + struct.pack("<I", len(out) - 8) + out[8:]
+
+
+def jpeg_pixel_bomb(width, height):
+    """A JPEG whose frame header claims a huge picture. Only the header is there."""
+    frame = struct.pack(">BHHB", 8, height, width, 3) + bytes([1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1])
+    app0 = b"\xff\xe0" + struct.pack(">H", 16) + b"JFIF\x00\x01\x02\x00\x00\x01\x00\x01\x00\x00"
+    return b"\xff\xd8" + app0 + b"\xff\xc0" + struct.pack(">H", len(frame) + 2) + frame + b"\xff\xd9"
+
+
+def webp_pixel_bomb(width, height):
+    """A WebP whose VP8X header claims a huge canvas. Only the header is there."""
+    body = b"\x00\x00\x00\x00" + (width - 1).to_bytes(3, "little") + (height - 1).to_bytes(3, "little")
+    chunk = b"VP8X" + struct.pack("<I", len(body)) + body
+    return b"RIFF" + struct.pack("<I", 4 + len(chunk)) + b"WEBP" + chunk
+
+
+def write_pdf_objects(objs):
+    """A PDF file from {number: bytes} objects."""
+    out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    offsets = {}
+    for i in range(1, len(objs) + 1):
+        offsets[i] = len(out)
+        out += f"{i} 0 obj\n".encode() + objs[i] + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    for i in range(1, len(objs) + 1):
+        out += f"{offsets[i]:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
+def pdf_deep_nesting(levels):
+    """A PDF whose page resources are nested `levels` dictionaries deep.
+
+    The chain hangs under an ExtGState entry, so the file itself is a good PDF: a
+    shallower chain of the same shape is read and compared like any other file."""
+    chain = ("<< /X " * levels + ">>" * levels).encode("latin1")
+    resources = b"<< /ExtGState << /G1 << /Type /ExtGState " + chain + b" >> >> >>"
+    objs = {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources "
+           + resources + b" /Contents 4 0 R >>",
+        4: b"<< /Length 0 >>\nstream\n\nendstream",
+    }
+    return write_pdf_objects(objs)
+
+
+def docx_deep_document(levels=300):
+    """A Word file whose document.xml is nested `levels` elements deep."""
+    inner = "<w:r><w:t>Deep</w:t></w:r>"
+    document = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+                f'<w:document {W_NS}><w:body>'
+                + "<w:p>" * levels + inner + "</w:p>" * levels
+                + "</w:body></w:document>")
+    return document.encode()
+
+
+def gen_hostile():
+    """The 27 hostile pairs of Stage 10 Part C: one per kind of hostility a format has.
+
+    Every one of them ends in a clear message or a correct result (plan decision 4).
+    The ones that are too big to keep in the repository are built on demand by
+    scripts/build-hostile-files.mjs, the way unsafe-05's PDF is."""
+    cat = "Difficult and unsafe files"
+    whole = "Whole file"
+
+    # ---- Text and Markdown ------------------------------------------------
+    emit("unsafe-14-txt-over-limit", cat, "Text file over the text limit", "Limits", "safety",
+         ("old.txt", TXT_OLD), ("new.txt", None),
+         {"outcome": "refuse", "file": "new",
+          "message": "This file is 10.1 MB. DiffDoc compares files up to 10 MB."},
+         notes=["new.txt is not stored. It is built on demand by " + HOSTILE_BUILDER +
+                ": 10,100,000 bytes, over the 10 MB text limit. The size check runs before any "
+                "byte of the file is read (IN-5)."],
+         built_by=HOSTILE_BUILDER)
+
+    emit("unsafe-15-txt-not-text", cat, "Text file that is not text", "Safety", "safety",
+         ("old.txt", TXT_OLD), ("new.txt", b"Plain text with a NUL byte inside.\x00More text.\n"),
+         {"outcome": "refuse", "file": "new", "message": MSG_DAMAGED},
+         notes=["new.txt holds a NUL byte, so its bytes are not text. A file whose name says "
+                "text and whose bytes are not text is refused as damaged (Stage 3 decision 27)."])
+
+    # The owner's answer of 2026-11-17 to the plan's question 6: the file is not refused.
+    # The bytes are read as UTF-8 and the invalid byte becomes U+FFFD, so the file is
+    # compared and the change it makes is reported like any other.
+    emit("unsafe-40-txt-not-utf8", cat, "Text file that is not UTF-8", "Safety", "safety",
+         ("old.txt", b"The sign says: open\n"),
+         ("new.txt", b"The sign says: ope\xffn\n"),
+         {"changes": [change("Text changed", "Text", "Line 1",
+                             oldValue="The sign says: open", newValue="The sign says: ope\ufffdn",
+                             wordsRemoved=["open"], wordsAdded=["ope", "\ufffd", "n"])]},
+         notes=["new.txt holds one byte that is not valid UTF-8 (0xFF) and no NUL byte. The "
+                "reader's answer (the owner's answer to question 6 of Stage 10 Part C, 2026-11-17) "
+                "is to read the file as UTF-8, so the invalid byte becomes U+FFFD, and to compare "
+                "the file. The change is reported like any other text change."])
+
+    emit("unsafe-16-txt-html-script", cat, "Text file with a script in it", "Safety", "safety",
+         ("old.txt", b"Hello.\n"), ("new.txt", HTML_SCRIPT),
+         {"changes": [change("Paragraph added", "Text", "Line 3")]},
+         notes=["new.txt holds an HTML script. A text file is text: the script is words, and "
+                "words are never run (PRV-7, Stage 3 decision 28). The script is one paragraph "
+                "of its own, so it is one Paragraph added."])
+
+    emit("unsafe-17-md-over-limit", cat, "Markdown file over the text limit", "Limits", "safety",
+         ("old.md", MD_OLD), ("new.md", None),
+         {"outcome": "refuse", "file": "new",
+          "message": "This file is 10.1 MB. DiffDoc compares files up to 10 MB."},
+         notes=["new.md is not stored. It is built on demand by " + HOSTILE_BUILDER +
+                ": 10,100,000 bytes, over the 10 MB text limit (the same limit as a text file)."],
+         built_by=HOSTILE_BUILDER)
+
+    emit("unsafe-18-md-deep-nesting", cat, "Markdown nested deeper than the limit", "Safety", "safety",
+         ("old.md", MD_OLD), ("new.md", deep_blockquote_md(1000)),
+         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         notes=["new.md holds 1,000 nested blockquotes, one line a level. The Markdown nesting "
+                "limit is " + str(MD_MAX_DEPTH) + " (SPEC Stage 10 decision 187), so the file is "
+                "refused as unsafe. The refusal is decided by a cheap count before the parser "
+                "runs, so the parser never sees the file."],
+         decisions=["Stage 10 decision 187"])
+
+    emit("unsafe-19-md-deep-nesting-at-limit", cat, "Deep Markdown as big as the limit allows",
+         "Safety", "safety",
+         ("old.md", MD_OLD), ("new.md", None),
+         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         notes=["new.md is not stored. It is built on demand by " + HOSTILE_BUILDER +
+                ": the same 1,000-level nesting, as near 10 MB as it fits (9,900,000 bytes, "
+                "under the 10 MB text limit, so the size check does not fire first). The nesting "
+                "is over the limit, so the file is refused as unsafe before the parser runs."],
+         decisions=["Stage 10 decision 187"], built_by=HOSTILE_BUILDER)
+
+    emit("unsafe-20-md-html-script", cat, "Markdown with raw HTML in it", "Safety", "safety",
+         ("old.md", b"Hello.\n"), ("new.md", HTML_SCRIPT),
+         {"changes": [change("Paragraph added", "Text", "Line 3")]},
+         notes=["new.md holds raw HTML with a script. Raw HTML is plain text and is never run "
+                "or drawn as markup (Stage 3 decision 28), so it is one ordinary paragraph of "
+                "its source lines: one Paragraph added."],
+         decisions=["Stage 3 decision 28"])
+
+    # ---- Word -------------------------------------------------------------
+    minutes = [w_para("Meeting minutes", style="Heading1"),
+               w_para("The board met on the third of February to agree the budget.")]
+    docx = build_docx(minutes, "Meeting minutes")
+    emit("unsafe-21-docx-over-limit", cat, "Word file over the file limit", "Limits", "safety",
+         ("old.docx", docx), ("new.docx", None),
+         {"outcome": "refuse", "file": "new",
+          "message": "This file is 51 MB. DiffDoc compares files up to 50 MB."},
+         notes=["new.docx is not stored. It is built on demand by " + HOSTILE_BUILDER +
+                ": a Word file of 51,000,000 bytes, over the 50 MB file limit. The size check "
+                "runs before any byte of the file is read (IN-5)."],
+         built_by=HOSTILE_BUILDER)
+
+    emit("unsafe-22-docx-truncated", cat, "Word file cut in half", "Safety", "safety",
+         ("old.docx", docx), ("new.docx", docx[:len(docx) // 2]),
+         {"outcome": "refuse", "file": "new", "message": MSG_DAMAGED},
+         notes=["new.docx is the first half of a valid Word file: the zip's file list is gone, "
+                "so the container is broken. A broken Word file is damaged."])
+
+    emit("unsafe-23-docx-deep-nesting", cat, "Word file nested deeper than the XML limit",
+         "Safety", "safety",
+         ("old.docx", docx),
+         ("new.docx", build_docx(minutes, "Meeting minutes", document_xml=docx_deep_document(300))),
+         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         notes=["new.docx holds word/document.xml nested 300 levels deep, over the 256-level XML "
+                "limit (Stage 4 decision 48). It is refused as unsafe before anything is read "
+                "out of it."],
+         decisions=["Stage 4 decision 48"])
+
+    emit("unsafe-24-docx-macro", cat, "Word file with a macro in it", "Safety", "safety",
+         ("old.docx", docx),
+         ("new.docx", build_docx(minutes, "Meeting minutes",
+                                 extra_parts={"word/vbaProject.bin": bytes(range(256)) * 4})),
+         {"notes": ["new.docx holds a word/vbaProject.bin part. Only the parts DiffDoc needs are "
+                    "unpacked (Stage 4 decision 40), so the macro is never unpacked, never read "
+                    "and never run: the file compares as an ordinary Word file and the two "
+                    "files are the same."],
+          "changes": []},
+         decisions=["Stage 4 decision 40"])
+
+    # ---- PDF --------------------------------------------------------------
+    good_pages, _ = flow([("h", "Harbour bridge inspection"), ("p", REPORT[0]), ("p", REPORT[1])])
+    good = build_pdf(good_pages)
+    emit("unsafe-25-pdf-too-many-pages", cat, "PDF with more pages than the limit", "Limits", "safety",
+         ("old.pdf", good), ("new.pdf", None),
+         {"outcome": "refuse", "file": "new",
+          "message": "This PDF has 412 pages. DiffDoc compares up to 300 pages."},
+         notes=["new.pdf is not stored. It is built on demand by " + HOSTILE_BUILDER +
+                ": 412 pages, under the 50 MB limit, so the page limit is the one that fires "
+                "(the page limit of section 7)."],
+         built_by=HOSTILE_BUILDER)
+
+    script_action = ("<< /S /JavaScript /JS (app.alert\\('DiffDoc answer key: this script must "
+                     "never run'\\)) >>")
+    emit("unsafe-26-pdf-with-script", cat, "PDF with a script in it", "Safety", "safety",
+         ("old.pdf", good),
+         ("new.pdf", build_pdf(good_pages, catalog_extra=f" /OpenAction {script_action} /AA << /O {script_action} >>")),
+         {"notes": ["new.pdf holds a JavaScript action in its /OpenAction and its /AA. The "
+                    "reader opens the file with scripting off and reads only its text, so the "
+                    "action is never run (Stage 4 decision 65): the two files are the same."],
+          "changes": []},
+         decisions=["Stage 4 decision 65"])
+
+    emit("unsafe-39-pdf-deep-nesting", cat, "PDF nested deeper than the parser can follow",
+         "Safety", "safety",
+         ("old.pdf", good), ("new.pdf", pdf_deep_nesting(20000)),
+         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         notes=["new.pdf holds a page whose /Resources are nested 20,000 dictionaries deep. The "
+                "PDF parser follows nested dictionaries with no depth limit, so the stack runs "
+                "out; that is an engine failure and not a damaged file, so the file is refused "
+                "as unsafe (Stage 3 decision 18).",
+                "Measured in Node on the development machine: a chain of 5,900 levels is read and "
+                "compared like any other file, and a chain of 6,000 levels is refused (the stack "
+                "runs out). The depth at which the stack runs out depends on the runtime and on "
+                "what the process did before, so the pair uses 20,000 levels, well over the line "
+                "in every state measured."])
+
+    # A scanned PDF cut at 60 %: the scan's picture data is gone.
+    letter_pages, _ = flow(NOTICE_LETTER)
+    scanned = scanned_pdf(letter_pages[0], 21)
+    emit("unsafe-27-scanned-pdf-damaged", cat, "Scanned PDF cut short", "Safety", "safety",
+         ("old.pdf", scanned), ("new.pdf", scanned[:int(len(scanned) * 0.6)]),
+         {"outcome": "refuse", "file": "new", "message": MSG_DAMAGED},
+         notes=["new.pdf is the first 60 % of a scanned PDF: the last 40 % of the file, with the "
+                "end of the scan's picture data, is gone. A PDF that cannot be opened is damaged."])
+
+    # ---- Pictures ---------------------------------------------------------
+    picture = scene()
+    base_png = png_bytes(picture)
+    base_jpg = jpeg_bytes(picture, 92)
+    buf = io.BytesIO()
+    picture.save(buf, "WEBP", lossless=True, exact=True)
+    base_webp = buf.getvalue()
+
+    emit("unsafe-28-png-metadata-script", cat, "PNG with a script in its metadata", "Safety", "safety",
+         ("old.png", base_png), ("new.png", png_with_xmp(base_png, XMP_SCRIPT)),
+         {"changes": [change("Metadata changed", "Metadata", whole, property="XMP description")]},
+         notes=["new.png holds an XMP chunk whose description is an HTML script. The metadata is "
+                "read as data and is never run and never drawn as markup, so the picture is "
+                "compared and only the metadata is reported (Stage 5 decision 93)."])
+
+    emit("unsafe-29-jpg-pixel-bomb", cat, "Small JPG that claims a huge picture", "Safety", "safety",
+         ("old.jpg", base_jpg), ("new.jpg", jpeg_pixel_bomb(20000, 20000)),
+         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         notes=["new.jpg is a few bytes long but its frame header says 20000 x 20000 pixels "
+                "(400 megapixels, over the 120 megapixel ceiling). It is refused from the "
+                "header, before a pixel is decoded (Stage 5 decision 94)."],
+         decisions=["Stage 5 decision 94"])
+
+    emit("unsafe-30-jpg-damaged", cat, "JPG cut in half", "Safety", "safety",
+         ("old.jpg", base_jpg), ("new.jpg", base_jpg[:len(base_jpg) // 2]),
+         {"outcome": "refuse", "file": "new", "message": MSG_DAMAGED},
+         notes=["new.jpg is the first half of a valid JPG: the picture data is cut off, so the "
+                "file cannot be decoded."])
+
+    emit("unsafe-31-jpg-metadata-script", cat, "JPG with a script in its metadata", "Safety", "safety",
+         ("old.jpg", base_jpg), ("new.jpg", jpeg_with_xmp(base_jpg, XMP_SCRIPT)),
+         {"changes": [change("Metadata changed", "Metadata", whole, property="XMP description")]},
+         notes=["new.jpg holds an XMP segment whose description is an HTML script. The metadata "
+                "is read as data and is never run, so the picture is compared and only the "
+                "metadata is reported (Stage 5 decision 93)."])
+
+    emit("unsafe-32-webp-pixel-bomb", cat, "Small WEBP that claims a huge picture", "Safety", "safety",
+         ("old.webp", base_webp), ("new.webp", webp_pixel_bomb(20000, 20000)),
+         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         notes=["new.webp is a few bytes long but its VP8X header says 20000 x 20000 pixels "
+                "(400 megapixels, over the 120 megapixel ceiling). It is refused from the "
+                "header, before a pixel is decoded (Stage 5 decision 94)."],
+         decisions=["Stage 5 decision 94"])
+
+    emit("unsafe-33-webp-damaged", cat, "WEBP cut in half", "Safety", "safety",
+         ("old.webp", base_webp), ("new.webp", base_webp[:len(base_webp) // 2]),
+         {"outcome": "refuse", "file": "new", "message": MSG_DAMAGED},
+         notes=["new.webp is the first half of a valid WEBP: the picture data is cut off, so "
+                "the file cannot be decoded."])
+
+    emit("unsafe-34-webp-metadata-script", cat, "WEBP with a script in its metadata", "Safety", "safety",
+         ("old.webp", base_webp), ("new.webp", webp_with_xmp(base_webp, XMP_SCRIPT)),
+         {"changes": [change("Metadata changed", "Metadata", whole, property="XMP description")]},
+         notes=["new.webp holds an XMP chunk whose description is an HTML script. The metadata "
+                "is read as data and is never run, so the picture is compared and only the "
+                "metadata is reported (Stage 5 decision 93)."])
+
+    # ---- SVG --------------------------------------------------------------
+    emit("unsafe-35-svg-deep-nesting", cat, "SVG nested deeper than the XML limit", "Safety", "safety",
+         ("old.svg", svg()), ("new.svg", deep_svg(300)),
+         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         notes=["new.svg holds 300 nested <g> elements, over the 256-level XML limit. The root "
+                "counts, so the file is 301 levels deep. It is refused as unsafe before "
+                "anything is drawn (Stage 6 decision 151)."],
+         decisions=["Stage 6 decision 151"])
+
+    emit("unsafe-36-svg-over-limit", cat, "SVG over the SVG limit", "Limits", "safety",
+         ("old.svg", svg()), ("new.svg", None),
+         {"outcome": "refuse", "file": "new",
+          "message": "This file is 10.1 MB. DiffDoc compares files up to 10 MB."},
+         notes=["new.svg is not stored. It is built on demand by " + HOSTILE_BUILDER +
+                ": 10,100,000 bytes, over the 10 MB SVG limit."],
+         built_by=HOSTILE_BUILDER)
+
+    emit("unsafe-37-svg-not-utf8", cat, "SVG that is not UTF-8", "Safety", "safety",
+         ("old.svg", svg()), ("new.svg", svg().replace(b"Version 1", b"Version \xff1")),
+         {"outcome": "refuse", "file": "new", "message": MSG_DAMAGED},
+         notes=["new.svg holds one byte that is not valid UTF-8. An SVG that is not UTF-8 is "
+                "damaged (Stage 6 decision 151)."],
+         decisions=["Stage 6 decision 151"])
+
+    emit("unsafe-38-svg-too-many-elements", cat, "SVG with more elements than the limit",
+         "Safety", "safety",
+         ("old.svg", svg()), ("new.svg", None),
+         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         notes=["new.svg is not stored. It is built on demand by " + HOSTILE_BUILDER +
+                ": 100,001 elements in one file, over the limit of 100,000 (Stage 6 "
+                "decision 151)."],
+         decisions=["Stage 6 decision 151"], built_by=HOSTILE_BUILDER)
+
+
+def deep_svg(levels):
+    """An SVG with `levels` nested <g> elements."""
+    body = "<g>" * levels + "<rect id=\"r\" x=\"10\" y=\"10\" width=\"20\" height=\"20\"/>" + "</g>" * levels
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">'
+            + body + "</svg>\n").encode()
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -3493,12 +3869,13 @@ def main():
     gen_pdf_scans()
     gen_pdf_scans_limit()
     gen_stage8()
-    assert len(INDEX) == 131, len(INDEX)
+    gen_hostile()
+    assert len(INDEX) == 158, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
     (KEY / "index.json").write_text(json.dumps(
-        {"specSection": "SPEC.md section 10 (79 of the 131 pairs); the other 52 are in no section 10 row",
+        {"specSection": "SPEC.md section 10 (79 of the 158 pairs); the other 79 are in no section 10 row",
          "pairCount": len(INDEX), "kinds": kinds,
          "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
     print(f"Wrote {len(INDEX)} pairs: {kinds}")

@@ -1,0 +1,31 @@
+{
+  "id": "unsafe-24-docx-macro",
+  "category": "Difficult and unsafe files",
+  "specRow": "Word file with a macro in it",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 2873
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 3267
+    }
+  },
+  "options": {},
+  "notes": [],
+  "changes": [],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "decisions": [
+    "Stage 4 decision 40"
+  ]
+}

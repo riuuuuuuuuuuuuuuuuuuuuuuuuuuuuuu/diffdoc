@@ -1,0 +1,38 @@
+{
+  "id": "unsafe-16-txt-html-script",
+  "category": "Difficult and unsafe files",
+  "specRow": "Text file with a script in it",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 7
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 81
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 3"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "new.txt holds an HTML script. A text file is text: the script is words, and words are never run (PRV-7, Stage 3 decision 28). The script is one paragraph of its own, so it is one Paragraph added."
+  ],
+  "decisions": []
+}

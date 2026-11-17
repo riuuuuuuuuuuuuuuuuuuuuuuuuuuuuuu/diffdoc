@@ -1,0 +1,40 @@
+{
+  "id": "unsafe-20-md-html-script",
+  "category": "Difficult and unsafe files",
+  "specRow": "Markdown with raw HTML in it",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.md",
+      "bytes": 7
+    },
+    "new": {
+      "name": "new.md",
+      "bytes": 81
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 3"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "new.md holds raw HTML with a script. Raw HTML is plain text and is never run or drawn as markup (Stage 3 decision 28), so it is one ordinary paragraph of its source lines: one Paragraph added."
+  ],
+  "decisions": [
+    "Stage 3 decision 28"
+  ]
+}

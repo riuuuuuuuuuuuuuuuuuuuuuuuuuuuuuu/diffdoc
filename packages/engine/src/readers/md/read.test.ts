@@ -4,7 +4,9 @@ import { readMd } from './read.ts';
 import { compareFiles } from '../../compare.ts';
 import { buildDocumentView } from '../../view/document.ts';
 import { formatLocation } from '../../model/location.ts';
+import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
+import { ReadRefusal } from '../refusal.ts';
 import { textOf, styleOf, type TextBlock } from '../../compare/text.ts';
 import type { ChangeCard } from '../../model/change.ts';
 
@@ -53,9 +55,26 @@ test('line endings and a byte order mark change nothing (Stage 3 decisions 10 an
   assert.equal(outcome.kind === 'result' && outcome.changes.length, 0);
 });
 
-test('deep nesting is read without exhausting the stack', () => {
-  const deep = `${'- '.repeat(5000)}x\n\n${'*'.repeat(5000)}y${'*'.repeat(5000)}\n`;
+test('deep emphasis is read without exhausting the stack', () => {
+  const deep = `${'*'.repeat(5000)}y${'*'.repeat(5000)}\n`;
   assert.ok(read(deep).story.length > 0);
+});
+
+test('nesting deeper than the limit is refused as unsafe, before the parser runs (Stage 10 decision 187)', async () => {
+  // A list nested 5,000 levels deep on one line, and blockquotes nested 1,000 levels deep.
+  const deepList = `${'- '.repeat(5000)}x\n`;
+  const deepQuotes = `${Array.from({ length: 1000 }, (_, i) => '>'.repeat(i + 1) + ' deep line').join('\n')}\n`;
+  for (const source of [deepList, deepQuotes]) {
+    assert.throws(() => read(source), (error: unknown) =>
+      error instanceof ReadRefusal && error.refusal === MESSAGES.unsafe);
+    const outcome = await compare('# A\n', source);
+    assert.deepEqual(outcome, { kind: 'refused', file: 'new', message: MESSAGES.unsafe });
+  }
+});
+
+test('nesting at the limit is still read (Stage 10 decision 187)', () => {
+  const atLimit = `${Array.from({ length: LIMITS.mdMaxDepth }, (_, i) => '>'.repeat(i + 1) + ' deep line').join('\n')}\n`;
+  assert.ok(read(atLimit).story.length > 0);
 });
 
 test('Markdown pairs only with Markdown: TXT against MD cannot be compared (locked decision 6)', async () => {

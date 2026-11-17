@@ -1,0 +1,29 @@
+{
+  "id": "unsafe-23-docx-deep-nesting",
+  "category": "Difficult and unsafe files",
+  "specRow": "Word file nested deeper than the XML limit",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 2873
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 2723
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.docx holds word/document.xml nested 300 levels deep, over the 256-level XML limit (Stage 4 decision 48). It is refused as unsafe before anything is read out of it."
+  ],
+  "decisions": [
+    "Stage 4 decision 48"
+  ]
+}

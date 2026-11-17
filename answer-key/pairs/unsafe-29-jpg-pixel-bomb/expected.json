@@ -1,0 +1,29 @@
+{
+  "id": "unsafe-29-jpg-pixel-bomb",
+  "category": "Difficult and unsafe files",
+  "specRow": "Small JPG that claims a huge picture",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 17961
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 41
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.jpg is a few bytes long but its frame header says 20000 x 20000 pixels (400 megapixels, over the 120 megapixel ceiling). It is refused from the header, before a pixel is decoded (Stage 5 decision 94)."
+  ],
+  "decisions": [
+    "Stage 5 decision 94"
+  ]
+}

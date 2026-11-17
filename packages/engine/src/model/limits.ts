@@ -35,6 +35,13 @@ export const LIMITS = {
   zipRatioAfterBytes: 20_000_000,
   /** XML nested deeper than this is refused as unsafe (SPEC Stage 4 decision 48). */
   xmlMaxDepth: 256,
+  /**
+   * How deep a Markdown file may nest (SPEC Stage 10 decision 187). Deeper than
+   * this is refused as unsafe, and the refusal is decided by a cheap count
+   * before the CommonMark parser runs, because the parser reads a block's
+   * content once for every level of nesting.
+   */
+  mdMaxDepth: 256,
   /** Characters of text a PDF may hold; more is refused as unsafe (SPEC Stage 4 decision 67). */
   pdfMaxTextCharacters: 20_000_000,
 } as const;

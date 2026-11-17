@@ -1,0 +1,39 @@
+{
+  "id": "unsafe-34-webp-metadata-script",
+  "category": "Difficult and unsafe files",
+  "specRow": "WEBP with a script in its metadata",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.webp",
+      "bytes": 970
+    },
+    "new": {
+      "name": "new.webp",
+      "bytes": 1424
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Metadata changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "property": "XMP description"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "new.webp holds an XMP chunk whose description is an HTML script. The metadata is read as data and is never run, so the picture is compared and only the metadata is reported (Stage 5 decision 93)."
+  ],
+  "decisions": []
+}

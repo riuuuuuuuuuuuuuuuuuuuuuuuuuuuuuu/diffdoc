@@ -1,0 +1,30 @@
+{
+  "id": "unsafe-38-svg-too-many-elements",
+  "category": "Difficult and unsafe files",
+  "specRow": "SVG with more elements than the limit",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": null,
+      "builtBy": "scripts/build-hostile-files.mjs"
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.svg is not stored. It is built on demand by scripts/build-hostile-files.mjs: 100,001 elements in one file, over the limit of 100,000 (Stage 6 decision 151)."
+  ],
+  "decisions": [
+    "Stage 6 decision 151"
+  ]
+}

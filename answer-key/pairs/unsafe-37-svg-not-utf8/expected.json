@@ -1,0 +1,29 @@
+{
+  "id": "unsafe-37-svg-not-utf8",
+  "category": "Difficult and unsafe files",
+  "specRow": "SVG that is not UTF-8",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": 568
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.svg holds one byte that is not valid UTF-8. An SVG that is not UTF-8 is damaged (Stage 6 decision 151)."
+  ],
+  "decisions": [
+    "Stage 6 decision 151"
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "unsafe-31-jpg-metadata-script",
+  "category": "Difficult and unsafe files",
+  "specRow": "JPG with a script in its metadata",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 17961
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 18439
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Metadata changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "property": "XMP description"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "new.jpg holds an XMP segment whose description is an HTML script. The metadata is read as data and is never run, so the picture is compared and only the metadata is reported (Stage 5 decision 93)."
+  ],
+  "decisions": []
+}

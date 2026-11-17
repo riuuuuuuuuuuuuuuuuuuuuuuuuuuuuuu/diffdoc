@@ -1,0 +1,27 @@
+{
+  "id": "unsafe-27-scanned-pdf-damaged",
+  "category": "Difficult and unsafe files",
+  "specRow": "Scanned PDF cut short",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 371430
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 222858
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.pdf is the first 60 % of a scanned PDF: the last 40 % of the file, with the end of the scan's picture data, is gone. A PDF that cannot be opened is damaged."
+  ],
+  "decisions": []
+}

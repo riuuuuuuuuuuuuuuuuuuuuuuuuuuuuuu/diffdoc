@@ -245,9 +245,8 @@ report. The answers are as written here.
 the four measurements that go with it; the PDF gets a deep-nesting pair (its objects nested
 thousands of levels deep), whose outcome is expected to be the unsafe refusal and which is
 **measured in Part C in Node and in the browser**, and whose fix, if it crashes or hangs instead
-of being refused, is part of Part C; the TXT gets a pair whose bytes are not valid UTF-8 (the
-SPEC's decision 27 names the message; whether such bytes are "binary bytes ... not that
-format" is the one word still asked for). **The memory limit for a refusal is base + 60 MB**
+of being refused, is part of Part C; the TXT gets a pair whose bytes are not valid UTF-8, which
+is **compared, not refused** (answer 6), with a Known limits line in Part F. **The memory limit for a refusal is base + 60 MB**
 (the rule of `tools/browser-checks/pdf-pages.mjs:222-224`, whose floor it is, because a
 refusal's peak is about the base): **if a refusal goes over it, Part C STOPS and reports it, and
 the bound is never raised.**

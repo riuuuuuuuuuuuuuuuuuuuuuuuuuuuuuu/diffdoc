@@ -1,0 +1,28 @@
+{
+  "id": "unsafe-36-svg-over-limit",
+  "category": "Difficult and unsafe files",
+  "specRow": "SVG over the SVG limit",
+  "tests": "Limits",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.svg",
+      "bytes": 567
+    },
+    "new": {
+      "name": "new.svg",
+      "bytes": null,
+      "builtBy": "scripts/build-hostile-files.mjs"
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This file is 10.1 MB. DiffDoc compares files up to 10 MB.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.svg is not stored. It is built on demand by scripts/build-hostile-files.mjs: 10,100,000 bytes, over the 10 MB SVG limit."
+  ],
+  "decisions": []
+}

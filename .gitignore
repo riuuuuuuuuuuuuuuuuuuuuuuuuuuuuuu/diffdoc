@@ -6,6 +6,16 @@ __pycache__/
 # Built on demand by scripts/build-oversized-pdf.mjs (about 53 MB)
 answer-key/pairs/unsafe-05-over-every-limit/new.pdf
 
+# Built on demand by scripts/build-hostile-files.mjs (the hostile files of
+# Stage 10 Part C that are too big to keep in the repository)
+answer-key/pairs/unsafe-14-txt-over-limit/new.txt
+answer-key/pairs/unsafe-17-md-over-limit/new.md
+answer-key/pairs/unsafe-19-md-deep-nesting-at-limit/new.md
+answer-key/pairs/unsafe-21-docx-over-limit/new.docx
+answer-key/pairs/unsafe-25-pdf-too-many-pages/new.pdf
+answer-key/pairs/unsafe-36-svg-over-limit/new.svg
+answer-key/pairs/unsafe-38-svg-too-many-elements/new.svg
+
 # Fetched on demand by scripts/fetch-ocr-model.mjs (about 11 MB): the English
 # OCR model and its licence. Never in the repository.
 answer-key/.cache/

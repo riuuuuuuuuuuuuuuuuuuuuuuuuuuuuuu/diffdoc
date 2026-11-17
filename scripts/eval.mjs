@@ -19,6 +19,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureOversizedPdf } from './build-oversized-pdf.mjs';
+import { ensureHostileFiles } from './build-hostile-files.mjs';
 import { ensureOcrModel } from './fetch-ocr-model.mjs';
 import { checkFiles } from '../packages/engine/src/index.ts';
 import { score } from './eval-score.mjs';
@@ -64,6 +65,10 @@ const AREA_POSITIONS = new Set(['top left', 'top centre', 'top right', 'middle l
 
 // The oversized PDF is not stored in the repo; build it if it is missing.
 ensureOversizedPdf();
+
+// The hostile files of Stage 10 Part C that are too big to keep in the repo:
+// built on demand, the way unsafe-05's PDF is.
+ensureHostileFiles();
 
 // The English model of the reading (Stage 7 Part C): 10.9 MB, not in the repository. It is
 // fetched when it is missing, and the answer key runs offline once it is there.
