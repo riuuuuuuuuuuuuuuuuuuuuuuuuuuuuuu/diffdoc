@@ -18,5 +18,9 @@ const scope = self as unknown as {
   postMessage(message: FromPageWorker, transfer?: Transferable[]): void;
 };
 
+// The page worker is alive and its module has run: a failure after this is the engine breaking, and
+// a failure before it is a file of ours that did not arrive (Stage 10 Part B, decision 186).
+scope.postMessage({ type: 'ready' });
+
 const serve = servePageWorker(browserEnvironment, (message, transfer) => scope.postMessage(message, transfer));
 scope.onmessage = (event) => { void serve(event.data); };

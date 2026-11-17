@@ -369,13 +369,14 @@ export class ComparisonWorker {
   private ensureWorker(): WorkerLike {
     if (this.worker) return this.worker;
     const worker = this.createWorker();
-    // Whether the worker has said anything at all. A worker that never says anything could not
+    // Whether the worker has said that it is ready. A worker that fails before that could not
     // load: its script did not arrive, so the network is the problem and not the user's file
-    // (Stage 10 Part B, decision 186).
-    let spoke = false;
+    // (Stage 10 Part B, decision 186). A worker that fails after it is the old case: the engine
+    // broke, and the file is not the problem.
+    let ready = false;
     worker.onmessage = (event) => {
-      spoke = true;
       const message = event.data;
+      if (message.type === 'ready') { ready = true; return; }
       const regrouping = this.regrouping;
       if (regrouping && message.id === regrouping.id) {
         regrouping.finish(message.type === 'done' && message.outcome.kind === 'result'
@@ -434,8 +435,8 @@ export class ComparisonWorker {
       else if (message.type === 'failed') running.finish({ kind: 'failed', error: message.error, ...(message.load ? { load: true as const } : {}) });
     };
     worker.onerror = (event) => {
-      // The worker never said anything: it could not be loaded (its script did not arrive).
-      const load = spoke ? {} : { load: true as const };
+      // The worker was not ready: it could not be loaded (its script did not arrive).
+      const load = ready ? {} : { load: true as const };
       this.dropRegrouping();
       this.recomparing?.finish({ kind: 'failed', error: event.message, ...load });
       this.holdsFiles = false;

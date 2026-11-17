@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPdf } from './fixture.ts';
+import { LoadFailure } from '../../model/load.ts';
 import { LARGE_IMAGE_BYTES, PageRefusal, chooseWorkerCount, inThreadPort, readPairPages, samplePages, servePageWorker, workerPort, type FromPageWorker, type PagePort, type PageProgress, type PageWorkerLike, type Side, type ToPageWorker } from './pagePool.ts';
 import type { PageFingerprint, PageRead } from './pages.ts';
 import { nodeEnvironment } from './pdfjs-assets.node.ts';
@@ -348,4 +349,24 @@ test('across the worker boundary the page worker asks the pool to read the pictu
   const result = await readPairPages(file, file, { createPort: (readScan) => workerPort(fakeWorker(), 'unused/', readScan), workers: 1, ocr: engine });
   assert.equal(asked.length, 2, 'both pages are read');
   assert.equal(result.old[0]!.scannedItems?.[0]?.text, 'Notice');
+});
+
+// Stage 10 Part B (SPEC decision 186): a page worker that fails before it says that it is ready
+// could not load (its script did not arrive), so the network is the problem and not the user's
+// file. One that fails after it is ready is the old case: the engine broke.
+test('a page worker that fails before it is ready is a load failure', async () => {
+  const worker = { onmessage: null, onerror: null, postMessage() {}, terminate() {} } as unknown as PageWorkerLike;
+  const port = workerPort(worker, 'unused/');
+  const opened = port.open('old', OLD);
+  worker.onerror?.({ message: 'Failed to load module script' } as ErrorEvent);
+  await assert.rejects(opened, (error: unknown) => error instanceof LoadFailure);
+});
+
+test('a page worker that is ready and then breaks is not a load failure', async () => {
+  const worker = { onmessage: null, onerror: null, postMessage() {}, terminate() {} } as unknown as PageWorkerLike;
+  const port = workerPort(worker, 'unused/');
+  const opened = port.open('old', OLD);
+  worker.onmessage?.({ data: { type: 'ready' } } as MessageEvent<FromPageWorker>);
+  worker.onerror?.({ message: 'the engine broke' } as ErrorEvent);
+  await assert.rejects(opened, (error: unknown) => !(error instanceof LoadFailure));
 });

@@ -350,6 +350,12 @@ export type ToPageWorker =
 
 export type FromPageWorker =
   /**
+   * The page worker is alive and its module has run (Stage 10 Part B, decision 186). A page worker
+   * that fails before this message could not load: its script did not arrive, so the network is the
+   * problem and not the user's file.
+   */
+  | { readonly type: 'ready' }
+  /**
    * `load`: a file of ours could not be loaded while the page was read (the standard fonts, the
    * wasm fallbacks), so the network is the problem (Stage 10 Part B, decision 186).
    */
@@ -394,11 +400,11 @@ export function workerPort(worker: PageWorkerLike, assetBase: string, readScan?:
       worker.postMessage({ id: request.id, type: 'ocr-reply', ok: false, error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) }, []);
     }
   };
-  // Whether the page worker has said anything at all. A worker that never says anything could not
-  // load: its script did not arrive, so the network is the problem (Stage 10 Part B, decision 186).
-  let spoke = false;
+  // Whether the page worker has said that it is ready. A page worker that fails before that could
+  // not load: its script did not arrive, so the network is the problem (Stage 10 Part B, decision 186).
+  let ready = false;
   worker.onmessage = ({ data }) => {
-    spoke = true;
+    if ('type' in data && data.type === 'ready') { ready = true; return; }
     // A file of ours could not be loaded in the page worker: the pool says so too.
     if ('load' in data && data.load) noteLoadFailure();
     if (isOcrRequest(data)) { void answerOcr(data); return; }
@@ -412,7 +418,7 @@ export function workerPort(worker: PageWorkerLike, assetBase: string, readScan?:
   worker.onerror = (event) => {
     event.preventDefault?.();
     const message = `A page worker stopped: ${event.message || 'no reason given'}`;
-    if (!spoke) { noteLoadFailure(); failAll(new LoadFailure(message)); return; }
+    if (!ready) { noteLoadFailure(); failAll(new LoadFailure(message)); return; }
     failAll(new Error(message));
   };
   const send = <T>(message: WithoutId<ToPageWorker>, transfer: Transferable[] = []) => new Promise<T>((resolve, reject) => {

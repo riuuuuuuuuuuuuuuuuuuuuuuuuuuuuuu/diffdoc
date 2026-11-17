@@ -124,7 +124,7 @@ test('the drawn SVGs are compared as pictures, and the areas come back', async (
 
 // Stage 10 Part B (SPEC decision 186): a file of ours that could not be loaded is the network's
 // problem, and not the user's file's. The failure says so, and the screen can tell the user.
-test('a worker that never says anything could not be loaded: the failure says so', async () => {
+test('a worker that fails before it is ready could not be loaded: the failure says so', async () => {
   const client = new ComparisonWorker(() => {
     const worker: WorkerLike = {
       onmessage: null,
@@ -139,13 +139,14 @@ test('a worker that never says anything could not be loaded: the failure says so
   assert.equal(outcome.kind === 'failed' && outcome.load, true);
 });
 
-test('a worker that broke after it spoke is not a load failure', async () => {
+test('a worker that is ready and breaks is not a load failure, even before any progress', async () => {
   const client = new ComparisonWorker(() => {
     const worker: WorkerLike = {
       onmessage: null,
       onerror: null,
       postMessage() {
-        setTimeout(() => worker.onmessage?.({ data: { type: 'progress', id: 1, fraction: 0.5 } } as MessageEvent<FromWorker>), 0);
+        // The worker is alive and its module has run; then it breaks, before any progress.
+        setTimeout(() => worker.onmessage?.({ data: { type: 'ready' } } as MessageEvent<FromWorker>), 0);
         setTimeout(() => worker.onerror?.({ message: 'the engine broke' } as ErrorEvent), 5);
       },
       terminate() {},

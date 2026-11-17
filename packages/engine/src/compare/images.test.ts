@@ -263,7 +263,8 @@ test('the worker regroups the kept comparison at a new sensitivity without decod
 
   await handleRequest({ type: 'regroup', id: 2, sensitivity: 0.3 }, post);
   assert.deepEqual(labels(sent.at(-1)), []);
-  assert.ok(sent.at(-1)?.type === 'done' && sent.at(-1)!.id === 2);
+  const regrouped = sent.at(-1);
+  assert.ok(regrouped?.type === 'done' && regrouped.id === 2);
   await handleRequest({ type: 'regroup', id: 3, sensitivity: 0.05 }, post);
   assert.deepEqual(labels(sent.at(-1)), ['Area added']);
   assert.equal(decodes, decoded, 'regrouping decodes nothing');

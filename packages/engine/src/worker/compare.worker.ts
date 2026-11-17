@@ -19,6 +19,10 @@ const scope = self as unknown as {
   postMessage(message: FromWorker, transfer?: Transferable[]): void;
 };
 
+// The worker is alive and its module has run: a failure after this is the engine breaking, and a
+// failure before it is a file of ours that did not arrive (Stage 10 Part B, decision 186).
+scope.postMessage({ type: 'ready' });
+
 // PDF pages are read by page workers started from this worker (decision 144). They end with it, so
 // terminating this worker (Cancel, client.ts) stops them too. A browser that cannot start a worker
 // from a worker reads the pages here instead.

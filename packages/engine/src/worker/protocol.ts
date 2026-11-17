@@ -119,6 +119,12 @@ export type SvgAreasOutcome = {
 };
 
 export type FromWorker =
+  /**
+   * The worker is alive and its module has run (Stage 10 Part B, decision 186). A worker that
+   * fails before this message could not load: its script did not arrive, so the network is the
+   * problem and not the user's file. A worker that fails after it is the old case: the engine broke.
+   */
+  | { readonly type: 'ready' }
   | { readonly type: 'progress'; readonly id: number; readonly fraction: number }
   /** `view` is what the document views draw: TXT and Markdown (DocumentView) or Word (WordView). `pictures` is what the picture views draw with: images only. */
   /** `pdfPages`: a PDF result's page list and image boxes, for the page views (Part F). */
