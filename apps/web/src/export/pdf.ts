@@ -173,9 +173,13 @@ export class PdfMaker {
     return baseline;
   }
 
-  /** Puts a picture (a PNG data URL) on the page, its top left corner at (x, y). */
+  /**
+   * Puts a picture on the page, its top left corner at (x, y). The picture is a data URL: a JPEG
+   * (a page picture, Stage 9 Part F) or a PNG (an area's crops, an SVG's drawings). jsPDF puts a
+   * JPEG into the PDF as it is, and a PNG is decoded and encoded again, which is slow.
+   */
   picture(dataUrl: string, x: number, y: number, width: number, height: number): void {
-    this.doc.addImage(dataUrl, 'PNG', x, y, width, height);
+    this.doc.addImage(dataUrl, dataUrl.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG', x, y, width, height);
   }
 
   /** A filled rectangle, the background of a highlighted word. */
@@ -289,6 +293,21 @@ function pictureWidth(size: { width: number; height: number }, max: number): { w
 }
 
 /**
+ * Lets the page breathe (Stage 9 Part F, plan decision 10): the report's drawings hold the page for
+ * a while at a time, and the line under the button and the Cancel can only appear when the page is
+ * free. The pause waits for the next frame, and never longer than a moment (a page that is not
+ * shown never paints).
+ */
+function breathe(): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => finish());
+    setTimeout(finish, 50);
+  });
+}
+
+/**
  * A quiet line of the report: the location, the markers, the detail, the values. It wraps, so a
  * long one never runs off the page.
  */
@@ -383,6 +402,8 @@ export async function drawPdfReport(pdf: PdfMaker, report: PdfReport, options: P
     if (change.picture) {
       const picture = await options.pictureOf?.(change.number);
       if (picture) drawPicture(pdf, picture, cursor);
+      // The page breathes, so the line under the button and the Cancel can appear (Stage 9 Part F).
+      await breathe();
     }
     cursor.y += 6;
     done++;
@@ -409,6 +430,8 @@ export async function drawPdfReport(pdf: PdfMaker, report: PdfReport, options: P
       pdf.line('New Version', at, cursor.y + newer.height + 10, { size: 8, colour: PDF_COLOURS.muted });
     }
     cursor.y += (old?.height ?? 0) + 24;
+    // The page breathes, so the line under the button and the Cancel can appear (Stage 9 Part F).
+    await breathe();
   }
 
   // The summary page's link to the first change (decision 8): it is added at the end, when the

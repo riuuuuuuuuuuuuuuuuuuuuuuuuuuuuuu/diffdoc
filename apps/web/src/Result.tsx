@@ -1389,7 +1389,7 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
   // The SVG's drawings are drawn as soon as the result opens: an export made before they are ready
   // would hold no picture, so the button is off until they are (decision 2).
   const svgDrawing = isSvg && svgPicture?.kind === 'drawing';
-  const exportOff = making ? (canCancel && progress ? progress : MESSAGES.exportMaking(making)) : askedFor ? MESSAGES.exportOffComparing
+  const exportOff = making ? (canCancel && progress ? progress : making === MESSAGES.exportPdf ? MESSAGES.exportMakingReport : MESSAGES.exportMaking(making)) : askedFor ? MESSAGES.exportOffComparing
     : svgDrawing ? MESSAGES.exportOffDrawing : shown.pending ? MESSAGES.exportOffPages : undefined;
 
   // Decision 64: what a Word result does not compare. Quiet information, never a change and never counted.

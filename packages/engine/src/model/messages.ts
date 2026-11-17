@@ -259,6 +259,8 @@ export const MESSAGES = {
   exportCancel: 'Cancel' as const,
   /** Stage 9 Part C: while an export is made, the button is off and says so. */
   exportMaking: (name: string) => `Making the ${name} export…` as const,
+  /** Stage 9 Part F: the line while the PDF report is made: it is a report, not an export of a file. */
+  exportMakingReport: 'Making the PDF report…' as const,
   exportOffComparing: 'Export is off while the files are compared again.' as const,
   exportOffPages: 'Export is off until the pictures and page layout are checked.' as const,
   /** Stage 9 Part D: an SVG's two drawings are drawn as soon as the result opens; an export made

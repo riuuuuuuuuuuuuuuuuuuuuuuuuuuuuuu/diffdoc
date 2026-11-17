@@ -68,10 +68,20 @@ function tableRowWordsOf(rows: readonly Row[], index: number): readonly WordPart
 }
 
 /**
- * A page as PNG data, with the numbered boxes of the changes on it, as the page views draw them.
- * The boxes are in the page's own pixels; they are drawn on the picture the report holds.
+ * The quality of a page picture in the report (Stage 9 Part F): the browser's own JPEG encoder.
  */
-function pagePng(raster: Raster, boxes: readonly { readonly box: Box; readonly type: ChangeCard['type'] }[], max: number): { src: string; width: number; height: number } | undefined {
+export const PAGE_PICTURE_QUALITY = 0.85;
+
+/**
+ * A page as JPEG data, with the numbered boxes of the changes on it, as the page views draw them.
+ * The boxes are in the page's own pixels; they are drawn on the picture the report holds.
+ *
+ * **The page pictures are JPEG, not PNG** (Stage 9 Part F): jsPDF decodes a PNG and encodes it
+ * again, and that took 130 s of the 179 s the report of a 300-page pair took. A JPEG is put into
+ * the PDF as it is, so the report takes seconds. The area crops and the SVG drawings stay PNG: they
+ * are few and small, and their lines stay sharp.
+ */
+function pagePicture(raster: Raster, boxes: readonly { readonly box: Box; readonly type: ChangeCard['type'] }[], max: number): { src: string; width: number; height: number } | undefined {
   if (typeof document === 'undefined') return undefined;
   const scale = Math.min(1, max / Math.max(raster.width, raster.height, 1));
   const width = Math.max(1, Math.round(raster.width * scale));
@@ -107,10 +117,10 @@ function pagePng(raster: Raster, boxes: readonly { readonly box: Box; readonly t
       Math.max(1, box.height * scale - thickness),
     );
   }
-  const src = canvas.toDataURL('image/png');
+  const src = canvas.toDataURL('image/jpeg', PAGE_PICTURE_QUALITY);
   canvas.width = 0;
   canvas.height = 0;
-  return src.startsWith('data:image/png;base64,') ? { src, width, height } : undefined;
+  return src.startsWith('data:image/jpeg;base64,') ? { src, width, height } : undefined;
 }
 
 /** What the PDF report needs from the result on screen. */
@@ -178,8 +188,8 @@ export async function pdfViews(input: PdfViewsInput): Promise<PdfViews> {
     const boxes = rowBoxes(shown, page, newSize)
       .filter((b) => listed.has(b.id))
       .map((b) => ({ box: b.box, type: b.type }));
-    const old = pair.old ? pagePng(pair.old, [], PAGE_PICTURE_MAX) : undefined;
-    const newer = pair.new ? pagePng(pair.new, boxes, PAGE_PICTURE_MAX) : undefined;
+    const old = pair.old ? pagePicture(pair.old, [], PAGE_PICTURE_MAX) : undefined;
+    const newer = pair.new ? pagePicture(pair.new, boxes, PAGE_PICTURE_MAX) : undefined;
     const picture: PdfPicture = {
       kind: 'page',
       title: rowName(page),
