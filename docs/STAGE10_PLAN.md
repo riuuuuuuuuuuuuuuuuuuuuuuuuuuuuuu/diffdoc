@@ -41,9 +41,11 @@ the named misses faster.
 
 **In Stage 10:**
 - **The privacy proof** (decision 3): one browser check that fails if any request leaves our origin
-  during a comparison and all four exports, one pair of each format; an **offline proof** (the
-  network is turned off after the page has loaded, and a comparison and an export of each format
-  must still work); the "How to check this yourself" text, recorded now for Stage 11's Privacy page.
+  during a comparison and all four exports, one pair of each format; a **cold offline proof** (the
+  network is turned off right after the first page load, before any tool has been loaded, and a
+  comparison and an export of each format must still work, or end in a clear message and be reported
+  to the owner by name); the "How to check this yourself" text, recorded now as a **draft** for
+  Stage 11's Privacy page.
 - **The safety suite** (decision 4): scored `unsafe-*` answer-key pairs, one per format, built by a
   script on demand where they are too big to keep; and a hand-run stress suite (random bytes,
   fuzzing) for the release checklist of Stage 11.
@@ -74,6 +76,16 @@ themselves (Stage 11); the mockup polish, the screen reader pass and the deploy 
   check never loaded a format. Part B runs one pair of every format through a comparison and all
   four exports, and then the same again with the network off, so "no request left" is a statement
   about a run that happened, not about an idle page.
+- **A tool that loads only when it is needed, and no offline cache.** The OCR engine and its English
+  model (about 15 MB), the pdf.js worker module, the standard fonts, the wasm fallbacks, jsPDF and
+  the Noto Sans font are fetched from our own site **the first time a format needs them**, and the
+  site keeps **no offline copy of its own**. So a run with the network turned off **right after the
+  first page load** is the honest run: a scanned PDF or a PDF export may need a tool that has not
+  arrived yet, and the proof would fail for a reason that has nothing to do with the promise. Part
+  B's offline proof is therefore **cold**, writes down **every raw result**, and **if a tool cannot
+  work offline the part stops and the owner chooses the fix** (caching the tools, or changing the
+  text). **The "How to check this yourself" text stays a draft until the cold proof passes**, so
+  the site never promises something the proof did not show.
 - **A hostile file that hangs the page.** A file that never finishes is worse than a file that is
   refused. Every hostile file has a time and a memory limit (decision 4), and the limits are checked
   before the work, not after.
@@ -119,13 +131,28 @@ our own site, and no file content is tracked.
   violation is logged. It also checks the list of origins that were asked for, so the check proves
   the tools came from our own site (pdf.js, the standard fonts, the wasm fallbacks, the OCR engine
   and its model, the report's font).
-- **The offline proof:** the same run with **the network turned off** after the page has loaded
-  (Playwright's `context.setOffline(true)`): a comparison and an export of each format must still
-  work. A comparison that needs the network to finish has failed the promise.
+- **The offline proof, run COLD.** The same run with **the network turned off right after the first
+  page load, before any tool has been loaded** (Playwright's `context.setOffline(true)`). The tools
+  that load only when they are needed - the OCR engine and its English model, the pdf.js worker
+  module, the standard fonts, the wasm fallbacks, jsPDF and the Noto Sans font - are therefore **not
+  in the browser's cache**, and the site keeps **no offline copy of its own**: this is the run that
+  tells the truth about a first visit. **Every format and every export is tried**, and **the raw
+  result of every one is written in the report**: the format, the export, what happened, and the
+  error or the message exactly as the tool gave it.
+  - **If anything fails cold, it must end in a clear message**, never a hang, a frozen page or a
+    silent nothing.
+  - **Then Part B STOPS and tells the owner which tools failed**, by name (the OCR engine and its
+    model, the pdf.js worker module, the standard fonts, the wasm fallbacks, jsPDF, the Noto Sans
+    font). **The owner chooses the fix** - for example caching the tools for offline use, or
+    changing the text - **and Part B does not choose the fix.**
+  - A comparison that needs the network to finish has failed the promise, but it must fail **loudly**
+    first.
 - **The check fails when it should.** The check itself is proved: a deliberate request to another
   origin (made inside the test page) must make the check fail.
 - **The "How to check this yourself" text**, recorded now (decision 3) and kept as a MESSAGES entry
-  (`MESSAGES.howToCheckYourself`), not shown anywhere until Stage 11 builds the Privacy page:
+  (`MESSAGES.howToCheckYourself`), not shown anywhere until Stage 11 builds the Privacy page. **It is
+  a draft until the cold offline proof passes**, and it must not promise anything the proof did not
+  show:
 
   > **How to check this yourself.** Open your browser's Network tab (the developer tools) and
   > compare two files: no request carries your file. Or turn off your internet after this page has
@@ -137,9 +164,11 @@ our own site, and no file content is tracked.
 (the text), `apps/web/src/export/save.ts` and the workers only if the check finds a request that
 should not be made.
 
-**Done when:** the request check passes for every format and every export; the offline run compares
-and exports every format with the network off; the check fails when a request is made to another
-origin; the text is recorded and the screen says nothing new.
+**Done when:** the request check passes for every format and every export; **the cold offline run**
+(network off right after the first page load) compares and exports every format, and the raw result
+of every one is in the report; anything that failed cold ended in a clear message and was reported
+to the owner by name, or nothing failed; the check fails when a request is made to another origin;
+the text is recorded as a draft until the cold proof passes, and the screen says nothing new.
 
 ### Part C: the safety suite
 
@@ -297,7 +326,7 @@ No existing `expected.json` changes (decisions 4 and 7). New pairs are added and
 | The three G2 pairs at Low (Area changed), and the clear-sky pair | `answer-key/pairs/`, made by `tools/answer-key/generate.py`; their sources cleared for the repository | F |
 | The A0-size page with a small picture change | `answer-key/pairs/`, made by `tools/answer-key/generate.py` | E |
 | The stress suite (random bytes, mutations) | `tools/stress/`, run by hand | C |
-| The privacy request check and the offline proof | `tools/browser-checks/privacy.mjs` | B |
+| The privacy request check and the cold offline proof | `tools/browser-checks/privacy.mjs` | B |
 | The speed measurements | `tools/browser-checks/speed-measure.mjs` (or the measure tool extended) | D |
 | The memory after a Cancel, with the forced collection | `tools/browser-checks/pdf-pages.mjs` | E |
 
@@ -319,12 +348,19 @@ The owner answered the design questions on 2026-11-17; the answers are as writte
    message instead of a broken result, said in the Known limits section (decision 10). Without the
    helper, those cases are not quietly broken.
 3. **The privacy checks.** The automated check: it fails if any request leaves our origin during
-   every comparison and all four exports, for one pair of each format. **Plus an offline proof:**
-   after the page has loaded, the network is turned off and a comparison and an export of each
-   format must still work. **On the screen, no new wording:** the "Processed on your device" line
-   stays as it is. Instead, a short "How to check this yourself" text is written for the
-   About/Privacy page, which Stage 11 builds; **the text is recorded in this plan now** (it is in
-   Part B above).
+   every comparison and all four exports, for one pair of each format. **Plus an offline proof that
+   runs COLD:** the network goes off **right after the first page load, before any tool has been
+   loaded** (the OCR engine and its English model, the pdf.js worker module, the standard fonts, the
+   wasm fallbacks, jsPDF and the Noto Sans font are fetched only when a format needs them, and the
+   site has no offline cache of its own). **Every format and every export is tried, and the raw
+   result of every one is written in the report.** **If anything fails cold, it must end in a clear
+   message**, never a hang or a frozen page; **Part B then STOPS and tells the owner which tools
+   failed, and the owner chooses the fix** (for example caching the tools for offline use, or
+   changing the text). **Part B does not choose the fix.** **On the screen, no new wording:** the
+   "Processed on your device" line stays as it is. Instead, a short "How to check this yourself"
+   text is written for the About/Privacy page, which Stage 11 builds; **the text is recorded in this
+   plan now** (it is in Part B above) and **it is a draft until the cold offline proof passes: it
+   must not promise anything the proof did not show.**
 4. **The safety checks.** Both: the scored answer-key pairs (the `unsafe-*` family, one per format)
    for the promise, checked by the hook forever, **and** a hand-run stress suite (random bytes,
    fuzzing) run before each release (Stage 11's release checklist). The rules: (1) very large
