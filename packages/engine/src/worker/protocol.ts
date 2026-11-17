@@ -124,7 +124,8 @@ export type FromWorker =
   /** `pdfPages`: a PDF result's page list and image boxes, for the page views (Part F). */
   /** `keeps`: the worker kept the files of this comparison for a `recompare` request (decision 170). */
   /** `hidden`: the number of changes this cut-off hides, compared with the default one. Only the answer to a `regroup` request carries it (the image slider's hidden line, decision 172). */
-  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo; readonly pdfPages?: PdfPageMap; readonly keeps?: true; readonly hidden?: number }
+  /** `load`: a file of ours could not be loaded while the comparison ran, so the network is the problem (Stage 10 Part B, decision 186). */
+  | { readonly type: 'done'; readonly id: number; readonly outcome: ComparisonOutcome; readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo; readonly pdfPages?: PdfPageMap; readonly keeps?: true; readonly hidden?: number; readonly load?: true }
   /**
    * The answer to a `recompare` request (decision 170): the result with the options asked for, laid out for the
    * views like `done`, and the hidden counts (for each switch that is on, how many changes come back when only
@@ -154,5 +155,9 @@ export type FromWorker =
   | { readonly type: 'word-pictures-progress'; readonly id: number; readonly done: number; readonly pairs: number }
   /** Page pairs drawn and compared so far, after `early` (MESSAGES.checkingPictures). */
   | { readonly type: 'pictures-progress'; readonly id: number; readonly done: number; readonly pairs: number }
-  /** Something broke inside the engine. Not a section 8 message; the page decides what to show. */
-  | { readonly type: 'failed'; readonly id: number; readonly error: string };
+  /**
+   * Something broke inside the engine. Not a section 8 message; the page decides what to show.
+   * `load`: a file of ours could not be loaded, so the network is the problem and not the user's
+   * file (Stage 10 Part B, decision 186: MESSAGES.partNotLoaded).
+   */
+  | { readonly type: 'failed'; readonly id: number; readonly error: string; readonly load?: true };

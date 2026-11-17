@@ -16,12 +16,17 @@ export interface ExportChoice {
   readonly run: () => void;
 }
 
-export function ExportMenu({ choices, offReason, gps, onCancel }: {
+export function ExportMenu({ choices, offReason, gps, error, onCancel }: {
   choices: readonly ExportChoice[];
   /** Why the button is off, in words; undefined when it is on. */
   offReason?: string | undefined;
   /** Whether the export would hold location data (plan decision 9, decision 14 (b)). */
   gps: boolean;
+  /**
+   * Why the last export failed, in words (Stage 10 Part B, decision 186). Nothing may fail
+   * silently: an export that could not be made says so under the button.
+   */
+  error?: string | undefined;
   /** Stops a slow export (plan decision 10): the button appears while the export is made. */
   onCancel?: (() => void) | undefined;
 }) {
@@ -52,6 +57,7 @@ export function ExportMenu({ choices, offReason, gps, onCancel }: {
           {onCancel && <button type="button" className="export__cancel" onClick={onCancel}>{MESSAGES.exportCancel}</button>}
         </div>
       )}
+      {error !== undefined && <p className="export__error" role="alert">{error}</p>}
       <div id="export-menu" className="export__menu" hidden={!open}>
         <ul className="export__list" aria-label={MESSAGES.exportReport}>
           {choices.map((choice) => (

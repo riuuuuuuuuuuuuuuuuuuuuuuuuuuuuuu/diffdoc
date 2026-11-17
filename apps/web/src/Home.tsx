@@ -242,7 +242,7 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
       else if (outcome.kind === 'refused') {
         setRefused(true);
         onStopped?.({ message: outcome.message, file: outcome.file, refused: true }, early.current);
-      } else if (outcome.kind === 'failed') onStopped?.({ message: MESSAGES.unsafe }, early.current);
+      } else if (outcome.kind === 'failed') onStopped?.({ message: outcome.load ? MESSAGES.partNotLoaded : MESSAGES.unsafe }, early.current);
       return;
     }
     switch (outcome.kind) {
@@ -260,7 +260,9 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
         break;
       case 'failed':
         // The engine broke on this pair. Not a section 8 situation; the closest section 8 message.
-        setPhase({ kind: 'stopped', message: MESSAGES.unsafe });
+        // A file of ours that could not be loaded is the network's problem, and not the file's
+        // (Stage 10 Part B, decision 186).
+        setPhase({ kind: 'stopped', message: outcome.load ? MESSAGES.partNotLoaded : MESSAGES.unsafe });
         break;
     }
     requestAnimationFrame(() => compareButton.current?.focus());

@@ -6,8 +6,11 @@ import { compareFiles } from '../compare.ts';
 import type { Raster } from '../model/file.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 import { MESSAGES } from '../model/messages.ts';
+import { noteLoadFailure } from '../model/load.ts';
 
 const file = (name: string, text: string) => ({ name, bytes: new TextEncoder().encode(text) });
+/** The same, as the worker protocol wants it: the bytes as an ArrayBuffer. */
+const workerFile = (name: string, text: string) => ({ name, bytes: new TextEncoder().encode(text).buffer as ArrayBuffer });
 
 /** A stand-in Worker that runs the real handler on the next tick. */
 function fakeWorker(log: string[], { hang = false } = {}): WorkerLike {
@@ -117,4 +120,68 @@ test('the drawn SVGs are compared as pictures, and the areas come back', async (
   assert.equal(areas.outcome.areas.length, 1);
   assert.equal(areas.outcome.areas[0]?.label, 'Area changed');
   assert.equal(areas.outcome.note, MESSAGES.svgAreasDiffer(1));
+});
+
+// Stage 10 Part B (SPEC decision 186): a file of ours that could not be loaded is the network's
+// problem, and not the user's file's. The failure says so, and the screen can tell the user.
+test('a worker that never says anything could not be loaded: the failure says so', async () => {
+  const client = new ComparisonWorker(() => {
+    const worker: WorkerLike = {
+      onmessage: null,
+      onerror: null,
+      postMessage() { setTimeout(() => worker.onerror?.({ message: 'Failed to load module script' } as ErrorEvent), 0); },
+      terminate() {},
+    };
+    return worker;
+  });
+  const outcome = await client.compare(file('a.txt', 'a'), file('b.txt', 'b'), {});
+  assert.equal(outcome.kind, 'failed');
+  assert.equal(outcome.kind === 'failed' && outcome.load, true);
+});
+
+test('a worker that broke after it spoke is not a load failure', async () => {
+  const client = new ComparisonWorker(() => {
+    const worker: WorkerLike = {
+      onmessage: null,
+      onerror: null,
+      postMessage() {
+        setTimeout(() => worker.onmessage?.({ data: { type: 'progress', id: 1, fraction: 0.5 } } as MessageEvent<FromWorker>), 0);
+        setTimeout(() => worker.onerror?.({ message: 'the engine broke' } as ErrorEvent), 5);
+      },
+      terminate() {},
+    };
+    return worker;
+  });
+  const outcome = await client.compare(file('a.txt', 'a'), file('b.txt', 'b'), {});
+  assert.equal(outcome.kind, 'failed');
+  assert.equal(outcome.kind === 'failed' && outcome.load, undefined);
+});
+
+test('the failure of a request says so when a file of ours could not be loaded', async () => {
+  const replies: FromWorker[] = [];
+  const broken = (async () => {
+    noteLoadFailure();
+    throw new Error('the file of ours did not arrive');
+  }) as unknown as typeof compareFiles;
+  await handleRequest(
+    { type: 'compare', id: 1, options: {}, old: workerFile('a.txt', 'a'), new: workerFile('b.txt', 'b') },
+    (reply) => replies.push(reply),
+    broken,
+  );
+  const last = replies.at(-1);
+  assert.equal(last?.type, 'failed');
+  assert.equal(last?.type === 'failed' && last.load, true);
+});
+
+test('the failure of a request says nothing about a load when the file of the user is the problem', async () => {
+  const replies: FromWorker[] = [];
+  const broken = (async () => { throw new Error('the engine broke'); }) as unknown as typeof compareFiles;
+  await handleRequest(
+    { type: 'compare', id: 1, options: {}, old: workerFile('a.txt', 'a'), new: workerFile('b.txt', 'b') },
+    (reply) => replies.push(reply),
+    broken,
+  );
+  const last = replies.at(-1);
+  assert.equal(last?.type, 'failed');
+  assert.equal(last?.type === 'failed' && last.load, undefined);
 });

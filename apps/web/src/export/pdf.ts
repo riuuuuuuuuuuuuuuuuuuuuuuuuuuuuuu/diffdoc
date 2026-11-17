@@ -9,7 +9,7 @@
 // The report (drawPdfReport) is drawn from the plan of export/pdfReport.ts, which is made from the
 // export model, so the report cannot disagree with the screen.
 import type { jsPDF } from 'jspdf';
-import { MESSAGES, type WordPart } from '@diffdoc/engine';
+import { LoadFailure, MESSAGES, type WordPart } from '@diffdoc/engine';
 import { PDF_FONT_FILE, PDF_FONT_NAME, PDF_FONT_URL, fetchPdfFont, fontCmap, textRuns, toBase64 } from './pdfFont.ts';
 import { measureText, textPicture } from './pdfText.ts';
 import type { PdfEntry, PdfPicture, PdfReport, PdfSummaryItem } from './pdfReport.ts';
@@ -73,7 +73,14 @@ export class PdfMaker {
 
   /** Makes a maker: jsPDF, then the font from our own origin. */
   static async create(options: PdfMakerOptions = {}): Promise<PdfMaker> {
-    const { jsPDF: JsPdf } = await import('jspdf');
+    let JsPdf: typeof import('jspdf').jsPDF;
+    try {
+      ({ jsPDF: JsPdf } = await import('jspdf'));
+    } catch (error) {
+      // jsPDF could not be loaded: the network, not the user's file, is the problem
+      // (Stage 10 Part B, decision 186).
+      throw new LoadFailure(`The PDF report's maker could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+    }
     const doc = new JsPdf({ unit: 'pt', format: 'a4', compress: true });
     const bytes = await fetchPdfFont(options.fontUrl ?? PDF_FONT_URL);
     if (!options.standardFont) {

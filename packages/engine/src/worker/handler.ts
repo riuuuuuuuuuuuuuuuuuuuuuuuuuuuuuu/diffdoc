@@ -16,6 +16,7 @@ import type { Raster } from '../model/file.ts';
 import type { AreaCard } from '../model/change.ts';
 import type { SvgMapping } from '../model/picture.ts';
 import { ReadRefusal } from '../readers/refusal.ts';
+import { loadFailure, resetLoadFailure } from '../model/load.ts';
 import type { InputFile } from '../intake/intake.ts';
 import type { DocumentModel } from '../model/document.ts';
 import type { ComparisonOutcome, ComparisonResult } from '../model/result.ts';
@@ -23,6 +24,18 @@ import type { FromWorker, PictureInfo, SvgAreasOutcome, ToWorker } from './proto
 
 /** Progress is sent at most this often, so messages never flood the page. */
 const PROGRESS_INTERVAL_MS = 100;
+
+/**
+ * The answer of a request that broke: the error, and the flag when a file of ours could not be
+ * loaded, so the page can say that the network is the problem (Stage 10 Part B, decision 186).
+ */
+function failed(id: number, error: unknown): Extract<FromWorker, { type: 'failed' }> {
+  return {
+    type: 'failed', id,
+    error: error instanceof Error ? error.message : String(error),
+    ...(loadFailure() ? { load: true as const } : {}),
+  };
+}
 
 /** The crop buffers of the area cards, moved to the page rather than copied (plan 3.11). */
 function cropBuffers(outcome: ComparisonOutcome): ArrayBuffer[] {
@@ -113,7 +126,7 @@ async function handleRecompare(request: Extract<ToWorker, { type: 'recompare' }>
     const view = viewOf(docs, outcome, options);
     post({ type: 'recompared', id, outcome, hidden, ...(view ? { view } : {}), ...(pageMap ? { pdfPages: pageMap } : {}) });
   } catch (error) {
-    post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
+    post(failed(id, error));
   }
 }
 
@@ -179,7 +192,7 @@ async function handlePages(
     post({ type: 'pages', id, outcome: { kind: 'pages', old: result.old, new: result.new, workers: result.workers } }, thumbnails);
   } catch (error) {
     if (error instanceof PageRefusal) post({ type: 'pages', id, outcome: { kind: 'refused', file: error.side, message: error.refusal } });
-    else post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
+    else post(failed(id, error));
   }
 }
 
@@ -214,7 +227,7 @@ async function handleDraw(
     post({ type: 'drawn', id, outcome: { kind: 'drawn', ...drawn } }, [drawn.old, drawn.new].flatMap((r) => (r ? [r.data.buffer as ArrayBuffer] : [])));
   } catch (error) {
     if (error instanceof PageRefusal) post({ type: 'drawn', id, outcome: { kind: 'refused', file: error.side, message: error.refusal } });
-    else post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
+    else post(failed(id, error));
   }
 }
 
@@ -224,6 +237,9 @@ export async function handleRequest(
   ocr?: OcrEngine,
 ): Promise<void> {
   const { id } = request;
+  // Each request starts with a clean sheet: a file that could not be loaded belongs to this
+  // request (Stage 10 Part B, decision 186).
+  resetLoadFailure();
   if (request.type === 'draw') {
     await handleDraw(request, post, environment);
     return;
@@ -235,7 +251,7 @@ export async function handleRequest(
       const outcome: SvgAreasOutcome = { kind: 'areas', areas: compared.areas, note: compared.note };
       post({ type: 'svg-areas', id, outcome }, areaBuffers(compared.areas));
     } catch (error) {
-      post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
+      post(failed(id, error));
     }
     return;
   }
@@ -257,7 +273,7 @@ export async function handleRequest(
       const hidden = Math.max(0, keptDefaultCount - outcome.changes.length);
       post({ type: 'done', id, outcome, hidden }, cropBuffers(outcome));
     } catch (error) {
-      post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
+      post(failed(id, error));
     }
     return;
   }
@@ -343,12 +359,15 @@ export async function handleRequest(
     const keeps = keptFiles !== undefined ? { keeps: true as const } : {};
     // Laid out here too, so the page never parses a file (PERF-1).
     const view = viewOf(docs, outcome, request.options);
+    // A file of ours that could not be loaded while the comparison ran: the network is the problem
+    // (Stage 10 Part B, decision 186). The result stands, and the screen says so as well.
+    const load = loadFailure() ? { load: true as const } : {};
     if (view) {
-      post({ type: 'done', id, outcome, view, ...(pageMap ? { pdfPages: pageMap } : {}), ...keeps });
+      post({ type: 'done', id, outcome, view, ...(pageMap ? { pdfPages: pageMap } : {}), ...keeps, ...load });
     } else {
-      post({ type: 'done', id, outcome, ...(pictures ? { pictures } : {}), ...keeps }, [...cropBuffers(outcome), ...uprightBuffers(pictures)]);
+      post({ type: 'done', id, outcome, ...(pictures ? { pictures } : {}), ...keeps, ...load }, [...cropBuffers(outcome), ...uprightBuffers(pictures)]);
     }
   } catch (error) {
-    post({ type: 'failed', id, error: error instanceof Error ? error.message : String(error) });
+    post(failed(id, error));
   }
 }

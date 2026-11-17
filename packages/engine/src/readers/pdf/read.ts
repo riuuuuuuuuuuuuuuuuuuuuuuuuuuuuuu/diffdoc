@@ -19,6 +19,7 @@
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
+import { LoadFailure, noteLoadFailure } from '../../model/load.ts';
 import { BULLET_GAP, BULLET_GLYPHS, BULLET_MIN_LINES, BULLET_PRIVATE_USE, BULLET_SIZE, EDGE_TOLERANCE, LINE_SPLIT_GAP, RAISED_REACH, SAME_LINE, SMALL_TEXT, WORD_GAP } from './thresholds.ts';
 import { toDocument } from './layout.ts';
 import { drawGrey, type CanvasFactory } from './draw.ts';
@@ -289,6 +290,9 @@ export function groupLines(items: readonly Item[], starts: LetterStarts = starti
 /** The error a pdf.js failure becomes. Its exceptions cross the fake worker by name. */
 export function refusalFor(error: unknown): unknown {
   if (error instanceof ReadRefusal || (error instanceof Error && error.name === 'AbortError')) return error;
+  // A file of ours could not be loaded: the network, not the user's file, is the problem, and the
+  // file is not refused (Stage 10 Part B, decision 186).
+  if (error instanceof LoadFailure) return error;
   const name = error instanceof Error || (typeof error === 'object' && error !== null) ? (error as { name?: string }).name : undefined;
   if (name === 'PasswordException') return new ReadRefusal(MESSAGES.passwordProtected);
   if (name === 'InvalidPDFException' || name === 'FormatError' || name === 'XRefParseException') return damaged();
@@ -340,8 +344,15 @@ export async function loadPdfJs() {
   // code the tests run is the code browsers run, in Node 22 and in browsers that
   // lack the newest JavaScript (Promise.try, Uint8Array.prototype.toHex).
   // The worker module first: it sets globalThis.pdfjsWorker, so pdf.js runs in this thread.
-  await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
-  return import('pdfjs-dist/legacy/build/pdf.mjs');
+  try {
+    await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
+    return await import('pdfjs-dist/legacy/build/pdf.mjs');
+  } catch (error) {
+    // pdf.js could not be loaded: the network, not the user's file, is the problem
+    // (Stage 10 Part B, decision 186).
+    noteLoadFailure();
+    throw new LoadFailure(`pdf.js could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 /** A page's text items with their positions: ligatures and soft hyphens cleaned, empty items left out (decision 68). */

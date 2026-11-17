@@ -5,7 +5,7 @@
 // wording and the document view.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import {
-  CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, fileDetailRows, formatLocation, summarize, summaryLine,
+  CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, fileDetailRows, formatLocation, isLoadFailure, summarize, summaryLine,
   type ChangeCard, type CompareOptions, type ContentType, type FileFormat, type HiddenCounts, type Marker, type PicturesProgress, type Raster, type RecompareRun, type RunOutcome,
   type Switch, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow,
 } from '@diffdoc/engine';
@@ -1291,6 +1291,11 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
   /** The export being made, by name, while it is made: the button is off and says so. */
   const [making, setMaking] = useState<string | undefined>(undefined);
   /**
+   * Why an export failed, in words. Nothing may fail silently (Stage 10 Part B, decision 186): an
+   * export whose tool could not be loaded says so, under the button.
+   */
+  const [exportError, setExportError] = useState<string | undefined>(undefined);
+  /**
    * A slow export says how far it is, and can be stopped (plan decision 10). The line and the
    * Cancel appear after about a second: a quick export is over before they are needed.
    */
@@ -1319,6 +1324,11 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
       const blob = await make(input, run);
       // Nothing is saved when the export was cancelled (plan decision 10).
       if (blob) saveFile(exportFileName(shown.fileDetails.new.name, extension, input.exportedAt, zoneOffsetOf(input.exportedAt)), blob);
+      setExportError(undefined);
+    } catch (error) {
+      // An export that fails says so (Stage 10 Part B, decision 186): a file of ours that could
+      // not be loaded is the network's problem, and not the user's file's.
+      setExportError(isLoadFailure(error) ? MESSAGES.partNotLoaded : MESSAGES.unsafe);
     } finally {
       clearTimeout(timer);
       setMaking(undefined);
@@ -1416,13 +1426,17 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
         {/* Stage 9 Part B (plan decision 2): the Export Report button at the right of the head, as the mockup
             draws it, and "Processed on your device" under it. */}
         <div className="results__side">
-          <ExportMenu choices={exportChoices} offReason={exportOff} gps={holdsGps(changes, order)}
+          <ExportMenu choices={exportChoices} offReason={exportOff} gps={holdsGps(changes, order)} error={exportError}
             onCancel={canCancel && cancelExport.current ? () => cancelExport.current?.() : undefined} />
           <p className="device-note"><ShieldIcon /> Processed on your device</p>
         </div>
       </div>
 
       {notices.map((m) => <p key={m} className="message" role="status">{m}</p>)}
+
+      {/* A file of ours could not be loaded while the comparison ran: the network is the problem,
+          and the result is on screen anyway (Stage 10 Part B, decision 186). */}
+      {shown.load && <p className="message message--error" role="alert">{MESSAGES.partNotLoaded}</p>}
 
       {/* A result with the slider always keeps the two columns, so the slider is one element that never moves and
           keeps focus while the list goes from many cards to none and back (Stage 8 Part B, decision 11).

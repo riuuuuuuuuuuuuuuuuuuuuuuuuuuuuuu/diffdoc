@@ -13,6 +13,7 @@
 
 import { encode } from 'fast-png';
 import { createWorker } from 'tesseract.js';
+import { LoadFailure, noteLoadFailure } from '../../model/load.ts';
 import type { GreyImage, OcrEngine, OcrReading } from './ocr.ts';
 
 type TesseractWorker = Awaited<ReturnType<typeof createWorker>>;
@@ -34,14 +35,7 @@ function greyPng(grey: GreyImage): Uint8Array {
 export function createBrowserOcrEngine(base: string = tesseractBase()): OcrEngine {
   let worker: Promise<TesseractWorker> | undefined;
   const theWorker = (): Promise<TesseractWorker> => {
-    worker ??= createWorker('eng', 1, {
-      // Our own files, never a CDN (decision 1).
-      workerPath: `${base}worker.min.js`,
-      corePath: base,
-      langPath: base,
-      logger: () => {},
-      errorHandler: (error: unknown) => { throw error; },
-    });
+    worker ??= makeWorker(base);
     return worker;
   };
   return {
@@ -71,4 +65,54 @@ export function createBrowserOcrEngine(base: string = tesseractBase()): OcrEngin
       if (made) await (await made).terminate();
     },
   };
+}
+
+/**
+ * The engine of the browser, made once.
+ *
+ * The file the worker starts with is fetched first: if it does not arrive, the failure is ours to
+ * say - the network is the problem and not the user's file - and no worker of ours starts and dies
+ * of it (Stage 10 Part B, decision 186). The engine's own errors (its core, its model) are caught
+ * the same way, so the comparison ends in the clear message and the worker does not die of it.
+ */
+async function makeWorker(base: string): Promise<TesseractWorker> {
+  await checkEngineFile(`${base}worker.min.js`);
+  let ready = false;
+  return new Promise<TesseractWorker>((resolve, reject) => {
+    createWorker('eng', 1, {
+      // Our own files, never a CDN (decision 1).
+      workerPath: `${base}worker.min.js`,
+      corePath: base,
+      langPath: base,
+      logger: () => {},
+      // A file of ours could not be loaded: the network is the problem, and the promise says so.
+      // A failure after the engine is ready is not a load failure: it is the reading that failed.
+      errorHandler: (error: unknown) => {
+        if (ready) return;
+        noteLoadFailure();
+        reject(new LoadFailure(`The reading engine could not be loaded: ${error instanceof Error ? error.message : String(error)}`));
+      },
+    }).then((made) => { ready = true; resolve(made); }, (error: unknown) => {
+      noteLoadFailure();
+      reject(new LoadFailure(`The reading engine could not be loaded: ${error instanceof Error ? error.message : String(error)}`));
+    });
+  });
+}
+
+/**
+ * Fetches one file of ours to see that it arrives: the network, and not the user's file. The
+ * request asks for the first byte only, so a big file is not downloaded twice.
+ */
+async function checkEngineFile(url: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+  } catch (error) {
+    noteLoadFailure();
+    throw new LoadFailure(`The reading engine's file could not be fetched: ${url}`);
+  }
+  if (!response.ok) {
+    noteLoadFailure();
+    throw new LoadFailure(`The reading engine's file: ${url} gave HTTP ${response.status}`);
+  }
 }

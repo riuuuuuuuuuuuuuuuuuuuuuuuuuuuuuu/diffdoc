@@ -6,6 +6,12 @@
 
 import { browserEnvironment } from '../readers/pdf/pages.ts';
 import { servePageWorker, type FromPageWorker, type ToPageWorker } from '../readers/pdf/pagePool.ts';
+import { watchLoads } from './watchLoads.ts';
+
+// The files this worker loads are watched: pdf.js fetches the standard fonts itself, and a file
+// of ours that does not arrive is told from a file of the user's that cannot be read
+// (Stage 10 Part B, decision 186).
+watchLoads(self as unknown as { fetch: typeof fetch });
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<ToPageWorker>) => void) | null;

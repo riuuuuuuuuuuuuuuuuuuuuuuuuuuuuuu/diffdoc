@@ -25,6 +25,7 @@
 //   half result is returned.
 
 import { ReadRefusal } from '../refusal.ts';
+import { LoadFailure, loadFailure, noteLoadFailure } from '../../model/load.ts';
 import { MESSAGES, type RefusalMessage } from '../../model/messages.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { openPageReader, pageFingerprints, type PageEnvironment, type PageFingerprint, type PageRead, type PageReader } from './pages.ts';
@@ -348,8 +349,16 @@ export type ToPageWorker =
   | OcrReply;
 
 export type FromPageWorker =
-  | { readonly id: number; readonly ok: true; readonly result: unknown }
-  | { readonly id: number; readonly ok: false; readonly error: string; readonly refusal?: RefusalMessage }
+  /**
+   * `load`: a file of ours could not be loaded while the page was read (the standard fonts, the
+   * wasm fallbacks), so the network is the problem (Stage 10 Part B, decision 186).
+   */
+  | { readonly id: number; readonly ok: true; readonly result: unknown; readonly load?: true }
+  /**
+   * `load`: a file of ours could not be loaded in the page worker, so the network is the problem
+   * and not the user's file (Stage 10 Part B, decision 186).
+   */
+  | { readonly id: number; readonly ok: false; readonly error: string; readonly refusal?: RefusalMessage; readonly load?: true }
   | OcrRequest;
 
 /** The parts of a browser Worker a port needs. */
@@ -385,17 +394,26 @@ export function workerPort(worker: PageWorkerLike, assetBase: string, readScan?:
       worker.postMessage({ id: request.id, type: 'ocr-reply', ok: false, error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) }, []);
     }
   };
+  // Whether the page worker has said anything at all. A worker that never says anything could not
+  // load: its script did not arrive, so the network is the problem (Stage 10 Part B, decision 186).
+  let spoke = false;
   worker.onmessage = ({ data }) => {
+    spoke = true;
+    // A file of ours could not be loaded in the page worker: the pool says so too.
+    if ('load' in data && data.load) noteLoadFailure();
     if (isOcrRequest(data)) { void answerOcr(data); return; }
     const w = waiting.get(data.id);
     if (!w) return;
     waiting.delete(data.id);
     if (data.ok) w.resolve(data.result);
+    else if (data.load) { noteLoadFailure(); w.reject(new LoadFailure(data.error)); }
     else w.reject(data.refusal ? new ReadRefusal(data.refusal) : new Error(data.error));
   };
   worker.onerror = (event) => {
     event.preventDefault?.();
-    failAll(new Error(`A page worker stopped: ${event.message || 'no reason given'}`));
+    const message = `A page worker stopped: ${event.message || 'no reason given'}`;
+    if (!spoke) { noteLoadFailure(); failAll(new LoadFailure(message)); return; }
+    failAll(new Error(message));
   };
   const send = <T>(message: WithoutId<ToPageWorker>, transfer: Transferable[] = []) => new Promise<T>((resolve, reject) => {
     if (failure !== undefined) { reject(failure); return; }
@@ -420,6 +438,8 @@ export function workerPort(worker: PageWorkerLike, assetBase: string, readScan?:
  * the page worker draws the page and asks the pool to read it, and the workers take turns.
  */
 export function servePageWorker(environment: (assetBase: string) => PageEnvironment, post: (message: FromPageWorker, transfer: Transferable[]) => void) {
+  /** Whether a file of ours could not be loaded in this worker (the standard fonts, the fallbacks). */
+  const loadFlag = () => (loadFailure() ? { load: true as const } : {});
   let port: PagePort | undefined;
   let nextOcrId = 1;
   const pending = new Map<number, { resolve: (words: OcrReading[]) => void; reject: (error: unknown) => void }>();
@@ -444,14 +464,14 @@ export function servePageWorker(environment: (assetBase: string) => PageEnvironm
         // The pool says whether it can read a picture of a scanned page (Stage 7 Part C2b): only
         // then does this worker ask it to.
         port ??= inThreadPort(environment(message.assetBase), message.canReadScan ? askPool : undefined); // reads the Blob itself; pdf.js takes the bytes, no copy
-        post({ id: message.id, ok: true, result: await port.open(message.side, message.file) }, []);
+        post({ id: message.id, ok: true, result: await port.open(message.side, message.file), ...loadFlag() }, []);
       } else if (message.type === 'read') {
         const read = await port!.read(message.side, message.page);
-        post({ id: message.id, ok: true, result: read }, [read.thumbnail.buffer as ArrayBuffer]);
+        post({ id: message.id, ok: true, result: read, ...loadFlag() }, [read.thumbnail.buffer as ArrayBuffer]);
       } else if (message.type === 'textless') {
         // The quick pass (Stage 7 Part E follow-up): the pages that have no text of their own.
         if (!port) throw new Error('This page worker has no file open.');
-        post({ id: message.id, ok: true, result: await port.textlessPages?.(message.side) ?? [] }, []);
+        post({ id: message.id, ok: true, result: await port.textlessPages?.(message.side) ?? [], ...loadFlag() }, []);
       } else {
         await port?.close(message.side);
         post({ id: message.id, ok: true, result: undefined }, []);
@@ -460,6 +480,7 @@ export function servePageWorker(environment: (assetBase: string) => PageEnvironm
       post({
         id: message.id, ok: false, error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
         ...(error instanceof ReadRefusal ? { refusal: error.refusal } : {}),
+        ...(loadFailure() ? { load: true as const } : {}),
       }, []);
     }
   };

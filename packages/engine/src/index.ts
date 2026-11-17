@@ -9,6 +9,7 @@ export type * from './model/picture.ts';
 export type * from './model/svgView.ts';
 export * from './model/messages.ts';
 export * from './model/limits.ts';
+export * from './model/load.ts';
 export * from './model/result.ts';
 
 export { compareFiles, SWITCHES, type CompareHooks, type HiddenCounts, type Switch } from './compare.ts';

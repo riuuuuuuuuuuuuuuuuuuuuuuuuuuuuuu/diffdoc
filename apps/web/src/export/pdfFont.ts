@@ -6,6 +6,7 @@
 // selected and searched. The font holds Latin, Greek and Cyrillic. A character it does not
 // hold is drawn by the browser into a small picture (pdfText.ts), so it stays readable, but it
 // is a picture in the PDF (plan decision 7 (c)).
+import { LoadFailure } from '@diffdoc/engine';
 
 /** Where the font is served from our own origin. */
 export const PDF_FONT_URL = '/fonts/NotoSans-Regular.ttf';
@@ -177,8 +178,15 @@ export function textRuns(text: string, cmap: ReadonlySet<number>): TextRun[] {
 
 /** The font's bytes, from our own origin. */
 export async function fetchPdfFont(url: string = PDF_FONT_URL): Promise<Uint8Array> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`The PDF report's font: ${url} gave HTTP ${response.status}`);
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch (error) {
+    // The font could not be fetched: the network, not the user's file, is the problem
+    // (Stage 10 Part B, decision 186).
+    throw new LoadFailure(`The PDF report's font could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!response.ok) throw new LoadFailure(`The PDF report's font: ${url} gave HTTP ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
 }
 

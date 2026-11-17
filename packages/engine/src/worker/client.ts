@@ -25,14 +25,18 @@ export interface WorkerLike {
 export type RunOutcome =
   | Refusal
   /** `view` is what the document views draw: TXT and Markdown, or Word. `pictures`: what the picture views draw with (images). */
-  | (ComparisonResult & { readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo; readonly pdfPages?: PdfPageMap })
+  | (ComparisonResult & { readonly view?: DocumentView | WordView; readonly pictures?: PictureInfo; readonly pdfPages?: PdfPageMap; readonly load?: true })
   /** The user cancelled. Show MESSAGES.cancelled. */
   | { readonly kind: 'cancelled' }
-  /** The engine broke. Not a section 8 situation. */
-  | { readonly kind: 'failed'; readonly error: string };
+  /**
+   * The engine broke. Not a section 8 situation.
+   * `load`: the comparison worker itself could not be loaded, so the network is the problem and
+   * not the user's file (Stage 10 Part B, decision 186: MESSAGES.partNotLoaded).
+   */
+  | { readonly kind: 'failed'; readonly error: string; readonly load?: true };
 
 /** What a `readPages` call resolves with. */
-export type PagesRun = PagesOutcome | { readonly kind: 'cancelled' } | { readonly kind: 'failed'; readonly error: string };
+export type PagesRun = PagesOutcome | { readonly kind: 'cancelled' } | { readonly kind: 'failed'; readonly error: string; readonly load?: true };
 
 /** Pages of one file read so far (MESSAGES.readingPage). */
 export interface PagesProgress { readonly file: 'old' | 'new'; readonly page: number; readonly pages: number }
@@ -44,10 +48,10 @@ export interface BlobFile { readonly name: string; readonly blob: Blob }
 export type EarlyResult = ComparisonResult & { readonly view?: DocumentView | WordView; readonly pdfPages?: PdfPageMap };
 
 /** What a `drawPages` call resolves with. `dropped`: a newer call, a new comparison or a release replaced it. */
-export type DrawnRun = DrawnOutcome | { readonly kind: 'dropped' } | { readonly kind: 'failed'; readonly error: string };
+export type DrawnRun = DrawnOutcome | { readonly kind: 'dropped' } | { readonly kind: 'failed'; readonly error: string; readonly load?: true };
 
 /** What a `compareSvgPictures` call resolves with. `dropped`: a newer call, a new comparison or a release replaced it. */
-export type SvgAreasRun = SvgAreasOutcome | { readonly kind: 'dropped' } | { readonly kind: 'failed'; readonly error: string };
+export type SvgAreasRun = SvgAreasOutcome | { readonly kind: 'dropped' } | { readonly kind: 'failed'; readonly error: string; readonly load?: true };
 
 /**
  * What a `recompare` call resolves with (Stage 8 Part C3, SPEC decision 170). `recompared`: the result with the
@@ -61,7 +65,7 @@ export type RecompareRun =
     readonly hidden: HiddenCounts;
   }
   | { readonly kind: 'dropped' }
-  | { readonly kind: 'failed'; readonly error: string };
+  | { readonly kind: 'failed'; readonly error: string; readonly load?: true };
 
 /** Page pairs drawn and compared as pictures so far, of `pairs` (MESSAGES.checkingPictures). */
 export interface PicturesProgress { readonly done: number; readonly pairs: number }
@@ -365,7 +369,12 @@ export class ComparisonWorker {
   private ensureWorker(): WorkerLike {
     if (this.worker) return this.worker;
     const worker = this.createWorker();
+    // Whether the worker has said anything at all. A worker that never says anything could not
+    // load: its script did not arrive, so the network is the problem and not the user's file
+    // (Stage 10 Part B, decision 186).
+    let spoke = false;
     worker.onmessage = (event) => {
+      spoke = true;
       const message = event.data;
       const regrouping = this.regrouping;
       if (regrouping && message.id === regrouping.id) {
@@ -382,19 +391,19 @@ export class ComparisonWorker {
             kind: 'recompared', hidden,
             outcome: outcome.kind === 'result' ? { ...outcome, ...(view ? { view } : {}), ...(pdfPages ? { pdfPages } : {}) } : outcome,
           });
-        } else if (message.type === 'failed') recomparing.finish({ kind: 'failed', error: message.error });
+        } else if (message.type === 'failed') recomparing.finish({ kind: 'failed', error: message.error, ...(message.load ? { load: true as const } : {}) });
         return;
       }
       const drawing = this.drawing;
       if (drawing && message.id === drawing.id) {
         if (message.type === 'drawn') drawing.finish(message.outcome);
-        else if (message.type === 'failed') drawing.finish({ kind: 'failed', error: message.error });
+        else if (message.type === 'failed') drawing.finish({ kind: 'failed', error: message.error, ...(message.load ? { load: true as const } : {}) });
         return;
       }
       const svgPictures = this.svgPictures;
       if (svgPictures && message.id === svgPictures.id) {
         if (message.type === 'svg-areas') svgPictures.finish(message.outcome);
-        else if (message.type === 'failed') svgPictures.finish({ kind: 'failed', error: message.error });
+        else if (message.type === 'failed') svgPictures.finish({ kind: 'failed', error: message.error, ...(message.load ? { load: true as const } : {}) });
         return;
       }
       const running = this.running;
@@ -402,7 +411,7 @@ export class ComparisonWorker {
       if (running.kind === 'pages') {
         if (message.type === 'pages-progress') running.onProgress({ file: message.file, page: message.page, pages: message.pages });
         else if (message.type === 'pages') running.finish(message.outcome);
-        else if (message.type === 'failed') running.finish({ kind: 'failed', error: message.error });
+        else if (message.type === 'failed') running.finish({ kind: 'failed', error: message.error, ...(message.load ? { load: true as const } : {}) });
         return;
       }
       if (message.type === 'progress') running.onProgress(message.fraction);
@@ -417,20 +426,24 @@ export class ComparisonWorker {
         const { outcome, view, pictures, pdfPages } = message;
         this.holdsPictures = outcome.kind === 'result' && !view && (RASTER_FORMATS as readonly string[]).includes(outcome.fileDetails.old.format);
         this.holdsFiles = message.keeps === true;
+        // `load`: a file of ours could not be loaded while the comparison ran (Stage 10 Part B, decision 186).
+        const load = message.load ? { load: true as const } : {};
         running.finish(outcome.kind === 'result' && (view || pictures || pdfPages)
-          ? { ...outcome, ...(view ? { view } : {}), ...(pictures ? { pictures } : {}), ...(pdfPages ? { pdfPages } : {}) } : outcome);
+          ? { ...outcome, ...(view ? { view } : {}), ...(pictures ? { pictures } : {}), ...(pdfPages ? { pdfPages } : {}), ...load } : outcome);
       }
-      else if (message.type === 'failed') running.finish({ kind: 'failed', error: message.error });
+      else if (message.type === 'failed') running.finish({ kind: 'failed', error: message.error, ...(message.load ? { load: true as const } : {}) });
     };
     worker.onerror = (event) => {
+      // The worker never said anything: it could not be loaded (its script did not arrive).
+      const load = spoke ? {} : { load: true as const };
       this.dropRegrouping();
-      this.recomparing?.finish({ kind: 'failed', error: event.message });
+      this.recomparing?.finish({ kind: 'failed', error: event.message, ...load });
       this.holdsFiles = false;
-      this.drawing?.finish({ kind: 'failed', error: event.message });
+      this.drawing?.finish({ kind: 'failed', error: event.message, ...load });
       this.holdsPictures = false;
       this.worker?.terminate();
       this.worker = undefined;
-      this.running?.finish({ kind: 'failed', error: event.message });
+      this.running?.finish({ kind: 'failed', error: event.message, ...load });
     };
     this.worker = worker;
     return worker;

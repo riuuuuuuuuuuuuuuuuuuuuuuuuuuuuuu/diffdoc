@@ -34,6 +34,7 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { preview } from 'vite';
 import { CONTENT_SECURITY_POLICY } from '../../apps/web/csp.ts';
+import { MESSAGES } from '../../packages/engine/src/model/messages.ts';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const [v] = args.splice(i, 2).slice(1); return v; };
@@ -147,16 +148,20 @@ const pathOf = (url) => {
 function watch(context, page) {
   const asked = new Map();   // url -> the kinds of request it was asked for
   const outside = new Set();
+  /** Requests that are not a plain GET, or that carry a body: the user's file would go out with one. */
+  const notPlainGet = [];
   const record = (r) => {
     const url = r.url();
     const kinds = asked.get(url) ?? new Set();
     kinds.add(r.resourceType());
     asked.set(url, kinds);
     if (!ours(url)) outside.add(url);
+    const body = r.postData();
+    if (r.method() !== 'GET' || body) notPlainGet.push(`${r.method()} ${url}${body ? ` (${body.length} bytes of body)` : ''}`);
   };
   context.on('request', record);
   page.on('request', record);
-  return { asked, outside };
+  return { asked, outside, notPlainGet };
 }
 
 /** The policy violations of the page, as the browser reports them. */
@@ -172,10 +177,19 @@ async function compare(page, dir, files) {
     .then(() => true, (e) => { console.log(`     (the comparison did not finish: ${e.message.split('\n')[0]})`); return false; });
 }
 
+/**
+ * The text of the first element with the selector, or nothing. The count is asked for first: a
+ * locator that waits for an element that is not there would wait out its whole timeout.
+ */
+const textOf = async (page, selector) => (await page.locator(selector).count()) ? await page.locator(selector).first().textContent() : null;
 /** The result screen's summary, as words. */
-const summaryOf = (page) => page.locator('.summary').first().textContent().catch(() => null);
+const summaryOf = (page) => textOf(page, '.summary');
 /** The message on the screen, if there is one. */
-const alertOf = (page) => page.locator('[role=alert]').first().textContent().catch(() => null);
+const alertOf = (page) => textOf(page, '[role=alert]');
+/** The message under the Export Report button: why the last export failed, in words. */
+const exportMessage = (page) => textOf(page, '.export__error');
+/** The clear message on the result screen, when a file of ours could not be loaded. */
+const loadMessage = (page) => textOf(page, '.message--error');
 
 /** Opens the Export Report menu (the button is off while the pictures are drawn). */
 async function openMenu(page) {
@@ -245,6 +259,7 @@ async function requestCheck(browser) {
   console.log('\n=== 1. THE REQUEST CHECK: one pair of every format, a comparison and all four exports ===\n');
   const asked = new Map();
   const outside = new Set();
+  const notPlainGet = new Set();
   for (const pair of PAIRS) {
     const label = pair.format;
     const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, acceptDownloads: true });
@@ -282,6 +297,7 @@ async function requestCheck(browser) {
     const violations = await violationsOf(page);
     check(!violations.length, `${label}: no policy violation${violations.length ? `: ${violations.join('; ')}` : ''}`);
     check(!seen.outside.size, `${label}: no request left our origin${seen.outside.size ? `: ${[...seen.outside].join(', ')}` : ''}`);
+    check(!seen.notPlainGet.length, `${label}: every request is a GET and carries no body${seen.notPlainGet.length ? `: ${seen.notPlainGet.join(', ')}` : ''}`);
     check(!errors.length, `${label}: no console or page error${errors.length ? `: ${errors.join(' | ')}` : ''}`);
     check(!failedRequests.length, `${label}: no request failed${failedRequests.length ? `: ${failedRequests.join(', ')}` : ''}`);
     // The tools this format needed must have been asked for, and from our own origin: a check that
@@ -298,9 +314,11 @@ async function requestCheck(browser) {
       asked.set(url, entry);
     }
     for (const url of seen.outside) outside.add(url);
+    for (const request of seen.notPlainGet) notPlainGet.add(request);
     await context.close();
   }
   check(!outside.size, `no request left our origin in the whole run${outside.size ? `: ${[...outside].join(', ')}` : ''}`);
+  check(!notPlainGet.size, `every request of the whole run is a GET and carries no body${notPlainGet.size ? `: ${[...notPlainGet].join(', ')}` : ''}`);
   // A tool that no pair needed: the check asks our own origin for it, so the proof covers it too.
   const askedPaths = [...asked.keys()].map(pathOf);
   const api = await request.newContext();
@@ -368,6 +386,27 @@ async function selfTest(browser) {
   await openContext.close();
 }
 
+/**
+ * Chooses an export in the cold proof and waits for what ends it: the file the browser saves, or
+ * the message under the button that says the export failed. The wait is the check's own limit; a
+ * hang is a failure.
+ */
+async function chooseInTheColdProof(page, id, limit) {
+  const download = page.waitForEvent('download', { timeout: limit }).then((d) => d, () => undefined);
+  await page.locator(`[data-export="${id}"]`).click();
+  const started = Date.now();
+  for (;;) {
+    const got = await Promise.race([download, sleep(200).then(() => undefined)]);
+    if (got) return { file: got };
+    if (await page.locator('.export__error').count()) {
+      const late = await Promise.race([download, sleep(500).then(() => undefined)]);
+      if (late) return { file: late };
+      return { error: await exportMessage(page) };
+    }
+    if (Date.now() - started > limit) return { error: `no file and no message within ${limit} ms` };
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // 3. The cold offline proof
 // ---------------------------------------------------------------------------------------------
@@ -376,6 +415,12 @@ async function selfTest(browser) {
 function rawLine(format, step, ok, message) {
   console.log(`${format} | ${step} | ${ok ? 'OK' : 'FAILED'} | ${message}`);
 }
+
+/**
+ * The clear message the site ends a failed step with (Stage 10 Part B, decision 186): a part of
+ * DiffDoc could not be loaded, so the network is the problem and not the user's file.
+ */
+const CLEAR_MESSAGE = MESSAGES.partNotLoaded;
 
 /** The tools whose file could not be fetched, by name. */
 function nameOf(url) {
@@ -407,9 +452,10 @@ async function coldOffline(browser, mode) {
   const site = mode === 'cold' ? origin : staticOrigin;
   const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, acceptDownloads: true });
   const page = await context.newPage();
-  const errors = [], failedRequests = [];
+  const errors = [], pageErrors = [], failedRequests = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message.slice(0, 300)));
+  // A page error is an error nothing handled: the promise is that nothing fails silently.
+  page.on('pageerror', (e) => pageErrors.push(e.message.slice(0, 300)));
   page.on('requestfailed', (r) => failedRequests.push(r.url()));
   await page.goto(site + '/');
   if (mode === 'cold') {
@@ -447,7 +493,7 @@ async function coldOffline(browser, mode) {
   }
 
   const toolsFailed = new Map();
-  let steps = 0, failures = 0;
+  let steps = 0, failures = 0, clear = 0;
   for (const pair of PAIRS) {
     const format = pair.format;
     // Back to the home screen, with the two files of this pair chosen.
@@ -456,55 +502,77 @@ async function coldOffline(browser, mode) {
       await page.waitForSelector('input[type=file]', { timeout: COMPARE_WAIT });
     }
     const failedBefore = failedRequests.length;
-    const errorsBefore = errors.length;
+    const pageErrorsBefore = pageErrors.length;
     const got = await compare(page, join(pairs, pair.dir), pair.files);
     const alert = await alertOf(page);
+    const pageError = pageErrors.slice(pageErrorsBefore).at(-1);
+    const tool = failedRequests.slice(failedBefore).map(nameOf);
+    for (const t of tool) toolsFailed.set(t, (toolsFailed.get(t) ?? 0) + 1);
+    steps++;
     if (got && await page.locator('main.results').count()) {
       await page.waitForFunction(() => !document.querySelector('.pending'), undefined, { timeout: COMPARE_WAIT }).catch(() => {});
       const summary = (await summaryOf(page)) ?? '';
-      steps++;
-      rawLine(format, 'comparison', true, summary.replace(/\s+/g, ' ').trim() || 'the result is on screen');
+      const said = await loadMessage(page);
+      rawLine(format, 'comparison', true, `${summary.replace(/\s+/g, ' ').trim() || 'the result is on screen'}${said === CLEAR_MESSAGE ? ` (the clear message is on screen too: "${said}")` : ''}`);
+    } else if (pageError) {
+      // A page error is a failure that was not handled: the promise is that nothing fails silently.
+      failures++;
+      rawLine(format, 'comparison', false, `a page error was not handled: ${pageError}`);
+    } else if (alert === CLEAR_MESSAGE) {
+      // The step ended in the clear message: the network is the problem, and the user is told so.
+      clear++;
+      rawLine(format, 'comparison', true, `ended in the clear message: "${alert}"`);
     } else {
-      steps++; failures++;
-      const shown = alert ?? 'no message on the screen';
-      const tool = failedRequests.slice(failedBefore).map(nameOf);
-      if (tool.length) toolsFailed.set(tool[0], (toolsFailed.get(tool[0]) ?? 0) + 1);
-      rawLine(format, 'comparison', false, `${shown}${tool.length ? ` (the file that could not be fetched: ${tool.join(', ')})` : ''}`);
+      failures++;
+      rawLine(format, 'comparison', false, `ended in another message: "${alert ?? 'no message on the screen'}"${tool.length ? ` (the file that could not be fetched: ${tool.join(', ')})` : ''}`);
     }
     // The four exports. Without a result there is nothing to export.
     const hasResult = await page.locator('main.results').count() > 0;
     for (const [id, name, limit] of [['json', 'export JSON', EXPORT_WAIT], ['html', 'export HTML', EXPORT_WAIT], ['png', 'export PNG', EXPORT_WAIT], ['pdf', 'export PDF report', PDF_WAIT]]) {
       steps++;
       if (!hasResult) {
-        failures++;
-        rawLine(format, name, false, `no result to export: the comparison ended with ${(await alertOf(page)) ?? 'no message'}`);
+        // There is no result to export: the screen says the clear message, and that is the ending.
+        const said = await alertOf(page);
+        if (said === CLEAR_MESSAGE) {
+          clear++;
+          rawLine(format, name, true, `ended in the clear message (there is no result to export): "${said}"`);
+        } else {
+          failures++;
+          rawLine(format, name, false, `there is no result to export, and the screen says: "${said ?? 'nothing'}"`);
+        }
         continue;
       }
-      const errorsBeforeExport = errors.length;
+      const pageErrorsBeforeExport = pageErrors.length;
       const failedBeforeExport = failedRequests.length;
       let made;
       try {
         await openMenu(page);
-        made = await choose(page, id, limit, errors, true);
+        made = await chooseInTheColdProof(page, id, limit);
       } catch (e) {
         made = { error: e.message.split('\n')[0] };
       }
+      const exportError = pageErrors.slice(pageErrorsBeforeExport).at(-1);
+      const said = await exportMessage(page);
       if (made.file) {
         const path = await made.file.path();
         const size = path ? statSync(path).size : 0;
         rawLine(format, name, true, `${made.file.suggestedFilename()} (${size.toLocaleString('en')} bytes)`);
+      } else if (exportError) {
+        failures++;
+        rawLine(format, name, false, `a page error was not handled: ${exportError}`);
+      } else if (said === CLEAR_MESSAGE) {
+        clear++;
+        rawLine(format, name, true, `ended in the clear message: "${said}"`);
       } else {
         failures++;
-        const said = await alertOf(page);
-        const error = errors.slice(errorsBeforeExport).at(-1) ?? made.error;
         const tool = failedRequests.slice(failedBeforeExport).map(nameOf);
         for (const t of tool) toolsFailed.set(t, (toolsFailed.get(t) ?? 0) + 1);
-        rawLine(format, name, false, `${error}${said ? `; the screen said: ${said}` : '; the screen said nothing'}${tool.length ? ` (the file that could not be fetched: ${tool.join(', ')})` : ''}`);
+        rawLine(format, name, false, `ended in ${said ? `another message: "${said}"` : 'silence: the screen said nothing'}${tool.length ? ` (the file that could not be fetched: ${tool.join(', ')})` : ''}`);
       }
     }
   }
   console.log('');
-  console.log(`     ${steps} steps, ${failures} failed.`);
+  console.log(`     ${steps} steps, ${clear} ended in the clear message, ${failures} failed.`);
   if (toolsFailed.size) {
     // The count is the number of requests that failed, not the number of steps: a module the
     // browser could not fetch once is not fetched again (the module map keeps the failure).
@@ -512,7 +580,7 @@ async function coldOffline(browser, mode) {
     for (const [name, times] of toolsFailed) console.log(`       - ${name}: ${times} request(s) failed`);
   }
   await context.close();
-  return { steps, failures, toolsFailed };
+  return { steps, failures, clear, toolsFailed };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -527,7 +595,7 @@ try {
     console.log('\n--- The network down with the cache working, so the tools can be named ---\n');
     await coldOffline(browser, 'diagnostic');
     check(offlineResult.failures === 0,
-      `the cold offline proof: ${offlineResult.failures} of ${offlineResult.steps} steps failed${offlineResult.failures ? ' (the tools that failed are named above)' : ''}`);
+      `the cold offline proof: ${offlineResult.clear} of ${offlineResult.steps} steps ended in the clear message, ${offlineResult.failures} failed${offlineResult.failures ? ' (the tools that failed are named above)' : ''}`);
   }
 } finally {
   await browser.close();
@@ -537,5 +605,7 @@ try {
 console.log(`\n${count} checks, ${failed ? 'some FAILED' : 'all passed'}.`);
 if (requestResult) console.log('The request check: every format compared and exported, every request from our own origin.');
 if (selfTested) console.log('The self-test: the check fails on a request to another origin, as it must.');
-if (offlineResult) console.log(`The cold offline proof: ${offlineResult.steps} steps, ${offlineResult.failures} failed.`);
+if (offlineResult) {
+  console.log(`The cold offline proof: ${offlineResult.steps} steps, ${offlineResult.clear} ended in the clear message, ${offlineResult.failures} failed.`);
+}
 process.exit(failed ? 1 : 0);

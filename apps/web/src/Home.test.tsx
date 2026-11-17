@@ -8,7 +8,8 @@ import { Home, readChosen, type Chosen, type ChosenFiles } from './Home.tsx';
 
 type Outcome =
   | { kind: 'cancelled' }
-  | { kind: 'failed'; error: string }
+  /** `load`: a file of ours could not be loaded, so the network is the problem (Stage 10 Part B, decision 186). */
+  | { kind: 'failed'; error: string; load?: true }
   | { kind: 'refused'; file: 'old' | 'new' | 'both'; message: string };
 const compare = vi.fn(async (..._args: unknown[]): Promise<Outcome> => ({ kind: 'cancelled' }));
 vi.mock('./comparer.ts', () => ({ formatSize, comparer: { compare: (...args: unknown[]) => compare(...args) } }));
@@ -303,5 +304,38 @@ describe('Home: the About page (Stage 7 Part F)', () => {
   it('the top bar\'s About link points at the section with the limits', () => {
     const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
     expect(container.querySelector('#about h2')?.textContent).toBe('Known limits');
+  });
+});
+
+describe('Home: a file of ours that could not be loaded (Stage 10 Part B, decision 186)', () => {
+  /** A text pair, compared with the outcome the worker gives. */
+  async function compareWith(outcome: Outcome) {
+    compare.mockImplementationOnce(async () => outcome);
+    const old = await readChosen(new File([new TextEncoder().encode('One.')], 'old.txt', { type: 'text/plain' }), 'old');
+    const newer = await readChosen(new File([new TextEncoder().encode('Two.')], 'new.txt', { type: 'text/plain' }), 'new');
+    if ('kind' in old || 'kind' in newer) throw new Error('the file was refused');
+    const files = { old, new: newer };
+    render(<Home files={files} setFiles={() => {}} onResult={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
+  }
+
+  it('says that a part could not be loaded, and not that the file could not be opened safely', async () => {
+    await compareWith({ kind: 'failed', error: 'Failed to fetch', load: true });
+    expect(screen.getByText(MESSAGES.partNotLoaded)).toBeTruthy();
+    expect(screen.queryByText(MESSAGES.unsafe)).toBeNull();
+    expect(MESSAGES.partNotLoaded).toBe("DiffDoc couldn't load a part it needs. Check your internet connection and try again. Your files were not sent anywhere.");
+  });
+
+  it('keeps the old message when the engine broke for another reason', async () => {
+    await compareWith({ kind: 'failed', error: 'something else' });
+    expect(screen.getByText(MESSAGES.unsafe)).toBeTruthy();
+    expect(screen.queryByText(MESSAGES.partNotLoaded)).toBeNull();
+  });
+
+  it('a damaged file still says the file is damaged', async () => {
+    await compareWith({ kind: 'refused', file: 'old', message: MESSAGES.damaged });
+    expect(screen.getByText(MESSAGES.damaged)).toBeTruthy();
+    expect(screen.queryByText(MESSAGES.partNotLoaded)).toBeNull();
   });
 });

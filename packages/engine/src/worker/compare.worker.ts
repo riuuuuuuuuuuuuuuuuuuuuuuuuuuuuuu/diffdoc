@@ -7,7 +7,12 @@ import { handleRequest, type PagePorts } from './handler.ts';
 import { browserEnvironment } from '../readers/pdf/pages.ts';
 import { inThreadPort, workerPort, type PageWorkerLike, type ReadScan } from '../readers/pdf/pagePool.ts';
 import { createBrowserOcrEngine } from '../readers/pdf/ocr.browser.ts';
+import { watchLoads } from './watchLoads.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
+
+// The files this worker loads are watched, so a file of ours that does not arrive is told from a
+// file of the user's that cannot be read (Stage 10 Part B, decision 186).
+watchLoads(self as unknown as { fetch: typeof fetch });
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<ToWorker>) => void) | null;
