@@ -346,6 +346,21 @@ Firefox, Safari and real phones are Stage 11).
 
 ## Stage 10. Make it private, safe and fast
 
+**Plan:** `docs/STAGE10_PLAN.md` (written 2026-11-17, branch `claude/s10-plan`; the owner's answers
+are its section 6). The list of everything waiting for this stage is `review-shots/s10-plan.md`.
+**Five parts:** B the privacy proof (the request check for every format and every export, and the
+offline proof: with the network off after the page has loaded, a comparison and an export of each
+format still work), C the safety suite (scored `unsafe-*` answer-key pairs, one per format, plus a
+hand-run stress suite for the release checklist), D the speed (the switch re-compare on a long
+document, an older re-compare that must stop, and the picture engine's misses), E the memory (the
+memory after a Cancel, the 50-megapixel pair, the cap on a drawn PDF page), F the wrong image
+labels at Low, the new lines in the site's Known limits section, the wording and the docs. **The
+optional server helper is not built in V1** (the owner's decision of 2026-11-17); its three cases
+(exact Word page layout, files above the limits, heavy OCR on a slow phone) are said in plain words
+in the Known limits section instead. The other engine accuracy misses (the G2 false areas, the G3
+missed edit, the moved-pictures sharpness case) stay as known limits and each is listed on the
+home page, so a user is told, not surprised.
+
 **Privacy.** Prove that files never leave the user's device:
 - nothing is uploaded
 - every tool DiffDoc needs loads from our own website

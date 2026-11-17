@@ -1,0 +1,462 @@
+# Stage 10 plan: make it private, safe and fast
+
+**State (2026-11-17: the plan is written; no part is built).** The plan was written on branch
+`claude/s10-plan` from master (`129e6a1`). The owner answered the design questions on 2026-11-17;
+the answers are section 6. The list of everything waiting for Stage 10 is `review-shots/s10-plan.md`.
+
+This plan follows `docs/ROADMAP.md` Stage 10 and the SPEC (PRV-1 to PRV-8, PERF-1 to PERF-5, the
+security policy of decisions 140 and 159, and decisions 167 to 185). Where it changes a SPEC line,
+the owner decided it (section 6); **no SPEC decision is written by this plan.** The two SPEC lines
+that have to be reworded are in section 8, with their exact wording, for the owner's approval before
+they are written. Stage 10 does not do Stage 11's work (Firefox, Safari, real phones, the screen
+reader pass, the mockup polish, the About and Privacy pages themselves), and it does not rebuild the
+answer key's existing pairs.
+
+---
+
+## 1. What already exists
+
+Checked in the code on 2026-11-17. None of it is rebuilt; Stage 10 proves it, hardens it and makes
+the named misses faster.
+
+| Stage 10 item | What exists | Where |
+| --- | --- | --- |
+| Nothing is uploaded | The comparison runs in a worker of our own origin; the page never sends a file; the exports are a Blob and a `download` link | `apps/web/src/export/save.ts`, decision 180 (f) |
+| The security policy | One text: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; ...`, as a meta tag and as an HTTP header; a test fails if they differ, and a browser check proves the worker is covered by the header | `apps/web/csp.ts`, `apps/web/public/_headers`, `scripts/csp-header.test.mjs`, `tools/browser-checks/csp-header.mjs`, decision 140 |
+| Every tool from our own site | pdf.js (its own worker module), the standard fonts, the wasm fallbacks, Tesseract.js with its core and the English model, the report's Noto Sans font: each served from our origin, with its licence beside it | `apps/web/vite.config.ts`, decisions 131, 159, 183 |
+| The visible message | "Processed on your device" under the Export Report button, on every result | `apps/web/src/Result.tsx`, decision 180 (g) |
+| The Known limits section | The home page's About section lists the known limits in plain words, one line each, from `MESSAGES.knownLimits` | `apps/web/src/Home.tsx:346-349`, decisions 163 and 164 |
+| The privacy page | A `#privacy` section in the header; the full page is Stage 11's | `apps/web/src/App.tsx:102`, ROADMAP Stage 11 |
+| The safety that exists | The zip limits (2,000 files, 200 MB, the 100-to-1 ratio after 20 MB), no DOCTYPE, XML depth 256, the 120 MP image ceiling, the SVG cleaner's allow-list, the password-protected messages, the damaged-file messages | decisions 25, 40, 48, 49, 66, 94, 151 |
+| The answer key's safety pairs | 14 `unsafe-*` pairs, 14 of them scored | `answer-key/pairs/`, `answer-key/scored.json` |
+| The re-compare | The worker keeps both files as it read them and compares them again with other options; only the latest answer is used; Cancel stops the waiting, not the work | `packages/engine/src/compare.ts` (`onRecompare`), `worker/client.ts`, decisions 170 and 172 |
+| The image engine's speed | The picture engine's own settings; the slider's floor at 0.05; the sharpness ceiling of 36,000,000 pixels | `compare/pictures/settings.ts`, decisions 112, 115, 124 |
+| The drawn PDF pages | The page worker draws a page at 72 dpi for its fingerprint and at 150 dpi for the picture compare and for the views; there is **no cap on the size of a drawn page** | `readers/pdf/`, decisions 131, 132, 142, 147, 148 |
+| The measure tool | A tool that times an export and reads the renderer's peak memory from `/proc` | `tools/browser-checks/export-measure.mjs` |
+| The memory check | The PDF page check reads the renderer's memory before, at the peak, and 3 s and 15 s after a Cancel, against a bound of `base + max(60, 0.2 x (peak - base))` (162 MB on the 300-page pair) | `tools/browser-checks/pdf-pages.mjs:222-224` |
+
+---
+
+## 2. Scope
+
+**In Stage 10:**
+- **The privacy proof** (decision 3): one browser check that fails if any request leaves our origin
+  during a comparison and all four exports, one pair of each format; an **offline proof** (the
+  network is turned off after the page has loaded, and a comparison and an export of each format
+  must still work); the "How to check this yourself" text, recorded now for Stage 11's Privacy page.
+- **The safety suite** (decision 4): scored `unsafe-*` answer-key pairs, one per format, built by a
+  script on demand where they are too big to keep; and a hand-run stress suite (random bytes,
+  fuzzing) for the release checklist of Stage 11.
+- **The speed** (decision 5): the switch re-compare on a long document (20 to 54 s), an older
+  re-compare that runs to its end, the picture engine's misses (the 50 MP decode and reduction, the
+  alignment, the 12 MP end-to-end time, `img-22`, the slider's floor, decision 124's area average
+  and sharpness matching).
+- **The memory** (decision 6): the memory after a Cancel of a comparison (187 MB against the
+  check's 162 MB bound), the colour scan pair's about 500 MiB, the 50 MP pair's about 1 GB (measured
+  again and recorded), the PDF renderer's about 1000 MiB at 300 pages, and the cap on the size of a
+  drawn PDF page (decision 11).
+- **The wrong image labels at Low** (decision 7): the plain-region rule of decision 117, fixed so a
+  small area's label is decided by the two sides' own structure, with scored pairs.
+- **The wording and the Known limits** (decisions 9, 10 and 12): the new lines in the site's Known
+  limits section (the three accuracy misses, the exact Word page layout, the helper's two other
+  cases, the file sizes) and the "How to check this yourself" text.
+
+**Not in Stage 10:** the optional server helper (decision 2: **not built in V1**); the other
+engine accuracy misses of G2, G3 and decision 124 (they stay as known limits, and each is now said
+plainly on the home page); Firefox, Safari and real phones (Stage 11); the About and Privacy pages
+themselves (Stage 11); the mockup polish, the screen reader pass and the deploy (Stage 11).
+
+---
+
+## 3. Risks
+
+- **A privacy proof that proves nothing.** A check that watches for requests can pass because the
+  check never loaded a format. Part B runs one pair of every format through a comparison and all
+  four exports, and then the same again with the network off, so "no request left" is a statement
+  about a run that happened, not about an idle page.
+- **A hostile file that hangs the page.** A file that never finishes is worse than a file that is
+  refused. Every hostile file has a time and a memory limit (decision 4), and the limits are checked
+  before the work, not after.
+- **Very large hostile files in the repository.** The 50 MB rule and the repository's size make this
+  a decision, not an oversight: a file over about 20 MB is built on demand by a script (as
+  `scripts/build-oversized-pdf.mjs` does) and never committed.
+- **The memory after a Cancel is not a leak but uncollected garbage.** The owner's rule (decision 6)
+  is that the check first forces a garbage collection, so a real holder is told apart from memory
+  the browser has not collected yet, and both numbers are written down.
+- **A faster engine that changes the answers.** Every part of this stage changes code that decides
+  what a change is (the picture engine, the plain-region rule). The answer key is the proof: 129
+  scored pairs at 0 missed changes and 0 false alarms, and **no existing `expected.json` changes**.
+  If one would change, the part stops and tells the owner which pair and why (decision 7).
+- **The cap on a drawn page hides a change.** A page drawn at 4,000 px instead of 34.9 MP may hide a
+  small picture change. Part E proves it with a scored pair (an A0-size page with a small picture
+  change) and stops if it cannot prove it (decision 11).
+- **The Known limits section growing into a wall of text.** The section is for a user to act on
+  (decision 164). Every new line is short, in plain words, and says what a user would notice.
+- **The plan's own targets moving.** The targets are the numbers the files already name (decision 5),
+  and the before and after figures are written down with the measurement, so a target that is not met
+  is visible.
+
+---
+
+## 4. Parts
+
+Rules for every part (as in Stages 8 and 9): each part is its own branch from the last accepted
+one, its own commits through the pre-commit hook, its own report in `review-shots/`. It runs
+`npm run check` and the browser checks for what it touched, runs the sync command, and stops. No
+part starts the next. **No existing `expected.json` changes** (decisions 4 and 7); new pairs are
+added and scored. A part that cannot meet its done-when stops and tells the owner rather than
+lowering a bound (decisions 6 and 11). **Model for each part:** chosen by the owner when the part
+starts.
+
+### Part B: the privacy proof
+
+**Goal:** the promise is proved, not just stated: nothing leaves the device, every tool comes from
+our own site, and no file content is tracked.
+
+- **The request check** (`tools/browser-checks/privacy.mjs`): for one pair of each format (TXT, MD,
+  Word, PDF, a scanned PDF, PNG, JPG, WEBP, SVG), a comparison and all four exports, with every
+  request watched: **the check fails if any request leaves our origin**, and it fails if a policy
+  violation is logged. It also checks the list of origins that were asked for, so the check proves
+  the tools came from our own site (pdf.js, the standard fonts, the wasm fallbacks, the OCR engine
+  and its model, the report's font).
+- **The offline proof:** the same run with **the network turned off** after the page has loaded
+  (Playwright's `context.setOffline(true)`): a comparison and an export of each format must still
+  work. A comparison that needs the network to finish has failed the promise.
+- **The check fails when it should.** The check itself is proved: a deliberate request to another
+  origin (made inside the test page) must make the check fail.
+- **The "How to check this yourself" text**, recorded now (decision 3) and kept as a MESSAGES entry
+  (`MESSAGES.howToCheckYourself`), not shown anywhere until Stage 11 builds the Privacy page:
+
+  > **How to check this yourself.** Open your browser's Network tab (the developer tools) and
+  > compare two files: no request carries your file. Or turn off your internet after this page has
+  > loaded and compare two files: it still works, because everything happens on your device.
+
+- **No new wording on the screen.** The "Processed on your device" line stays as it is.
+
+**Files touched:** new `tools/browser-checks/privacy.mjs`, `packages/engine/src/model/messages.ts`
+(the text), `apps/web/src/export/save.ts` and the workers only if the check finds a request that
+should not be made.
+
+**Done when:** the request check passes for every format and every export; the offline run compares
+and exports every format with the network off; the check fails when a request is made to another
+origin; the text is recorded and the screen says nothing new.
+
+### Part C: the safety suite
+
+**Goal:** a hostile file of every format ends in a clear message or a correct result, and never in a
+hang, a crash, a frozen page or a script running.
+
+- **The scored answer-key pairs** (decision 4), one per format, in the `unsafe-*` family:
+  - a **very large** file over the format's own limit (built on demand by a script, never
+    committed, as `scripts/build-oversized-pdf.mjs` does);
+  - a **malformed** file (truncated, wrong bytes, a broken container);
+  - a **zip bomb** (a Word file that unpacks to more than it declares);
+  - a **deeply nested** file (XML deeper than 256 levels, an SVG nested deeper than 256 levels, a
+    document with deep nesting);
+  - a **file with a script** (an SVG with a script, and the other formats' equivalents).
+  Every one of them is scored like the rest of the key, so the pre-commit hook checks it forever.
+- **The rules** (decision 4): (1) a very large hostile file is built on demand, never committed;
+  (2) every hostile file ends in a clear message or a correct result **within a set time and memory
+  limit**, never a hang, a crash, a frozen page or a script running; (3) **no existing
+  `expected.json` changes**.
+- **The stress suite**, run by hand before a release (Stage 11's release checklist): random bytes
+  and mutations of valid files of every format, in the browser and in Node, with the same rule (a
+  clear message or a correct result, within the limits). It is not part of `npm run check`.
+
+**Files touched:** `tools/answer-key/generate.py`, `answer-key/pairs/unsafe-*`,
+`answer-key/scored.json`, a new `scripts/build-hostile-files.mjs`, a new
+`tools/stress/` (the fuzzer and its report), `tools/browser-checks/safety.mjs`.
+
+**Done when:** every format has a scored hostile pair that ends in a message or a correct result
+inside the limits; the fuzzer runs over every format without a hang, a crash or a script running;
+the 129 existing pairs are still at 0 missed changes and 0 false alarms and no existing
+`expected.json` changed.
+
+### Part D: the speed
+
+**Goal:** the numbers the files already name (decision 5), with the before and after figures
+measured and written down.
+
+- **The switch re-compare on a long document** (20 to 54 s, decision 170 (b)): the hidden counts
+  cost one whole comparison per switch that is on. The work is to make the re-compare cost what the
+  first comparison costs, at most, instead of once per switch.
+- **An older re-compare runs to its end** (decision 170 (e)): a newer request or a Cancel must stop
+  the work, not only the waiting.
+- **The picture engine's misses** (the ROADMAP's Stage 10 speed items): the 50 MP PNG decode and
+  reduction (about 10 s in Node; a 50 MP pair against the 12 s of the Stage 5 plan), the alignment
+  (1 to 2.5 s for a 12 MP pair against 0.5 s), the 12 MP pair end to end (4.4 to 7.0 s against 3 s),
+  `img-22` (33.1 to 60.7 s against 12 s), the slider's floor (0.05; regrouping below it took 1.4 to
+  10.9 s) and decision 124's area average and sharpness matching (+0.24 to +2.5 s a pair).
+- **How it is measured:** the same kind of tool as `tools/browser-checks/export-measure.mjs` (the
+  renderer's summed VmRSS from `/proc`, the times on an idle machine), with the before and after
+  figures for each item, and the same pairs each time.
+- **The flaky test:** the "picture views" web test takes 23 to 29 s against its 60 s limit and timed
+  out once at 84 s. The limit is not raised to make it pass; the test is made quicker, or the limit
+  goes to the owner.
+
+**Files touched:** `packages/engine/src/compare/` (the re-compare and the picture engine),
+`packages/engine/src/compare/pictures/`, `apps/web/src/` (the slider's regrouping), a new
+`tools/browser-checks/speed-measure.mjs` (or the measure tool extended), the web test.
+
+**Done when:** the re-compare of a 300-page Word pair is under 10 s and an older re-compare stops
+when a newer one starts or Cancel is pressed; each picture item is at or under its target, or the
+owner has decided; the before and after figures are written down; all 129 pairs are still at 0 / 0.
+
+### Part E: the memory
+
+**Goal:** the memory a comparison leaves behind is found and let go, and the caps that are missing
+are set.
+
+- **The memory after a Cancel of a comparison** (187 MB against the check's 162 MB bound): the
+  owner's rules (decision 6) are: **(1) measure with the garbage collection forced** (Chromium
+  started with `--js-flags=--expose-gc`, `gc()` called before the reading) so a real holder is told
+  apart from memory the browser has not collected yet, and **both numbers are written down**;
+  **(2) if the holder is not found after a fair search, the part STOPS and tells the owner what was
+  tried, with the numbers** - the bound is never lowered to make the check pass. The colour scan
+  pair's about 500 MiB is looked at in the same pass, with the same rules.
+- **The PDF renderer at 300 pages** (about 1000 MiB in the real app): the first fix the ROADMAP
+  names is to stop the page keeping the PDF bytes it read when the files were chosen
+  (`readChosen`, `Chosen.input.bytes`), with no time cost.
+- **The 50 MP picture pair's about 1 GB** (decision 182 (g)): the owner's acceptance of 2026-11-16
+  stands - the line is crossed by the comparison and not by the export. The figure is measured again
+  and written down; a cheap holder is fixed if one is found, and nothing is promised that is not
+  measured.
+- **The cap on the size of a drawn PDF page** (decision 11): **at most 4,000 px on the longer
+  side**, the same rule the SVG drawing and the PNG export already use, and the page view says the
+  page was drawn smaller. The cap applies to **drawing for the views and for the picture
+  comparison only**; it does not touch the OCR's 300 dpi reading of a scanned page, which has its
+  own 50-page limit.
+- **The A0 pair**: a scored answer-key pair with an A0-size page and a small picture change, to
+  prove the change is still found at the cap. **If it is not found, the part stops and tells the
+  owner** (decision 11).
+
+**Files touched:** `packages/engine/src/readers/pdf/` (the page drawing and the cap),
+`packages/engine/src/worker/` (the page workers), `tools/browser-checks/pdf-pages.mjs` (the forced
+garbage collection), `tools/answer-key/generate.py` and `answer-key/pairs/` (the A0 pair), the
+measure tool.
+
+**Done when:** the memory after a Cancel is back inside the check's bound, with the forced
+collection's number and the unforced number both written down, or the part has stopped and told the
+owner what was tried; a drawn page is at most 4,000 px on its longer side and the A0 pair's change is
+still found; the 300-page pair's peak is measured and written down; the 129 pairs are still at
+0 / 0.
+
+### Part F: the labels at Low, the Known limits, the wording and the docs
+
+**Goal:** a small area's label is right at Low, the user is told plainly what is still not right,
+and the docs hold it all.
+
+- **The plain-region rule** (decision 7): the rule of SPEC 3.8 and decision 117 **keeps deciding the
+  label for a big region** (clear sky, a smooth slope, where the rule is right) and **stops
+  deciding it for a small area**: the two sides' own structure decides. The size that counts as
+  "small" is **written in the SPEC decision with the reason**, not guessed.
+- **The scored pairs** (decision 7): the three G2 pairs at Low with their truth (**Area changed**),
+  and the clear-sky case with its own truth (Area added or removed). The three G2 pairs are scratch
+  pairs today (`/home/kawai/scratch-realworld`); they are made in the answer key, and **their
+  sources must be cleared for the repository** (CC0, or our own photographs), as Part R's were.
+- **The answer key** (decision 7): every one of the 129 scored pairs stays at 0 missed changes and 0
+  false alarms, and **no existing `expected.json` changes**. If one would change, the part stops and
+  tells the owner which pair and why.
+- **The new Known limits lines** (decisions 10 and 12), each short and in plain words, on the home
+  page's Known limits section:
+  - the false areas on re-rendered text and on recompressed flat graphics;
+  - the small real edit that is missed at the default sensitivity;
+  - the many tiny areas on a moved picture of a different sharpness;
+  - the exact Word page layout (DiffDoc does not show where the lines and pages fall in a Word
+    file) - **written once**;
+  - files over the V1 limits are not compared;
+  - reading a scanned page on a phone is slow;
+  - **the file sizes, in the owner's words:** "Sizes use 1 KB = 1,000 bytes, as macOS, Android and
+    iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the
+    same file." (No number changes: KB is 1,000 bytes and MB is 1,000,000 bytes in the sizes on
+    screen, in the limits and in every message.)
+- **The docs:** the SPEC decisions of the parts, the ROADMAP's Stage 10 done, this plan's state
+  line, CLAUDE.md.
+- `npm run eval:slow` passes.
+
+**Files touched:** `packages/engine/src/compare/pictures/` (the plain-region rule),
+`packages/engine/src/model/messages.ts` (the Known limits lines),
+`tools/answer-key/generate.py` and `answer-key/pairs/` (the Low-label pairs),
+`apps/web/src/Home.tsx` (the Known limits list), `docs/SPEC.md`, `docs/ROADMAP.md`,
+`docs/STAGE10_PLAN.md`, `CLAUDE.md`.
+
+**Done when:** the three G2 pairs read Area changed at Low and the clear-sky pair keeps its label;
+the 129 pairs are still at 0 / 0 and no existing `expected.json` changed; the new Known limits lines
+are on the home page, short and in plain words, with no line written twice; the SPEC lines of
+section 8 are reworded as the owner approves them.
+
+---
+
+## 5. Test files
+
+No existing `expected.json` changes (decisions 4 and 7). New pairs are added and scored:
+
+| What | Where | Made in |
+| --- | --- | --- |
+| `unsafe-*` pairs, one per format: very large (built on demand), malformed, zip bomb, deep nesting, a script | `answer-key/pairs/unsafe-*`, scored in `answer-key/scored.json` | C |
+| The three G2 pairs at Low (Area changed), and the clear-sky pair | `answer-key/pairs/`, made by `tools/answer-key/generate.py`; their sources cleared for the repository | F |
+| The A0-size page with a small picture change | `answer-key/pairs/`, made by `tools/answer-key/generate.py` | E |
+| The stress suite (random bytes, mutations) | `tools/stress/`, run by hand | C |
+| The privacy request check and the offline proof | `tools/browser-checks/privacy.mjs` | B |
+| The speed measurements | `tools/browser-checks/speed-measure.mjs` (or the measure tool extended) | D |
+| The memory after a Cancel, with the forced collection | `tools/browser-checks/pdf-pages.mjs` | E |
+
+---
+
+## 6. Decisions (approved 2026-11-17)
+
+The owner answered the design questions on 2026-11-17; the answers are as written here.
+
+1. **What Stage 10 takes on.** The privacy and safety proof, and the speed and memory wins, **plus
+   one engine accuracy item: the wrong image labels at Low** (the plain-region rule, decision 117,
+   `review-shots/g2.md`). That one was moved to Stage 10 by name in Stage 8 (the owner's answer to
+   Stage 8's question 7), and a wrong label tells the user something false, so it is fixed here,
+   with answer-key pairs that score it. **The other accuracy misses (the G2 false areas, the G3
+   missed edit, the moved-pictures sharpness case) stay as known limits**, and each must be listed
+   plainly in the site's "Known limits" section on the home page, so a user is told, not surprised.
+2. **The optional server helper is not built in V1.** The roadmap records it as later. Its three
+   cases (exact Word page layout, files above the V1 limits, heavy OCR on a slow phone) get a clear
+   message instead of a broken result, said in the Known limits section (decision 10). Without the
+   helper, those cases are not quietly broken.
+3. **The privacy checks.** The automated check: it fails if any request leaves our origin during
+   every comparison and all four exports, for one pair of each format. **Plus an offline proof:**
+   after the page has loaded, the network is turned off and a comparison and an export of each
+   format must still work. **On the screen, no new wording:** the "Processed on your device" line
+   stays as it is. Instead, a short "How to check this yourself" text is written for the
+   About/Privacy page, which Stage 11 builds; **the text is recorded in this plan now** (it is in
+   Part B above).
+4. **The safety checks.** Both: the scored answer-key pairs (the `unsafe-*` family, one per format)
+   for the promise, checked by the hook forever, **and** a hand-run stress suite (random bytes,
+   fuzzing) run before each release (Stage 11's release checklist). The rules: (1) very large
+   hostile files are **built by a script on demand** (like `scripts/build-oversized-pdf.mjs`),
+   never committed to the repository; (2) every hostile file must end in a clear message or a
+   correct result **within a set time and memory limit**, never a hang, a crash, a frozen page or a
+   script running; (3) **no existing `expected.json` changes**.
+5. **The speed and memory targets, and how they are measured.** The targets stay the numbers the
+   files already name, and they are measured with an `export-measure.mjs` style tool (the renderer's
+   summed VmRSS from `/proc`, the times on an idle machine), with the before and after figures
+   written down. **The phone target is not measured here: real phones are Stage 11.** A short phone
+   test is written in the plan for the owner to do by hand in Stage 11 on his own Android phone: a
+   12 MP photo pair, and a switch re-compare on a long document, timed with a stopwatch, with the
+   result written in the report and the target numbers to compare against (section 8).
+6. **The memory after a Cancel** (187 MB against the check's 162 MB bound): **find and fix what
+   holds the memory; the 162 MB bound stays.** Two rules: (1) **first measure with the garbage
+   collection forced** (Chromium started with `--js-flags=--expose-gc`, `gc()` called before the
+   reading), to tell a real holder apart from memory the browser simply has not collected yet, and
+   **paste both numbers**; (2) **if the holder is not found after a fair search, STOP and tell the
+   owner what was tried, with the numbers** - never lower the bound to make the check pass. The
+   colour scan pair's about 500 MiB is looked at in the same pass, with the same rules.
+7. **The wrong image labels at Low.** The plain-region rule **keeps deciding the label for a big
+   region** (clear sky, a smooth slope) and **stops deciding it for a small area**: the two sides'
+   own structure decides, so an area whose box is right is Area changed. The rules: (1) the size
+   that counts as "small" is **written in the SPEC decision with the reason**, not guessed; (2) the
+   three G2 pairs are scored at Low with their truth (Area changed), and the clear-sky case keeps
+   its label, all as scored answer-key pairs; (3) **every one of the 129 scored pairs stays at 0
+   missed / 0 false alarms and no existing `expected.json` changes** - if one would change, STOP and
+   tell the owner which and why.
+8. **The split into parts.** Five parts: **B** the privacy proof, **C** the safety suite, **D** the
+   speed, **E** the memory, **F** the labels at Low, the Known limits lines, the wording and the
+   docs.
+9. **The file sizes.** Keep **1,000 everywhere**: KB = 1,000 bytes and MB = 1,000,000 bytes, in the
+   sizes on screen, in the limits and in every message. **No number changes.** One plain line goes
+   into the site's Known limits section, in the owner's words: "Sizes use 1 KB = 1,000 bytes, as
+   macOS, Android and iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller
+   number for the same file." (The owner's correction: macOS Finder has used 1,000 since 2009; mixing
+   KB = 1,024 with MB = 1,000,000 would match neither system and would make sizes jump oddly around
+   1 MB.)
+10. **The Known limits lines on the home page.** The three accuracy misses the owner named (the
+    false areas on re-rendered text and on recompressed flat graphics, the small real edit missed at
+    the default sensitivity, the many tiny areas on a moved picture of a different sharpness),
+    **plus the exact Word page layout**. The notes for us (Firefox, Safari, real scans) stay
+    internal.
+11. **The cap on a drawn PDF page.** **At most 4,000 px on the longer side**, the same rule the SVG
+    drawing and the PNG export already use, and **the page view says the page was drawn smaller**.
+    Two rules: (1) the picture comparison of PDF pages runs on the drawn page, so a smaller drawing
+    could hide a tiny change: **add one scored answer-key pair with an A0-size page and a small
+    picture change, and prove it is still found at the cap; if it is not, STOP and tell the owner**;
+    (2) **the cap applies to drawing for the views and the picture comparison only**; it does not
+    change the OCR's 300 dpi reading of a scanned page (that has its own 50-page limit), and the
+    SPEC decision says so.
+12. **The helper's cases.** The three cases (exact Word page layout, files over the V1 limits, heavy
+    OCR on a slow phone) are in the **Known limits section**; the over-the-limit and reading-time
+    messages stay as they are. **No duplicate lines:** the Word layout line is the same one from
+    decision 10, written once. Each line is short and in plain words.
+
+---
+
+## 7. Known limits expected
+
+- The plain-region rule still decides a big region's label by its ring's colour (decision 117), so an
+  edit over a smooth region can still read as Area added or Area removed; the rule's own case is
+  scored, so a change to it is caught.
+- A picture of different sizes that was moved is still sampled bilinearly, not area-averaged and not
+  sharpness-matched (decision 124 limit d): a sharp 4x upscale of a soft portrait, also turned 2
+  degrees, still gives many tiny areas. It is said on the home page.
+- The false areas of G2 stay (re-rendered text and UI, recompression on flat graphics, residual
+  areas after a correct move), and a recolour to a colour of the same brightness is still missed at
+  the default sensitivity. They are said on the home page.
+- The small real edit that is missed at the default sensitivity stays missed (G3). It is said on the
+  home page.
+- The 50-megapixel picture pair still holds about 1 GB in the browser (the owner's acceptance of
+  2026-11-16): the comparison holds both decoded pictures for the slider.
+- A PDF's pages are drawn at 150 dpi for the picture comparison, so a change smaller than that
+  resolution is not found on a page.
+- The cap of 4,000 px on a drawn page is a cap: a page bigger than that is drawn smaller, and the
+  page view says so.
+- The privacy proof covers the formats and the exports the check runs; a format or an export that is
+  not in the check is not proved by it.
+- The stress suite is run by hand before a release; it is not part of `npm run check`.
+- The phone figures are not measured here (Stage 11).
+- Firefox, Safari and real phones are Stage 11, as every stage before.
+
+---
+
+## 8. The SPEC lines to be reworded, and the phone test
+
+### 8.1 The two SPEC lines to be reworded (for the owner's approval; not written yet)
+
+**(a) SPEC section 7, the last paragraph.** Today:
+
+> **MB means 1,000,000 bytes** everywhere in DiffDoc, in the limits and in every message. The 50 MB
+> limit is 50,000,000 bytes.
+
+Proposed:
+
+> **MB means 1,000,000 bytes and KB means 1,000 bytes** everywhere in DiffDoc, in the limits and in
+> every message. The 50 MB limit is 50,000,000 bytes. Windows counts 1 KB as 1,024 bytes, so a
+> file's size there reads slightly smaller than it does here; the site's Known limits section says
+> so in one line.
+
+Why: the decision of 9 keeps 1,000 everywhere (no number changes), and the Known limits line says
+so to the user. The SPEC should say that KB is 1,000 too, so the rule is in one place.
+
+**(b) SPEC decision 163, the last sentence.** Today:
+
+> The known limits are **14 lines**; the numbers in them come from `LIMITS` (locked decision 5).
+> They are information, never a change, never counted and never on a result screen.
+
+Proposed:
+
+> The known limits are a list of plain lines (Stage 10 adds more); the numbers in them come from
+> `LIMITS` (locked decision 5). They are information, never a change, never counted and never on a
+> result screen.
+
+Why: decision 10 adds lines, so the number of lines would be false.
+
+No other SPEC line is reworded by this plan, and **no SPEC decision is written by this plan**: each
+part writes its own decision when it is built, as Stages 8 and 9 did.
+
+### 8.2 The phone test (for the owner, by hand, in Stage 11)
+
+On the owner's own Android phone, with a stopwatch, and the result written in the report:
+
+| What | How | The target to compare against |
+| --- | --- | --- |
+| A 12 MP photo pair | Drop both files in, time from the drop to the result | 3 s on the development machine (the ROADMAP's Stage 10 target for a 12 MP pair) |
+| A switch re-compare on a long document | Compare a 300-page Word file, then turn one Ignore switch on and time from the click to the new result | under 10 s on the development machine (Part D's target) |
+| The same pair again | A second run of each, so the first run's warm-up is not read as the time | The faster of the two runs, with both written down |
+
+The phone's browser and version are written down with the figures. The phone figures are never
+promised on the site before they are measured.
+
+---
