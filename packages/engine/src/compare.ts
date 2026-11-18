@@ -14,8 +14,10 @@ import { checkedSize } from './readers/raster/size.ts';
 import { swapsSides } from './readers/raster/orientation.ts';
 import type { OpenedPicture } from './readers/raster/picture.ts';
 import { ReadRefusal } from './readers/refusal.ts';
-import type { DocumentModel } from './model/document.ts';
-import { compareText, isTextBlock, textOf } from './compare/text.ts';
+import type { DocumentModel, Table } from './model/document.ts';
+import { compareText, isTextBlock, textOf, type TextBlock } from './compare/text.ts';
+import { comparedText } from './compare/headers.ts';
+import { cellText, tableText } from './compare/tables.ts';
 import { pageCards, pageRows, pairPages, type PagePairing, type PageReadings, type PdfPageMap } from './compare/pages.ts';
 import { openPageReader, readPdfPages, type PageEnvironment, type PageFingerprint, type PageReader } from './readers/pdf/pages.ts';
 import type { OcrEngine } from './readers/pdf/ocr.ts';
@@ -30,7 +32,7 @@ import { svgCanvasSize, svgDrawingSize, svgDrawingText, svgMapping } from './com
 import { compareImagePixels, regroupImagePixels } from './compare/image.ts';
 import { groupRepeatedSwaps } from './compare/repeated.ts';
 import type { PictureComparison } from './compare/pictures/compare.ts';
-import type { CompareOptions } from './compare/options.ts';
+import { lettersOf, normalizeText, type CompareOptions } from './compare/options.ts';
 import { MESSAGES, type NoticeMessage } from './model/messages.ts';
 import type { ComparisonOutcome, ComparisonResult, Refusal } from './model/result.ts';
 import { RASTER_FORMATS, type Box, type FileDetails, type FileFormat, type RasterFormat } from './model/file.ts';
@@ -112,7 +114,15 @@ export interface RecompareHooks {
 }
 
 /** The same two files compared again with other options, from what the first comparison read (decision 170). */
-export type Recompare = (options: CompareOptions, hooks?: RecompareHooks) => Promise<ComparisonOutcome>;
+export type Recompare = ((options: CompareOptions, hooks?: RecompareHooks) => Promise<ComparisonOutcome>) & {
+  /**
+   * Whether these options see the two documents the same way as `reference` does: every key the
+   * comparison lines up is the same under both. Then a comparison with these options gives the same
+   * cards, the switch between them hides nothing, and no second comparison is needed
+   * (Stage 10 Part D, decision 190).
+   */
+  readonly sameAs?: (options: CompareOptions, reference: CompareOptions, name: Switch) => boolean;
+};
 
 /** The switches (NAV-7, Stage 8 plan decision 5), in the order the hidden counts list them. */
 export const SWITCHES = ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'] as const;
@@ -127,9 +137,18 @@ export type Switch = (typeof SWITCHES)[number];
 export type HiddenCounts = Partial<Record<Switch, number>>;
 
 /**
+ * Lets the other messages in: the worker's queue is read between the tasks, so a stop for the
+ * comparison again (decision 170 (e)) is seen before the next comparison starts.
+ */
+const breathe = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+/**
  * The hidden counts of `options` (decision 170): one more comparison from the kept files for each switch that
  * is on. `shown` is the number of change cards of the comparison with `options` itself. `onProgress` goes from
  * 0 to 1 over the extra comparisons.
+ *
+ * A text switch whose two option sets see the documents the same way hides nothing (Stage 10 Part D): the
+ * comparison with that switch off would give the same cards, so no second comparison is made for it.
  */
 export async function hiddenCounts(
   recompare: Recompare, options: CompareOptions, shown: number, hooks: Pick<RecompareHooks, 'signal' | 'onProgress'> = {},
@@ -139,6 +158,17 @@ export async function hiddenCounts(
   for (const [i, name] of on.entries()) {
     const without: Record<string, unknown> = { ...options };
     delete without[name];
+    // Stage 10 Part D: the same keys under both option sets mean the same comparison, so the switch
+    // hides nothing and the second comparison is not needed. The formatting switch is left out: it
+    // changes the cards themselves (the Formatting changed cards), not the keys.
+    if (name !== 'ignoreFormatting' && recompare.sameAs?.(without as CompareOptions, options, name)) {
+      out[name] = 0;
+      continue;
+    }
+    // The work of the other messages is let in between the comparisons (decision 170 (e)): a stop
+    // for this comparison again is seen before the next one starts.
+    await breathe();
+    hooks.signal?.throwIfAborted();
     const off = await recompare(without as CompareOptions, {
       ...(hooks.signal ? { signal: hooks.signal } : {}),
       onProgress: (f) => hooks.onProgress?.((i + f) / on.length),
@@ -213,6 +243,94 @@ function memoFor<T>(memos: Map<string, Map<string, T>>, options: CompareOptions)
   let memo = memos.get(key);
   if (!memo) memos.set(key, (memo = new Map()));
   return memo;
+}
+
+/**
+ * Whether two option sets see the same two documents the same way (Stage 10 Part D): the comparison
+ * with one is the comparison with the other, so the switch between them hides nothing and no second
+ * comparison is needed.
+ *
+ * What the comparison lines up must be the same under both: the story's blocks (by their text), the
+ * tables' cells, the headers and the footers, and a PDF pair's pages. For the spacing switch the keys
+ * themselves are not compared, but the relation between them is: a table's row separators become
+ * spaces, so the keys of a table differ even when the blocks are lined up the same way, and the
+ * alignment uses the relation.
+ */
+function sameUnder(read: ReadDocuments, a: CompareOptions, b: CompareOptions, name: Switch): boolean {
+  const oldBlocks = linedUpBlocks(read.oldDoc);
+  const newBlocks = linedUpBlocks(read.newDoc);
+  const keyOf = (block: TextBlock | Table, options: CompareOptions): string => block.kind === 'table'
+    ? normalizeText(tableText(block), options)
+    : normalizeText(comparedText(block.inlines), options);
+  const letterOf = (block: TextBlock | Table, options: CompareOptions): string => block.kind === 'table'
+    ? lettersOf(tableText(block), options)
+    : lettersOf(comparedText(block.inlines), options);
+  const scanned = readFromScan(read.oldDoc) || readFromScan(read.newDoc);
+  if (name === 'ignoreSpacing') {
+    // The same blocks are lined up the same way under both.
+    if (!sameRelation(oldBlocks.map((x) => keyOf(x, a)), newBlocks.map((x) => keyOf(x, a)),
+      oldBlocks.map((x) => keyOf(x, b)), newBlocks.map((x) => keyOf(x, b)))) return false;
+    // The letters rule (decision 17): a pair read from a scan is lined up by the letters.
+    if (scanned && !sameRelation(oldBlocks.map((x) => letterOf(x, a)), newBlocks.map((x) => letterOf(x, a)),
+      oldBlocks.map((x) => letterOf(x, b)), newBlocks.map((x) => letterOf(x, b)))) return false;
+  } else {
+    // The other switches: the keys themselves, which also carry the word counts the comparer uses.
+    for (const block of [...oldBlocks, ...newBlocks]) {
+      if (keyOf(block, a) !== keyOf(block, b)) return false;
+      if (scanned && letterOf(block, a) !== letterOf(block, b)) return false;
+    }
+  }
+  for (const doc of [read.oldDoc, read.newDoc]) {
+    // The tables' cells: the text of the cells, which the table comparer lines up.
+    for (const block of doc.story) {
+      if (block.kind !== 'table') continue;
+      for (const row of block.rows) for (const cell of row.cells) {
+        if (normalizeText(cellText(cell), a) !== normalizeText(cellText(cell), b)) return false;
+      }
+    }
+    // The headers and the footers.
+    for (const head of [...doc.headers, ...doc.footers]) {
+      if (normalizeText(comparedText(head.inlines), a) !== normalizeText(comparedText(head.inlines), b)) return false;
+    }
+  }
+  // A PDF pair's pages: the text of the pages, which the pages are paired by.
+  if (read.pages) {
+    const readings = { old: pageReadings(read.oldDoc), new: pageReadings(read.newDoc) };
+    for (const [side, pages] of [['old', read.pages.old], ['new', read.pages.new]] as const) {
+      for (const page of pages) {
+        const read_ = readings[side].get(page.number);
+        const text = read_?.scanned ? read_.text : page.text;
+        if (normalizeText(text, a).trim() !== normalizeText(text, b).trim()) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** The blocks the text comparer lines up: the text blocks and the tables, in the order of the story. */
+function linedUpBlocks(doc: DocumentModel): (TextBlock | Table)[] {
+  return doc.story.filter((block): block is TextBlock | Table => isTextBlock(block) || block.kind === 'table');
+}
+
+/**
+ * Whether two sets of keys line up the same way: every block on the old side has the same blocks
+ * with an equal key on the new side under both.
+ */
+function sameRelation(aOld: readonly string[], aNew: readonly string[], bOld: readonly string[], bNew: readonly string[]): boolean {
+  const index = (keys: readonly string[]): Map<string, number[]> => {
+    const map = new Map<string, number[]>();
+    keys.forEach((key, at) => { const list = map.get(key); if (list) list.push(at); else map.set(key, [at]); });
+    return map;
+  };
+  const aIndex = index(aNew);
+  const bIndex = index(bNew);
+  for (const [at, oldKey] of aOld.entries()) {
+    const x = aIndex.get(oldKey);
+    const y = bIndex.get(bOld[at]!);
+    if ((x?.length ?? 0) !== (y?.length ?? 0)) return false;
+    for (const [k, value] of (x ?? []).entries()) if (value !== y![k]) return false;
+  }
+  return true;
 }
 
 /**
@@ -361,10 +479,15 @@ async function run(
   // Decision 170: the files as read are kept for comparing them again with other options, nothing read again.
   if (outcome.kind === 'result' && hooks.onRecompare) {
     const env = hooks.pageEnvironment;
-    hooks.onRecompare((again, more = {}) => compareDocuments(
-      read, again, { ...more, ...(env ? { pageEnvironment: env } : {}) },
-      (f) => { more.signal?.throwIfAborted(); more.onProgress?.(f); },
-    ));
+    const recompare = Object.assign(
+      (again: CompareOptions, more: RecompareHooks = {}) => compareDocuments(
+        read, again, { ...more, ...(env ? { pageEnvironment: env } : {}) },
+        (f) => { more.signal?.throwIfAborted(); more.onProgress?.(f); },
+      ),
+      // Stage 10 Part D: two option sets that see the documents the same way give the same comparison.
+      { sameAs: (options: CompareOptions, reference: CompareOptions, name: Switch) => sameUnder(read, options, reference, name) },
+    );
+    hooks.onRecompare(recompare);
   }
   return outcome;
 }

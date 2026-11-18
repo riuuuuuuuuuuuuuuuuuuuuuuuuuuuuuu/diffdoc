@@ -62,6 +62,12 @@ export type ToWorker =
    */
   | { readonly type: 'recompare'; readonly id: number; readonly options: CompareOptions }
   /**
+   * Stop the comparison again that is running (SPEC decision 170 (e), Stage 10 Part D): the worker
+   * stops the work, not only the page's waiting for the answer. The files it kept stay, so the
+   * switches still work.
+   */
+  | { readonly type: 'stop'; readonly id: number }
+  /**
    * The page fingerprints of a PDF pair (Stage 6 Part C1, decisions 142 to 145). Answered with `pages-progress`
    * messages, then `pages` or `failed`. `assetBase` is the site's folder of pdf.js files ("https://…/pdfjs/").
    * The files are Blobs (the Files the user chose): this worker passes them on and holds no bytes; each page

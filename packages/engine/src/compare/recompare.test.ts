@@ -157,3 +157,49 @@ test('a hidden count is never below 0 (decision 170 (b))', async () => {
   const hidden = await hiddenCounts(recompare, { ignoreSpacing: true, ignoreCapitals: true }, 5);
   assert.deepStrictEqual(hidden, { ignoreSpacing: 2, ignoreCapitals: 0 }, '2 - 5 is reported as 0');
 });
+
+/**
+ * The hidden counts of every switch, and of all of them at once, on every pair that uses a switch:
+ * the same numbers as the definition gives (a fresh comparison with that one switch off, less the
+ * cards shown, never below 0), and the same cards (Stage 10 Part D: the re-compare may skip a
+ * comparison that cannot differ, but what it answers is the same).
+ */
+const SWITCH_PAIRS = [
+  'text-09-punctuation-only',
+  'text-10-spacing-and-real-edit',
+  'text-12-capitals-and-real-edit',
+  'text-13-punctuation-between-digits',
+  'md-04-formatting-only',
+  'docx-21-formatting-only',
+];
+
+const COMBINATIONS: CompareOptions[] = [
+  { ignoreSpacing: true },
+  { ignoreCapitals: true },
+  { ignorePunctuation: true },
+  { ignoreFormatting: true },
+  { ignoreSpacing: true, ignoreCapitals: true },
+  { ignoreSpacing: true, ignorePunctuation: true },
+  { ignoreCapitals: true, ignorePunctuation: true },
+  { ignoreSpacing: true, ignoreCapitals: true, ignorePunctuation: true },
+  { ignoreSpacing: true, ignoreCapitals: true, ignorePunctuation: true, ignoreFormatting: true },
+];
+
+for (const id of SWITCH_PAIRS) {
+  test(`${id}: the hidden counts and the cards of every combination of switches are what the definition gives`, async () => {
+    const p = pair(id);
+    for (const options of COMBINATIONS) {
+      const { recompare } = await first(p, {});
+      const again = await recompare(options);
+      assert.ok(again.kind === 'result', `${id}: a result`);
+      const shown = again.changes.length;
+      const hidden = await hiddenCounts(recompare, options, shown);
+      assert.deepStrictEqual(hidden, await definition(p, options), `${id} ${JSON.stringify(options)}: the hidden counts`);
+      for (const n of Object.values(hidden)) assert.ok(n >= 0, `${id}: a hidden count is never below 0`);
+      // The cards are the same as a fresh comparison with the same options.
+      const fresh = await compareFiles(copy(p.old), copy(p.new), options);
+      assert.ok(fresh.kind === 'result');
+      assert.deepStrictEqual(again.changes, fresh.changes, `${id} ${JSON.stringify(options)}: the cards`);
+    }
+  });
+}

@@ -96,6 +96,13 @@ function viewOf(docs: readonly [DocumentModel, DocumentModel] | undefined, outco
 }
 
 /**
+ * The comparison again running in the worker (Stage 8 Part C3, decision 170), so that a newer one or
+ * a Cancel stops the work and not only the waiting (decision 170 (e), Stage 10 Part D). The worker
+ * itself is not ended: the files it kept stay, and the switches still work.
+ */
+let runningRecompare: { readonly id: number; readonly controller: AbortController } | undefined;
+
+/**
  * A `recompare` request (decision 170): the kept files compared again with the options asked for, then once more
  * for each switch that is on, for the hidden counts. Progress goes from 0 to 1 over all of them.
  */
@@ -112,22 +119,40 @@ async function handleRecompare(request: Extract<ToWorker, { type: 'recompare' }>
       lastSent = now;
       post({ type: 'progress', id, fraction });
     };
+    // A newer comparison again replaces the older one: the older work stops (decision 170 (e)).
+    runningRecompare?.controller.abort();
+    const controller = new AbortController();
+    runningRecompare = { id, controller };
     let docs: [DocumentModel, DocumentModel] | undefined;
     let pageMap: PdfPageMap | undefined;
     const outcome = await recompare(options, {
+      signal: controller.signal,
       onProgress: (f) => onProgress(f / runs),
       onDocuments: (oldDoc, newDoc) => { docs = [oldDoc, newDoc]; },
       onPdfPages: (map) => { pageMap = map; },
     });
     const hidden = outcome.kind === 'result'
-      ? await hiddenCounts(recompare, options, outcome.changes.length, { onProgress: (f) => onProgress((1 + f * (runs - 1)) / runs) })
+      ? await hiddenCounts(recompare, options, outcome.changes.length, {
+        signal: controller.signal,
+        onProgress: (f) => onProgress((1 + f * (runs - 1)) / runs),
+      })
       : {};
+    if (runningRecompare?.id === id) runningRecompare = undefined;
     onProgress(1);
     const view = viewOf(docs, outcome, options);
     post({ type: 'recompared', id, outcome, hidden, ...(view ? { view } : {}), ...(pageMap ? { pdfPages: pageMap } : {}) });
   } catch (error) {
+    if (runningRecompare?.id === id) runningRecompare = undefined;
     post(failed(id, error));
   }
+}
+
+/**
+ * Stop the comparison again that is running (decision 170 (e), Stage 10 Part D). The worker keeps
+ * the files it kept, so the switches still work.
+ */
+function handleStop(request: Extract<ToWorker, { type: 'stop' }>): void {
+  if (runningRecompare?.id === request.id) runningRecompare.controller.abort();
 }
 
 /**
@@ -262,6 +287,11 @@ export async function handleRequest(
   }
   if (request.type === 'recompare') {
     await handleRecompare(request, post);
+    return;
+  }
+  if (request.type === 'stop') {
+    // The comparison again that is running stops (decision 170 (e)): the work, not only the waiting.
+    handleStop(request);
     return;
   }
   if (request.type === 'regroup') {

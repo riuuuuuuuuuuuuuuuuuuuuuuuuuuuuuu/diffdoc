@@ -331,11 +331,14 @@ export class ComparisonWorker {
    * and its promise resolves with { kind: 'cancelled' }; it had kept nothing yet, and the files of the comparison
    * before it were already let go when it started (PRV-6). A comparison again from the kept files is only no longer
    * waited for: it resolves `dropped`, its answer is never used, the kept files stay and the result shown stays, so
-   * the switches still work.
+   * the switches still work. Its work in the worker stops too (decision 170 (e), Stage 10 Part D): the worker is
+   * not ended, so the files it kept stay.
    */
   cancel(): void {
+    const again = this.recomparing;
     this.dropRecomparing();
     this.stopRunning();
+    if (again) this.worker?.postMessage({ type: 'stop', id: again.id }, []);
   }
 
   /** Stop the running comparison, if any. Its promise resolves with { kind: 'cancelled' }. */

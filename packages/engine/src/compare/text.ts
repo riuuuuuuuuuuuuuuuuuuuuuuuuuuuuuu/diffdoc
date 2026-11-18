@@ -33,7 +33,7 @@
 // and Table added.
 
 import type { BlockStyle, ChangeCard, FormattingProperty, GroupId, Marker, WordPart } from '../model/change.ts';
-import type { Block, DocumentModel, Heading, ListItem, Paragraph, RunFormat, Table } from '../model/document.ts';
+import type { Block, DocumentModel, Heading, ListItem, Paragraph, RunFormat, Table, TextRun } from '../model/document.ts';
 import type { LocationOfKind } from '../model/location.ts';
 import type { Box } from '../model/file.ts';
 import { READING_CUTOFFS } from '../model/limits.ts';
@@ -592,6 +592,34 @@ function charFormats(block: TextBlock): (RunFormat | undefined)[] {
 }
 
 /**
+ * Whether two blocks carry the same formatting: the same runs, with the same words and the same
+ * format. Then no word of one is formatted differently from the other, and there is no Formatting
+ * changed card to write (Stage 10 Part D: this is the check that keeps the formatting out of the
+ * way of every comparison of a long document).
+ */
+function sameFormatting(from: Para, to: Para): boolean {
+  const a = text(from).inlines;
+  const b = text(to).inlines;
+  if (a.length !== b.length) return false;
+  for (const [k, x] of a.entries()) {
+    const y = b[k]!;
+    if (x.kind !== y.kind) return false;
+    if (x.kind === 'text') {
+      if (y.kind !== 'text' || x.text !== y.text) return false;
+    } else if (y.kind === 'text' || x.shown !== y.shown) return false;
+    // A page field carries no format of its own: the characters it shows are formatted like the
+    // text around them (the formats below walk the characters of the text only).
+    if (x.kind !== 'text') continue;
+    const f = x.format;
+    const g = (y as TextRun).format;
+    if (!f || !g) { if (f !== g) return false; continue; }
+    if (f.bold !== g.bold || f.italic !== g.italic || f.underline !== g.underline) return false;
+    if (f.font !== g.font || f.size !== g.size || f.colour !== g.colour) return false;
+  }
+  return true;
+}
+
+/**
  * The 3.2 cards for one old block and the new block it lined up with:
  * - Style changed, once, when the kind of block differs (a heading became a
  *   paragraph, a level 2 heading became level 3).
@@ -624,6 +652,10 @@ function styleAndFormatting(from: Para, to: Para, options: CompareOptions): Chan
     });
   }
   if (options.ignoreFormatting) return cards;
+  // The same runs with the same words and the same format: no word is formatted differently, so
+  // there is no Formatting changed card (the check is the same one the loop below makes, without
+  // the word diff and the character-by-character walk).
+  if (sameFormatting(from, to)) return cards;
   const oldFormats = charFormats(text(from));
   const newFormats = charFormats(text(to));
   // Characters of the new text whose format differs from the old, per property: the old and new value.

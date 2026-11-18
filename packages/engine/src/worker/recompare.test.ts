@@ -171,7 +171,9 @@ test('Cancel of a re-compare stops waiting for it and keeps the files: the switc
   assert.ok(again.kind === 'recompared' && again.outcome.kind === 'result');
   assert.equal(again.outcome.changes.length, 1);
   assert.deepStrictEqual(again.hidden, { ignoreSpacing: 9 });
-  assert.deepEqual(log, ['compare', 'recompare', 'recompare']);
+  // The Cancel told the worker to stop the work it was doing (decision 170 (e), Stage 10 Part D), and
+  // the worker was not ended, so the files it kept stay.
+  assert.deepEqual(log, ['compare', 'recompare', 'stop', 'recompare']);
   releaseKept();
 });
 
@@ -205,4 +207,67 @@ test('the kept files are released on New Comparison (the result closes)', async 
   assert.equal(log.at(-1), 'terminate', 'the worker that held the files is ended');
   assert.equal(holdsFiles(), false);
   assert.deepEqual(await client.recompare(ON), { kind: 'dropped' }, 'released');
+});
+
+/**
+ * A pair big enough for its comparison again to take long enough to be stopped in the middle: 3,000
+ * paragraphs, every tenth one with a spacing change. The first comparison finds 300 changes; with
+ * Ignore spacing on, one.
+ */
+function slowPair(): [InputFile, InputFile] {
+  const lines: string[] = [];
+  for (let k = 0; k < 3000; k++) lines.push(`Line ${k} of the document says something about the weather and the time.`);
+  const oldText = lines.join('\n\n') + '\n';
+  const newText = lines.map((line, k) => (k === 1500 ? ` ${line.replace('weather', 'climate')}` : (k % 10 === 0 ? ` ${line}` : line))).join('\n\n') + '\n';
+  return [
+    { name: 'old.txt', bytes: new TextEncoder().encode(oldText) },
+    { name: 'new.txt', bytes: new TextEncoder().encode(newText) },
+  ];
+}
+
+test('a Cancel stops the work of the comparison again, not only the waiting (decision 170 (e), Stage 10 Part D)', async () => {
+  releaseKept();
+  const replies: FromWorker[] = [];
+  const [old, neu] = slowPair();
+  await handleRequest({ type: 'compare', id: 1, options: {}, old: sent(old), new: sent(neu) }, (m) => replies.push(m), compareFiles);
+  assert.ok(holdsFiles(), 'the files are kept');
+  // The comparison again with three switches: four comparisons (the one asked for and one for each
+  // switch's hidden count). A stop in the middle of it ends the work: the answer is a failure, and
+  // the worker still holds the files, so the switches still work.
+  const running = handleRequest(
+    { type: 'recompare', id: 2, options: { ignoreSpacing: true, ignoreCapitals: true, ignorePunctuation: true } },
+    (m) => replies.push(m), compareFiles,
+  );
+  await new Promise((resolve) => { setTimeout(resolve, 60); });
+  await handleRequest({ type: 'stop', id: 2 }, (m) => replies.push(m), compareFiles);
+  await running;
+  const answer = replies.filter((m) => 'id' in m && m.id === 2).at(-1);
+  assert.ok(answer?.type === 'failed', `the comparison again was stopped, not answered: ${JSON.stringify(answer?.type)}`);
+  assert.ok(holdsFiles(), 'the files the worker kept stay: the switches still work');
+  // A comparison again after the stop still works.
+  const after: FromWorker[] = [];
+  await handleRequest({ type: 'recompare', id: 3, options: ON }, (m) => after.push(m), compareFiles);
+  const again = after.at(-1);
+  assert.ok(again?.type === 'recompared' && again.outcome.kind === 'result', 'the switches work again');
+  releaseKept();
+});
+
+test('a newer comparison again stops the older work (decision 170 (e), Stage 10 Part D)', async () => {
+  releaseKept();
+  const replies: FromWorker[] = [];
+  const [old, neu] = slowPair();
+  await handleRequest({ type: 'compare', id: 1, options: {}, old: sent(old), new: sent(neu) }, (m) => replies.push(m), compareFiles);
+  const older = handleRequest(
+    { type: 'recompare', id: 2, options: { ignoreSpacing: true, ignoreCapitals: true, ignorePunctuation: true } },
+    (m) => replies.push(m), compareFiles,
+  );
+  await new Promise((resolve) => { setTimeout(resolve, 60); });
+  // The newer request replaces the older one: the older work stops (the newer one is answered).
+  const newer = handleRequest({ type: 'recompare', id: 3, options: ON }, (m) => replies.push(m), compareFiles);
+  await Promise.all([older, newer]);
+  const olderAnswer = replies.filter((m) => 'id' in m && m.id === 2).at(-1);
+  const newerAnswer = replies.filter((m) => 'id' in m && m.id === 3).at(-1);
+  assert.ok(newerAnswer?.type === 'recompared', 'the newer answer is given');
+  assert.ok(olderAnswer?.type === 'failed', `the older work stopped: ${JSON.stringify(olderAnswer?.type)}`);
+  releaseKept();
 });

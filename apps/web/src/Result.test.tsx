@@ -985,11 +985,17 @@ describe('the number labels of the picture view (Stage 5 Part F1 fix)', () => {
     const { container } = render(<Result shown={manyAreas(60)} onBack={() => {}} pictures={bigSources()} />);
     fireEvent.click(screen.getAllByText('Area changed')[0]!);
     for (const side of [0, 1] as const) expect(labelRects(container, side).map((r) => r.text)).toContain('1 ~');
+    // Every zoom is looked at: eight steps in (1.25 to 1.25^8), then back to the fit and three steps
+    // out (0.8, 0.64 and 0.5, the smallest the view goes). The steps in between on the way down are
+    // the same views as the way up (a step out undoes the step in), so they are not looked at twice:
+    // the test draws 60 areas and zooms, and every step of it is a drawing of the whole view.
     for (let k = 0; k < 8; k++) {
       fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
       for (const side of [0, 1] as const) expectClear(labelRects(container, side));
     }
-    for (let k = 0; k < 12; k++) {
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to fit' }));
+    for (const side of [0, 1] as const) expectClear(labelRects(container, side));
+    for (let k = 0; k < 3; k++) {
       fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
       for (const side of [0, 1] as const) expectClear(labelRects(container, side));
     }

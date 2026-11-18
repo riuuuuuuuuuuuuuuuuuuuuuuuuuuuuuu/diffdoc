@@ -8,6 +8,17 @@ on branch `claude/s10-plan` from master (`129e6a1`). The owner answered the desi
 `review-shots/s10-plan.md`. Part B's report is `review-shots/s10-b.md`, and SPEC decision 186 holds
 the proof.
 
+**Part D1 (2026-11-18: the speed of the comparison again is built.** The hidden counts are computed in
+the same pass: a text switch whose two option sets see the documents the same way hides nothing and
+costs no second comparison, and the formatting analysis is quicker. An older comparison again stops:
+a newer one or a Cancel stops the work in the worker, and the files it kept stay. The flaky picture
+views test no longer looks at the same zoom twice. The stress suite measures a PDF case warm (the
+owner's decision of 2026-11-18). **The 300-page Word re-compare is 7.6 s with one switch on and
+11.4 s with all three text switches (the target of under 10 s is met for the first and missed for the
+second, and the reason is measured); a 300-page PDF re-compare is 2.5 s with all three switches on.**
+SPEC decision 190 holds the numbers and the report is `review-shots/s10-d1.md`. Part D2 (the picture
+speed) is not started.)
+
 **Part C0 (2026-11-17): the safety suite's list and its limits are planned** (`review-shots/s10-c0.md`): 33 hostile pairs, the time and memory limits and how each is measured, what the code already handles, and five questions for the owner. Nothing of Part C is built.
 
 This plan follows `docs/ROADMAP.md` Stage 10 and the SPEC (PRV-1 to PRV-8, PERF-1 to PERF-5, the

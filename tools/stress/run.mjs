@@ -325,6 +325,33 @@ if (mode === 'node') {
       yield c;
     }
   }
+  /**
+   * A PDF case is measured WARM. The PDF machinery (pdf.js and the page workers) costs about
+   * 75 MiB the first time it runs in a page, whatever file it is given (the numbers of
+   * review-shots/s10-c4.md, OPEN FOR THE OWNER 1): the first PDF comparison in a fresh page pays
+   * for the machinery, and every later one does not. So the small valid PDF pair is compared
+   * first, in the same page, and the base is taken after it: what the case costs is then the
+   * file's own cost and not the machinery's first time. Nothing else in the suite changes, and
+   * no line moves.
+   */
+  async function warmUpPdf(page) {
+    const dir = join(keyPairs, 'pdf-01-text-edited');
+    await page.locator('input[type=file]').nth(0).setInputFiles(join(dir, 'old.pdf'));
+    await page.locator('input[type=file]').nth(1).setInputFiles(join(dir, 'new.pdf'));
+    const compareButton = page.getByRole('button', { name: 'Compare Files' });
+    await compareButton.waitFor({ state: 'visible', timeout: 120000 });
+    // The button is off until the two files are read.
+    const doorStart = Date.now();
+    while (Date.now() - doorStart < 120000) {
+      if (await compareButton.isEnabled().catch(() => false)) break;
+      await page.waitForTimeout(250);
+    }
+    await compareButton.click({ timeout: 30_000 });
+    await page.waitForSelector('main.results, [role=alert]', { timeout: 120000 });
+    // Back to the upload screen, in the same page: the PDF machinery stays warm.
+    await page.getByRole('button', { name: 'New Comparison' }).click({ timeout: 30_000 });
+    await page.waitForSelector('input[type=file]', { timeout: 120000, state: 'attached' });
+  }
   const browser = await chromium.launch();
   let ok = 0, failed = 0, run = 0;
   const byFormat = {};
@@ -339,6 +366,7 @@ if (mode === 'node') {
       page.on('console', (m) => { if (m.type() === 'error') problems.push(`console error: ${m.text().slice(0, 160)}`); });
       await page.goto(origin + '/');
       await page.waitForSelector('input[type=file]', { timeout: 120000 });
+      if (c.format === 'PDF') await warmUpPdf(page);
       const base = rendererMiB();
       let peak = base;
       const timer = setInterval(() => { peak = Math.max(peak, rendererMiB()); }, 200);
