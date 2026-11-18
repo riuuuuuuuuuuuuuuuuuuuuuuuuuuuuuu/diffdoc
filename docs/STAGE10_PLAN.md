@@ -210,6 +210,9 @@ hang, a crash, a frozen page or a script running.
 - **The stress suite**, run by hand before a release (Stage 11's release checklist): random bytes
   and mutations of valid files of every format, in the browser and in Node, with the same rule (a
   clear message or a correct result, within the limits). It is not part of `npm run check`.
+- **The release checklist of Stage 11 has one line about it: run the stress suite before a
+  release** (`node tools/stress/run.mjs --mode node` and `--mode browser`, the seed is printed with
+  every run).
 
 **Files touched:** `tools/answer-key/generate.py`, `answer-key/pairs/unsafe-*`,
 `answer-key/scored.json`, a new `scripts/build-hostile-files.mjs`, a new
