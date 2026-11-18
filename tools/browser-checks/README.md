@@ -519,3 +519,24 @@ policy as a header) and does three things.
 
 `--part` is `requests`, `self-test`, `offline` or `all`; `--only` is a format's name. It exits
 with code 1 when a check fails.
+
+## The safety check
+
+`safety.mjs` (Stage 10 Part C2, plan decision 4) serves the built site with `vite preview` and puts
+every scored `unsafe-*` pair of the answer key, and `pdf-28`, through it. The screen must give the
+answer key's answer: the exact message for a pair that must be refused, or the correct result (the
+label and the place of every card) for a pair that must be compared. It measures the time (the
+result or the message within `COMPARE_WAIT`, 120,000 ms) and the memory (the renderer processes'
+summed VmRSS, sampled every 200 ms; a refusal under base + 60 MiB, a comparison under 1 GB), and it
+fails on a dialog, a request outside our own origin, a policy violation, a console message, a page
+error or a crash. After every pair a small TXT pair is compared in the same context, so the page
+must still work. One line per pair: `pair | outcome | message or changes | time ms | peak MB |
+limit MB | OK or FAIL`.
+
+    npm run build
+    node tools/browser-checks/safety.mjs
+    node tools/browser-checks/safety.mjs --pair unsafe-18-md-deep-nesting   # one pair
+    node tools/browser-checks/safety.mjs --self-test --pair unsafe-11-svg-entity-bomb   # must fail
+
+`--self-test` expects a message that is deliberately wrong, so the check must fail. It exits with
+code 1 when a pair fails.
