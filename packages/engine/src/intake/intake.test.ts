@@ -157,3 +157,21 @@ test('a size that would round down to the limit shows one decimal, rounded up', 
   assert.equal(message(10_500_000), 'This file is 11 MB. DiffDoc compares files up to 10 MB.');
   assert.equal(message(50_200_000, 'big.pdf'), 'This file is 50.2 MB. DiffDoc compares files up to 50 MB.');
 });
+
+// Stage 10 decision 188: a Markdown file is compared up to 1 MB, a text file up to 10 MB.
+test('a Markdown file is refused over 1 MB, and a text file over that is not', () => {
+  const md = (n: number) => ({ name: 'big.md', bytes: new Uint8Array(n).fill(97) });
+  const txt = (n: number) => ({ name: 'big.txt', bytes: new Uint8Array(n).fill(97) });
+  assert.equal(checkFiles(md(1_000_000), md(1)).kind, 'accepted');
+  assert.deepEqual(checkFiles(md(1_000_001), md(1)),
+    { kind: 'refused', file: 'old', message: 'This file is 1.1 MB. DiffDoc compares files up to 1 MB.' });
+  assert.equal(checkFiles(txt(1_000_001), txt(1)).kind, 'accepted');
+  assert.equal(checkFiles(txt(10_000_001), txt(1)).kind, 'refused');
+});
+
+test('a Markdown file over 1 MB is refused before any byte of it is parsed', async () => {
+  const big = fakeFile('big.md', 1_000_001, HEAD_BYTES);
+  assert.deepEqual(await readFile(big, 'new'),
+    { kind: 'refused', file: 'new', message: 'This file is 1.1 MB. DiffDoc compares files up to 1 MB.' });
+  assert.equal(big.read, HEAD_BYTES);
+});

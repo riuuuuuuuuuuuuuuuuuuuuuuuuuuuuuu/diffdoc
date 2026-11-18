@@ -106,7 +106,8 @@ These are final for V1. They change only if real testing proves one of them wron
 - **PDF and Word:** up to **300 pages** per document.
 - **Scanned pages (OCR):** up to **50 scanned pages** per document. Reading a scanned page takes a few seconds, so 50 pages is already a few minutes of work.
 - **Images:** up to **50 megapixels** (roughly 8000 × 6000). Anything larger is compared at a reduced size, and DiffDoc says so. Above **120 megapixels** the file is refused before a pixel is decoded.
-- **TXT and Markdown:** up to **10 MB** of text.
+- **TXT:** up to **10 MB** of text.
+- **Markdown:** up to **1 MB**, and the reading of one Markdown file may take up to **60 seconds** (Stage 10 decision 188).
 - **SVG:** up to **10 MB**, at most **100,000 elements** in one file and at most **256 levels** of nesting.
 - **On phones:** DiffDoc warns before starting a very heavy comparison (above about 100 pages or 25 megapixels).
 

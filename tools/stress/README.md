@@ -8,7 +8,8 @@ of them must end in a clear message of ours or in a correct result.
 (`unsafe-*`) are the promise the hook checks forever; this suite is the wider net.
 
 **How long:** about 20 minutes in Node mode and about 20 minutes in browser mode on the
-development machine.
+development machine. With `--minutes N` the suite keeps making **new** cases from the seed until
+N minutes have passed, so the suite really runs for its time.
 
 ## Setup
 
@@ -22,6 +23,8 @@ The browser mode needs the built site and Playwright (not a dependency of the re
 
     node tools/stress/run.mjs --mode node       # every case, through the engine
     node tools/stress/run.mjs --mode browser   # a smaller sample, through the built site
+    node tools/stress/run.mjs --mode node --minutes 20    # the fixed cases, then new ones for 20 minutes
+    node tools/stress/run.mjs --mode browser --minutes 20 # the same, through the built site
 
 **Options:**
 
@@ -31,6 +34,7 @@ The browser mode needs the built site and Playwright (not a dependency of the re
 | `--seed <number>` | The seed of the random cases (default 20261118). The seed is printed with every run |
 | `--only <format>` | One format only: `txt`, `md`, `word`, `pdf`, `png`, `jpg`, `webp`, `svg` |
 | `--seconds <n>` | The time limit of a case (default 120) |
+| `--minutes <n>` | Keep making new cases from the seed until n minutes have passed (0, the default, is the fixed set of cases). The number of cases is printed with the summary |
 | `--cases <dir>` | Where the cases are written (default `/tmp/dd-test/stress-cases`) |
 | `--fails <dir>` | Where a failing case is kept (default `/tmp/dd-test/stress-fails`) |
 
@@ -52,6 +56,14 @@ Every case is a **mutation** of a small valid file of the answer key (`text-01-w
 
 Three cases of every mutation of every format: 168 cases.
 
+**The extra cases (`--minutes`).** After the fixed ones, the suite keeps making new cases from
+the same seed: the same mutations, but more of them (one to 64 bytes flipped, a part repeated
+1,000 to 5,000 times, 32 to 1,024 random bytes put in), and random bytes of a random length
+(64 bytes to 1 MB). Their names carry an `x` and their number (`pdf-flip-x170.pdf`), so a case
+can be made again from the seed. A Markdown case is compared with the reading limit of SPEC
+decision 188, the way the site does it, so a file the parser cannot finish ends in the message
+of ours and not in a hang.
+
 ## The rule
 
 Every case must end in **one of our messages** (a refusal from `model/messages.ts`) or in a
@@ -62,7 +74,9 @@ Every case must end in **one of our messages** (a refusal from `model/messages.t
   messages are FAILs.
 - In browser mode the case goes through the built site in Chromium, with the rules of the browser
   safety check (`tools/browser-checks/safety.mjs`): the result or the message on the screen within
-  120 s, the renderer's memory under the line, no dialog, no console message, no page error.
+  120 s, the renderer's memory under the line (base + 60 MiB for a refusal, 1 GB for a
+  comparison), no dialog, no console message, no page error, and the page still works after the
+  case (a small text pair is compared right after, in the same context).
 
 A failing case is kept in the fails folder, and the seed is printed with it.
 

@@ -156,6 +156,8 @@
     "unsafe-37-svg-not-utf8",
     "unsafe-38-svg-too-many-elements",
     "unsafe-39-pdf-deep-nesting",
-    "unsafe-40-txt-not-utf8"
+    "unsafe-40-txt-not-utf8",
+    "md-05-just-over-limit",
+    "md-08-one-mb"
   ]
 }

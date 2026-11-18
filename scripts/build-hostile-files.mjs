@@ -12,9 +12,15 @@
 //   unsafe-17-md-over-limit              10.1 MB of Markdown (over the same limit)
 //   unsafe-19-md-deep-nesting-at-limit   the 1,000-deep nesting, as near 10 MB as it fits
 //   unsafe-21-docx-over-limit            a Word file of 51 MB (over the 50 MB file limit)
-//   unsafe-25-pdf-too-many-pages         412 pages, under the 50 MB limit
+//   unsafe-25-pdf-too-many-pages         412 pages, under the 50 MB limit)
 //   unsafe-36-svg-over-limit             10.1 MB of SVG (over the 10 MB SVG limit)
 //   unsafe-38-svg-too-many-elements      100,001 elements in one SVG
+//
+// And the Markdown files of the 1 MB limit (SPEC Stage 10 decision 188):
+//   md-05-just-over-limit                1,000,001 bytes of Markdown (over the 1 MB limit)
+//   md-06-too-complex-links              1,000,000 bytes of "[a]" (the parser never finishes)
+//   md-07-too-complex-nesting            1,000,000 bytes of the depth-8 block (never finishes)
+//   md-08-one-mb                         1,000,000 bytes of ordinary Markdown, twice
 
 import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -31,6 +37,9 @@ const DEEP_MD_BYTES = 9_900_000;
 const OVER_SVG_BYTES = 10_100_000;
 const PDF_PAGES = 412;
 const SVG_ELEMENTS = 100_001;
+/** The Markdown limit (SPEC Stage 10 decision 188): 1 MB. */
+const MD_BYTES = 1_000_000;
+const MD_OVER_BYTES = 1_000_001;
 
 /** Write a file unless it is already there with the right size. Returns its size. */
 function write(name, bytes, expected) {
@@ -52,6 +61,90 @@ function textFile(size, line) {
 /** The 1,000-level-deep blockquote, one line a level. */
 const DEEP_LINES = Array.from({ length: 1000 }, (_, i) => '>'.repeat(i + 1) + ' deep line');
 
+/**
+ * The block of the ordinary Markdown file: a heading, a paragraph, a list of three items
+ * and a link. It is nine lines long, so the block `n` starts at line 9n + 1 and its
+ * paragraph is at line 9n + 3.
+ */
+function ordinaryBlock(n) {
+  const sentence = 'The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. ';
+  const paragraph = sentence.repeat(15).trim();
+  return [
+    `## Notes ${n}`,
+    '',
+    paragraph,
+    '',
+    `- first item of section ${n}`,
+    `- second item of section ${n}`,
+    `- third item of section ${n}`,
+    '',
+    `See [the notes](https://example.com/notes/${n}) for the rest of the report.`,
+    '',
+  ].join('\n');
+}
+
+/** The block that is changed in the new file of the 1 MB pair: the 101st one. */
+const ORDINARY_CHANGE_BLOCK = 100;
+
+/**
+ * Ordinary Markdown of exactly `size` bytes: the same block again and again. In the new
+ * file one word of the block ORDINARY_CHANGE_BLOCK is changed, so the comparison finds
+ * one change, on the line of that block's paragraph. The new word is as long as the old
+ * one, so the two files are the same length and the padding at the end is the same.
+ */
+function ordinaryMarkdown(size, change = false) {
+  const out = Buffer.alloc(size);
+  let at = 0;
+  let n = 0;
+  while (at < size) {
+    let text = ordinaryBlock(n);
+    if (change && n === ORDINARY_CHANGE_BLOCK) text = text.replace('Friday', 'Sunday');
+    if (at + text.length > size) break;
+    at += out.write(text, at, size - at);
+    n++;
+  }
+  // The last few bytes are a plain line, so the file ends cleanly.
+  if (at < size) {
+    const room = size - at - 1;
+    const filler = 'The harbour bridge inspection is on Friday. '.repeat(Math.ceil(room / 46)).slice(0, room);
+    out.write(filler + '\n', at, size - at);
+  }
+  return out;
+}
+
+/**
+ * The same nesting as the 1,000-deep file, but eight levels deep and repeated: the shape
+ * A of review-shots/s10-c1b.md, which the CommonMark parser never finishes.
+ */
+const SHAPE_A_LINES = Array.from({ length: 8 }, (_, i) => '>'.repeat(i + 1) + ' deep line');
+
+/** The shape A file of exactly `size` bytes. */
+function shapeAMarkdown(size) {
+  const out = Buffer.alloc(size);
+  let at = 0;
+  let line = 0;
+  while (at < size) {
+    const text = SHAPE_A_LINES[line] + '\n';
+    if (at + text.length > size) break;
+    at += out.write(text, at, size - at);
+    line = (line + 1) % SHAPE_A_LINES.length;
+  }
+  if (at < size) out.write('x'.repeat(size - at - 1) + '\n', at, size - at);
+  return out;
+}
+
+/**
+ * A file of exactly `size` bytes of "[a]" with no space between the copies: the worst
+ * case of the CommonMark parser (the measurements are in review-shots/s10-c1b.md).
+ */
+function linkMarkdown(size) {
+  const out = Buffer.alloc(size);
+  let at = 0;
+  while (at + 3 <= size - 1) at += out.write('[a]', at, size - at);
+  if (at < size) out.write('\n', at, size - at);
+  return out;
+}
+
 /** The same nesting repeated, as near `size` bytes as it fits. */
 function deepMarkdown(size) {
   const out = Buffer.alloc(size);
@@ -68,8 +161,7 @@ function deepMarkdown(size) {
   return out;
 }
 
-/** An SVG with `count` elements in it (the root counts as one). */
-function manyElements(count) {
+/** An SVG with `count` elements in it (the root counts as one). */function manyElements(count) {
   const head = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">\n';
   const tail = '</svg>\n';
   const rect = '  <rect x="10" y="10" width="4" height="4" fill="#1e6fd9"/>\n';
@@ -195,6 +287,17 @@ export function ensureHostileFiles() {
   const elements = manyElements(SVG_ELEMENTS);
   built.push(['unsafe-38-svg-too-many-elements/new.svg',
     write('unsafe-38-svg-too-many-elements/new.svg', elements, elements.length)]);
+  // The Markdown files of the 1 MB limit (SPEC Stage 10 decision 188).
+  built.push(['md-05-just-over-limit/new.md',
+    write('md-05-just-over-limit/new.md', ordinaryMarkdown(MD_OVER_BYTES), MD_OVER_BYTES)]);
+  built.push(['md-06-too-complex-links/new.md',
+    write('md-06-too-complex-links/new.md', linkMarkdown(MD_BYTES), MD_BYTES)]);
+  built.push(['md-07-too-complex-nesting/new.md',
+    write('md-07-too-complex-nesting/new.md', shapeAMarkdown(MD_BYTES), MD_BYTES)]);
+  built.push(['md-08-one-mb/old.md',
+    write('md-08-one-mb/old.md', ordinaryMarkdown(MD_BYTES), MD_BYTES)]);
+  built.push(['md-08-one-mb/new.md',
+    write('md-08-one-mb/new.md', ordinaryMarkdown(MD_BYTES, true), MD_BYTES)]);
   return built;
 }
 

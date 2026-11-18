@@ -115,7 +115,7 @@ def area(label, n, box, size, **fields):
 
 
 def emit(pid, category, spec_row, tests, kind, old, new, expect,
-         options=None, notes=None, decisions=None, built_by=OVERSIZED_BUILDER):
+         options=None, notes=None, decisions=None, built_by=OVERSIZED_BUILDER, oq6=True):
     """Write one pair. old/new are (filename, bytes). bytes None means the file
     is too big to keep in the repo and is built on demand (see built_by)."""
     d = PAIRS_DIR / pid
@@ -130,7 +130,8 @@ def emit(pid, category, spec_row, tests, kind, old, new, expect,
         "tests": tests,
         "kind": kind,
         "files": {
-            "old": {"name": old[0], "bytes": len(old[1])},
+            "old": {"name": old[0], "bytes": len(old[1])} if old[1] is not None
+                   else {"name": old[0], "bytes": None, "builtBy": built_by},
             "new": {"name": new[0], "bytes": len(new[1])} if new[1] is not None
                    else {"name": new[0], "bytes": None, "builtBy": built_by},
         },
@@ -147,7 +148,7 @@ def emit(pid, category, spec_row, tests, kind, old, new, expect,
         exp["summary"] = {"total": len(types), "added": types.count("Added"),
                           "removed": types.count("Removed"), "modified": types.count("Modified")}
     exp["notes"] = notes or []
-    exp["decisions"] = (["OQ-6"] if category == "Text and Markdown" else []) + (decisions or [])
+    exp["decisions"] = (["OQ-6"] if (category == "Text and Markdown" and oq6) else []) + (decisions or [])
     if kind == "leave-alone":
         assert exp["changes"] == [], pid
     (d / "expected.json").write_text(json.dumps(exp, indent=2, ensure_ascii=False) + "\n")
@@ -3628,13 +3629,14 @@ def gen_hostile():
                 "words are never run (PRV-7, Stage 3 decision 28). The script is one paragraph "
                 "of its own, so it is one Paragraph added."])
 
-    emit("unsafe-17-md-over-limit", cat, "Markdown file over the text limit", "Limits", "safety",
+    emit("unsafe-17-md-over-limit", cat, "Markdown file over the size limit", "Limits", "safety",
          ("old.md", MD_OLD), ("new.md", None),
          {"outcome": "refuse", "file": "new",
-          "message": "This file is 10.1 MB. DiffDoc compares files up to 10 MB."},
+          "message": "This file is 10 MB. DiffDoc compares files up to 1 MB."},
          notes=["new.md is not stored. It is built on demand by " + HOSTILE_BUILDER +
-                ": 10,100,000 bytes, over the 10 MB text limit (the same limit as a text file)."],
-         built_by=HOSTILE_BUILDER)
+                ": 10,100,000 bytes, over the 1 MB Markdown limit (SPEC Stage 10 decision 188). "
+                "A text file is still compared up to 10 MB."],
+         decisions=["Stage 10 decision 188"], built_by=HOSTILE_BUILDER)
 
     emit("unsafe-18-md-deep-nesting", cat, "Markdown nested deeper than the limit", "Safety", "safety",
          ("old.md", MD_OLD), ("new.md", deep_blockquote_md(1000)),
@@ -3648,12 +3650,13 @@ def gen_hostile():
     emit("unsafe-19-md-deep-nesting-at-limit", cat, "Deep Markdown as big as the limit allows",
          "Safety", "safety",
          ("old.md", MD_OLD), ("new.md", None),
-         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         {"outcome": "refuse", "file": "new",
+          "message": "This file is 10 MB. DiffDoc compares files up to 1 MB."},
          notes=["new.md is not stored. It is built on demand by " + HOSTILE_BUILDER +
-                ": the same 1,000-level nesting, as near 10 MB as it fits (9,900,000 bytes, "
-                "under the 10 MB text limit, so the size check does not fire first). The nesting "
-                "is over the limit, so the file is refused as unsafe before the parser runs."],
-         decisions=["Stage 10 decision 187"], built_by=HOSTILE_BUILDER)
+                ": the same 1,000-level nesting, as near 10 MB as it fits (9,900,000 bytes). "
+                "The Markdown limit is 1 MB (SPEC Stage 10 decision 188), so the size check fires "
+                "before the nesting count, and the file is refused for its size."],
+         decisions=["Stage 10 decision 187", "Stage 10 decision 188"], built_by=HOSTILE_BUILDER)
 
     emit("unsafe-20-md-html-script", cat, "Markdown with raw HTML in it", "Safety", "safety",
          ("old.md", b"Hello.\n"), ("new.md", HTML_SCRIPT),
@@ -3846,6 +3849,70 @@ def deep_svg(levels):
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">'
             + body + "</svg>\n").encode()
 
+
+# The Markdown limit of Stage 10 decision 188: 1 MB, and 60 seconds of reading.
+# --------------------------------------------------------------------------
+
+# The message of a Markdown file the reading of which took too long.
+MSG_MD_TOO_COMPLEX = ("This Markdown file is too complex for DiffDoc to read, so DiffDoc "
+                      "stopped.")
+# The paragraph of the ordinary Markdown file: the same sentence fifteen times. The file
+# is made by scripts/build-hostile-files.mjs, which writes the same words.
+MD_SENTENCE = "The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. "
+MD_PARAGRAPH = (MD_SENTENCE * 15).strip()
+
+
+def gen_markdown_limit():
+    cat = "Text and Markdown"
+    # (a) One byte over the limit: refused by the size check, before any byte is parsed.
+    emit("md-05-just-over-limit", cat, "Markdown just over the size limit", "Limits", "safety",
+         ("old.md", MD_OLD), ("new.md", None),
+         {"outcome": "refuse", "file": "new",
+          "message": "This file is 1.1 MB. DiffDoc compares files up to 1 MB."},
+         notes=["new.md is not stored. It is built on demand by " + HOSTILE_BUILDER +
+                ": 1,000,001 bytes, one byte over the 1 MB Markdown limit (SPEC Stage 10 "
+                "decision 188). The size check runs before any byte of the file is parsed, "
+                "so the parser never sees it."],
+         decisions=["Stage 10 decision 188"], built_by=HOSTILE_BUILDER, oq6=False)
+
+    # (b) A megabyte of "[a]": the worst case of the CommonMark parser. The file is
+    # within the size limit, so it is read, and the reading never finishes.
+    emit("md-06-too-complex-links", cat, "Markdown the parser cannot finish", "Safety", "safety",
+         ("old.md", MD_OLD), ("new.md", None),
+         {"outcome": "refuse", "file": "new", "message": MSG_MD_TOO_COMPLEX},
+         notes=["new.md is not stored. It is built on demand by " + HOSTILE_BUILDER +
+                ": 1,000,000 bytes of \"[a]\", the worst case of the CommonMark parser (the "
+                "measurements are in review-shots/s10-c1b.md). The file is within the size "
+                "limit, so it is read; the reading takes longer than the 60 seconds of "
+                "decision 188, so DiffDoc stops and says so."],
+         decisions=["Stage 10 decision 188"], built_by=HOSTILE_BUILDER, oq6=False)
+
+    # (c) The same, as the depth-8 block of the measurements.
+    emit("md-07-too-complex-nesting", cat, "Nested Markdown the parser cannot finish",
+         "Safety", "safety",
+         ("old.md", MD_OLD), ("new.md", None),
+         {"outcome": "refuse", "file": "new", "message": MSG_MD_TOO_COMPLEX},
+         notes=["new.md is not stored. It is built on demand by " + HOSTILE_BUILDER +
+                ": 1,000,000 bytes of the depth-8 block of the measurements (shape A of "
+                "review-shots/s10-c1b.md). The nesting is within the limit of 256, so the "
+                "file is read; the reading takes longer than the 60 seconds of decision 188, "
+                "so DiffDoc stops and says so."],
+         decisions=["Stage 10 decision 188"], built_by=HOSTILE_BUILDER, oq6=False)
+
+    # (d) A megabyte of ordinary Markdown: read and compared, and one change is found.
+    emit("md-08-one-mb", cat, "A megabyte of ordinary Markdown", "Limits", "find-it",
+         ("old.md", None), ("new.md", None),
+         {"changes": [change("Text changed", "Text", "Line 903",
+                             oldValue=MD_PARAGRAPH,
+                             newValue=MD_PARAGRAPH.replace("Friday", "Sunday", 1),
+                             wordsRemoved=["Friday"], wordsAdded=["Sunday"])]},
+         notes=["Both files are not stored. They are built on demand by " + HOSTILE_BUILDER +
+                ": 1,000,000 bytes of ordinary Markdown each (headings, paragraphs, lists and "
+                "links), the same words except for one, on line 903. The file is within the "
+                "size limit, so it is read and compared, and the one changed word is found."],
+         decisions=["Stage 10 decision 188"], built_by=HOSTILE_BUILDER, oq6=False)
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -3870,12 +3937,13 @@ def main():
     gen_pdf_scans_limit()
     gen_stage8()
     gen_hostile()
-    assert len(INDEX) == 158, len(INDEX)
+    gen_markdown_limit()
+    assert len(INDEX) == 162, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
     (KEY / "index.json").write_text(json.dumps(
-        {"specSection": "SPEC.md section 10 (79 of the 158 pairs); the other 79 are in no section 10 row",
+        {"specSection": "SPEC.md section 10 (79 of the 162 pairs); the other 83 are in no section 10 row",
          "pairCount": len(INDEX), "kinds": kinds,
          "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
     print(f"Wrote {len(INDEX)} pairs: {kinds}")

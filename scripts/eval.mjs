@@ -25,6 +25,9 @@ import { checkFiles } from '../packages/engine/src/index.ts';
 import { score } from './eval-score.mjs';
 // The same call the site makes: every format the front desk accepts has a reader now.
 import { compareFiles } from '../packages/engine/src/compare.ts';
+// The Markdown reading limit (SPEC Stage 10 decision 188): in Node the reading of a Markdown
+// file runs in a worker thread, so the thread can be ended after LIMITS.mdReadSeconds.
+import { compareWithMarkdownLimit } from '../packages/engine/src/compare/markdownLimit.node.ts';
 import { compareSvgDrawings } from '../packages/engine/src/compare/svgPictures.ts';
 import { drawSvgNode } from '../packages/engine/src/readers/svg/draw.node.ts';
 import { createNodeOcrEngine } from '../packages/engine/src/readers/pdf/ocr.node.ts';
@@ -207,7 +210,11 @@ for (const pair of index.pairs) {
   const intake = checkFiles(oldFile, newFile);
   if (intake.kind === 'refused') outcome = intake;
   else if (READ.includes(intake.old) && READ.includes(intake.new) && !stageFor(pair.id)) {
-    outcome = await compareFiles(oldFile, newFile, exp.options, { ocrEngine });
+    // A Markdown pair is compared with the reading limit of decision 188: the reading runs in
+    // a worker thread, so a file that takes too long is stopped and the message is shown.
+    outcome = intake.old === 'md' && intake.new === 'md'
+      ? await compareWithMarkdownLimit(oldFile, newFile, exp.options)
+      : await compareFiles(oldFile, newFile, exp.options, { ocrEngine });
     // An SVG pair: the drawing the page would make (Stage 6 Part K, decision 137). The answer key runs in
     // Node, where there is no <img>, so sharp draws it (decision 153). The areas are a view onto the
     // source changes and are never counted (SPEC 3.9).

@@ -126,6 +126,12 @@ export type FromWorker =
    */
   | { readonly type: 'ready' }
   | { readonly type: 'progress'; readonly id: number; readonly fraction: number }
+  /**
+   * The reading of a Markdown file starts or stops (SPEC Stage 10 decision 188). The parser
+   * cannot be interrupted from inside, so the page times the reading from the outside and
+   * ends the worker when it takes longer than LIMITS.mdReadSeconds.
+   */
+  | { readonly type: 'md-reading'; readonly id: number; readonly state: 'start' | 'end'; readonly file: 'old' | 'new' }
   /** `view` is what the document views draw: TXT and Markdown (DocumentView) or Word (WordView). `pictures` is what the picture views draw with: images only. */
   /** `pdfPages`: a PDF result's page list and image boxes, for the page views (Part F). */
   /** `keeps`: the worker kept the files of this comparison for a `recompare` request (decision 170). */

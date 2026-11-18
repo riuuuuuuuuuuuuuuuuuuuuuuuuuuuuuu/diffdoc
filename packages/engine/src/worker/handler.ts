@@ -320,6 +320,9 @@ export async function handleRequest(
           lastSent = now;
           post({ type: 'progress', id, fraction });
         },
+        // The reading of a Markdown file starts and stops (decision 188): the page times it and
+        // ends the worker when it takes longer than the limit.
+        onMarkdownReading: (state, file) => post({ type: 'md-reading', id, state, file }),
         onDocuments: (oldDoc, newDoc) => { docs = [oldDoc, newDoc]; },
         onPdfPages: (map) => { pageMap = map; },
         // Decision 145 (Part E): the page cards before the pages are drawn, laid out as the whole result will be.

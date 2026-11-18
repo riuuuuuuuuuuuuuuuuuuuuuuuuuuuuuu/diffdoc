@@ -7,6 +7,8 @@
 
 import type { CompareOptions } from '../compare/options.ts';
 import type { InputFile } from '../intake/intake.ts';
+import { LIMITS } from '../model/limits.ts';
+import { MESSAGES } from '../model/messages.ts';
 import { RASTER_FORMATS, type Raster } from '../model/file.ts';
 import type { ComparisonResult, Refusal } from '../model/result.ts';
 import type { DocumentView, WordView } from '../view/document.ts';
@@ -136,6 +138,12 @@ export class ComparisonWorker {
   private holdsPictures = false;
   /** A comparison again from the kept files in flight, if any (decision 170). A newer one replaces it. */
   private recomparing: { readonly id: number; readonly finish: (outcome: RecompareRun) => void; readonly onProgress: (fraction: number) => void } | undefined;
+  /**
+   * The timer of the Markdown reading (SPEC Stage 10 decision 188): the reading of one Markdown
+   * file may not take longer than LIMITS.mdReadSeconds. The parser cannot be interrupted from
+   * inside, so the reading is timed from the outside and the worker is ended when the time is up.
+   */
+  private mdTimer: ReturnType<typeof setTimeout> | undefined;
   /** The worker holds a document or SVG comparison's files as read, for `recompare` (decision 170, PRV-6). */
   private holdsFiles = false;
   private nextId = 1;
@@ -188,6 +196,7 @@ export class ComparisonWorker {
         onPictures: pages?.onPictures,
         onWordPictures: pdf && 'onWordPictures' in pdf ? pdf.onWordPictures : undefined,
         finish: (outcome) => {
+          this.stopMarkdownReading();
           this.running = undefined;
           resolve(outcome);
         },
@@ -334,11 +343,42 @@ export class ComparisonWorker {
     this.dropRegrouping();
     this.dropDrawing();
     this.dropSvgPictures();
+    this.stopMarkdownReading();
     if (!this.running) return;
     this.holdsPictures = false;
     this.worker?.terminate();
     this.worker = undefined;
     this.running.finish({ kind: 'cancelled' });
+  }
+
+  /**
+   * The reading of a Markdown file starts (SPEC Stage 10 decision 188). The parser cannot be
+   * interrupted from inside, so the reading is timed from the outside: when it takes longer
+   * than LIMITS.mdReadSeconds, the worker is ended (the same way Cancel ends it) and the
+   * message is shown.
+   */
+  private startMarkdownReading(running: Running, file: 'old' | 'new'): void {
+    this.stopMarkdownReading();
+    this.mdTimer = setTimeout(() => this.markdownTooLong(running, file), LIMITS.mdReadSeconds * 1000);
+  }
+
+  /** The reading of the Markdown file is over, or the comparison is over: the timer goes. */
+  private stopMarkdownReading(): void {
+    if (this.mdTimer === undefined) return;
+    clearTimeout(this.mdTimer);
+    this.mdTimer = undefined;
+  }
+
+  /** The reading took longer than the limit: the worker is ended and the message is shown. */
+  private markdownTooLong(running: Running, file: 'old' | 'new'): void {
+    this.mdTimer = undefined;
+    // A newer comparison replaced this one: its reading has its own timer.
+    if (this.running !== running) return;
+    this.holdsPictures = false;
+    this.holdsFiles = false;
+    this.worker?.terminate();
+    this.worker = undefined;
+    running.finish({ kind: 'refused', file, message: MESSAGES.mdTooComplex });
   }
 
   /** Stop and release the worker for good. */
@@ -413,6 +453,12 @@ export class ComparisonWorker {
         if (message.type === 'pages-progress') running.onProgress({ file: message.file, page: message.page, pages: message.pages });
         else if (message.type === 'pages') running.finish(message.outcome);
         else if (message.type === 'failed') running.finish({ kind: 'failed', error: message.error, ...(message.load ? { load: true as const } : {}) });
+        return;
+      }
+      if (message.type === 'md-reading') {
+        // The reading of a Markdown file starts or stops (decision 188).
+        if (message.state === 'start') this.startMarkdownReading(running, message.file);
+        else this.stopMarkdownReading();
         return;
       }
       if (message.type === 'progress') running.onProgress(message.fraction);

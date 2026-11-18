@@ -1,0 +1,50 @@
+{
+  "id": "md-08-one-mb",
+  "category": "Text and Markdown",
+  "specRow": "A megabyte of ordinary Markdown",
+  "tests": "Limits",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.md",
+      "bytes": null,
+      "builtBy": "scripts/build-hostile-files.mjs"
+    },
+    "new": {
+      "name": "new.md",
+      "bytes": null,
+      "builtBy": "scripts/build-hostile-files.mjs"
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 903",
+      "oldValue": "The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low.",
+      "newValue": "The harbour bridge inspection is on Sunday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low. The harbour bridge inspection is on Friday. The weather is fine, and the tide is low.",
+      "wordsRemoved": [
+        "Friday"
+      ],
+      "wordsAdded": [
+        "Sunday"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Both files are not stored. They are built on demand by scripts/build-hostile-files.mjs: 1,000,000 bytes of ordinary Markdown each (headings, paragraphs, lists and links), the same words except for one, on line 903. The file is within the size limit, so it is read and compared, and the one changed word is found."
+  ],
+  "decisions": [
+    "Stage 10 decision 188"
+  ]
+}

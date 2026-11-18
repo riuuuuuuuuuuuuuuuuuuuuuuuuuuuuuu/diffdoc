@@ -88,6 +88,13 @@ export interface CompareHooks {
    */
   readonly onWordPictures?: (done: number, pairs: number) => void;
   /**
+   * Called when the reading of a Markdown file starts and when it stops (SPEC Stage 10
+   * decision 188). The parser cannot be interrupted from inside, so the reading is timed from
+   * the outside: the page (and the answer key) end the comparison after
+   * LIMITS.mdReadSeconds and show MESSAGES.mdTooComplex. Not called for any other format.
+   */
+  readonly onMarkdownReading?: (state: 'start' | 'end', file: 'old' | 'new') => void;
+  /**
    * Called once a document or SVG comparison is done (TXT, MD, Word, PDF, SVG; Stage 8 Part C3, SPEC decision 170),
    * with a function that compares the same two files again with other options from what this comparison read:
    * nothing is read again and no scanned page is read again. The function holds both files as read until it is
@@ -278,10 +285,20 @@ const ASYNC_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: string
 
 async function readSide(
   format: FileFormat, file: InputFile, side: 'old' | 'new', signal?: AbortSignal, ocr?: OcrEngine, scanned?: ReadonlyMap<number, Item[]>,
+  onMarkdownReading?: (state: 'start' | 'end', file: 'old' | 'new') => void,
 ): Promise<DocumentModel | Refusal> {
   try {
     const reader = ASYNC_READERS[format];
-    const doc = reader ? await reader(file.bytes, file.name, signal, ocr, scanned) : readDocument(format, file.bytes, file.name);
+    // The reading of a Markdown file is timed from the outside (decision 188): the page is
+    // told when it starts and when it stops, so it can end the worker after the limit.
+    const markdown = format === 'md';
+    if (markdown) onMarkdownReading?.('start', side);
+    let doc: DocumentModel | undefined;
+    try {
+      doc = reader ? await reader(file.bytes, file.name, signal, ocr, scanned) : readDocument(format, file.bytes, file.name);
+    } finally {
+      if (markdown) onMarkdownReading?.('end', side);
+    }
     // Pairing (locked decision 6) leaves only formats with a reader here.
     if (!doc) throw new Error(`no reader for ${format}`);
     return doc;
@@ -325,9 +342,9 @@ async function run(
 
   if (isRaster(intake.old) && isRaster(intake.new)) return runImages(oldFile, newFile, intake.old, intake.new, options, hooks, progress);
   if (intake.old === 'svg' && intake.new === 'svg') return runSvg(oldFile, newFile, options, hooks);
-  const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal, hooks.ocrEngine, scannedWords(hooks.pdfPages?.old));
+  const oldDoc = await readSide(intake.old, oldFile, 'old', hooks.signal, hooks.ocrEngine, scannedWords(hooks.pdfPages?.old), hooks.onMarkdownReading);
   if (oldDoc.kind === 'refused') return oldDoc;
-  const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal, hooks.ocrEngine, scannedWords(hooks.pdfPages?.new));
+  const newDoc = await readSide(intake.new, newFile, 'new', hooks.signal, hooks.ocrEngine, scannedWords(hooks.pdfPages?.new), hooks.onMarkdownReading);
   if (newDoc.kind === 'refused') return newDoc;
   // The same bytes are the same pages: nothing to read.
   const identical = sameBytes(oldFile.bytes, newFile.bytes);

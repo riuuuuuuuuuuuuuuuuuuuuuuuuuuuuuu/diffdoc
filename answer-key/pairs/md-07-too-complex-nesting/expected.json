@@ -1,0 +1,30 @@
+{
+  "id": "md-07-too-complex-nesting",
+  "category": "Text and Markdown",
+  "specRow": "Nested Markdown the parser cannot finish",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.md",
+      "bytes": 53
+    },
+    "new": {
+      "name": "new.md",
+      "bytes": null,
+      "builtBy": "scripts/build-hostile-files.mjs"
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "new",
+  "message": "This Markdown file is too complex for DiffDoc to read, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "new.md is not stored. It is built on demand by scripts/build-hostile-files.mjs: 1,000,000 bytes of the depth-8 block of the measurements (shape A of review-shots/s10-c1b.md). The nesting is within the limit of 256, so the file is read; the reading takes longer than the 60 seconds of decision 188, so DiffDoc stops and says so."
+  ],
+  "decisions": [
+    "Stage 10 decision 188"
+  ]
+}

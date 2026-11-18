@@ -12,6 +12,22 @@ export const LIMITS = {
    */
   imageCeilingMegapixels: 120,
   textBytes: 10_000_000,
+  /**
+   * A Markdown file is compared up to this many bytes (SPEC Stage 10 decision 188). It is
+   * smaller than the text limit, because the CommonMark parser costs the site about three
+   * times as much memory as Node for a file of ordinary Markdown, and a file of 2 MB is
+   * already over the 1 GB line of a comparison (the measurements are in
+   * review-shots/s10-c1b.md).
+   */
+  mdBytes: 1_000_000,
+  /**
+   * How long the reading of one Markdown file may take (SPEC Stage 10 decision 188). The
+   * parser cannot be interrupted from inside, so the reading is timed from the outside: the
+   * comparison worker says when it starts and stops reading a Markdown file, and the page
+   * ends the worker after this many seconds, the same way Cancel ends it. The limit is for
+   * Markdown reading only: no other format and no other stage has a time limit.
+   */
+  mdReadSeconds: 60,
   svgBytes: 10_000_000,
   /**
    * The elements one SVG file may hold (SPEC Stage 6 decision 151). More than

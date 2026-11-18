@@ -7,6 +7,10 @@
 //   node tools/stress/run.mjs --mode node      # every case, through the engine, in a child process
 //   node tools/stress/run.mjs --mode browser  # a smaller sample, through the built site
 //
+// With --minutes N the suite keeps making NEW cases from the seed (more mutations, random
+// bytes and random lengths) until N minutes have passed, so the suite really runs for its
+// time. The number of cases is printed with the summary.
+//
 // The rule for every case (plan decision 4): it ends in a clear message of ours (messages.ts) or in
 // a correct result, inside a time limit of 120 s and a memory limit of 1 GB (the child process
 // runs with --max-old-space-size=1024). A crash, a hang, an out-of-memory and an error that is not
@@ -33,6 +37,8 @@ const seed = Number(option('--seed', '20261118'));
 const only = option('--only', undefined);
 /** How long a case may take, in seconds. */
 const timeLimit = Number(option('--seconds', '120'));
+/** How long the suite runs, in minutes. 0 means the fixed set of cases. */
+const minutes = Number(option('--minutes', '0'));
 /** Where the cases are written, and where a failing case is kept. */
 const casesDir = resolve(option('--cases', '/tmp/dd-test/stress-cases'));
 const failsDir = resolve(option('--fails', '/tmp/dd-test/stress-fails'));
@@ -68,9 +74,9 @@ const SOURCES = [
 /** The mutations: every one of them makes a file that is broken in its own way. */
 const MUTATIONS = ['flip', 'cut', 'repeat', 'junk', 'zip-entry', 'header-number', 'random'];
 
-function flipBytes(bytes, random) {
+function flipBytes(bytes, random, max = 8) {
   const out = Buffer.from(bytes);
-  const count = 1 + Math.floor(random() * 8);
+  const count = 1 + Math.floor(random() * max);
   for (let i = 0; i < count; i++) {
     const at = Math.floor(random() * out.length);
     out[at] = out[at] ^ (1 << Math.floor(random() * 8));
@@ -83,19 +89,19 @@ function cutFile(bytes, random) {
   return out.subarray(0, Math.floor(random() * out.length));
 }
 
-function repeatPart(bytes, random) {
+function repeatPart(bytes, random, from = 200, to = 1000) {
   const out = Buffer.from(bytes);
   if (out.length < 4) return out;
-  const from = Math.floor(random() * (out.length - 2));
-  const to = from + 1 + Math.floor(random() * Math.min(64, out.length - from));
-  const part = out.subarray(from, to);
-  const times = 200 + Math.floor(random() * 800);
+  const start = Math.floor(random() * (out.length - 2));
+  const end = start + 1 + Math.floor(random() * Math.min(64, out.length - start));
+  const part = out.subarray(start, end);
+  const times = from + Math.floor(random() * (to - from));
   return Buffer.concat([out, Buffer.concat(Array.from({ length: times }, () => part))]);
 }
 
-function insertJunk(bytes, random) {
+function insertJunk(bytes, random, size = 32) {
   const out = Buffer.from(bytes);
-  const junk = Buffer.from(Array.from({ length: 32 }, () => Math.floor(random() * 256)));
+  const junk = Buffer.from(Array.from({ length: size }, () => Math.floor(random() * 256)));
   const at = Math.floor(random() * (out.length + 1));
   return Buffer.concat([out.subarray(0, at), junk, out.subarray(at)]);
 }
@@ -132,6 +138,38 @@ function changeHeaderNumber(bytes, random) {
 
 function randomBytes(length, random) {
   return Buffer.from(Array.from({ length }, () => Math.floor(random() * 256)));
+}
+
+/**
+ * A new case for the --minutes mode: the same mutations, but more of them, and random bytes
+ * of a random length. The seed decides everything, so a case can be made again.
+ */
+function extraCase(random, index) {
+  const source = SOURCES[Math.floor(random() * SOURCES.length)];
+  const dir = join(keyPairs, source.dir);
+  if (!existsSync(dir)) return undefined;
+  const newBytes = new Uint8Array(readFileSync(join(dir, source.new)));
+  const mutation = MUTATIONS[Math.floor(random() * MUTATIONS.length)];
+  let bytes;
+  switch (mutation) {
+    case 'flip': bytes = flipBytes(newBytes, random, 64); break;
+    case 'cut': bytes = cutFile(newBytes, random); break;
+    case 'repeat': bytes = repeatPart(newBytes, random, 1000, 5000); break;
+    case 'junk': bytes = insertJunk(newBytes, random, 32 + Math.floor(random() * 992)); break;
+    case 'zip-entry': bytes = swapZipEntry(newBytes, random); break;
+    case 'header-number': bytes = changeHeaderNumber(newBytes, random); break;
+    default: bytes = randomBytes(64 + Math.floor(random() * 1_000_000), random); break;
+  }
+  // The case keeps the extension of the format, so the front desk sees the same kind of file.
+  const ext = source.new.split('.').pop();
+  const name = `${source.format.toLowerCase()}-${mutation}-x${index}.${ext}`;
+  const path = join(casesDir, name);
+  writeFileSync(path, bytes);
+  return {
+    name, format: source.format, mutation,
+    oldPath: join(dir, source.old), oldName: source.old,
+    newPath: path, newName: name,
+  };
 }
 
 /** The cases: every format, every mutation, three of each. */
@@ -171,10 +209,30 @@ function buildCases() {
   return cases;
 }
 
+/** When the --minutes run is over. */
+const deadline = minutes > 0 ? Date.now() + minutes * 60_000 : Infinity;
+
 const cases = buildCases().filter((c) => !only || c.format.toLowerCase() === only.toLowerCase());
 console.log(`seed: ${seed}`);
 console.log(`mode: ${mode}`);
-console.log(`${cases.length} cases`);
+console.log(`${cases.length} cases${minutes > 0 ? `, and new ones until ${minutes} minutes are up` : ''}`);
+
+/**
+ * The cases of the run: the fixed ones, and with --minutes the new ones, made from the same
+ * seed, until the time is up.
+ */
+function* casesOfTheRun() {
+  yield* cases;
+  if (minutes <= 0) return;
+  const random = rng((seed ^ 0x5f3759df) >>> 0);
+  let index = 0;
+  while (Date.now() < deadline) {
+    const c = extraCase(random, index++);
+    if (!c) continue;
+    if (only && c.format.toLowerCase() !== only.toLowerCase()) continue;
+    yield c;
+  }
+}
 
 if (mode === 'node') {
   // Every case in its own process: a 120 s limit and a 1 GB heap.
@@ -209,9 +267,10 @@ if (mode === 'node') {
     });
   });
 
-  let ok = 0, failed = 0;
+  let ok = 0, failed = 0, run = 0;
   const byFormat = {};
-  for (const c of cases) {
+  for (const c of casesOfTheRun()) {
+    run++;
     const r = await runOne(c);
     const f = byFormat[c.format] ?? (byFormat[c.format] = { ok: 0, fail: 0 });
     if (r.outcome === 'FAIL') {
@@ -226,7 +285,7 @@ if (mode === 'node') {
       console.log(`ok   ${c.name} | ${r.seconds.toFixed(1)} s | ${r.outcome} | ${r.detail}`);
     }
   }
-  console.log(`\ncases run: ${cases.length}, ok: ${ok}, FAIL: ${failed}`);
+  console.log(`\ncases run: ${run}, ok: ${ok}, FAIL: ${failed}`);
   for (const [format, f] of Object.entries(byFormat)) console.log(`  ${format}: ${f.ok} ok, ${f.fail} FAIL`);
   if (failed) process.exit(1);
 } else {
@@ -251,20 +310,27 @@ if (mode === 'node') {
     }
     return Math.round(kb / 1024);
   }
-  // A smaller sample: the first case of every format and every mutation.
-  const sample = [];
-  const seen = new Set();
-  for (const c of cases) {
-    const key = `${c.format}-${c.mutation}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    sample.push(c);
+  /**
+   * The browser mode's cases: the sample of the fixed set (the first case of every format
+   * and every mutation), and with --minutes every case, and then the new ones, until the
+   * time is up.
+   */
+  function* browserCases() {
+    if (minutes > 0) { yield* casesOfTheRun(); return; }
+    const seen = new Set();
+    for (const c of cases) {
+      const key = `${c.format}-${c.mutation}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      yield c;
+    }
   }
   const browser = await chromium.launch();
-  let ok = 0, failed = 0;
+  let ok = 0, failed = 0, run = 0;
   const byFormat = {};
   try {
-    for (const c of sample) {
+    for (const c of browserCases()) {
+      run++;
       const context = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
       const page = await context.newPage();
       const problems = [];
@@ -348,7 +414,7 @@ if (mode === 'node') {
     await browser.close();
     await server.close();
   }
-  console.log(`\ncases run: ${sample.length}, ok: ${ok}, FAIL: ${failed}`);
+  console.log(`\ncases run: ${run}, ok: ${ok}, FAIL: ${failed}`);
   for (const [format, f] of Object.entries(byFormat)) console.log(`  ${format}: ${f.ok} ok, ${f.fail} FAIL`);
   if (failed) process.exit(1);
 }

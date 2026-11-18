@@ -540,3 +540,20 @@ limit MB | OK or FAIL`.
 
 `--self-test` expects a message that is deliberately wrong, so the check must fail. It exits with
 code 1 when a pair fails.
+
+## The Markdown limit
+
+`markdown-limit.mjs` (Stage 10 Part C4, SPEC decision 188) serves the built site with `vite
+preview` and puts two Markdown pairs of the answer key through it:
+
+- `md-08-one-mb`: a megabyte of ordinary Markdown against a megabyte of ordinary Markdown. The
+  result must come, and the time and the renderer's peak are printed.
+- `md-06-too-complex-links`: a megabyte of "[a]", the worst case of the CommonMark parser. The
+  reading never finishes, so the page must end the worker after 60 seconds and show
+  `MESSAGES.mdTooComplex`; the peak must stay under 1 GB.
+
+After that a small TXT pair is compared in the same context, so the page must still work. One
+line per case: `pair | outcome | message or cards | time ms | peak MB (base) | limit MB`.
+
+    npm run build
+    node tools/browser-checks/markdown-limit.mjs

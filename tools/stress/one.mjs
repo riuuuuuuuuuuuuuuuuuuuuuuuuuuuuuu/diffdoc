@@ -11,6 +11,10 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { compareFiles } = await import(join(ROOT, 'packages/engine/src/compare.ts'));
+// A Markdown pair is compared with the reading limit of SPEC Stage 10 decision 188, the way
+// the site does it: the reading runs in a worker thread, so a file that takes too long is
+// stopped and the message of ours is shown.
+const { compareWithMarkdownLimit } = await import(join(ROOT, 'packages/engine/src/compare/markdownLimit.node.ts'));
 const { checkFiles } = await import(join(ROOT, 'packages/engine/src/index.ts'));
 const { MESSAGES } = await import(join(ROOT, 'packages/engine/src/model/messages.ts'));
 const { LIMITS } = await import(join(ROOT, 'packages/engine/src/model/limits.ts'));
@@ -54,7 +58,9 @@ try {
   if (intake.kind === 'refused') {
     console.log(JSON.stringify({ outcome: intake.message && ourMessages().has(intake.message) ? 'refused' : 'FAIL', detail: intake.message }));
   } else {
-    const result = await compareFiles(oldFile, newFile, {});
+    const result = intake.old === 'md' && intake.new === 'md'
+      ? await compareWithMarkdownLimit(oldFile, newFile, {})
+      : await compareFiles(oldFile, newFile, {});
     if (result.kind === 'refused') {
       console.log(JSON.stringify({ outcome: ourMessages().has(result.message) ? 'refused' : 'FAIL', detail: result.message }));
     } else {

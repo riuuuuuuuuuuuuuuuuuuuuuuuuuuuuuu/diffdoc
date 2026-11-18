@@ -1,9 +1,9 @@
 # Answer key
 
-The 131 file pairs of the answer key: 92 find-it, 25 leave-alone and
-14 safety. **79 of them trace to a row of SPEC.md section 10** (77 by their
-`specRow` field, 2 named in parentheses inside a row); the other 52 were added
-later, in Stages 4 to 8 and Part R, and are in no section 10
+The 162 file pairs of the answer key: 93 find-it, 25 leave-alone and
+44 safety. **79 of them trace to a row of SPEC.md section 10** (77 by their
+`specRow` field, 2 named in parentheses inside a row); the other 83 were added
+later, in Stages 4 to 10 and Part R, and are in no section 10
 row. The 49 of
 Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
@@ -73,9 +73,10 @@ areas are a view onto it, so the answer key is the same before and after.
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 129 of the 131 (2026-11-14; the
-  12 Stage 8 pairs are scored since Part C2, the switches are built, and
-  `pdf-31` and `img-22` are below). It only grows; the
+- `scored.json` lists the pairs `npm run eval` must score: 158 of the 162 (2026-11-18; the
+  12 Stage 8 pairs are scored since Part C2, the switches are built, the
+  27 hostile pairs of Stage 10 Part C are scored since Part C1, and
+  `pdf-31`, `img-22` and the two slow Markdown pairs are below). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
 - The scanned pairs of Stage 7 are **scored** (Stage 7 Parts C and D, 2026-11-13):
@@ -97,7 +98,9 @@ false alarms (SPEC section 11).
   not read. The owner has accepted that card as the right answer, so the pair
   stays out of `scored.json` until the key says so.
 - `scored-slow.json` lists pairs too slow for every commit (`img-22`, two
-  50 MP pictures, about 30 s). `npm run eval` leaves them out and
+  50 MP pictures, about 30 s, and `md-06-too-complex-links` and
+  `md-07-too-complex-nesting`, the two Markdown files whose reading waits for the 60 seconds
+  of SPEC decision 188). `npm run eval` leaves them out and
   `npm run eval:slow` scores only them; it must pass before a part is signed
   off. Same rule: the list only grows.
 - `pairs/<id>/` holds `old.*`, `new.*` and `expected.json`.

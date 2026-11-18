@@ -1,10 +1,10 @@
 {
-  "specSection": "SPEC.md section 10 (79 of the 158 pairs); the other 79 are in no section 10 row",
-  "pairCount": 158,
+  "specSection": "SPEC.md section 10 (79 of the 162 pairs); the other 83 are in no section 10 row",
+  "pairCount": 162,
   "kinds": {
-    "find-it": 92,
+    "find-it": 93,
     "leave-alone": 25,
-    "safety": 41
+    "safety": 44
   },
   "pairs": [
     {
@@ -1360,7 +1360,7 @@
     {
       "id": "unsafe-17-md-over-limit",
       "category": "Difficult and unsafe files",
-      "specRow": "Markdown file over the text limit",
+      "specRow": "Markdown file over the size limit",
       "kind": "safety",
       "old": "pairs/unsafe-17-md-over-limit/old.md",
       "new": "pairs/unsafe-17-md-over-limit/new.md",
@@ -1586,6 +1586,46 @@
       "new": "pairs/unsafe-38-svg-too-many-elements/new.svg",
       "expected": "pairs/unsafe-38-svg-too-many-elements/expected.json",
       "changeCount": 0
+    },
+    {
+      "id": "md-05-just-over-limit",
+      "category": "Text and Markdown",
+      "specRow": "Markdown just over the size limit",
+      "kind": "safety",
+      "old": "pairs/md-05-just-over-limit/old.md",
+      "new": "pairs/md-05-just-over-limit/new.md",
+      "expected": "pairs/md-05-just-over-limit/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "md-06-too-complex-links",
+      "category": "Text and Markdown",
+      "specRow": "Markdown the parser cannot finish",
+      "kind": "safety",
+      "old": "pairs/md-06-too-complex-links/old.md",
+      "new": "pairs/md-06-too-complex-links/new.md",
+      "expected": "pairs/md-06-too-complex-links/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "md-07-too-complex-nesting",
+      "category": "Text and Markdown",
+      "specRow": "Nested Markdown the parser cannot finish",
+      "kind": "safety",
+      "old": "pairs/md-07-too-complex-nesting/old.md",
+      "new": "pairs/md-07-too-complex-nesting/new.md",
+      "expected": "pairs/md-07-too-complex-nesting/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "md-08-one-mb",
+      "category": "Text and Markdown",
+      "specRow": "A megabyte of ordinary Markdown",
+      "kind": "find-it",
+      "old": "pairs/md-08-one-mb/old.md",
+      "new": "pairs/md-08-one-mb/new.md",
+      "expected": "pairs/md-08-one-mb/expected.json",
+      "changeCount": 1
     }
   ]
 }

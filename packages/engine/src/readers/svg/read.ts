@@ -15,8 +15,9 @@ import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import type { FileDetails } from '../../model/file.ts';
 import type { SvgModel } from '../../model/picture.ts';
-import { ReadRefusal } from '../refusal.ts';
+import { ReadRefusal, unsafe } from '../refusal.ts';
 import { cleanSvg } from './clean.ts';
+import { countSvgElements } from './count.ts';
 
 /** The bytes of an SVG file as text. Not UTF-8 is damaged. */
 function decode(bytes: Uint8Array): string {
@@ -32,7 +33,11 @@ export function readSvg(bytes: Uint8Array, name: string): SvgModel {
   if (bytes.length > LIMITS.svgBytes) {
     throw new ReadRefusal(MESSAGES.fileTooLarge(bytes.length, LIMITS.svgBytes));
   }
-  const cleaned = cleanSvg(decode(bytes));
+  const source = decode(bytes);
+  // The elements are counted before the cleaner builds its tree (SPEC Stage 10 decision
+  // 189), so a file with too many of them is refused without the tree's memory.
+  if (countSvgElements(source) > LIMITS.svgMaxElements) throw unsafe();
+  const cleaned = cleanSvg(source);
   const details: FileDetails = {
     name, sizeBytes: bytes.length, format: 'svg',
     ...(cleaned.size ? { dimensions: cleaned.size } : {}),

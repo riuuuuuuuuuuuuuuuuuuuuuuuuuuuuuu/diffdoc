@@ -347,6 +347,8 @@ and the docs hold it all.
   - the exact Word page layout (DiffDoc does not show where the lines and pages fall in a Word
     file) - **written once**;
   - files over the V1 limits are not compared;
+  - **"Markdown files are compared up to 1 MB."** (the limit of SPEC decision 188: a text file
+    is still compared up to 10 MB);
   - reading a scanned page on a phone is slow;
   - **the file sizes, in the owner's words:** "Sizes use 1 KB = 1,000 bytes, as macOS, Android and
     iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the
@@ -552,6 +554,7 @@ On the owner's own Android phone, with a stopwatch, and the result written in th
 | --- | --- | --- |
 | A 12 MP photo pair | Drop both files in, time from the drop to the result | 3 s on the development machine (the ROADMAP's Stage 10 target for a 12 MP pair) |
 | A switch re-compare on a long document | Compare a 300-page Word file, then turn one Ignore switch on and time from the click to the new result | under 10 s on the development machine (Part D's target) |
+| **A 1 MB Markdown file** | Drop it in against a small Markdown file, time from the drop to the result | **well under 60 s**, the reading limit of SPEC decision 188 (the file is `answer-key/pairs/md-08-one-mb/old.md`, built by `scripts/build-hostile-files.mjs`; on the development machine the reading takes about 9 s) |
 | The same pair again | A second run of each, so the first run's warm-up is not read as the time | The faster of the two runs, with both written down |
 
 The phone's browser and version are written down with the figures. The phone figures are never

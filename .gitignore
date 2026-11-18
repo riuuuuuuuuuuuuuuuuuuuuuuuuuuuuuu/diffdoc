@@ -16,6 +16,14 @@ answer-key/pairs/unsafe-25-pdf-too-many-pages/new.pdf
 answer-key/pairs/unsafe-36-svg-over-limit/new.svg
 answer-key/pairs/unsafe-38-svg-too-many-elements/new.svg
 
+# The Markdown files of the 1 MB limit (SPEC Stage 10 decision 188), built on
+# demand by the same script
+answer-key/pairs/md-05-just-over-limit/new.md
+answer-key/pairs/md-06-too-complex-links/new.md
+answer-key/pairs/md-07-too-complex-nesting/new.md
+answer-key/pairs/md-08-one-mb/old.md
+answer-key/pairs/md-08-one-mb/new.md
+
 # Fetched on demand by scripts/fetch-ocr-model.mjs (about 11 MB): the English
 # OCR model and its licence. Never in the repository.
 answer-key/.cache/

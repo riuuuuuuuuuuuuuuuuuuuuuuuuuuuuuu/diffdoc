@@ -37,7 +37,9 @@ export function canPair(a: FileFormat, b: FileFormat): boolean {
 }
 
 function formatLimit(format: FileFormat): number {
-  if (format === 'txt' || format === 'md') return LIMITS.textBytes;
+  if (format === 'txt') return LIMITS.textBytes;
+  // Markdown has its own limit, smaller than the text one (SPEC Stage 10 decision 188).
+  if (format === 'md') return LIMITS.mdBytes;
   if (format === 'svg') return LIMITS.svgBytes;
   return LIMITS.anyFileBytes;
 }

@@ -39,6 +39,12 @@ export const MESSAGES = {
   passwordProtectedWord: "This Word file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
   damaged: "This file is damaged and couldn't be opened.",
   unsafe: "This file couldn't be opened safely, so DiffDoc stopped.",
+  /**
+   * Stage 10 decision 188: the reading of one Markdown file took longer than
+   * LIMITS.mdReadSeconds, so DiffDoc stopped. The parser cannot be interrupted from inside,
+   * so the reading is timed from the outside (the page ends the comparison worker).
+   */
+  mdTooComplex: "This Markdown file is too complex for DiffDoc to read, so DiffDoc stopped.",
   identical: 'These two files are identical.',
   noDifferences: 'No differences found.',
   /**
@@ -383,6 +389,7 @@ type MessageText<K extends keyof typeof MESSAGES> = Text<(typeof MESSAGES)[K]>;
 export type RefusalMessage = MessageText<
   | 'fileTooLarge' | 'tooManyPages' | 'tooManyPagesWord' | 'tooManyScannedPages' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
   | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe' | 'browserAltersPictures' | 'fileUnreadable'
+  | 'mdTooComplex'
 >;
 
 /** Shown alongside a result. */
