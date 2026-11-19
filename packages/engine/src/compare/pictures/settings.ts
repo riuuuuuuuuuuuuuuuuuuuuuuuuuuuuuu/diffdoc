@@ -31,9 +31,10 @@ export const PLAIN_SHARE = 0.95;
 /**
  * The size of the area at which the plain-region rule stops deciding the label (SPEC decision 194).
  *
- * An area whose box is at most this share of the picture is a small area: the label is decided by the
- * two sides' own structure, not by the ring's colour at the slider's cut-off. Above it the plain-region
- * rule keeps deciding, as it is right for a big smooth region (clear sky, a smooth slope).
+ * An area whose box is at most this share of the picture is a small area: it keeps the label it has
+ * in the comparison at the default sensitivity, so the slider decides which pixels count as changed
+ * and not what a small change is called. Above it the plain-region rule keeps deciding, as it is
+ * right for a big smooth region (clear sky, a smooth slope).
  *
  * The number was measured, not guessed. The three scratch pairs whose label was wrong at Low have areas
  * of 0.10%, 0.46% and 1.54% of their picture (the answer key's own picture areas that keep the

@@ -14,9 +14,9 @@
 //   colour within the cut-off, or are fully transparent. Old plain and new not:
 //   added. New plain and old not: removed. Otherwise changed.
 //   For a small area (SMALL_AREA_SHARE of the picture, SPEC decision 194) the
-//   ring's colour does not decide: a side is empty only when it is flat (one
-//   colour of its own) and shows the ring's colour, and a side with content of
-//   its own is a change however plain the ring around it looks.
+//   ring's colour at the slider's cut-off does not decide: the area keeps the
+//   label it has in the comparison at the default sensitivity, where the ring's
+//   colour is the background's colour.
 // - Numbering: reading order, by box top, then box left.
 // - More than MAX_AREAS areas: one changed area covering them all.
 
