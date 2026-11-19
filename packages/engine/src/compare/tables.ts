@@ -79,6 +79,11 @@ export interface TableCards {
  */
 export function compareTableRows(
   oldTable: Table, newTable: Table, oldNumber: number, newNumber: number, options: CompareOptions,
+  /**
+   * When the comparison is stopped (a Cancel, or a newer comparison again, SPEC decision 170 (e)),
+   * the rows stop at the next row instead of at their end.
+   */
+  signal?: AbortSignal,
 ): TableCards {
   const rows = (t: Table): Row[] => t.rows.map((row, k) => {
     const cells = row.cells.map((c) => normalizeText(cellText(c), options));
@@ -96,7 +101,7 @@ export function compareTableRows(
   const gaps: { old: Row[]; new: Row[]; position: number }[] = [];
   let i = 0;
   let j = 0;
-  for (const [oi, nj] of [...align(a.map((r) => r.key), b.map((r) => r.key)), [a.length, b.length] as const]) {
+  for (const [oi, nj] of [...align(a.map((r) => r.key), b.map((r) => r.key), signal), [a.length, b.length] as const]) {
     if (oi > i || nj > j) gaps.push({ old: a.slice(i, oi), new: b.slice(j, nj), position: j });
     i = oi + 1;
     j = nj + 1;
@@ -137,6 +142,7 @@ export function compareTableRows(
   // 2. Edits in the same gap.
   for (const g of gaps) {
     for (const from of g.old) {
+      signal?.throwIfAborted(); // the comparison can be stopped between the rows (Stage 10 Part D)
       const to = g.new.find((r) => !done.has(r) && similar(from, r));
       if (!to) continue;
       done.add(from).add(to);
@@ -147,6 +153,7 @@ export function compareTableRows(
   const leftNew = () => gaps.flatMap((g) => g.new).filter((r) => !done.has(r));
   for (const g of gaps) {
     for (const from of g.old) {
+      signal?.throwIfAborted(); // the comparison can be stopped between the rows (Stage 10 Part D)
       if (done.has(from)) continue;
       const to = leftNew().find((r) => r.key === from.key);
       if (!to) continue;
@@ -156,6 +163,7 @@ export function compareTableRows(
   }
   for (const g of gaps) {
     for (const from of g.old) {
+      signal?.throwIfAborted(); // the comparison can be stopped between the rows (Stage 10 Part D)
       if (done.has(from)) continue;
       const to = leftNew().find((r) => !g.new.includes(r) && similar(from, r));
       if (!to) continue;

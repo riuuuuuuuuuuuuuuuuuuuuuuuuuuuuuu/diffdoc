@@ -40,9 +40,17 @@ function items(text: string, options: CompareOptions): Item[] {
   });
 }
 
-export function diffWords(oldText: string, newText: string, options: CompareOptions): WordPart[] {
+/**
+ * The words of two texts, marked as removed, added and the same.
+ *
+ * `signal`: when the comparison is stopped (a Cancel, or a newer comparison again, SPEC decision
+ * 170 (e)), the diff stops at the next change instead of at its end. The check costs a boolean read
+ * per change.
+ */
+export function diffWords(oldText: string, newText: string, options: CompareOptions, signal?: AbortSignal): WordPart[] {
   const parts: WordPart[] = [];
   for (const change of diffArrays(items(oldText, options), items(newText, options), { comparator: (a, b) => a.key === b.key })) {
+    signal?.throwIfAborted(); // the comparison can be stopped between the changes (Stage 10 Part D)
     const op = change.added ? 'added' : change.removed ? 'removed' : 'same';
     const text = change.value.map((item) => item.token).join('');
     const last = parts.at(-1);

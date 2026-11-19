@@ -985,20 +985,31 @@ describe('the number labels of the picture view (Stage 5 Part F1 fix)', () => {
     const { container } = render(<Result shown={manyAreas(60)} onBack={() => {}} pictures={bigSources()} />);
     fireEvent.click(screen.getAllByText('Area changed')[0]!);
     for (const side of [0, 1] as const) expect(labelRects(container, side).map((r) => r.text)).toContain('1 ~');
-    // Every zoom is looked at: eight steps in (1.25 to 1.25^8), then back to the fit and three steps
-    // out (0.8, 0.64 and 0.5, the smallest the view goes). The steps in between on the way down are
-    // the same views as the way up (a step out undoes the step in), so they are not looked at twice:
-    // the test draws 60 areas and zooms, and every step of it is a drawing of the whole view.
+    // Every zoom is looked at, and every one of them only once: eight steps in (1.25 to 1.25^8), then
+    // the fit again (the same view as eight steps out: a step out undoes the step in), then four steps
+    // out (0.8, 0.64, 0.512 and 0.5, the smallest the view goes). The old twelve steps out looked at
+    // the same views twice (once on the way down through the steps in, once on the way out), so they
+    // are looked at once now: the test draws 60 areas and zooms, and every step of it is a drawing
+    // of the whole view.
+    // The zoom of the picture on screen: the first number of the stage's matrix.
+    const zoomOf = () => Number(/matrix\(([^,]+),/.exec(container.querySelector<HTMLElement>('.pv__stage')!.style.transform)![1]);
+    const levels: number[] = [zoomOf()];
     for (let k = 0; k < 8; k++) {
       fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+      levels.push(zoomOf());
       for (const side of [0, 1] as const) expectClear(labelRects(container, side));
     }
     fireEvent.click(screen.getByRole('button', { name: 'Reset to fit' }));
+    levels.push(zoomOf());
     for (const side of [0, 1] as const) expectClear(labelRects(container, side));
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 4; k++) {
       fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+      levels.push(zoomOf());
       for (const side of [0, 1] as const) expectClear(labelRects(container, side));
     }
+    // Every zoom the test looked at before is looked at now: the fit, the eight steps in and the four
+    // steps out (0.8, 0.64, 0.512 and the smallest the view goes) are thirteen different views.
+    expect(new Set(levels).size).toBe(13);
   }, 60_000);
 
   it('the labels are the same for the same view: zooming in and back out does not change them', () => {

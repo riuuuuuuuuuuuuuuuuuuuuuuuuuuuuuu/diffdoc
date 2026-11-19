@@ -547,9 +547,9 @@ const scannedSide = (a: readonly Para[], b: readonly Para[]): boolean =>
 /** The old block's text with its page fields showing the new block's numbers (decision 57). */
 const oldTextFor = (from: Para, to: Para) => (isTable(from) || isTable(to) ? from.text : alignedOldText(text(from).inlines, text(to).inlines));
 
-const textChanged = (from: Para, to: Para, options: CompareOptions, group?: GroupId): ChangeCard | undefined => {
+const textChanged = (from: Para, to: Para, options: CompareOptions, group?: GroupId, signal?: AbortSignal): ChangeCard | undefined => {
   const oldText = oldTextFor(from, to);
-  const parts = diffWords(oldText, to.text, options);
+  const parts = diffWords(oldText, to.text, options, signal);
   // The look-alike rule (decision 19): two texts read from scans that differ only by
   // characters a reader confuses are the same text, so there is no change to report.
   if (sameByLookAlike(from, to)) return undefined;
@@ -734,6 +734,12 @@ export function compareText(
   algorithms: Algorithms = FAST, pages?: PagePairing,
   /** Cards found elsewhere (Word pictures, docImages.ts), each with its place among the text blocks: sorted in. */
   extra: readonly { readonly order: number; readonly card: ChangeCard }[] = [],
+  /**
+   * When the comparison is stopped (a Cancel, or a newer comparison again, SPEC decision 170 (e)),
+   * the long loops stop at the next block instead of at their end. The check costs a boolean read
+   * per block.
+   */
+  signal?: AbortSignal,
 ): ChangeCard[] {
   let a = paragraphs(oldDoc.story, options);
   let b = paragraphs(newDoc.story, options);
@@ -754,7 +760,7 @@ export function compareText(
   let i = 0;
   let j = 0;
   const anchors: [Para, Para][] = [];
-  for (const [oi, nj] of [...algorithms.align(a.map(keyOf), b.map(keyOf)), [a.length, b.length] as const]) {
+  for (const [oi, nj] of [...algorithms.align(a.map(keyOf), b.map(keyOf), signal), [a.length, b.length] as const]) {
     if (oi > i || nj > j) gaps.push({ old: a.slice(i, oi), new: b.slice(j, nj), position: j });
     if (oi < a.length && nj < b.length) anchors.push([a[oi]!, b[nj]!]);
     i = oi + 1;
@@ -768,7 +774,10 @@ export function compareText(
     found.push({ order, card: withRef(card, { ...(from ? { old: from.index } : {}), ...(to ? { new: to.index } : {}), ...rows }) });
 
   // Anchors have the same words, but may differ in kind of block or formatting (3.2).
-  for (const [from, to] of anchors) for (const card of styleAndFormatting(from, to, options)) push(to.index, card, from, to);
+  for (const [from, to] of anchors) {
+    signal?.throwIfAborted(); // the comparison can be stopped between the blocks (Stage 10 Part D)
+    for (const card of styleAndFormatting(from, to, options)) push(to.index, card, from, to);
+  }
 
   // 2. Moves: the same paragraph, unchanged, in a different place.
   const unmatchedNew = new Map<string, Para[]>();
@@ -780,6 +789,7 @@ export function compareText(
   const used = new Map<string, number>();
   const moved = new Set<Para>();
   for (const from of gaps.flatMap((g) => g.old).filter((x) => !isTable(x))) {
+    signal?.throwIfAborted(); // the comparison can be stopped between the blocks (Stage 10 Part D)
     const n = used.get(from.key) ?? 0;
     const to = unmatchedNew.get(from.key)?.[n];
     if (!to) continue;
@@ -800,16 +810,17 @@ export function compareText(
       const to = g.new.filter(isTable).find((t) => !paired.has(t) && sameTable(from.block, t.block, options));
       if (!to) continue;
       paired.add(from).add(to);
-      for (const { at, card, oldRow, newRow } of compareTableRows(from.block, to.block, from.tableNumber, to.tableNumber, options).cards) {
+      for (const { at, card, oldRow, newRow } of compareTableRows(from.block, to.block, from.tableNumber, to.tableNumber, options, signal).cards) {
         push(to.index + at / 1e6, card, from, to, { ...(oldRow !== undefined ? { oldRow } : {}), ...(newRow !== undefined ? { newRow } : {}) });
       }
     }
     const bestMatch = algorithms.matcher(g.new.filter((p) => !moved.has(p) && !isTable(p)));
     for (const from of g.old.filter((p) => !moved.has(p) && !isTable(p))) {
+      signal?.throwIfAborted(); // the comparison can be stopped between the blocks (Stage 10 Part D)
       const to = bestMatch(from, paired);
       if (!to) continue;
       paired.add(from).add(to);
-      const card = textChanged(from, to, options);
+      const card = textChanged(from, to, options, undefined, signal);
       if (card) push(to.index, card, from, to);
       for (const card of styleAndFormatting(from, to, options)) push(to.index, card, from, to);
     }
@@ -825,6 +836,7 @@ export function compareText(
     // Nothing to find when every new paragraph still unmatched is in this same gap.
     if (leftNew.length === (leftIn.get(g) ?? 0)) continue;
     for (const from of g.old) {
+      signal?.throwIfAborted(); // the comparison can be stopped between the blocks (Stage 10 Part D)
       if (moved.has(from) || paired.has(from) || isTable(from)) continue;
       const to = bestElsewhere(from, paired, (p) => gapOf.get(p) === g);
       if (!to) continue;
@@ -832,7 +844,7 @@ export function compareText(
       // Both cards describe one paragraph, so they share a group (RES-4). Display only: both still count.
       const group = `moved-${to.index}` as GroupId;
       push(to.index, movedCard(from, to, group), from, to);
-      const card = textChanged(from, to, options, group);
+      const card = textChanged(from, to, options, group, signal);
       if (card) push(to.index, card, from, to);
       for (const card of styleAndFormatting(from, to, options)) push(to.index, { ...card, group } as ChangeCard, from, to);
     }
@@ -854,6 +866,7 @@ export function compareText(
   // (decision 16) has no text: it is not a change of its own.
   for (const g of gaps) {
     for (const p of g.old) {
+      signal?.throwIfAborted(); // the comparison can be stopped between the blocks (Stage 10 Part D)
       if (moved.has(p) || paired.has(p)) continue;
       if (droppedAway(p)) continue;
       push(g.position - 0.5,

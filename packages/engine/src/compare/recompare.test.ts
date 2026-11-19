@@ -203,3 +203,25 @@ for (const id of SWITCH_PAIRS) {
     }
   });
 }
+
+test('a comparison again that is stopped ends at once, and the next one works (decision 170 (e), Stage 10 Part D)', async () => {
+  const p = pair('text-10-spacing-and-real-edit');
+  const { recompare } = await first(p, {});
+  // A signal that stops the comparison at its sixth check: the comparison must end there and not at
+  // its end. The check is a boolean read, so a counter stands for the user's Cancel.
+  let checks = 0;
+  const signal = {
+    aborted: false,
+    throwIfAborted() {
+      checks += 1;
+      if (checks > 5) { (this as { aborted: boolean }).aborted = true; throw new Error('stopped'); }
+    },
+  } as unknown as AbortSignal;
+  await assert.rejects(() => recompare({ ignoreSpacing: true }, { signal }), /stopped/, 'the comparison stops');
+  assert.ok(checks <= 8, `the comparison stopped at its ${checks}th check, not at its end`);
+  // The files the worker kept are still there: the next comparison again works.
+  const again = await recompare({ ignoreSpacing: true });
+  assert.ok(again.kind === 'result', 'the next comparison again works');
+  const hidden = await hiddenCounts(recompare, { ignoreSpacing: true }, again.changes.length);
+  assert.deepStrictEqual(hidden, { ignoreSpacing: 9 });
+});

@@ -528,7 +528,7 @@ async function compareDocuments(
   // Whole-file property changes come first, then headers and footers (their pictures after their text), then pages,
   // then the story in reading order, with a PDF's image and Page layout changed cards among it by page (Stage 6
   // Parts D and E) and a Word file's picture cards in story order (Part G).
-  const story = compareText(oldDoc, newDoc, options, (f) => progress(0.3 + 0.6 * f), undefined, pairing, wordPictures.story);
+  const story = compareText(oldDoc, newDoc, options, (f) => progress(0.3 + 0.6 * f), undefined, pairing, wordPictures.story, hooks.signal);
   const before = [
     ...compareProperties(oldDoc, newDoc),
     ...compareSectionLayout(oldDoc, newDoc),

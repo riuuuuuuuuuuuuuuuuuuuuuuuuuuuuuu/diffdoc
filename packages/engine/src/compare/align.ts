@@ -29,10 +29,11 @@ export type Match = readonly [oldIndex: number, newIndex: number];
  * the earliest new paragraph that still leaves the rest as long as possible;
  * if there is none, it is skipped.
  */
-function walk(n: number, m: number, same: (i: number, j: number) => boolean, row: (i: number) => Int32Array): Match[] {
+function walk(n: number, m: number, same: (i: number, j: number) => boolean, row: (i: number) => Int32Array, signal?: AbortSignal): Match[] {
   const matches: Match[] = [];
   let j = 0;
   for (let i = 0; i < n && j < m; i++) {
+    signal?.throwIfAborted(); // the comparison can be stopped between the rows (Stage 10 Part D)
     const here = row(i);
     const longest = here[j]!;
     if (longest === 0) break;
@@ -60,7 +61,14 @@ export function alignSimple(a: readonly string[], b: readonly string[]): Match[]
   return walk(a.length, b.length, (i, j) => a[i] === b[j], (i) => table[i]!);
 }
 
-export function align(a: readonly string[], b: readonly string[]): Match[] {
+/**
+ * The blocks of two documents lined up (the longest run of blocks that match, in order).
+ *
+ * `signal`: when the comparison is stopped (a Cancel, or a newer comparison again, SPEC decision
+ * 170 (e)), the alignment stops at the next row instead of at its end. The check costs a boolean
+ * read per row.
+ */
+export function align(a: readonly string[], b: readonly string[], signal?: AbortSignal): Match[] {
   // Paragraphs with a copy on the other side, as numbers, with their original indexes.
   const ids = new Map<string, number>();
   for (const key of a) if (!ids.has(key)) ids.set(key, ids.size);
@@ -90,6 +98,7 @@ export function align(a: readonly string[], b: readonly string[]): Match[] {
     let row: Int32Array = new Int32Array(m + 1);
     kept.set(n, row);
     for (let i = n - 1; i >= 0; i--) {
+      signal?.throwIfAborted(); // the comparison can be stopped between the rows (Stage 10 Part D)
       const next = new Int32Array(m + 1);
       fillRow(restA, restB, i, row, next);
       row = next;
@@ -117,7 +126,7 @@ export function align(a: readonly string[], b: readonly string[]): Match[] {
       }
       return rows[i - b * every]!;
     };
-    for (const [i, j] of walk(n, m, (i, j) => restA[i] === restB[j], rowAt)) {
+    for (const [i, j] of walk(n, m, (i, j) => restA[i] === restB[j], rowAt, signal)) {
       matches.push([oldAt[start + i]!, newAt[start + j]!]);
     }
   }

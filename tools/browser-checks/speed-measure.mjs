@@ -66,6 +66,29 @@ function rendererCpu() {
   return ticks / 100;
 }
 
+/**
+ * The CPU of everything in the renderer processes but the page's own thread, in seconds: the
+ * comparison worker's thread and the browser's own threads. It tells the work in the worker from
+ * the page's drawing.
+ */
+function workerCpu() {
+  let ticks = 0;
+  for (const pid of readdirSync('/proc')) {
+    if (!/^\d+$/.test(pid)) continue;
+    try {
+      const cmd = readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+      if (!cmd.includes('--type=renderer') || !cmd.includes('chrom')) continue;
+      for (const tid of readdirSync(`/proc/${pid}/task`)) {
+        if (tid === pid) continue; // the page's own thread
+        const stat = readFileSync(`/proc/${pid}/task/${tid}/stat`, 'utf8');
+        const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+        ticks += Number(fields[11]) + Number(fields[12]);
+      }
+    } catch { /* the process ended */ }
+  }
+  return ticks / 100;
+}
+
 const freePort = () => new Promise((r) => { const s = createNetServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 const port = await freePort();
 const server = await preview({ root: WEB, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: { outDir: dist }, preview: { host: '127.0.0.1', port, strictPort: true, open: false } });
@@ -150,9 +173,11 @@ try {
         // 20 s. The window is long enough to see the work that is left (a comparison of a 300-page
         // Word file takes about 5 s of CPU) and short enough not to be the whole run.
         const cpuStart = rendererCpu();
+        const workerStart = workerCpu();
         await page.waitForTimeout(20000);
         const cpuEnd = rendererCpu();
-        console.log(`${pair} run ${run}: a second switch ${after} s in: the answer came in ${answered.toFixed(1)} s, the renderer's CPU in the 20 s after it ${(cpuEnd - cpuStart).toFixed(2)} s (before the flip ${cpuAtFlip.toFixed(2)} s of CPU in total), "${await summary(page)}"`);
+        const workerEnd = workerCpu();
+        console.log(`${pair} run ${run}: a second switch ${after} s in: the answer came in ${answered.toFixed(1)} s, the renderer's CPU in the 20 s after it ${(cpuEnd - cpuStart).toFixed(2)} s (of it ${(workerEnd - workerStart).toFixed(2)} s in the worker), before the flip ${cpuAtFlip.toFixed(2)} s of CPU in total, "${await summary(page)}"`);
         if (errors.length) console.log(`${pair} run ${run}: errors: ${errors.join(' | ')}`);
         await context.close();
         continue;
@@ -170,11 +195,14 @@ try {
         await idle(page);
         const cancelled = (Date.now() - wall0) / 1000;
         // How long the worker keeps working after the Cancel: the CPU the renderer uses in the next
-        // 20 s (the same window as the flip above).
+        // 20 s (the same window as the flip above), and the CPU of everything but the page's own
+        // thread: that is the work in the worker.
         const cpuStart = rendererCpu();
+        const workerStart = workerCpu();
         await page.waitForTimeout(20000);
         const cpuEnd = rendererCpu();
-        console.log(`${pair} run ${run}: cancelled ${cancelAfter} s in: the wait ended after ${cancelled.toFixed(1)} s, the renderer's CPU in the 20 s after the Cancel ${(cpuEnd - cpuStart).toFixed(2)} s (before the Cancel ${(cpuAtCancel - cpu0).toFixed(2)} s of CPU), "${await summary(page)}"`);
+        const workerEnd = workerCpu();
+        console.log(`${pair} run ${run}: cancelled ${cancelAfter} s in: the wait ended after ${cancelled.toFixed(1)} s, the renderer's CPU in the 20 s after the Cancel ${(cpuEnd - cpuStart).toFixed(2)} s (of it ${(workerEnd - workerStart).toFixed(2)} s in the worker), before the Cancel ${(cpuAtCancel - cpu0).toFixed(2)} s of CPU, "${await summary(page)}"`);
         if (errors.length) console.log(`${pair} run ${run}: errors: ${errors.join(' | ')}`);
         await context.close();
         continue;

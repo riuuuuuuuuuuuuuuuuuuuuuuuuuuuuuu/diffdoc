@@ -8,6 +8,18 @@ on branch `claude/s10-plan` from master (`129e6a1`). The owner answered the desi
 `review-shots/s10-plan.md`. Part B's report is `review-shots/s10-b.md`, and SPEC decision 186 holds
 the proof.
 
+**Part D1 (2026-11-19: the owner's review of the part.** The owner **decided on 2026-11-19: the
+target is accepted as measured** (the 300-page Word re-compare is 7.6 s with one switch on, 11.4 s with
+the three text switches and 14.3 s with all four; the 300-page PDF re-compare is 2.5 s with all
+three) and **the two bigger changes are not to be started** (the formatting switch's comparison is not
+counted in the same pass, and the document view is not drawn again only where it changed). The
+comparison can now be stopped inside its long loops (the alignment, the text comparer, the tables and
+the word diff), which costs nothing when nobody stops it; the worker's one thread cannot read the
+stop while a comparison runs, so the old work still ends with the comparison under way (the numbers
+are in `review-shots/s10-d1.md`, section 5a) and making the comparers asynchronous is the owner's
+call. The shortcut is proved on every pair of the answer key that is text, Markdown, Word or PDF
+(78 pairs, 1,248 combinations of the switches, 0 differences).
+
 **Part D1 (2026-11-18: the speed of the comparison again is built.** The hidden counts are computed in
 the same pass: a text switch whose two option sets see the documents the same way hides nothing and
 costs no second comparison, and the formatting analysis is quicker. An older comparison again stops:
