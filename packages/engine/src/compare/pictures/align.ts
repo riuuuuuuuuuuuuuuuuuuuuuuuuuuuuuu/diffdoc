@@ -26,6 +26,7 @@
 //   every corner is no move either, so nothing is resampled for nothing.
 
 import type { Raster } from '../../model/file.ts';
+import { OVER_255 } from '../../model/level.ts';
 import { fft2 } from './fft.ts';
 import {
   ALIGN_ACCEPT_SHARE, ALIGN_COPY_PIXELS, ALIGN_MAX_SCALE, ALIGN_MIN_SIDE_PX, ALIGN_SAME_PX, ALIGN_STILL_FIT, ALIGN_TRIM_SHARE,
@@ -113,7 +114,7 @@ function brightnessRow(r: Raster): (y: number, out: Float32Array) => void {
   const { width, data } = r;
   return (y, out) => {
     for (let x = 0, i = y * width * 4; x < width; x++, i += 4) {
-      out[x] = (LY[0] * data[i]! + LY[1] * data[i + 1]! + LY[2] * data[i + 2]!) * (data[i + 3]! / 255);
+      out[x] = (LY[0] * data[i]! + LY[1] * data[i + 1]! + LY[2] * data[i + 2]!) * OVER_255[data[i + 3]!]!;
     }
   };
 }

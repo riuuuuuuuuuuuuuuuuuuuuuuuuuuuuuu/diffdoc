@@ -48,6 +48,9 @@ export function samplesToRgba(s: Samples): Raster {
   const { width, height, data, depth, channels, palette, key } = s;
   const n = width * height;
   const out = new Uint8ClampedArray(n * 4);
+  // The pixels are written through a plain byte view: every value written is a level from 0 to 255,
+  // so nothing is clamped and the bytes are the same as the clamped ones.
+  const bytes = new Uint8Array(out.buffer);
   const colours = palette && paletteTable(palette);
   if (depth < 8) {
     // Gray or palette index, packed. Gray scales to 0..255: 1-bit by 255, 2-bit by 85, 4-bit by 17.
@@ -76,12 +79,12 @@ export function samplesToRgba(s: Samples): Raster {
     out.set(v);
   } else if (channels === 3) {
     for (let p = 0, i = 0, o = 0; p < n; p++, i += 3, o += 4) {
-      out[o] = v[i]!; out[o + 1] = v[i + 1]!; out[o + 2] = v[i + 2]!; out[o + 3] = 255;
+      bytes[o] = v[i]!; bytes[o + 1] = v[i + 1]!; bytes[o + 2] = v[i + 2]!; bytes[o + 3] = 255;
     }
   } else {
     for (let p = 0, i = 0, o = 0; p < n; p++, i += channels, o += 4) {
-      out[o] = out[o + 1] = out[o + 2] = v[i]!;
-      out[o + 3] = channels === 2 ? v[i + 1]! : 255;
+      bytes[o] = bytes[o + 1] = bytes[o + 2] = v[i]!;
+      bytes[o + 3] = channels === 2 ? v[i + 1]! : 255;
     }
   }
   if (key && !palette) {

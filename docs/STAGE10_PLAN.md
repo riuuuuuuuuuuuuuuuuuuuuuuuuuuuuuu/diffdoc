@@ -8,6 +8,24 @@ on branch `claude/s10-plan` from master (`129e6a1`). The owner answered the desi
 `review-shots/s10-plan.md`. Part B's report is `review-shots/s10-b.md`, and SPEC decision 186 holds
 the proof.
 
+**State (2026-11-19: Part D2 is built: the picture engine's speed.** The six picture items of
+Part D were measured, one by one, in Node and on the built site, and the safe fixes that change no
+result were made: the grouping of the changed areas merges with smaller cells and skips the blobs
+that are already one area, the JPEG's difference map and the whole picture engine look the alpha up
+instead of dividing it, the colour conversion and the decoded pixels are written through a plain
+byte view, and the checksum of a PNG's zlib stream is computed while the stream is unpacked. **The
+results are the same: `scripts/check-picture-identical.mjs` says 50 picture pairs, 22 slider
+positions each, 974 comparisons, 0 differences.** **Every target is missed and the numbers are in
+`review-shots/s10-d2.md`:** the 50 MP PNG (the target: a 50 MP pair under 12 s) is 27.4 s → 25.9 s on
+the site, **the alignment (the target: 0.5 s for a 12 MP pair) is 1.03 s → 1.06 s in Node** and does
+not change, **the 12 MP pair from the file drop to the result (the target: under 3 s) is 4.0 s → 4.8
+s on the site** (the engine's own share is 1.91 s → 1.78 s), **`img-22` (the target: under 12 s) is
+27.4 s → 25.9 s on the site**, **the slider's floor of 0.05 is not changed** (the target in the files
+is the regroup budget of 0.3 s; how far below 0.05 the slider should go is in no file, so it is the
+owner's decision), and **decision 124's area average and sharpness matching is not changed** (the
+frame's own cost is 127 to 722 ms a pair; the files name no number). SPEC decision 191 holds the
+numbers and the report is `review-shots/s10-d2.md`. **Part E is not started.**
+
 **Part D1 (2026-11-19: the owner's review of the part.** The owner **decided on 2026-11-19: the
 target is accepted as measured** (the 300-page Word re-compare is 7.6 s with one switch on, 11.4 s with
 the three text switches and 14.3 s with all four; the 300-page PDF re-compare is 2.5 s with all
@@ -287,6 +305,10 @@ measured and written down.
   first comparison costs, at most, instead of once per switch.
 - **An older re-compare runs to its end** (decision 170 (e)): a newer request or a Cancel must stop
   the work, not only the waiting.
+- **After a Cancel the screen is free at once** (the owner's decision of 2026-11-19): the comparison
+  already running in the worker ends on its own (up to about 10 s on a 300-page file), because the
+  worker does one job at a time. The owner accepted this on 2026-11-19; **the worker is not
+  restarted and the comparers are not rewritten** (SPEC decision 190 (e''')).
 - **The picture engine's misses** (the ROADMAP's Stage 10 speed items): the 50 MP PNG decode and
   reduction (about 10 s in Node; a 50 MP pair against the 12 s of the Stage 5 plan), the alignment
   (1 to 2.5 s for a 12 MP pair against 0.5 s), the 12 MP pair end to end (4.4 to 7.0 s against 3 s),

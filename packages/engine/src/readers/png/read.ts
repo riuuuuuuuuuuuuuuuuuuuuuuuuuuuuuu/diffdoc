@@ -126,9 +126,10 @@ function imageDataSize(h: Header): number {
  * the picture. Fills `into` when given (its length is the limit), otherwise
  * collects up to `limit` bytes. A stream that is broken or ends before the
  * limit is damaged; one that breaks after the limit is not, since nothing
- * after it is used.
+ * after it is used. The checksum of the stream is added to `sum` when given,
+ * while the data is still in the cache.
  */
-function inflate(zlib: Uint8Array, limit: number, into?: Uint8Array): Uint8Array {
+function inflate(zlib: Uint8Array, limit: number, into?: Uint8Array, sum?: Checksum): Uint8Array {
   const parts: Uint8Array[] = [];
   let size = 0;
   const full = new Error('full');
@@ -136,6 +137,7 @@ function inflate(zlib: Uint8Array, limit: number, into?: Uint8Array): Uint8Array
     const take = chunk.subarray(0, limit - size);
     if (into) into.set(take, size);
     else parts.push(take.slice());
+    if (sum) addToChecksum(sum, take);
     size += take.length;
     if (size === limit) throw full;
   });
@@ -152,6 +154,26 @@ function inflate(zlib: Uint8Array, limit: number, into?: Uint8Array): Uint8Array
   return join(parts);
 }
 
+/** The running sums of a zlib stream's Adler-32 checksum. */
+interface Checksum { a: number; b: number }
+
+/**
+ * Adds the data to the checksum. The sums are reduced every 5552 bytes, the
+ * most that can be added before they would lose their exactness; the result is
+ * the same as one pass over the whole data.
+ */
+function addToChecksum(sum: Checksum, data: Uint8Array): void {
+  let { a, b } = sum;
+  for (let i = 0; i < data.length;) {
+    const end = Math.min(data.length, i + 5552);
+    for (; i < end; i++) { a += data[i]!; b += a; }
+    a %= 65521;
+    b %= 65521;
+  }
+  sum.a = a;
+  sum.b = b;
+}
+
 /**
  * A PNG holding only what fast-png needs: IHDR, PLTE, tRNS, and one IDAT
  * holding the already unpacked image data as stored (not compressed) zlib
@@ -159,7 +181,7 @@ function inflate(zlib: Uint8Array, limit: number, into?: Uint8Array): Uint8Array
  * is read by `colourKey` instead: fast-png 8.0.0 refuses an RGB key on a
  * picture of fewer than three pixels.
  */
-function cleanPng(h: Header, filtered: Uint8Array, plte: Chunk | undefined, trns: Chunk | undefined): Uint8Array {
+function cleanPng(h: Header, filtered: Uint8Array, plte: Chunk | undefined, trns: Chunk | undefined, checksum: number): Uint8Array {
   const ihdr = new Uint8Array(13);
   const view = new DataView(ihdr.buffer);
   view.setUint32(0, h.width);
@@ -188,7 +210,7 @@ function cleanPng(h: Header, filtered: Uint8Array, plte: Chunk | undefined, trns
     out.set(filtered.subarray(start, start + length), at + 5);
     at += 5 + length;
   }
-  outView.setUint32(at, adler32(filtered));
+  outView.setUint32(at, checksum);
   at += 8;
   head('IEND', 0);
   return out;
@@ -206,6 +228,11 @@ function adler32(data: Uint8Array): number {
     b %= 65521;
   }
   return ((b << 16) | a) >>> 0;
+}
+
+/** The running sums as the checksum of a zlib stream. */
+function checksumOf(sum: Checksum): number {
+  return ((sum.b << 16) | sum.a) >>> 0;
 }
 
 function decodeWithFastPng(png: Uint8Array): DecodedPng {
@@ -235,9 +262,10 @@ function toSamples(h: Header, decoded: DecodedPng, data: Samples['data'], trns: 
 function decodeImage(h: Header, zlib: Uint8Array, plte: Chunk | undefined, trns: Chunk | undefined): Raster {
   if (h.colourType === 3 && !plte) throw damaged();
   const needed = imageDataSize(h);
-  const filtered = () => inflate(zlib, needed, new Uint8Array(needed));
-  if (h.interlaced && h.depth < 8) return decodePasses(h, filtered(), plte, trns);
-  const decoded = decodeWithFastPng(cleanPng(h, filtered(), plte, trns));
+  const sum: Checksum = { a: 1, b: 0 };
+  const filtered = inflate(zlib, needed, new Uint8Array(needed), sum);
+  if (h.interlaced && h.depth < 8) return decodePasses(h, filtered, plte, trns);
+  const decoded = decodeWithFastPng(cleanPng(h, filtered, plte, trns, checksumOf(sum)));
   return samplesToRgba(toSamples(h, decoded, decoded.data, trns));
 }
 
@@ -253,7 +281,8 @@ function decodePasses(h: Header, filtered: Uint8Array, plte: Chunk | undefined, 
     const passRow = Math.ceil((width * h.depth) / 8);
     const passBytes = height * (1 + passRow);
     const pass = { ...h, width, height, interlaced: false };
-    decoded = decodeWithFastPng(cleanPng(pass, filtered.subarray(at, at + passBytes), plte, trns));
+    const part = filtered.subarray(at, at + passBytes);
+    decoded = decodeWithFastPng(cleanPng(pass, part, plte, trns, adler32(part)));
     at += passBytes;
     const mask = (1 << h.depth) - 1;
     for (let py = 0; py < height; py++) {

@@ -135,12 +135,14 @@ export function convertToSrgb(raster: Raster, icc: Uint8Array | undefined): void
   const [lr, lg, lb] = lin as [Float32Array, Float32Array, Float32Array];
   const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = m as [number, number, number, number, number, number, number, number, number];
   const enc = srgbEncodeTable();
-  const out = (v: number) => enc[v <= 0 ? 0 : v >= 1 ? OUT_STEPS : Math.round(v * OUT_STEPS)]!;
-  const data = raster.data;
+  // The pixels are written through a plain byte view: the table holds values from 0 to 255, so
+  // nothing is clamped and the bytes are the same as the clamped ones.
+  const data = new Uint8Array(raster.data.buffer, raster.data.byteOffset, raster.data.length);
   for (let i = 0; i < data.length; i += 4) {
     const r = lr[data[i]!]!, g = lg[data[i + 1]!]!, b = lb[data[i + 2]!]!;
-    data[i] = out(m0 * r + m1 * g + m2 * b);
-    data[i + 1] = out(m3 * r + m4 * g + m5 * b);
-    data[i + 2] = out(m6 * r + m7 * g + m8 * b);
+    const vr = m0 * r + m1 * g + m2 * b, vg = m3 * r + m4 * g + m5 * b, vb = m6 * r + m7 * g + m8 * b;
+    data[i] = enc[vr <= 0 ? 0 : vr >= 1 ? OUT_STEPS : Math.round(vr * OUT_STEPS)]!;
+    data[i + 1] = enc[vg <= 0 ? 0 : vg >= 1 ? OUT_STEPS : Math.round(vg * OUT_STEPS)]!;
+    data[i + 2] = enc[vb <= 0 ? 0 : vb >= 1 ? OUT_STEPS : Math.round(vb * OUT_STEPS)]!;
   }
 }

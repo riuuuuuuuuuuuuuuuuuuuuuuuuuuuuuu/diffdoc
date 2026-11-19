@@ -38,6 +38,7 @@
 //   edit less than three pixels wide is not found either.
 
 import type { Box, Raster, Size } from '../../model/file.ts';
+import { OVER_255 } from '../../model/level.ts';
 import type { Similarity } from './align.ts';
 import { EDGE_BAND_PX, EDGE_BAND_SHARE } from './settings.ts';
 
@@ -77,7 +78,7 @@ function wordDistance(ow: number, nw: number): number {
   if (oa === 255 && na === 255) {
     return yiq(((ow >>> R) & 255) - ((nw >>> R) & 255), ((ow >>> G) & 255) - ((nw >>> G) & 255), ((ow >>> B) & 255) - ((nw >>> B) & 255));
   }
-  const fo = oa / 255, fn = na / 255, da = oa - na;
+  const fo = OVER_255[oa]!, fn = OVER_255[na]!, da = oa - na;
   const dr = ((ow >>> R) & 255) * fo - ((nw >>> R) & 255) * fn;
   const dg = ((ow >>> G) & 255) * fo - ((nw >>> G) & 255) * fn;
   const db = ((ow >>> B) & 255) * fo - ((nw >>> B) & 255) * fn;
@@ -219,7 +220,7 @@ export function reader(picture: Raster): PixelReader {
   return (x, y, out) => {
     const i = (y * width + x) * 4, a = data[i + 3]!;
     if (a === 255) { out[0] = data[i]!; out[1] = data[i + 1]!; out[2] = data[i + 2]!; out[3] = 255; return; }
-    const f = a / 255;
+    const f = OVER_255[a]!;
     out[0] = data[i]! * f; out[1] = data[i + 1]! * f; out[2] = data[i + 2]! * f; out[3] = a;
   };
 }
@@ -244,7 +245,7 @@ export function framedReader(picture: Raster, frame: Frame): PixelReader {
     out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 0;
     const add = (px: number, py: number, weight: number) => {
       if (weight === 0) return;
-      const i = (py * width + px) * 4, a = data[i + 3]!, f = (a / 255) * weight;
+      const i = (py * width + px) * 4, a = data[i + 3]!, f = OVER_255[a]! * weight;
       out[0] = out[0]! + data[i]! * f; out[1] = out[1]! + data[i + 1]! * f; out[2] = out[2]! + data[i + 2]! * f; out[3] = out[3]! + a * weight;
     };
     add(x0, y0, (1 - fx) * (1 - fy));
@@ -400,11 +401,13 @@ function chromaBlockMap(od: Uint8ClampedArray, nd: Uint8ClampedArray, map: Uint8
   const dy = new Float64Array(8); // Y over black and over white, for up to 4 pixels
   for (let by = 0; by < h; by += 2) {
     if (by % 256 === 0) checkCancel();
+    const y1 = Math.min(h, by + 2);
     for (let bx = 0; bx < w; bx += 2) {
+      const x1 = Math.min(w, bx + 2);
       let di = 0, dq = 0, n = 0;
-      for (let y = by; y < Math.min(h, by + 2); y++) {
-        for (let x = bx; x < Math.min(w, bx + 2); x++, n++) {
-          const i = (y * w + x) * 4, oa = od[i + 3]!, na = nd[i + 3]!, fo = oa / 255, fn = na / 255;
+      for (let y = by; y < y1; y++) {
+        for (let x = bx; x < x1; x++, n++) {
+          const i = (y * w + x) * 4, oa = od[i + 3]!, na = nd[i + 3]!, fo = OVER_255[oa]!, fn = OVER_255[na]!;
           const dr = od[i]! * fo - nd[i]! * fn, dg = od[i + 1]! * fo - nd[i + 1]! * fn, db = od[i + 2]! * fo - nd[i + 2]! * fn;
           di += 0.59597799 * dr - 0.2741761 * dg - 0.32180189 * db;
           dq += 0.21147017 * dr - 0.52261711 * dg + 0.31114694 * db;
@@ -416,8 +419,8 @@ function chromaBlockMap(od: Uint8ClampedArray, nd: Uint8ClampedArray, map: Uint8
       di /= n; dq /= n;
       const colour = WI * di * di + WQ * dq * dq;
       let k = 0;
-      for (let y = by; y < Math.min(h, by + 2); y++) {
-        for (let x = bx; x < Math.min(w, bx + 2); x++, k++) {
+      for (let y = by; y < y1; y++) {
+        for (let x = bx; x < x1; x++, k++) {
           const s = WY * Math.max(dy[k * 2]! * dy[k * 2]!, dy[k * 2 + 1]! * dy[k * 2 + 1]!) + colour;
           if (s >= ZERO) map[y * w + x] = s >= FULL ? 255 : ROOTS[(s * QUARTERS) | 0]!;
         }

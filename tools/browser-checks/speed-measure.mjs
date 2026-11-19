@@ -2,6 +2,10 @@
 // switch to the new result, the renderer's peak memory while it runs, and how long the worker keeps
 // working after a newer request or a Cancel.
 //
+// With --pictures it measures a picture pair instead (Stage 10 Part D2): the time from the file drop
+// to the result, the renderer's peak while it runs, and the time of each move of the sensitivity
+// slider (the regroup in the worker, from the click to the new list on screen).
+//
 // The pairs are the arguments (a folder of answer-key/pairs or of tools/browser-checks/pairs). The
 // pairs of the long documents are built on demand:
 //   node tools/browser-checks/make-speed-pairs.ts
@@ -14,6 +18,7 @@
 //   npm run build && node tools/browser-checks/speed-measure.mjs --rounds 3 speed-300-pages-pdf
 //   npm run build && node tools/browser-checks/speed-measure.mjs --after 1 speed-300-pages-word
 //   npm run build && node tools/browser-checks/speed-measure.mjs --cancel 1 speed-300-pages-word
+//   npm run build && node tools/browser-checks/speed-measure.mjs --pictures --rounds 3 speed-12-mp-picture
 // Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md).
 import { createServer as createNetServer } from 'node:net';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -29,6 +34,8 @@ const rounds = Number(option('--rounds', '1'));
 const after = Number(option('--after', '0'));
 /** With --cancel <seconds>: the comparison again is cancelled that many seconds in. */
 const cancelAfter = option('--cancel', undefined) === undefined ? undefined : Number(option('--cancel', '1'));
+/** With --pictures: a picture pair, and the slider's moves instead of the switches. */
+const pictures = args.includes('--pictures');
 const pairs = args.filter((a) => !a.startsWith('--'));
 if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
 const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
@@ -101,7 +108,10 @@ const pairFiles = (dir) => {
 };
 
 /** The summary line on screen. */
-const summary = (page) => page.locator('.summary').first().textContent();
+const summary = async (page) => {
+  const line = page.locator('.summary').first();
+  return (await line.count()) ? (await line.textContent()) : '';
+};
 /** The names of the switches on screen, in the order they are shown. */
 const switchNames = (page) => page.locator('.ignore__switch span').allInnerTexts();
 /** The switch's checkbox. */
@@ -112,6 +122,44 @@ const idle = (page) => page.waitForFunction(
   () => document.querySelector('.ignore__pending') === null && document.querySelector('.pending') === null,
   undefined, { timeout: 900000 },
 );
+
+/**
+ * Watches the round trip of a regroup: the time from the message the page sends to the worker
+ * (the slider's move) to the answer the worker sends back. The page's own drawing is not in it.
+ */
+const watchWorker = (page) => page.addInitScript(() => {
+  window.__regroupTimes = [];
+  const proto = window.Worker.prototype;
+  const post = proto.postMessage;
+  proto.postMessage = function (message, transfer) {
+    if (message && message.type === 'regroup') { this.__sentAt = performance.now(); this.__sentId = message.id; }
+    return post.call(this, message, transfer);
+  };
+  const desc = Object.getOwnPropertyDescriptor(proto, 'onmessage');
+  Object.defineProperty(proto, 'onmessage', {
+    configurable: true, enumerable: desc.enumerable,
+    get() { return desc.get.call(this); },
+    set(handler) {
+      desc.set.call(this, (event) => {
+        const data = event.data;
+        if (data && data.type === 'done' && this.__sentId === data.id) window.__regroupTimes.push(performance.now() - this.__sentAt);
+        if (handler) handler.call(this, event);
+      });
+    },
+  });
+});
+
+/** Moves the slider to a position and waits for the worker's answer. */
+async function moveSlider(page, position) {
+  const before = await page.evaluate(() => window.__regroupTimes.length);
+  await page.locator('#sensitivity').evaluate((el, v) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(el, String(v));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, position);
+  await page.waitForFunction((n) => window.__regroupTimes.length > n, before, { timeout: 900000 });
+  return page.evaluate(() => window.__regroupTimes[window.__regroupTimes.length - 1] / 1000);
+}
 
 /**
  * Clicks a switch and waits for the new result. The switch's own state changes only when the new
@@ -144,6 +192,7 @@ try {
     for (let run = 1; run <= rounds; run++) {
       const context = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
       const page = await context.newPage();
+      if (pictures) await watchWorker(page);
       const errors = [];
       page.on('pageerror', (e) => errors.push('page error: ' + e.message));
       page.on('console', (m) => { if (m.type() === 'error') errors.push('console error: ' + m.text().slice(0, 160)); });
@@ -151,13 +200,39 @@ try {
       const files = pairFiles(dir);
       for (const [k, f] of files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(f);
       const started = Date.now();
+      let firstPeak = rendererMiB();
+      const firstTimer = setInterval(() => { firstPeak = Math.max(firstPeak, rendererMiB()); }, 200);
       await page.getByRole('button', { name: 'Compare Files' }).click();
       await page.waitForSelector('main.results', { timeout: 900000 });
       await idle(page);
+      clearInterval(firstTimer);
+      firstPeak = Math.max(firstPeak, rendererMiB());
       const compared = (Date.now() - started) / 1000;
       const base = rendererMiB();
       const names = await switchNames(page);
-      console.log(`${pair} run ${run}: first comparison ${compared.toFixed(1)} s, renderer ${base} MiB, "${await summary(page)}", switches: ${JSON.stringify(names)}`);
+      console.log(`${pair} run ${run}: first comparison ${compared.toFixed(1)} s, renderer ${base} MiB (peak ${firstPeak} MiB), "${await summary(page)}", switches: ${JSON.stringify(names)}`);
+
+      if (pictures) {
+        try {
+        // A picture pair: the peak while the comparison ran, then the slider's moves.
+        const slider = page.getByRole('slider', { name: 'Sensitivity' });
+        await slider.waitFor({ timeout: 900000 });
+        const cards = () => page.locator('.changes__list [data-change]').count();
+        for (const position of [0, 42, 84, 93, 100]) {
+          let peak = rendererMiB();
+          const timer = setInterval(() => { peak = Math.max(peak, rendererMiB()); }, 200);
+          const seconds = await moveSlider(page, position);
+          clearInterval(timer);
+          peak = Math.max(peak, rendererMiB());
+          console.log(`${pair} run ${run}: the slider at ${position} (the cut-off ${(0.5 - (0.45 * position) / 100).toFixed(4)}): ${seconds.toFixed(2)} s, renderer ${base} -> peak ${peak} MiB, ${await cards()} areas, "${await summary(page)}"`);
+        }
+        if (errors.length) console.log(`${pair} run ${run}: errors: ${errors.join(' | ')}`);
+        } catch (error) {
+          console.log(`${pair} run ${run}: the run failed: ${String(error).split('\n')[0]}`);
+        }
+        await context.close();
+        continue;
+      }
 
       if (after > 0 && names.length >= 2) {
         // A second switch is flipped while the comparison again runs: the old work must stop.

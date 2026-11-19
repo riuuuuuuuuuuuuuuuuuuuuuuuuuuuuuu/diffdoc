@@ -22,6 +22,7 @@
 // Everything is deterministic: the same pair gives the same sigma and the same areas.
 
 import type { Box, Raster } from '../../model/file.ts';
+import { OVER_255 } from '../../model/level.ts';
 import { cutoffByte, framedCopy, framedReader, type Frame, type MatchedPictures } from './measure.ts';
 import {
   SENSITIVITY_MIN, SHARPEN_FIT_PIXELS, SHARPEN_GAIN, SHARPEN_SIGMA_CAP_FACTOR, SHARPEN_SIGMA_MIN, SHARPEN_SIGMA_STEP, SHARPEN_TILE_DETAIL,
@@ -136,7 +137,7 @@ export function blurBrightness(r: Raster, covered: Box, sigma: number, checkCanc
   const f = filterFor(sigma), plane = new Float32Array(cw * ch), line = new Float32Array(cw), pad = new Float32Array(cw + 2 * reach(sigma) + 2);
   for (let y = 0; y < ch; y++) {
     if (y % 256 === 0) checkCancel();
-    for (let x = 0, i = ((cy + y) * W + cx) * 4; x < cw; x++, i += 4) line[x] = (LY0 * data[i]! + LY1 * data[i + 1]! + LY2 * data[i + 2]!) * (data[i + 3]! / 255);
+    for (let x = 0, i = ((cy + y) * W + cx) * 4; x < cw; x++, i += 4) line[x] = (LY0 * data[i]! + LY1 * data[i + 1]! + LY2 * data[i + 2]!) * OVER_255[data[i + 3]!]!;
     filterLine(line, plane.subarray(y * cw, y * cw + cw), cw, f, pad);
   }
   checkCancel();
@@ -165,7 +166,7 @@ export function blurBrightness(r: Raster, covered: Box, sigma: number, checkCanc
 function brightnessBox(r: Raster, x0: number, y0: number, w: number, h: number): Float32Array {
   const out = new Float32Array(w * h), W = r.width, d = r.data;
   for (let y = 0; y < h; y++) {
-    for (let x = 0, i = ((y0 + y) * W + x0) * 4, o = y * w; x < w; x++, i += 4) out[o + x] = (LY0 * d[i]! + LY1 * d[i + 1]! + LY2 * d[i + 2]!) * (d[i + 3]! / 255);
+    for (let x = 0, i = ((y0 + y) * W + x0) * 4, o = y * w; x < w; x++, i += 4) out[o + x] = (LY0 * d[i]! + LY1 * d[i + 1]! + LY2 * d[i + 2]!) * OVER_255[d[i + 3]!]!;
   }
   return out;
 }
@@ -188,7 +189,7 @@ function framedBrightness(newPicture: Raster, frame: Frame, x0: number, y0: numb
         const wy = Math.min(ys + 1, yb) - Math.max(ys, ya);
         for (let xs = Math.floor(xa); xs < xb; xs++) {
           const wx = Math.min(xs + 1, xb) - Math.max(xs, xa), i = (ys * sw + xs) * 4;
-          v += (LY0 * data[i]! + LY1 * data[i + 1]! + LY2 * data[i + 2]!) * (data[i + 3]! / 255) * wx * wy; wt += wx * wy;
+          v += (LY0 * data[i]! + LY1 * data[i + 1]! + LY2 * data[i + 2]!) * OVER_255[data[i + 3]!]! * wx * wy; wt += wx * wy;
         }
       }
       out[y * w + x] = wt > 0 ? v / wt : 0;

@@ -96,19 +96,28 @@ const gap = (a: Blob, b: Blob) => Math.max(0, b.x0 - a.x1, a.x0 - b.x1, b.y0 - a
 function merge(list: Blob[], reach: number): Blob[] {
   let current = list;
   for (;;) {
-    const cell = Math.max(64, reach * 4);
+    // The cells are as small as the reach, so a blob meets only the blobs that can be near it:
+    // two blobs whose gap is under the reach have boxes that reach into each other, so they share
+    // a cell whatever the cell is, and the gap test below decides. Bigger cells only add work.
+    const cell = Math.max(4, reach);
     const grid = new Map<number, number[]>();
     const { find, union } = finder(current.length);
     let merged = false;
     current.forEach((b, i) => {
       const cx0 = Math.floor((b.x0 - reach) / cell), cx1 = Math.floor((b.x1 + reach) / cell);
       const cy0 = Math.floor((b.y0 - reach) / cell), cy1 = Math.floor((b.y1 + reach) / cell);
+      // The area a blob is already in: two blobs in one area are one area, whatever their gap.
+      let root = find(i);
       for (let cy = cy0; cy <= cy1; cy++) {
         for (let cx = cx0; cx <= cx1; cx++) {
           const key = cy * 1_000_003 + cx;
           const here = grid.get(key);
           if (!here) { grid.set(key, [i]); continue; }
-          for (const j of here) if (gap(b, current[j]!) < reach && union(j, i)) merged = true;
+          for (const j of here) {
+            // Blobs already in one area are one area: the gap between them says nothing new.
+            if (find(j) === root) continue;
+            if (gap(b, current[j]!) < reach && union(j, i)) { merged = true; root = find(i); }
+          }
           here.push(i);
         }
       }
