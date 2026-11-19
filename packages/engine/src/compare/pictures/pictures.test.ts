@@ -3,10 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Raster } from '../../model/file.ts';
-import { comparePictures, areaPosition } from './compare.ts';
+import { comparePictures, areaPosition, regroupPictures } from './compare.ts';
 import { comparedPixels, cutoffByte, differenceMap, frameFor, pixelDifference } from './measure.ts';
 import { mergeDistance, minimumPixels } from './group.ts';
-import { MAX_AREAS, SENSITIVITY } from './settings.ts';
+import { MAX_AREAS, SENSITIVITY, SENSITIVITY_MAX } from './settings.ts';
 
 type Rgba = readonly [number, number, number, number];
 const BG: Rgba = [244, 241, 234, 255];
@@ -103,6 +103,29 @@ test('the ring decides plain, not flatness: a flat shape recoloured is changed, 
   const a = paint(picture(100, 100), 30, 30, 40, 40, [30, 111, 217, 255]);
   const b = paint(picture(100, 100), 30, 30, 40, 40, [46, 158, 91, 255]);
   assert.deepEqual(kinds(comparePictures(a, b)), ['changed']);
+});
+
+test('a small area keeps the label it has at the default sensitivity; a big one does not (SPEC decision 194)', () => {
+  // A region recoloured from light grey to black on a plain background. At the default cut-off the
+  // old side does not match the ring's colour, so the area is a change. At the Low end of the
+  // slider the cut-off is loose enough for the old side to match the ring, and the plain-region
+  // rule alone would read Area added.
+  const small = (size: number) => {
+    const a = paint(picture(800, 600), 300, 200, size, size, [200, 200, 200, 255]);
+    const b = paint(picture(800, 600), 300, 200, size, size, [0, 0, 0, 255]);
+    return { a, b };
+  };
+  const { a, b } = small(50); // 2500 pixels of 480000: 0.5%, a small area.
+  const first = comparePictures(a, b);
+  assert.deepEqual(kinds(first), ['changed']);
+  assert.deepEqual(kinds(regroupPictures(a, b, first, { sensitivity: SENSITIVITY_MAX })), ['changed']);
+  // The same comparison started at Low: the label is the one at the default.
+  assert.deepEqual(kinds(comparePictures(a, b, { sensitivity: SENSITIVITY_MAX })), ['changed']);
+  // A big region (300 x 300 of 800 x 600: 18.75%): the plain-region rule keeps deciding there.
+  const big = small(300);
+  const bigFirst = comparePictures(big.a, big.b);
+  assert.deepEqual(kinds(bigFirst), ['changed']);
+  assert.deepEqual(kinds(regroupPictures(big.a, big.b, bigFirst, { sensitivity: SENSITIVITY_MAX })), ['added']);
 });
 
 test('a fully transparent region counts as plain, whatever colour it hides (decision 97)', () => {

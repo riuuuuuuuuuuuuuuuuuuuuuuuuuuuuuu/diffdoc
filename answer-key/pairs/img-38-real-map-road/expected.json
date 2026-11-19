@@ -1,0 +1,48 @@
+{
+  "id": "img-38-real-map-road",
+  "category": "Images",
+  "specRow": "Real photo, a road drawn on an old map",
+  "tests": "Areas (a real photo), the label at Low",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 1753510
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 1545679
+    }
+  },
+  "options": {
+    "sensitivity": 0.5
+  },
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · centre",
+      "box": {
+        "x": 954,
+        "y": 1224,
+        "w": 398,
+        "h": 190
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "old.jpg is a topographic map of Michigan from 1906 (USGS topographic map, Michigan, Wyandotte quadrangle), copied from tools/answer-key/real/img-38-real-map-road/ unchanged. new.jpg is the same map with a red road and its name drawn on it in one 398 x 239 box, then saved by Pillow at quality 92. The area is a small one (1.6% of the picture), so its label is decided by the two sides' own structure (SPEC decision 194): Area changed at the Low end of the slider, where the plain-region rule alone read Area added."
+  ],
+  "decisions": [
+    "Stage 10 decision 194"
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "id": "img-36-real-group-retouch",
+  "category": "Images",
+  "specRow": "Real photo, one region retouched",
+  "tests": "Areas (a real photo), the label at Low",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 995148
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 897355
+    }
+  },
+  "options": {
+    "sensitivity": 0.5
+  },
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · top centre",
+      "box": {
+        "x": 844,
+        "y": 394,
+        "w": 150,
+        "h": 150
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "old.jpg is a group photo in front of a war memorial (Black Watch group photo at statue), copied from tools/answer-key/real/img-36-real-group-retouch/ unchanged. new.jpg is the same picture with one 150 x 150 box (the statue and the tree behind it) smoothed by a Gaussian blur of 2.5 pixels, then saved by Pillow at quality 92. The area is a small one (0.8% of the picture), so its label is decided by the two sides' own structure (SPEC decision 194): Area changed at the Low end of the slider, where the plain-region rule alone read Area removed."
+  ],
+  "decisions": [
+    "Stage 10 decision 194"
+  ]
+}

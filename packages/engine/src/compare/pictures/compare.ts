@@ -8,7 +8,7 @@ import { AREA_POSITIONS, type AreaPosition } from '../../model/location.ts';
 import { align, type Alignment, type Similarity } from './align.ts';
 import { groupAreas, type AreaKind, type FrameArea } from './group.ts';
 import {
-  changedMask, comparedPixels, cutoffByte, differenceMap, frameAlong, frameFor, framedReader, reader, type DifferenceMap, type Frame,
+  changedMask, comparedPixels, cutoffByte, differenceMap, frameAlong, frameFor, framedReader, reader, type ChangedMask, type DifferenceMap, type Frame,
 } from './measure.ts';
 import { matchPictures } from './match.ts';
 import { SENSITIVITY, SHARPEN_MAX_FRAME_PIXELS } from './settings.ts';
@@ -50,6 +50,11 @@ export interface PictureComparison {
   readonly frame: Frame;
   /** The accepted move, if any (Part D): the views line the pictures up with it (Part F). */
   readonly alignment?: Alignment;
+  /**
+   * The areas of the first comparison, in the old picture's frame (SPEC decision 194): a small area's
+   * label is the label it has there, so the slider does not change what a small change is called.
+   */
+  readonly baseAreas?: readonly FrameArea[];
 }
 
 /** A box in one space, scaled into another of the given size: edges rounded outwards, kept inside. */
@@ -86,7 +91,8 @@ const sizeOf = (r: Raster): Size => ({ width: r.width, height: r.height });
  */
 function findAreas(
   oldPicture: Raster, newPicture: Raster, frame: Frame, map: DifferenceMap, options: PictureOptions,
-): PictureFinding[] {
+  baseAreas?: readonly FrameArea[],
+): { readonly findings: PictureFinding[]; readonly areas: FrameArea[] } {
   const checkCancel = options.checkCancel ?? (() => {});
   const cutoff = options.sensitivity ?? SENSITIVITY;
   // The pixels compared: the matched copies when the frame has them (decision 124), else the pictures.
@@ -94,7 +100,8 @@ function findAreas(
   const oldAt = reader(po), newAt = framedReader(pn, frame);
   const mask = changedMask(po, pn, frame, map, cutoffByte(cutoff), checkCancel);
   const areas = groupAreas({
-    mask, cut: cutoffByte(cutoff), covered: frame.covered, compared: comparedPixels(frame, pn), scale: frame.scale, oldAt, newAt, checkCancel,
+    mask, cut: cutoffByte(cutoff), ...(baseAreas ? { baseAreas } : {}),
+    covered: frame.covered, compared: comparedPixels(frame, pn), scale: frame.scale, oldAt, newAt, checkCancel,
   });
   const oldReal = options.oldSize ?? sizeOf(oldPicture), newReal = options.newSize ?? sizeOf(newPicture);
   const finding = (a: FrameArea, k: number): PictureFinding => {
@@ -109,7 +116,7 @@ function findAreas(
     const position = a.kind === 'removed' ? areaPosition(oldBox, oldReal) : areaPosition(newBox, newReal);
     return { kind: a.kind, number: k + 1, position, oldBox, newBox, oldRegion, newRegion };
   };
-  return areas.map(finding);
+  return { findings: areas.map(finding), areas };
 }
 
 /**
@@ -138,7 +145,16 @@ export function comparePictures(oldPicture: Raster, newPicture: Raster, options:
   const frame = comparisonFrame(oldPicture, newPicture, alignment, checkCancel);
   const map = differenceMap(frame.matched?.old ?? oldPicture, frame.matched?.new ?? newPicture, frame, checkCancel, options.colourInBlocks ?? false);
   checkCancel();
-  return { findings: findAreas(oldPicture, newPicture, frame, map, options), differenceMap: map, frame, ...(alignment ? { alignment } : {}) };
+  // The base areas (SPEC decision 194): the areas at the default sensitivity, which decide a small
+  // area's label. At the default sensitivity they are the areas of this comparison; at another
+  // sensitivity they are made here, so the label of a small area is the same at every one.
+  const base = cutoff === SENSITIVITY
+    ? undefined
+    : findAreas(oldPicture, newPicture, frame, map, { ...options, sensitivity: SENSITIVITY }).areas;
+  const found = findAreas(oldPicture, newPicture, frame, map, options, base);
+  return {
+    findings: found.findings, differenceMap: map, frame, baseAreas: base ?? found.areas, ...(alignment ? { alignment } : {}),
+  };
 }
 
 /**
@@ -149,10 +165,14 @@ export function comparePictures(oldPicture: Raster, newPicture: Raster, options:
  * every slider position gives the areas a fresh comparison at that cut-off gives. Those copies are what the
  * worker holds beyond the decoded pictures and the map: one old-frame-sized picture, two when the old side
  * was blurred (PRV-6, decision 114).
+ *
+ * A small area keeps the label it has in the first comparison (SPEC decision 194): the slider decides which
+ * pixels count as changed and which areas there are, and not what a small change is called.
  */
 export function regroupPictures(
   oldPicture: Raster, newPicture: Raster, comparison: PictureComparison, options: PictureOptions,
 ): PictureComparison {
-  const { frame, differenceMap: map } = comparison;
-  return { ...comparison, findings: findAreas(oldPicture, newPicture, frame, map, options) };
+  const { frame, differenceMap: map, baseAreas } = comparison;
+  const found = findAreas(oldPicture, newPicture, frame, map, options, baseAreas);
+  return { ...comparison, findings: found.findings };
 }

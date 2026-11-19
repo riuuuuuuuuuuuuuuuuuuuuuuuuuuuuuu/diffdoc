@@ -43,6 +43,25 @@ photographs of public places and of people at work, taken for Wikimedia
 Commons and given away under CC0; nothing in the answer key is published with
 any of them.
 
+## The photographs of Stage 10 Part F (the four pairs of the labels at Low)
+
+| Pair | Photograph | File page | Author | Licence | Commons SHA-1 of the original | SHA-1 of the stored photo |
+| --- | --- | --- | --- | --- | --- | --- |
+| `img-36-real-group-retouch` | Black Watch group photo at statue | https://commons.wikimedia.org/wiki/File:Black_Watch_group_photo_at_statue.jpg | Rose Abrams | CC0 1.0 | `c7417f61a15996137f7ca13c1704269df75435c4` | `a59a01c6800be7dec109b92740c884fe8435623f` |
+| `img-37-real-waterfall-clone` | Waterfall in forest | https://commons.wikimedia.org/wiki/File:Waterfall_in_forest.jpg | Teadrinker (Martin Eklund) | CC0 1.0 | `72199e59ea85cbbda75818b680253fca16799efe` | `18b1409d614f237ac6190de4ed69fcb62b5c2810` |
+| `img-38-real-map-road` | USGS topographic map, Michigan, Wyandotte quadrangle (278613), 1906, 1-62500 | https://commons.wikimedia.org/wiki/File:USGS_topographic_map,_Michigan,_Wyandotte_quadrangle_(278613),_1906,_1-62500.jpg | USGS | Public domain | `1e6aad7604b169cf617975b10ddf984a1512749c` | `b2686424b0635a45b85ea396f9e55eadfd512e7a` |
+| `img-39-real-clear-sky` | Boathouse on a mountain lake (Unsplash) | https://commons.wikimedia.org/wiki/File:Boathouse_on_a_mountain_lake_(Unsplash).jpg | Luca Bravo | CC0 1.0 | `1fb82ca2abf79e7bb150c3086ed13ac5a2563f9f` | the same photo as `img-32-real-landscape` (`a59084bbdfa834b642965b61b3d765e5e1c5c6e5`) |
+
+The first three photographs come from the real-world tests of October 2026 (the
+scratch pairs "G2"), whose sources were cleared then. The fourth is the same
+photograph as `img-32-real-landscape`.
+
+Wikimedia refused the **original** files of the first three with "429 Too Many
+Requests" when they were fetched (2026-11-19) and asked for a thumbnail
+instead, so the **thumbnail at 1920 pixels wide** (a size Wikimedia lists) was
+taken and checked against the SHA-1 in `tools/answer-key/fetch-real-photos.py`.
+The stored photo is the same picture at the same width as the others.
+
 ## The photographs of Stage 5 Part E (the first two real photos)
 
 | Pair | Photograph | File page | Author | Licence | Commons SHA-1 of the original | In the repo |

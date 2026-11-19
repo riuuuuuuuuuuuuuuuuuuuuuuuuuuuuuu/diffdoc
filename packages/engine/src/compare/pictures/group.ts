@@ -13,12 +13,16 @@
 //   plain when at least PLAIN_SHARE of the area's changed pixels match that
 //   colour within the cut-off, or are fully transparent. Old plain and new not:
 //   added. New plain and old not: removed. Otherwise changed.
+//   For a small area (SMALL_AREA_SHARE of the picture, SPEC decision 194) the
+//   ring's colour does not decide: a side is empty only when it is flat (one
+//   colour of its own) and shows the ring's colour, and a side with content of
+//   its own is a change however plain the ring around it looks.
 // - Numbering: reading order, by box top, then box left.
 // - More than MAX_AREAS areas: one changed area covering them all.
 
 import type { Box } from '../../model/file.ts';
 import { distance, isChanged, matchLimit, type ChangedMask, type PixelReader } from './measure.ts';
-import { MAX_AREAS, MERGE_MIN_PX, MERGE_SHARE, MIN_AREA_SHARE, PLAIN_SHARE } from './settings.ts';
+import { MAX_AREAS, MERGE_MIN_PX, MERGE_SHARE, MIN_AREA_SHARE, PLAIN_SHARE, SMALL_AREA_SHARE } from './settings.ts';
 
 export type AreaKind = 'added' | 'removed' | 'changed';
 
@@ -174,7 +178,15 @@ function ringColour(
 
 /** True when at least PLAIN_SHARE of the area's changed pixels on this side match the main colour at the cut-off, or are fully transparent. */
 function plain(at: PixelReader, mask: ChangedMask, b: Blob, main: Float64Array | undefined, match: number): boolean {
-  if (!main) return false;
+  return shareMatching(at, mask, b, main, match) >= PLAIN_SHARE;
+}
+
+/**
+ * The share of the area's changed pixels on this side that match `main` within `match`, or are fully
+ * transparent. 0 when there is no main colour (an empty ring).
+ */
+function shareMatching(at: PixelReader, mask: ChangedMask, b: Blob, main: Float64Array | undefined, match: number): number {
+  if (!main) return 0;
   const px = new Float64Array(4);
   let matching = 0;
   for (let y = b.y0; y <= b.y1; y++) {
@@ -184,7 +196,7 @@ function plain(at: PixelReader, mask: ChangedMask, b: Blob, main: Float64Array |
       if (px[3] === 0 || distance(px, main) < match) matching++;
     }
   }
-  return matching >= PLAIN_SHARE * b.pixels;
+  return matching / b.pixels;
 }
 
 export interface GroupInput {
@@ -192,6 +204,11 @@ export interface GroupInput {
   readonly mask: ChangedMask;
   /** The cut-off's byte (measure.ts cutoffByte). */
   readonly cut: number;
+  /**
+   * The areas of the first comparison (the default sensitivity), for a small area's label
+   * (SPEC decision 194). Absent in the first comparison itself.
+   */
+  readonly baseAreas?: readonly FrameArea[];
   /** The part of the frame that was compared (decision 95). */
   readonly covered: Box;
   /** Through a move, which pixels of `covered` were compared; the ring leaves the others out. All of them when absent. */
@@ -204,9 +221,29 @@ export interface GroupInput {
   readonly checkCancel?: () => void;
 }
 
+/**
+ * The kind the area has in the first comparison (SPEC decision 194): a small area's label is the label
+ * it has there, so the slider decides which pixels count as changed and which areas there are, and not
+ * what a small change is called. The base area with the largest overlap wins; undefined when no base
+ * area touches this one (an area that only shows at a tighter slider position).
+ */
+function baseKind(area: FrameArea, base: readonly FrameArea[]): AreaKind | undefined {
+  let best: FrameArea | undefined;
+  let bestOverlap = 0;
+  for (const other of base) {
+    const across = Math.min(area.x1, other.x1) - Math.max(area.x0, other.x0) + 1;
+    const down = Math.min(area.y1, other.y1) - Math.max(area.y0, other.y0) + 1;
+    const overlap = across > 0 && down > 0 ? across * down : 0;
+    if (overlap > bestOverlap) { bestOverlap = overlap; best = other; }
+  }
+  return best?.kind;
+}
+
 /** The areas, numbered in reading order (the array order is the numbering). */
 export function groupAreas(input: GroupInput): FrameArea[] {
-  const { mask, cut, covered, scale, oldAt, newAt, compared = () => true, checkCancel = () => {} } = input;
+  const {
+    mask, cut, baseAreas, covered, scale, oldAt, newAt, compared = () => true, checkCancel = () => {},
+  } = input;
   const match = matchLimit(cut);
   const merging = mergeDistance(covered.width, covered.height);
   const least = minimumPixels(covered.width, covered.height) * Math.max(1, scale * scale);
@@ -220,9 +257,18 @@ export function groupAreas(input: GroupInput): FrameArea[] {
     return [{ kind: 'changed', ...all }];
   }
   const areas = kept.map((b): FrameArea => {
-    const oldPlain = plain(oldAt, mask, b, ringColour(oldAt, mask, b, covered, merging, compared), match);
-    const newPlain = plain(newAt, mask, b, ringColour(newAt, mask, b, covered, merging, compared), match);
-    const kind: AreaKind = oldPlain && !newPlain ? 'added' : newPlain && !oldPlain ? 'removed' : 'changed';
+    const oldRing = ringColour(oldAt, mask, b, covered, merging, compared);
+    const newRing = ringColour(newAt, mask, b, covered, merging, compared);
+    const oldPlain = plain(oldAt, mask, b, oldRing, match);
+    const newPlain = plain(newAt, mask, b, newRing, match);
+    let kind: AreaKind = oldPlain && !newPlain ? 'added' : newPlain && !oldPlain ? 'removed' : 'changed';
+    // SPEC decision 194: a small area's label is the label it has in the first comparison, where the
+    // ring's colour was the background's colour and not the slider's cut-off. A big area keeps the
+    // plain-region rule at the slider's cut-off: there the rule is right (clear sky, a smooth slope).
+    const box = (b.x1 - b.x0 + 1) * (b.y1 - b.y0 + 1);
+    if (baseAreas && box <= SMALL_AREA_SHARE * covered.width * covered.height) {
+      kind = baseKind({ kind, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, pixels: b.pixels }, baseAreas) ?? kind;
+    }
     return { kind, x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, pixels: b.pixels };
   });
   return areas.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);

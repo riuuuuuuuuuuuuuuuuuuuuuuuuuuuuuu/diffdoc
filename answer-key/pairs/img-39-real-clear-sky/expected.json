@@ -1,0 +1,49 @@
+{
+  "id": "img-39-real-clear-sky",
+  "category": "Images",
+  "specRow": "Real photo, a dark patch over clear sky",
+  "tests": "Areas (a real photo), the label at Low",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 896464
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 754316
+    }
+  },
+  "options": {
+    "sensitivity": 0.5
+  },
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Area added",
+      "contentType": "Image",
+      "location": "Area 1 · top centre",
+      "box": {
+        "x": 620,
+        "y": 20,
+        "w": 500,
+        "h": 300
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "old.jpg is a boathouse on a mountain lake (Boathouse on a mountain lake), the same photograph as img-32-real-landscape, copied from tools/answer-key/real/img-32-real-landscape/ unchanged. new.jpg is the same picture with a dark patch of 500 x 300 pixels pasted over the clear sky (a blurred copy of the sky there at a quarter of its brightness), then saved by Pillow at quality 92. The area is a big one (6.1% of the picture), so the plain-region rule of SPEC 3.8 decides its label (decision 117): the sky there is one smooth colour, so the old side is plain and the patch reads as Area added, at every slider position."
+  ],
+  "decisions": [
+    "Stage 5 decision 117",
+    "Stage 10 decision 194"
+  ]
+}

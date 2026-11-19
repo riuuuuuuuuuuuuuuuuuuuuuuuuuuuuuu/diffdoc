@@ -1,5 +1,20 @@
 # Stage 10 plan: make it private, safe and fast
 
+**State (2026-11-19: Part F1 is built: the labels of small picture areas at Low.** A small area
+(its box at most **2%** of the picture) now **keeps the label it has at the default sensitivity**,
+so the slider decides which pixels count as changed and not what a small change is called; a big
+area keeps the plain-region rule at the slider's cut-off, so an edit over clear sky still reads Area
+added or Area removed (the known limit of decision 117). The size (2%) was measured: the three G2
+areas are 0.10%, 0.46% and 1.54% of their picture, and the answer key's own areas that keep the
+rule's label at Low are 2.28% and up. **Four new scored pairs** (`img-36` to `img-39`, all at Low)
+come from photographs cleared for the repository: the three G2 edits read Area changed (they read
+Area removed and Area added before), and the clear sky keeps Area added. **No existing
+`expected.json` changed** and the 163 scored pairs are at 0 / 0. The only differences anywhere are
+the labels of small areas at slider positions other than the default, and every one of them is
+toward the answer key's own label (52 of them; all listed in `review-shots/s10-f1.md`). SPEC decision
+194 holds the rule and the numbers, and the report is `review-shots/s10-f1.md`. **Part F2 (the
+Known limits lines and the wording) is not started.**
+
 **State (2026-11-17: Part B is built and the privacy proof passes: the request check, the
 self-test and the cold offline proof, which is now a clear-message proof. The owner's decision of
 2026-11-17: no offline cache in V1, the clear message, and the final text.)** The plan was written

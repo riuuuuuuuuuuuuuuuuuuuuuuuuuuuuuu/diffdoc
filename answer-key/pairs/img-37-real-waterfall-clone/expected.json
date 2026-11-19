@@ -1,0 +1,48 @@
+{
+  "id": "img-37-real-waterfall-clone",
+  "category": "Images",
+  "specRow": "Real photo, one region cloned away",
+  "tests": "Areas (a real photo), the label at Low",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.jpg",
+      "bytes": 860610
+    },
+    "new": {
+      "name": "new.jpg",
+      "bytes": 780077
+    }
+  },
+  "options": {
+    "sensitivity": 0.5
+  },
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Area changed",
+      "contentType": "Image",
+      "location": "Area 1 · centre",
+      "box": {
+        "x": 1010,
+        "y": 707,
+        "w": 121,
+        "h": 101
+      }
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "old.jpg is a waterfall in a forest (Waterfall in forest), copied from tools/answer-key/real/img-37-real-waterfall-clone/ unchanged. new.jpg is the same picture with one 121 x 101 box (the rock at the right of the falling water) filled with the texture of the water 202 pixels to its left, as a clone brush does, then saved by Pillow at quality 92. The area is a small one (0.5% of the picture), so its label is decided by the two sides' own structure (SPEC decision 194): Area changed at the Low end of the slider, where the plain-region rule alone read Area added."
+  ],
+  "decisions": [
+    "Stage 10 decision 194"
+  ]
+}

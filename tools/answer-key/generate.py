@@ -2940,6 +2940,115 @@ def gen_images_real_photos():
          decisions=["Stage 5 decision 117"])
 
 
+def gen_images_low_labels():
+    """The labels of small picture areas at Low (Stage 10 Part F, SPEC decision 194).
+
+    Three real photographs with the edits that made the label wrong at the Low end of the
+    sensitivity slider (the three scratch pairs of the real-world tests, G2), and one with an edit
+    over clear sky, where the plain-region rule is right (SPEC decision 117). The photographs are
+    free to use and edit: CC0 files from Wikimedia Commons or public domain (see
+    answer-key/CREDITS.md)."""
+    cat = "Images"
+    low = {"sensitivity": 0.5}
+
+    def photo(pid):
+        img = Image.open(REAL / pid / "photo.jpg")
+        img.load()
+        return img
+
+    def resave(img, quality=92):
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=quality, optimize=True)
+        return buf.getvalue()
+
+    # img-36-real-group-retouch: a retouch. One box of the picture is smoothed.
+    pid = "img-36-real-group-retouch"
+    picture = photo(pid)
+    box = (844, 394, 150, 150)
+    x, y, w, h = box
+    smoothed = picture.filter(ImageFilter.GaussianBlur(2.5))
+    edited = picture.copy()
+    edited.paste(smoothed.crop((x, y, x + w, y + h)), (x, y))
+    emit(pid, cat, "Real photo, one region retouched", "Areas (a real photo), the label at Low",
+         "find-it", ("old.jpg", (REAL / pid / "photo.jpg").read_bytes()), ("new.jpg", resave(edited)),
+         {"changes": [area("Area changed", 1, box, picture.size)]}, options=low,
+         notes=["old.jpg is a group photo in front of a war memorial (Black Watch group photo at "
+                "statue), copied from tools/answer-key/real/img-36-real-group-retouch/ unchanged. "
+                "new.jpg is the same picture with one 150 x 150 box (the statue and the tree behind "
+                "it) smoothed by a Gaussian blur of 2.5 pixels, then saved by Pillow at quality 92. "
+                "The area is a small one (0.8% of the picture), so its label is decided by the two "
+                "sides' own structure (SPEC decision 194): Area changed at the Low end of the "
+                "slider, where the plain-region rule alone read Area removed."],
+         decisions=["Stage 10 decision 194"])
+
+    # img-37-real-waterfall-clone: a removal by the clone brush.
+    pid = "img-37-real-waterfall-clone"
+    picture = photo(pid)
+    box = (1010, 707, 121, 101)
+    x, y, w, h = box
+    edited = picture.copy()
+    edited.paste(picture.crop((x - 202, y, x - 202 + w, y + h)), (x, y))
+    emit(pid, cat, "Real photo, one region cloned away", "Areas (a real photo), the label at Low",
+         "find-it", ("old.jpg", (REAL / pid / "photo.jpg").read_bytes()), ("new.jpg", resave(edited)),
+         {"changes": [area("Area changed", 1, box, picture.size)]}, options=low,
+         notes=["old.jpg is a waterfall in a forest (Waterfall in forest), copied from "
+                "tools/answer-key/real/img-37-real-waterfall-clone/ unchanged. new.jpg is the same "
+                "picture with one 121 x 101 box (the rock at the right of the falling water) filled "
+                "with the texture of the water 202 pixels to its left, as a clone brush does, then "
+                "saved by Pillow at quality 92. The area is a small one (0.5% of the picture), so "
+                "its label is decided by the two sides' own structure (SPEC decision 194): Area "
+                "changed at the Low end of the slider, where the plain-region rule alone read Area "
+                "added."],
+         decisions=["Stage 10 decision 194"])
+
+    # img-38-real-map-road: a red road drawn on an old map.
+    pid = "img-38-real-map-road"
+    picture = photo(pid)
+    road = (954, 1192, 398, 239)
+    edited = picture.copy()
+    d = ImageDraw.Draw(edited)
+    # The road of the scratch pair: a curve across the box, in red, with its name under it.
+    curve = [(road[0] + 8, road[1] + 207), (road[0] + 119, road[1] + 159), (road[0] + 199, road[1] + 95),
+             (road[0] + 390, road[1] + 32)]
+    d.line(curve, fill=(214, 40, 40), width=8, joint="curve")
+    font = ImageFont.truetype(FONT_DEJAVU_BOLD, 27)
+    d.text((road[0] + 143, road[1] + 183), "NEW ROAD", font=font, fill=(214, 40, 40))
+    emit(pid, cat, "Real photo, a road drawn on an old map", "Areas (a real photo), the label at Low",
+         "find-it", ("old.jpg", (REAL / pid / "photo.jpg").read_bytes()), ("new.jpg", resave(edited)),
+         {"changes": [area("Area changed", 1, (954, 1224, 398, 190), picture.size)]}, options=low,
+         notes=["old.jpg is a topographic map of Michigan from 1906 (USGS topographic map, Michigan, "
+                "Wyandotte quadrangle), copied from tools/answer-key/real/img-38-real-map-road/ "
+                "unchanged. new.jpg is the same map with a red road and its name drawn on it in one "
+                "398 x 239 box, then saved by Pillow at quality 92. The area is a small one (1.6% of "
+                "the picture), so its label is decided by the two sides' own structure (SPEC decision "
+                "194): Area changed at the Low end of the slider, where the plain-region rule alone "
+                "read Area added."],
+         decisions=["Stage 10 decision 194"])
+
+    # img-39-real-clear-sky: an edit over clear sky, where the plain-region rule is right.
+    pid = "img-39-real-clear-sky"
+    source = "img-32-real-landscape"
+    picture = photo(source)
+    sky = (620, 20, 500, 300)
+    x, y, w, h = sky
+    haze = picture.crop((x, y, x + w, y + h)).filter(ImageFilter.GaussianBlur(18)).point(
+        lambda v: int(v * 0.25))
+    edited = picture.copy()
+    edited.paste(haze, (x, y))
+    emit(pid, cat, "Real photo, a dark patch over clear sky", "Areas (a real photo), the label at Low",
+         "find-it", ("old.jpg", (REAL / source / "photo.jpg").read_bytes()), ("new.jpg", resave(edited)),
+         {"changes": [area("Area added", 1, sky, picture.size)]}, options=low,
+         notes=["old.jpg is a boathouse on a mountain lake (Boathouse on a mountain lake), the same "
+                "photograph as img-32-real-landscape, copied from "
+                "tools/answer-key/real/img-32-real-landscape/ unchanged. new.jpg is the same picture "
+                "with a dark patch of 500 x 300 pixels pasted over the clear sky (a blurred copy of "
+                "the sky there at a quarter of its brightness), then saved by Pillow at quality 92. "
+                "The area is a big one (6.1% of the picture), so the plain-region rule of SPEC 3.8 "
+                "decides its label (decision 117): the sky there is one smooth colour, so the old side "
+                "is plain and the patch reads as Area added, at every slider position."],
+         decisions=["Stage 5 decision 117", "Stage 10 decision 194"])
+
+
 def gen_images_part_d():
     """Pairs added in Stage 5 Part D (docs/STAGE5_PLAN.md section 4.2)."""
     cat = "Images"
@@ -3966,6 +4075,7 @@ def main():
     gen_images_part_d()
     gen_images_real()
     gen_images_real_photos()
+    gen_images_low_labels()
     gen_word_pictures()
     gen_word_layout()
     gen_pdf_scans()
@@ -3973,12 +4083,12 @@ def main():
     gen_stage8()
     gen_hostile()
     gen_markdown_limit()
-    assert len(INDEX) == 163, len(INDEX)
+    assert len(INDEX) == 167, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
     (KEY / "index.json").write_text(json.dumps(
-        {"specSection": "SPEC.md section 10 (79 of the 163 pairs); the other 84 are in no section 10 row",
+        {"specSection": "SPEC.md section 10 (79 of the 167 pairs); the other 88 are in no section 10 row",
          "pairCount": len(INDEX), "kinds": kinds,
          "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
     print(f"Wrote {len(INDEX)} pairs: {kinds}")

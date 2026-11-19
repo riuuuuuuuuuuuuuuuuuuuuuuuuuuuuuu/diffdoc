@@ -28,6 +28,20 @@ export const MIN_AREA_SHARE = 0.000005;
 /** A side of an area is plain when at least this share of its changed pixels match the ring's main colour (plan 3.7). */
 export const PLAIN_SHARE = 0.95;
 
+/**
+ * The size of the area at which the plain-region rule stops deciding the label (SPEC decision 194).
+ *
+ * An area whose box is at most this share of the picture is a small area: the label is decided by the
+ * two sides' own structure, not by the ring's colour at the slider's cut-off. Above it the plain-region
+ * rule keeps deciding, as it is right for a big smooth region (clear sky, a smooth slope).
+ *
+ * The number was measured, not guessed. The three scratch pairs whose label was wrong at Low have areas
+ * of 0.10%, 0.46% and 1.54% of their picture (the answer key's own picture areas that keep the
+ * plain-region rule's label at Low are 2.28% and up, and the biggest of the three is 1.54%), so the
+ * limit is 2%: below it the three are small areas, above it the big smooth regions are untouched.
+ */
+export const SMALL_AREA_SHARE = 0.02;
+
 /** Above this many areas, one Area changed covers everything (SPEC decision 96). */
 export const MAX_AREAS = 300;
 

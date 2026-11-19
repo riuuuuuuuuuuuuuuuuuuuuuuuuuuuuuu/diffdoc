@@ -1,8 +1,8 @@
 {
-  "specSection": "SPEC.md section 10 (79 of the 163 pairs); the other 84 are in no section 10 row",
-  "pairCount": 163,
+  "specSection": "SPEC.md section 10 (79 of the 167 pairs); the other 88 are in no section 10 row",
+  "pairCount": 167,
   "kinds": {
-    "find-it": 94,
+    "find-it": 98,
     "leave-alone": 25,
     "safety": 44
   },
@@ -1046,6 +1046,46 @@
       "new": "pairs/img-34-real-market/new.jpg",
       "expected": "pairs/img-34-real-market/expected.json",
       "changeCount": 3
+    },
+    {
+      "id": "img-36-real-group-retouch",
+      "category": "Images",
+      "specRow": "Real photo, one region retouched",
+      "kind": "find-it",
+      "old": "pairs/img-36-real-group-retouch/old.jpg",
+      "new": "pairs/img-36-real-group-retouch/new.jpg",
+      "expected": "pairs/img-36-real-group-retouch/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-37-real-waterfall-clone",
+      "category": "Images",
+      "specRow": "Real photo, one region cloned away",
+      "kind": "find-it",
+      "old": "pairs/img-37-real-waterfall-clone/old.jpg",
+      "new": "pairs/img-37-real-waterfall-clone/new.jpg",
+      "expected": "pairs/img-37-real-waterfall-clone/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-38-real-map-road",
+      "category": "Images",
+      "specRow": "Real photo, a road drawn on an old map",
+      "kind": "find-it",
+      "old": "pairs/img-38-real-map-road/old.jpg",
+      "new": "pairs/img-38-real-map-road/new.jpg",
+      "expected": "pairs/img-38-real-map-road/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "img-39-real-clear-sky",
+      "category": "Images",
+      "specRow": "Real photo, a dark patch over clear sky",
+      "kind": "find-it",
+      "old": "pairs/img-39-real-clear-sky/old.jpg",
+      "new": "pairs/img-39-real-clear-sky/new.jpg",
+      "expected": "pairs/img-39-real-clear-sky/expected.json",
+      "changeCount": 1
     },
     {
       "id": "docx-11-image-added",

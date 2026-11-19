@@ -1,9 +1,9 @@
 # Answer key
 
-The 162 file pairs of the answer key: 93 find-it, 25 leave-alone and
+The 167 file pairs of the answer key: 98 find-it, 25 leave-alone and
 44 safety. **79 of them trace to a row of SPEC.md section 10** (77 by their
-`specRow` field, 2 named in parentheses inside a row); the other 83 were added
-later, in Stages 4 to 10 and Part R, and are in no section 10
+`specRow` field, 2 named in parentheses inside a row); the other 88 were added
+later, in Stages 4 to 10, Part R and Stage 10 Part F, and are in no section 10
 row. The 49 of
 Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
@@ -73,9 +73,10 @@ areas are a view onto it, so the answer key is the same before and after.
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 158 of the 162 (2026-11-18; the
+- `scored.json` lists the pairs `npm run eval` must score: 163 of the 167 (2026-11-19; the
   12 Stage 8 pairs are scored since Part C2, the switches are built, the
-  27 hostile pairs of Stage 10 Part C are scored since Part C1, and
+  27 hostile pairs of Stage 10 Part C are scored since Part C1, the
+  four pairs of the labels at Low are scored since Stage 10 Part F, and
   `pdf-31`, `img-22` and the two slow Markdown pairs are below). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
@@ -124,6 +125,20 @@ false alarms (SPEC section 11).
   picture saved again with nothing changed. The labels in the `expected.json`
   files follow the plain-region rule of SPEC 3.8 (decision 117), so an edit on a
   textured surface reads as Area changed, not Area added.
+- `img-36-real-group-retouch` to `img-39-real-clear-sky` are the four pairs of
+  Stage 10 Part F: the labels of small picture areas at Low (SPEC decision
+  194). They start from three real photographs from Wikimedia Commons (the
+  group photo, the waterfall and the 1906 map of the real-world tests of
+  October 2026) and from the same boathouse photograph as
+  `img-32-real-landscape`; the sources, the authors, the licences and the
+  SHA-1s are in `CREDITS.md`. The generator makes the edits in code: a box of
+  the group photo is smoothed, a box of the waterfall is filled with the
+  texture beside it, a red road is drawn on the map and a dark patch is pasted
+  over the sky. All four are **scored at Low** (`"options": {"sensitivity":
+  0.5}`): the first three expect **Area changed** (their boxes are at most 2%
+  of the picture, so the label comes from the comparison at the default
+  sensitivity) and the last expects **Area added** (its box is 6.1% of the
+  picture, so the plain-region rule decides it, as it is right over clear sky).
 - One file is not stored: `unsafe-05-over-every-limit/new.pdf` (53 MB).
   `scripts/build-oversized-pdf.mjs` builds it on demand, `npm run eval` runs
   that first, and git ignores it. Its `files.new` entry has `"bytes": null`
