@@ -12,7 +12,10 @@ export type Side = 'old' | 'new';
 /** A file the user picked, read into memory. It never leaves the device (PRV-1). */
 export interface Chosen {
   readonly input: InputFile;
-  /** The File itself: a PDF pair is passed to the worker as Files, so each page worker reads its own bytes (Stage 6 Part C2). */
+  /**
+   * The File itself: a PDF pair is passed to the worker as Files, so each page worker reads its own bytes (Stage 6 Part C2).
+   * The file's size is always here, even when the bytes are let go (Stage 10 Part E).
+   */
   readonly file: File;
   /** The real type, from the bytes (IN-3). Absent when the engine does not support it. */
   readonly type: string | undefined;
@@ -66,6 +69,18 @@ export async function readChosen(file: File, side: Side): Promise<Chosen | Refus
   return { input: read.file, file, type: detected.supported ? detected.format.toUpperCase() : undefined };
 }
 
+/**
+ * A chosen file without the bytes the page read (Stage 10 Part E). The page lets them go when a PDF
+ * pair is compared: the comparison worker reads the files themselves (the Files the user chose), so
+ * the page's copy of a 40 MB PDF is only needed for the front desk's checks, and holding it while
+ * the pages are drawn costs the renderer tens of megabytes for nothing. The file itself stays, so
+ * the bytes can be read again when the same pair is compared again.
+ */
+const withoutBytes = (chosen: Chosen): Chosen => ({
+  ...chosen,
+  input: { name: chosen.input.name, bytes: new Uint8Array(0) },
+});
+
 function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
   side: Side; chosen: Chosen | undefined; disabled: boolean; flagged: boolean;
   onChoose: (file: File) => void; onClear: () => void;
@@ -96,14 +111,14 @@ function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
         onDragOver={(e) => { e.preventDefault(); if (!disabled) setOver(true); }}
         onDragLeave={() => setOver(false)} onDrop={onDrop}
         aria-label={chosen
-          ? `${title}: ${chosen.input.name}, ${formatSize(chosen.input.bytes.length)}. Click to choose a different file or drag and drop`
+          ? `${title}: ${chosen.input.name}, ${formatSize(chosen.file.size)}. Click to choose a different file or drag and drop`
           : `${title}: click to upload or drag and drop`}>
         {chosen ? (
           <>
             <FileIcon size={26} />
             <span className="dropzone__main dropzone__name">{chosen.input.name}</span>
             <span className="dropzone__hint">
-              {formatSize(chosen.input.bytes.length)}{chosen.type ? ` · ${chosen.type}` : ''}
+              {formatSize(chosen.file.size)}{chosen.type ? ` · ${chosen.type}` : ''}
             </span>
           </>
         ) : (
@@ -213,8 +228,33 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
   };
 
   const compare = async () => {
-    const { old: oldFile, new: newFile } = files;
+    let { old: oldFile, new: newFile } = files;
     if (!oldFile || !newFile) return;
+    // The page let go of a PDF pair's bytes when it compared them (Stage 10 Part E), so they are read
+    // again when the same pair is compared again. The reading is on the page, as it was the first time.
+    if (!oldFile.input.bytes.length || !newFile.input.bytes.length) {
+      setPhase({ kind: 'reading' });
+      let oldRead: Chosen | Refusal;
+      let newRead: Chosen | Refusal;
+      try {
+        oldRead = await readChosen(oldFile.file, 'old');
+        newRead = 'kind' in oldRead ? oldRead : await readChosen(newFile.file, 'new');
+      } catch {
+        setPhase({ kind: 'stopped', message: MESSAGES.damaged, file: 'both' });
+        return;
+      }
+      if ('kind' in oldRead) {
+        setPhase({ kind: 'stopped', message: oldRead.message, file: 'old' });
+        return;
+      }
+      if ('kind' in newRead) {
+        setPhase({ kind: 'stopped', message: newRead.message, file: 'new' });
+        return;
+      }
+      setFiles((f) => ({ ...f, old: oldRead, new: newRead }));
+      oldFile = oldRead;
+      newFile = newRead;
+    }
     // The front desk runs first, on the page, so a refused file is never copied to the worker.
     const checked = checkFiles(oldFile.input, newFile.input);
     if (checked.kind === 'refused') {
@@ -225,7 +265,15 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
     setPhase({ kind: 'comparing', fraction: 0 });
     const early: { current: Shown | undefined } = { current: undefined };
     // Identical PDFs take the normal path: no page workers, nothing to read page by page (Part C2 round 3).
-    const outcome = checked.old === 'pdf' && checked.new === 'pdf' && !sameBytes(oldFile.input.bytes, newFile.input.bytes)
+    const pdfPair = checked.old === 'pdf' && checked.new === 'pdf';
+    const identical = pdfPair && sameBytes(oldFile.input.bytes, newFile.input.bytes);
+    if (pdfPair && !identical) {
+      // The page does not keep the bytes of a PDF pair that is compared page by page (Stage 10 Part E):
+      // the comparison worker reads the files themselves, so the page's copy is let go before the
+      // comparison starts. It costs no time: the bytes were read when the files were chosen.
+      setFiles((f) => ({ ...f, old: withoutBytes(oldFile), new: withoutBytes(newFile) }));
+    }
+    const outcome = pdfPair && !identical
       ? await comparePdf(oldFile, newFile, early)
       : await comparer.compare(oldFile.input, newFile.input, {},
         // The bar never goes back, and a picture line, once shown, stays until the comparison ends.

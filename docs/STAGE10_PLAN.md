@@ -8,13 +8,36 @@ on branch `claude/s10-plan` from master (`129e6a1`). The owner answered the desi
 `review-shots/s10-plan.md`. Part B's report is `review-shots/s10-b.md`, and SPEC decision 186 holds
 the proof.
 
-**State (2026-11-19: Part D2 is built: the picture engine's speed.** The six picture items of
-Part D were measured, one by one, in Node and on the built site, and the safe fixes that change no
-result were made: the grouping of the changed areas merges with smaller cells and skips the blobs
-that are already one area, the JPEG's difference map and the whole picture engine look the alpha up
-instead of dividing it, the colour conversion and the decoded pixels are written through a plain
-byte view, and the checksum of a PNG's zlib stream is computed while the stream is unpacked. **The
-results are the same: `scripts/check-picture-identical.mjs` says 50 picture pairs, 22 slider
+**State (2026-11-19: Part E is built: the memory.** The memory after a Cancel is measured with the
+garbage collection forced and without it (plan decision 6): **without it the reading is 184 to 190 MB
+at 15 s after the Cancel (the bound is 161 to 162 MB); with it, 151 to 164 MB**, so the memory the
+browser has not collected yet is about 25 MB and the reading is inside the bound in most runs (one
+run of five was 3 MB over it). **The bound was not lowered.** The holder is **not** in DiffDoc's code:
+the page's heap after the Cancel holds **nothing** (a heap snapshot: 0 MB of objects), every worker is
+gone, Chromium's own purge of the JavaScript memory changes nothing, and the renderer's memory comes
+back by itself (181 MB at 15 s, 121 MB at 30 s) and goes away with the page. **The colour scan pair
+of 2026-11-05 is refused now** (more than 50 scanned pages a file, decision 161), so the biggest
+colour scan pair the site still reads was built (50 colour pages) and measured the same way: **about
+520 to 545 MB above the base stays after the Cancel**, with or without the forced collection, and it
+is the renderer's own memory again. **The page does not keep a PDF pair's bytes any more** (the
+comparison worker reads the files themselves): the page's copy of a 45 MB pair is gone (**88 MB less
+after the forced collection: 855 MiB → 767 MiB**), and the comparison takes the same time (24.9 to
+28.7 s before, 26.4 to 35.0 s after). **The peak of the 300-page PDF renderer does not change**
+(about 1190 MiB both ways): the peak happens while the pages are drawn. **The 50 MP picture pair is
+measured again** (the peak 1356 to 1470 MiB, the comparison 20.4 to 21.6 s, about 995 MiB after the
+forced collection) and **nothing is changed**: the holder is the engine's two decoded pictures, which
+the slider needs (decision 182 (g)). SPEC decision 192 holds the numbers and the report is
+`review-shots/s10-e1.md`. **Part F is not started.**
+
+**State (2026-11-19: Part D is done and the owner has decided on the picture times.** The owner
+**accepted the picture times as measured (a 12 MP pair about 4 to 5 s on the site, a 50 MP pair about
+18 to 28 s); no new decoder is built in V1; the times are checked again in the Stage 11 phone test.**
+The six picture items of Part D were measured, one by one, in Node and on the built site, and the safe
+fixes that change no result were made: the grouping of the changed areas merges with smaller cells and
+skips the blobs that are already one area, the JPEG's difference map and the whole picture engine look
+the alpha up instead of dividing it, the colour conversion and the decoded pixels are written through
+a plain byte view, and the checksum of a PNG's zlib stream is computed while the stream is unpacked.
+**The results are the same: `scripts/check-picture-identical.mjs` says 50 picture pairs, 22 slider
 positions each, 974 comparisons, 0 differences.** **Every target is missed and the numbers are in
 `review-shots/s10-d2.md`:** the 50 MP PNG (the target: a 50 MP pair under 12 s) is 27.4 s → 25.9 s on
 the site, **the alignment (the target: 0.5 s for a 12 MP pair) is 1.03 s → 1.06 s in Node** and does
@@ -314,6 +337,9 @@ measured and written down.
   (1 to 2.5 s for a 12 MP pair against 0.5 s), the 12 MP pair end to end (4.4 to 7.0 s against 3 s),
   `img-22` (33.1 to 60.7 s against 12 s), the slider's floor (0.05; regrouping below it took 1.4 to
   10.9 s) and decision 124's area average and sharpness matching (+0.24 to +2.5 s a pair).
+- **The owner's decision of 2026-11-19 (the picture times):** the times are **accepted as measured** (a
+  12 MP pair about 4 to 5 s on the site, a 50 MP pair about 18 to 28 s), **no new decoder is built in
+  V1**, and **the times are checked again in the Stage 11 phone test** (section 8.2).
 - **How it is measured:** the same kind of tool as `tools/browser-checks/export-measure.mjs` (the
   renderer's summed VmRSS from `/proc`, the times on an idle machine), with the before and after
   figures for each item, and the same pairs each time.

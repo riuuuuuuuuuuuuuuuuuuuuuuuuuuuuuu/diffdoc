@@ -37,6 +37,15 @@ const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 
 const RUNS = Number(option('--runs', 3));
 const BIG = !args.includes('--no-big');
 const OUT = option('--out', undefined);
+/**
+ * The forced collection (STAGE10_PLAN decision 6): Chromium is started with `--js-flags=--expose-gc`
+ * and `gc()` is called in the page and in every live worker before each reading, so a real holder is
+ * told apart from memory the browser simply has not collected yet. With `--no-gc` the browser has no
+ * `gc()` at all and nothing is forced: that is the "without" number.
+ */
+const GC = !args.includes('--no-gc');
+/** How many times the Cancel is measured (each run is a fresh browser). */
+const CANCEL_RUNS = Number(option('--cancel-runs', 3));
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const WEB = join(ROOT, 'apps/web');
 const HARNESS = fileURLToPath(new URL('pdf-pages/', import.meta.url));
@@ -60,7 +69,11 @@ const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); re
 
 // The page, built into a temporary folder; the check worker's fixtures are put under /files/fixtures/.
 const out = mkdtempSync(join(tmpdir(), 'diffdoc-pdf-pages-'));
-await build({ root: HARNESS, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
+// The page is the harness's own index.html: the app's Vite config names the app's page as its entry,
+// and the app's page cannot be built with the harness as the root (the check could not run at all
+// since the config grew that entry in Stage 9 Part E1).
+const BUILD = { outDir: out, emptyOutDir: true, rollupOptions: { input: { main: join(HARNESS, 'index.html') } } };
+await build({ root: HARNESS, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: BUILD });
 cpSync(FIXTURES, join(out, 'files/fixtures'), { recursive: true });
 const cancelPair = join(ROOT, 'tools/browser-checks/pairs/pdf-large-cancel');
 if (!existsSync(join(cancelPair, 'old.pdf'))) execFileSync(process.execPath, [join(ROOT, 'tools/browser-checks/make-pdfs.ts')], { stdio: 'ignore' });
@@ -68,7 +81,7 @@ const bigPresent = BIG_PAIRS.filter(([, o, n]) => existsSync(o) && existsSync(n)
 
 const freePort = () => new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 const port = await freePort();
-const server = await preview({ root: HARNESS, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: { outDir: out }, preview: { host: '127.0.0.1', port, strictPort: true, open: false } });
+const server = await preview({ root: HARNESS, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: BUILD, preview: { host: '127.0.0.1', port, strictPort: true, open: false } });
 const origin = `http://127.0.0.1:${port}`;
 const POLICY = (await import(pathToFileURL(join(WEB, 'csp.ts')).href)).CONTENT_SECURITY_POLICY;
 const { MESSAGES } = await import(pathToFileURL(join(ROOT, 'packages/engine/src/model/messages.ts')).href);
@@ -97,6 +110,51 @@ const rendererMB = () => {
 };
 const sampler = () => { const base = rendererMB(); let peak = base; const t = setInterval(() => { peak = Math.max(peak, rendererMB()); }, 25); return { base, stop: () => { clearInterval(t); return { base, peak: Math.max(peak, rendererMB()) }; } }; };
 
+/**
+ * The forced collection (STAGE10_PLAN decision 6): every isolate that may still hold memory is asked
+ * to collect: the page and every worker that is still alive. A worker that is gone cannot be asked.
+ * The number of isolates that collected is returned, so the report says what was asked.
+ */
+const collect = async (s) => {
+  let asked = 0;
+  const one = async (w) => {
+    try {
+      // A worker that is gone, or busy with a page, must not hold the run up: the answer is waited
+      // for five seconds and then the isolate is left alone.
+      const has = await Promise.race([
+        w.evaluate(() => typeof globalThis.gc === 'function'),
+        new Promise((r) => setTimeout(() => r('busy'), 5000)),
+      ]);
+      if (has !== true) return;
+      await Promise.race([w.evaluate(() => globalThis.gc()), new Promise((r) => setTimeout(r, 5000))]);
+      asked++;
+    } catch { /* the worker is gone */ }
+  };
+  await one(s.page);
+  for (const w of s.workers) await one(w);
+  return asked;
+};
+
+/** One reading of the renderer's memory: the plain one, and the one after the forced collection. */
+const read = async (s) => {
+  const raw = rendererMB();
+  const asked = GC ? await collect(s) : 0;
+  const forced = GC ? rendererMB() : raw;
+  return { raw, forced, asked };
+};
+
+/** The page's own JavaScript heap, in MB (what the page holds, against what the renderer holds). */
+const jsHeap = async (s) => {
+  try {
+    const cdp = await s.context.newCDPSession(s.page);
+    await cdp.send('Performance.enable');
+    const { metrics } = await cdp.send('Performance.getMetrics');
+    const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
+    await cdp.detach();
+    return { used: Math.round((m.JSHeapUsedSize ?? 0) / 1048576), total: Math.round((m.JSHeapTotalSize ?? 0) / 1048576) };
+  } catch { return undefined; }
+};
+
 const PROBE = `(async () => {
   await new Promise((r) => setTimeout(r, 0));
   const err = (e) => e.name + ': ' + e.message.slice(0, 80);
@@ -108,10 +166,10 @@ const PROBE = `(async () => {
 
 /** A fresh browser and page, with every console error, outside request, worker and response header recorded. */
 async function session() {
-  const browser = await chromium.launch({ args: ['--js-flags=--expose-gc'] }); // gc() only to measure what Cancel gave back
+  const browser = await chromium.launch({ args: GC ? ['--js-flags=--expose-gc'] : [] }); // gc() only to measure what Cancel gave back
   const context = await browser.newContext();
   const page = await context.newPage();
-  const s = { browser, page, errors: [], outside: [], headers: new Map(), workers: [], requests: [] };
+  const s = { browser, context, page, errors: [], outside: [], headers: new Map(), workers: [], requests: [] };
   const onConsole = (where) => (m) => { if (m.type() === 'error' || /Content Security Policy|Refused to/.test(m.text())) s.errors.push(`${where} ${m.type()}: ${m.text().slice(0, 200)}`); };
   page.on('console', onConsole('page'));
   page.on('pageerror', (e) => s.errors.push('pageerror: ' + e.message));
@@ -195,35 +253,47 @@ try {
     // refused now: Stage 7 Part F's limit is 50 scanned pages a file (SPEC decision 161), so
     // the 300-page text pair of make-pdfs.ts is used.
     const [name, o, n] = ['pdf-large-cancel'];
-    const s = await session();
-    await choose(s.page, o ?? join(cancelPair, 'old.pdf'), n ?? join(cancelPair, 'new.pdf'));
-    await s.page.waitForTimeout(1000);
-    const mem = sampler();
-    await s.page.evaluate(() => window.startLong());
-    await s.page.waitForFunction(() => window.longProgress >= 20, null, { timeout: 300000, polling: 100 });
-    const pageWorker = s.workers.find((w) => /pages\.worker/.test(w.url()));
-    const probe = pageWorker ? await pageWorker.evaluate(PROBE).catch((e) => ({ wasm: String(e), eval: '' })) : null;
-    const during = rendererMB();
-    const at = Date.now();
-    const outcome = await s.page.evaluate(() => window.cancel());
-    const cancelMs = Date.now() - at;
-    const progressAtCancel = await s.page.evaluate(() => window.longProgress);
-    await s.page.evaluate(() => window.gc?.());
-    await s.page.waitForTimeout(3000);
-    const after3 = rendererMB();
-    await s.page.waitForTimeout(12000);
-    const { base, peak } = mem.stop();
-    const after15 = rendererMB();
-    const progressLater = await s.page.evaluate(() => window.longProgress);
-    const live = s.workers.filter((w) => /pages\.worker|compare\.worker/.test(w.url())).length;
-    report.cancel = { pair: name, base, during, peak, after3, after15, cancelMs, outcome, progressAtCancel, progressLater, probe };
-    check(probe?.wasm === 'compiled' && probe?.eval.startsWith('EvalError'), `page worker: WebAssembly ${probe?.wasm}; eval ${probe?.eval}`);
-    check(outcome === 'cancelled' && progressLater === progressAtCancel, `cancel (${name}): outcome ${outcome} in ${cancelMs} ms at page ${progressAtCancel}; no progress after it`);
-    // The bound is judged on the reading 15 s after the cancel: the memory comes back with time.
-    const bound = base + Math.max(60, 0.2 * (peak - base));
-    check(after15 <= bound, `cancel (${name}): renderer memory ${base} MB before, ${peak} MB peak, ${after3} MB 3 s after cancel, ${after15} MB 15 s after cancel (bound ${Math.round(bound)} MB; ${live} workers seen in total)`);
-    check(!s.errors.length, `cancel: console errors: ${s.errors.length ? s.errors.join(' | ') : 'none'}`);
-    await s.browser.close();
+    const runs = [];
+    for (let k = 0; k < CANCEL_RUNS; k++) {
+      const s = await session();
+      await choose(s.page, o ?? join(cancelPair, 'old.pdf'), n ?? join(cancelPair, 'new.pdf'));
+      await s.page.waitForTimeout(1000);
+      const mem = sampler();
+      await s.page.evaluate(() => window.startLong());
+      await s.page.waitForFunction(() => window.longProgress >= 20, null, { timeout: 300000, polling: 100 });
+      const pageWorker = s.workers.find((w) => /pages\.worker/.test(w.url()));
+      const probe = pageWorker ? await pageWorker.evaluate(PROBE).catch((e) => ({ wasm: String(e), eval: '' })) : null;
+      const during = rendererMB();
+      const at = Date.now();
+      const outcome = await s.page.evaluate(() => window.cancel());
+      const cancelMs = Date.now() - at;
+      const progressAtCancel = await s.page.evaluate(() => window.longProgress);
+      // The forced collection (decision 6): the reading is taken, then every isolate that may hold
+      // memory is asked to collect, and the reading is taken again.
+      await s.page.waitForTimeout(3000);
+      const at3 = await read(s);
+      await s.page.waitForTimeout(12000);
+      const { base, peak } = mem.stop();
+      const at15 = await read(s);
+      const progressLater = await s.page.evaluate(() => window.longProgress);
+      const live = s.workers.filter((w) => /pages\.worker|compare\.worker/.test(w.url())).length;
+      const heap = await jsHeap(s);
+      // The bound is judged on the reading 15 s after the cancel: the memory comes back with time.
+      const bound = base + Math.max(60, 0.2 * (peak - base));
+      // The number the bound is judged on: the forced one when the collection is forced, the plain
+      // one when it is not (--no-gc). Both are written down.
+      const judged = GC ? at15.forced : at15.raw;
+      const run = { base, during, peak, at3, at15, bound, judged, cancelMs, outcome, progressAtCancel, progressLater, live, heap };
+      runs.push(run);
+      report.cancel = report.cancel ?? { pair: name, runs: [] };
+      report.cancel.runs.push(run);
+      console.log(`     cancel run ${k + 1}: base ${base} MB, peak ${peak} MB, 3 s after ${at3.raw} MB (${at3.forced} MB after the forced collection), 15 s after ${at15.raw} MB (${at15.forced} MB after the forced collection), bound ${Math.round(bound)} MB, page JS heap ${heap ? `${heap.used} MB used of ${heap.total} MB` : 'not readable'}`);
+      check(probe?.wasm === 'compiled' && probe?.eval.startsWith('EvalError'), `cancel (${name}): page worker: WebAssembly ${probe?.wasm}; eval ${probe?.eval}`);
+      check(outcome === 'cancelled' && progressLater === progressAtCancel, `cancel (${name}) run ${k + 1}: outcome ${outcome} in ${cancelMs} ms at page ${progressAtCancel}; no progress after it`);
+      check(judged <= bound, `cancel (${name}) run ${k + 1}: renderer memory ${base} MB before, ${peak} MB peak, ${at3.raw} MB 3 s after cancel (${at3.forced} MB with the forced collection), ${at15.raw} MB 15 s after cancel (${at15.forced} MB with the forced collection) (bound ${Math.round(bound)} MB; ${live} workers seen in total)`);
+      check(!s.errors.length, `cancel run ${k + 1}: console errors: ${s.errors.length ? s.errors.join(' | ') : 'none'}`);
+      await s.browser.close();
+    }
   }
 
   // 5: the big pairs, a fresh browser for every run.

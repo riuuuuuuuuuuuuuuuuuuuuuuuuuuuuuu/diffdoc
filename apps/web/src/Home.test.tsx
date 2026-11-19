@@ -189,6 +189,60 @@ describe('Home: a pair refused as a whole (Stage 7 polish)', () => {
   });
 });
 
+describe('Home: the page lets go of a PDF pair\'s bytes (Stage 10 Part E)', () => {
+  /** A home screen that keeps the two files, as the site does. */
+  function Harness({ files, onFiles }: { files: ChosenFiles; onFiles?: (files: ChosenFiles) => void }) {
+    const [state, setState] = useState(files);
+    return <Home files={state} setFiles={(update) => { setState((now) => { const next = update(now); onFiles?.(next); return next; }); }} onResult={() => {}} />;
+  }
+  const button = () => screen.getByRole('button', { name: /Compare Files/ }) as HTMLButtonElement;
+
+  it('the bytes of a PDF pair are let go when it is compared, and the size on screen stays', async () => {
+    const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
+    const size = formatSize(files.old!.file.size);
+    let now: ChosenFiles = files;
+    render(<Harness files={files} onFiles={(next) => { now = next; }} />);
+    // The size on screen is the file's own size.
+    expect(screen.getByRole('button', { name: `Old version: old.pdf, ${size}. Click to choose a different file or drag and drop` })).toBeTruthy();
+    fireEvent.click(button());
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
+    // The comparison is the PDF one: the Files go to the page workers.
+    expect(compare.mock.calls[0]![0]).toHaveProperty('blob');
+    // The page holds no copy of the bytes any more, and the file is still there.
+    await waitFor(() => expect(now.old!.input.bytes.length).toBe(0));
+    expect(now.new!.input.bytes.length).toBe(0);
+    expect(now.old!.file.name).toBe('old.pdf');
+    expect(screen.getByRole('button', { name: `Old version: old.pdf, ${size}. Click to choose a different file or drag and drop` })).toBeTruthy();
+  });
+
+  it('the bytes are read again when the same pair is compared again', async () => {
+    const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
+    let now: ChosenFiles = files;
+    render(<Harness files={files} onFiles={(next) => { now = next; }} />);
+    fireEvent.click(button());
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(now.old!.input.bytes.length).toBe(0));
+    // The same pair, compared again: the bytes are read again for the checks, and the comparison runs.
+    fireEvent.click(button());
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(2));
+    expect(compare.mock.calls[1]![0]).toHaveProperty('blob');
+    await waitFor(() => expect(now.old!.input.bytes.length).toBe(0));
+  });
+
+  it('the bytes of a pair that is not a PDF pair stay', async () => {
+    const oldRead = await readChosen(new File(['One.'], 'old.txt', { type: 'text/plain' }), 'old');
+    const newRead = await readChosen(new File(['Two.'], 'new.txt', { type: 'text/plain' }), 'new');
+    if ('kind' in oldRead || 'kind' in newRead) throw new Error('a text file is not refused');
+    const files = { old: oldRead, new: newRead };
+    let now: ChosenFiles = files;
+    render(<Harness files={files} onFiles={(next) => { now = next; }} />);
+    fireEvent.click(button());
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
+    expect(now.old!.input.bytes.length).toBeGreaterThan(0);
+    expect(now.new!.input.bytes.length).toBeGreaterThan(0);
+  });
+});
+
 describe('Home: a PDF pair whose pages are drawn as pictures (Stage 6 Part E, decision 145)', () => {
   it('shows the result so far with its picture progress, then the whole result in its place', async () => {
     const early = { kind: 'result', changes: [], fileDetails: {}, notices: [] };

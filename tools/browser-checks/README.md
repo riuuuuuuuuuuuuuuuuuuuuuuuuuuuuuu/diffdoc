@@ -49,6 +49,37 @@ Options: `--phone` (a 390 px wide screen), `--dark` (dark colour scheme),
 `--label <name>` (added to every screenshot name), `--dist <dir>` (the built
 site, default `apps/web/dist`).
 
+## The memory
+
+`pdf-pages.mjs` measures the renderer's memory after a Cancel of a long page
+read (the 300-page text pair of `make-pdfs.ts`): before the read, at the peak,
+3 s after the Cancel and 15 s after it, against the bound `base + max(60, 0.2 x
+(peak - base))`. Chromium is started with `--js-flags=--expose-gc` and `gc()` is
+called in the page and in every worker that is still alive before each reading,
+so a real holder is told apart from memory the browser has not collected yet
+(SPEC decision 192). `--no-gc` runs the same thing with no collection at all
+(the "without" number), and `--cancel-runs N` says how many runs to make.
+
+    node tools/browser-checks/pdf-pages.mjs            # everything, three Cancel runs
+    node tools/browser-checks/pdf-pages.mjs --no-gc    # the same, with no collection
+    node tools/browser-checks/pdf-pages.mjs --cancel-runs 5 --no-big
+
+`memory-probe.mjs` asks where that memory is held: it reads the memory over
+time (3 s, 15 s, 30 s, 60 s), asks every isolate to collect, takes a heap
+snapshot of the page, asks Chromium to purge its JavaScript memory, and closes
+the page at the end. It takes a pair of its own (`--pair`, the folder with
+`old.pdf` and `new.pdf`) and `--runs` and `--no-gc`.
+
+    node tools/browser-checks/memory-probe.mjs --pair tools/browser-checks/pairs/pdf-large-cancel
+    node tools/browser-checks/memory-probe.mjs --pair <dir> --runs 3 --no-gc
+
+`measure-pdf-bytes.mjs` measures the page's own copy of a pair's bytes: the
+renderer's memory empty, with the two files chosen, at the peak of the
+comparison, after it, and after the forced collection. It takes the built site
+(`--web`, the app's folder) and a pair (`--pair`).
+
+    node tools/browser-checks/measure-pdf-bytes.mjs --web apps/web --pair <dir>
+
 ## Picture decoders
 
 `decoders.mjs` checks the browser decoder for JPEG and WebP (SPEC Stage 5
