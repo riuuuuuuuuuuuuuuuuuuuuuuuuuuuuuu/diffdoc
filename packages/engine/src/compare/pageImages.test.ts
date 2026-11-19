@@ -6,10 +6,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { boxesOf, openPageReader, readPdfPages, type PageFingerprint, type PageImage } from '../readers/pdf/pages.ts';
+import { PAGE_DRAW_MAX } from '../readers/pdf/draw.ts';
 import { nodeEnvironment } from '../readers/pdf/pdfjs-assets.node.ts';
 import type { Raster } from '../model/file.ts';
 import type { PagePairing } from './pages.ts';
-import { matchPageImages, pagePictureCards, POSITION_TOLERANCE_PT, REDRAW_SCALE, type PageDrawer } from './pageImages.ts';
+import { drawnSize72, matchPageImages, pageDrawScale, pagePictureCards, POSITION_TOLERANCE_PT, REDRAW_SCALE, type PageDrawer } from './pageImages.ts';
 
 const image = (x: number, y: number, width: number, height: number, hash = 'a'): PageImage =>
   ({ x, y, width, height, pixelWidth: 400, pixelHeight: 250, hash });
@@ -165,6 +166,17 @@ test('a PDF page drawn again at 150 dpi: an A4 page is 1240 x 1755', async () =>
   } finally {
     await reader.close();
   }
+});
+
+test('the scale of a page is its own: a big page is drawn smaller (Stage 10 Part E2)', () => {
+  // A0: 841 x 1189 mm, 2,384 x 3,370 points.
+  const a0 = { ...page(1, []), width: 2384, height: 3370, toDrawn: [1, 0, 0, -1, 0, 3370] };
+  assert.deepEqual(drawnSize72(a0), { width: 2384, height: 3370 });
+  assert.equal(pageDrawScale(a0, REDRAW_SCALE), PAGE_DRAW_MAX / 3370);
+  assert.ok(3370 * pageDrawScale(a0, REDRAW_SCALE) <= PAGE_DRAW_MAX);
+  // A page that fits is drawn at 150 dpi, as it always was.
+  assert.deepEqual(drawnSize72(page(1, [])), { width: 595, height: 842 });
+  assert.equal(pageDrawScale(page(1, []), REDRAW_SCALE), REDRAW_SCALE);
 });
 
 test('the answer-key image pairs, read and matched in one run', async () => {

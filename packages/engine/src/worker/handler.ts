@@ -244,7 +244,7 @@ async function handleDraw(
         throw error instanceof ReadRefusal ? new PageRefusal(error.refusal, side) : error;
       }
       try {
-        drawn[side] = await reader.draw(wanted.page, REDRAW_SCALE);
+        drawn[side] = await reader.drawCapped(wanted.page, REDRAW_SCALE);
       } finally {
         await reader.close();
       }

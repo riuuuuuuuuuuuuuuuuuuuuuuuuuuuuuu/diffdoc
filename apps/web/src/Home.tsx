@@ -70,6 +70,19 @@ export async function readChosen(file: File, side: Side): Promise<Chosen | Refus
 }
 
 /**
+ * Reads a chosen file, or says that the file cannot be read any more (Stage 10 Part E2): the file
+ * was changed, moved or deleted on the disk after it was chosen, so the browser cannot read it.
+ * That is not a damaged file, and it has its own message (MESSAGES.fileUnreadable).
+ */
+export async function readChosenOrUnreadable(file: File, side: Side): Promise<Chosen | Refusal | 'unreadable'> {
+  try {
+    return await readChosen(file, side);
+  } catch {
+    return 'unreadable';
+  }
+}
+
+/**
  * A chosen file without the bytes the page read (Stage 10 Part E). The page lets them go when a PDF
  * pair is compared: the comparison worker reads the files themselves (the Files the user chose), so
  * the page's copy of a 40 MB PDF is only needed for the front desk's checks, and holding it while
@@ -169,19 +182,21 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
 
   const choose = async (side: Side, file: File) => {
     setPhase({ kind: 'reading' });
-    try {
-      const chosen = await readChosen(file, side);
-      if ('kind' in chosen) {
-        // Refused before it was read, so that box is left empty.
-        setFiles((f) => ({ ...f, [side]: undefined }));
-        setPhase({ kind: 'stopped', message: chosen.message, file: side });
-        return;
-      }
-      setFiles((f) => ({ ...f, [side]: chosen }));
-      setPhase({ kind: 'idle' });
-    } catch {
-      setPhase({ kind: 'stopped', message: MESSAGES.damaged, file: side });
+    const chosen = await readChosenOrUnreadable(file, side);
+    if (chosen === 'unreadable') {
+      // The file cannot be read any more (it was changed or moved on the disk): that box is left empty.
+      setFiles((f) => ({ ...f, [side]: undefined }));
+      setPhase({ kind: 'stopped', message: MESSAGES.fileUnreadable, file: side });
+      return;
     }
+    if ('kind' in chosen) {
+      // Refused before it was read, so that box is left empty.
+      setFiles((f) => ({ ...f, [side]: undefined }));
+      setPhase({ kind: 'stopped', message: chosen.message, file: side });
+      return;
+    }
+    setFiles((f) => ({ ...f, [side]: chosen }));
+    setPhase({ kind: 'idle' });
   };
 
   /**
@@ -234,17 +249,20 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
     // again when the same pair is compared again. The reading is on the page, as it was the first time.
     if (!oldFile.input.bytes.length || !newFile.input.bytes.length) {
       setPhase({ kind: 'reading' });
-      let oldRead: Chosen | Refusal;
-      let newRead: Chosen | Refusal;
-      try {
-        oldRead = await readChosen(oldFile.file, 'old');
-        newRead = 'kind' in oldRead ? oldRead : await readChosen(newFile.file, 'new');
-      } catch {
-        setPhase({ kind: 'stopped', message: MESSAGES.damaged, file: 'both' });
+      // A file that cannot be read any more (it was changed, moved or deleted on the disk in
+      // between) says so (Stage 10 Part E2): it is not a damaged file, and the page is not stuck.
+      const oldRead = await readChosenOrUnreadable(oldFile.file, 'old');
+      if (oldRead === 'unreadable') {
+        setPhase({ kind: 'stopped', message: MESSAGES.fileUnreadable, file: 'old' });
         return;
       }
       if ('kind' in oldRead) {
         setPhase({ kind: 'stopped', message: oldRead.message, file: 'old' });
+        return;
+      }
+      const newRead = await readChosenOrUnreadable(newFile.file, 'new');
+      if (newRead === 'unreadable') {
+        setPhase({ kind: 'stopped', message: MESSAGES.fileUnreadable, file: 'new' });
         return;
       }
       if ('kind' in newRead) {

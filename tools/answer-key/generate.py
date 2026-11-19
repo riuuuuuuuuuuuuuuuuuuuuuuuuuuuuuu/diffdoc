@@ -1402,6 +1402,40 @@ def gen_pdf():
 
 
 # --------------------------------------------------------------------------
+# The A0 pair (Stage 10 Part E2): a page of A0 size with a small picture change
+# --------------------------------------------------------------------------
+
+A0 = (2384, 3370)  # 841 x 1189 mm, in points (72 per inch)
+
+
+def gen_pdf_a0():
+    """A page of A0 size with a picture on it, and a new page whose picture has a
+    small change: about 2% of the page's width. The pair proves that the cap on a
+    drawn page (4,000 pixels on the longer side, Stage 10 Part E2, plan decision 11)
+    does not hide a small change."""
+    cat = "PDF"
+
+    def page(chart):
+        ops, _ = flow([("h", "Harbour bridge inspection"), ("p", REPORT[0])],
+                      x=200, top=3000, bottom=200, width=2000, page_h=A0[1])
+        ops[0].append(("image", "Chart", 900, 2000, 400, 250))
+        return build_pdf([ops[0]], images={"Chart": jpeg_xobject(chart)}, page_size=A0)
+
+    # The change: a square of 48 points, about 2% of the page's width (2,384 points).
+    changed = CHART_A.copy()
+    ImageDraw.Draw(changed).rectangle([340, 30, 388, 78], fill="#e07b00")
+
+    emit("pdf-a0-small-change", cat, "A0 page with a small picture change", "Images", "find-it",
+         ("old.pdf", page(CHART_A)), ("new.pdf", page(changed)),
+         {"changes": [change("Image changed", "Image", "Page 1")]},
+         notes=["One page of A0 size (841 x 1189 mm, 2,384 x 3,370 points) with a chart on it. "
+                "The new file's chart has a small change: a square of 48 points, about 2% of "
+                "the page's width. A page that size is drawn at most 4,000 pixels on its longer "
+                "side (Stage 10 Part E2, plan decision 11), and the change is still found."],
+         decisions=["Stage 10 decision 193"])
+
+
+# --------------------------------------------------------------------------
 # The new scanned pairs (Stage 7 Part C, docs/STAGE7_PLAN.md section 5)
 # --------------------------------------------------------------------------
 
@@ -3920,6 +3954,7 @@ def main():
     gen_text()
     gen_word()
     gen_pdf()
+    gen_pdf_a0()
     gen_images()
     gen_svg()
     gen_svg_safety()
@@ -3938,12 +3973,12 @@ def main():
     gen_stage8()
     gen_hostile()
     gen_markdown_limit()
-    assert len(INDEX) == 162, len(INDEX)
+    assert len(INDEX) == 163, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
     (KEY / "index.json").write_text(json.dumps(
-        {"specSection": "SPEC.md section 10 (79 of the 162 pairs); the other 83 are in no section 10 row",
+        {"specSection": "SPEC.md section 10 (79 of the 163 pairs); the other 84 are in no section 10 row",
          "pairCount": len(INDEX), "kinds": kinds,
          "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
     print(f"Wrote {len(INDEX)} pairs: {kinds}")

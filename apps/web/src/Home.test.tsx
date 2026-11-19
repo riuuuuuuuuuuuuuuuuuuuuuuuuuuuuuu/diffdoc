@@ -243,6 +243,49 @@ describe('Home: the page lets go of a PDF pair\'s bytes (Stage 10 Part E)', () =
   });
 });
 
+describe('Home: a file that cannot be read any more (Stage 10 Part E2)', () => {
+  /** A File that cannot be read: it was changed, moved or deleted on the disk after it was chosen. */
+  function unreadable(name: string): File {
+    const file = new File([pdfBytes('1 0 obj << >> endobj')], name, { type: 'application/pdf' });
+    const fail = () => Promise.reject(new Error('The file could not be read.'));
+    Object.defineProperty(file, 'arrayBuffer', { value: fail });
+    Object.defineProperty(file, 'slice', { value: () => ({ arrayBuffer: fail }) });
+    return file;
+  }
+
+  it('the second press says the file could not be read, and the page is not stuck', async () => {
+    // The bytes of a PDF pair were let go when it was compared (Stage 10 Part E), so the same pair
+    // compared again reads the files again. This one cannot be read any more.
+    const files = {
+      old: { input: { name: 'old.pdf', bytes: new Uint8Array(0) }, file: unreadable('old.pdf'), type: 'PDF' } as Chosen,
+      new: { input: { name: 'new.pdf', bytes: new Uint8Array(0) }, file: unreadable('new.pdf'), type: 'PDF' } as Chosen,
+    };
+    render(<Home files={files} setFiles={() => {}} onResult={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
+    expect(await screen.findByText(MESSAGES.fileUnreadable)).toBeTruthy();
+    // The file is not damaged: it says the file could not be read.
+    expect(screen.queryByText(MESSAGES.damaged)).toBeNull();
+    // No comparison ran, and the page is free again: the button is there and it is on.
+    expect(compare).not.toHaveBeenCalled();
+    expect((screen.getByRole('button', { name: /Compare Files/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('a file chosen and then taken away says the same, and its box is left empty', async () => {
+    function Harness({ files }: { files: ChosenFiles }) {
+      const [state, setState] = useState(files);
+      return <Home files={state} setFiles={(update) => setState(update)} onResult={() => {}} />;
+    }
+    const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: undefined };
+    const { container } = render(<Harness files={files} />);
+    const input = container.querySelectorAll('input[type="file"]')[1] as HTMLInputElement;
+    Object.defineProperty(input, 'files', { value: [unreadable('new.pdf')] });
+    fireEvent.change(input);
+    expect(await screen.findByText(MESSAGES.fileUnreadable)).toBeTruthy();
+    // The box of the file that could not be read is empty: it is not shown as chosen.
+    expect(screen.queryByRole('button', { name: /New version: new\.pdf/ })).toBeNull();
+  });
+});
+
 describe('Home: a PDF pair whose pages are drawn as pictures (Stage 6 Part E, decision 145)', () => {
   it('shows the result so far with its picture progress, then the whole result in its place', async () => {
     const early = { kind: 'result', changes: [], fileDetails: {}, notices: [] };

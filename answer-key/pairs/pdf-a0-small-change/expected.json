@@ -1,0 +1,40 @@
+{
+  "id": "pdf-a0-small-change",
+  "category": "PDF",
+  "specRow": "A0 page with a small picture change",
+  "tests": "Images",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.pdf",
+      "bytes": 10796
+    },
+    "new": {
+      "name": "new.pdf",
+      "bytes": 11370
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Image changed",
+      "contentType": "Image",
+      "location": "Page 1"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "One page of A0 size (841 x 1189 mm, 2,384 x 3,370 points) with a chart on it. The new file's chart has a small change: a square of 48 points, about 2% of the page's width. A page that size is drawn at most 4,000 pixels on its longer side (Stage 10 Part E2, plan decision 11), and the change is still found."
+  ],
+  "decisions": [
+    "Stage 10 decision 193"
+  ]
+}

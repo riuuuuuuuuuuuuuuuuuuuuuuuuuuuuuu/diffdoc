@@ -1,8 +1,8 @@
 {
-  "specSection": "SPEC.md section 10 (79 of the 162 pairs); the other 83 are in no section 10 row",
-  "pairCount": 162,
+  "specSection": "SPEC.md section 10 (79 of the 163 pairs); the other 84 are in no section 10 row",
+  "pairCount": 163,
   "kinds": {
-    "find-it": 93,
+    "find-it": 94,
     "leave-alone": 25,
     "safety": 44
   },
@@ -445,6 +445,16 @@
       "old": "pairs/pdf-11-scanned-vs-digital/old.pdf",
       "new": "pairs/pdf-11-scanned-vs-digital/new.pdf",
       "expected": "pairs/pdf-11-scanned-vs-digital/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "pdf-a0-small-change",
+      "category": "PDF",
+      "specRow": "A0 page with a small picture change",
+      "kind": "find-it",
+      "old": "pairs/pdf-a0-small-change/old.pdf",
+      "new": "pairs/pdf-a0-small-change/new.pdf",
+      "expected": "pairs/pdf-a0-small-change/expected.json",
       "changeCount": 1
     },
     {

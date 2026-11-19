@@ -28,6 +28,7 @@
 
 import type { ChangeCard, ChangeCardOf } from '../model/change.ts';
 import type { Raster } from '../model/file.ts';
+import { cappedScale } from '../readers/pdf/draw.ts';
 import type { PageFingerprint, PageImage } from '../readers/pdf/pages.ts';
 import type { PagePairing } from './pages.ts';
 import { comparePictures } from './pictures/compare.ts';
@@ -42,6 +43,29 @@ export const POSITION_TOLERANCE_PT = 2;
 
 /** Pages are drawn again at 150 dpi to compare a suspect image (decision 132). */
 export const REDRAW_SCALE = 150 / 72;
+
+/**
+ * The size of a page as it is drawn at 72 dpi, in points: its own transform, so a page stored turned
+ * a quarter has its sides swapped. It is the size the drawing's scale is measured against.
+ */
+export function drawnSize72(page: PageFingerprint): { width: number; height: number } {
+  const t = page.toDrawn;
+  return {
+    width: Math.abs(t[0]!) * page.width + Math.abs(t[2]!) * page.height,
+    height: Math.abs(t[1]!) * page.width + Math.abs(t[3]!) * page.height,
+  };
+}
+
+/**
+ * The scale a page is drawn at for the views and for the picture comparison: the wanted scale (150
+ * dpi), with the cap of Stage 10 Part E2 (plan decision 11): a page whose longer side would be over
+ * PAGE_DRAW_MAX pixels is drawn smaller. The reading of a scanned page does not use this (it draws
+ * at 300 dpi, decision 9).
+ */
+export function pageDrawScale(page: PageFingerprint, wanted: number): number {
+  const at72 = drawnSize72(page);
+  return cappedScale(at72.width, at72.height, wanted);
+}
 
 type Box = Pick<PageImage, 'x' | 'y' | 'width' | 'height'>;
 
@@ -106,9 +130,9 @@ export interface PageImageOptions {
   readonly checkCancel?: () => void;
 }
 
-/** A box in points cut out of a page drawn at REDRAW_SCALE: edges rounded outwards, kept inside, at least 1 px. */
-export function cropBox(page: Raster, box: Box): Raster {
-  const s = REDRAW_SCALE;
+/** A box in points cut out of a page drawn at `scale`: edges rounded outwards, kept inside, at least 1 px. */
+export function cropBox(page: Raster, box: Box, scale: number): Raster {
+  const s = scale;
   const x0 = Math.min(page.width - 1, Math.max(0, Math.floor(box.x * s)));
   const y0 = Math.min(page.height - 1, Math.max(0, Math.floor(box.y * s)));
   const x1 = Math.min(page.width, Math.max(x0 + 1, Math.ceil((box.x + box.width) * s)));
@@ -221,9 +245,13 @@ export async function pagePictureCards(
       let suspects = known?.suspects;
       if (!suspects) {
         const pages = await drawPair();
+        // The pages are drawn at the cap's scale (Stage 10 Part E2): a big page is drawn smaller, and
+        // the crops are cut out of the drawing at the scale it was drawn at.
+        const oldScale = pageDrawScale(from, REDRAW_SCALE);
+        const newScale = pageDrawScale(to, REDRAW_SCALE);
         suspects = match.suspects.map(([o, n]) => {
           checkCancel();
-          return comparePictures(cropBox(pages.old, o), cropBox(pages.new, n), {
+          return comparePictures(cropBox(pages.old, o, oldScale), cropBox(pages.new, n, newScale), {
             ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}), checkCancel,
           }).findings.length > 0;
         });
@@ -241,7 +269,7 @@ export async function pagePictureCards(
         if (layoutResult === undefined) {
           const pages = await drawPair();
           checkCancel();
-          layoutResult = layoutDiffers(pages.old, pages.new, from, to, REDRAW_SCALE, {
+          layoutResult = layoutDiffers(pages.old, pages.new, from, to, pageDrawScale(from, REDRAW_SCALE), {
             ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}), checkCancel,
           });
         }

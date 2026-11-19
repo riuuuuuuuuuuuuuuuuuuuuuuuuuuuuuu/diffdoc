@@ -14,6 +14,26 @@ export interface CanvasFactory {
   destroy(entry: { canvas: OffscreenCanvas; context: OffscreenCanvasRenderingContext2D }): void;
 }
 
+/**
+ * The longest side a drawn PDF page may have (Stage 10 Part E2, plan decision 11): the same rule
+ * the SVG drawing and the PNG export use (4,000 px). It is a cap on the drawing for the views and
+ * for the picture comparison; the reading of a scanned page draws at 300 dpi and is not capped
+ * (it has its own limit: 50 scanned pages a file, decision 161).
+ */
+export const PAGE_DRAW_MAX = 4000;
+
+/**
+ * The scale a page of `drawnWidth` x `drawnHeight` points (as it is drawn at 72 dpi) is drawn at:
+ * the wanted scale, made smaller so the longer side is at most PAGE_DRAW_MAX pixels. A page that
+ * fits is drawn at the wanted scale, as it always was.
+ */
+export function cappedScale(drawnWidth: number, drawnHeight: number, wanted: number): number {
+  const longer = Math.max(drawnWidth, drawnHeight);
+  if (!(longer > 0)) return wanted;
+  const cap = PAGE_DRAW_MAX / longer;
+  return cap < wanted ? cap : wanted;
+}
+
 /** One page drawn in grey: 8 bits a pixel, row by row: 0 black, 255 white. */
 export interface GreyPage {
   readonly width: number;

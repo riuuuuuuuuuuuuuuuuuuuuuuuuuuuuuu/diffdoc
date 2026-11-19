@@ -8,11 +8,31 @@ on branch `claude/s10-plan` from master (`129e6a1`). The owner answered the desi
 `review-shots/s10-plan.md`. Part B's report is `review-shots/s10-b.md`, and SPEC decision 186 holds
 the proof.
 
+**State (2026-11-19: Part E2 is built: the cap on a drawn page, the A0 pair, and the three small
+items.** A PDF page drawn for the views and for the picture comparison is **at most 4,000 px on its
+longer side** (decision 11), the same rule the SVG drawing and the PNG export use: the page is drawn
+at 150 dpi as before, and a page bigger than that is drawn smaller. **The reading of a scanned page
+is not touched**: it draws at 300 dpi, as it always did (a test proves the size). **The A0 pair
+(`pdf-a0-small-change`, scored) proves the change is still found at the cap**: one page of A0 size
+(841 x 1189 mm) with a small picture change of about 2% of the page's width, and the change is
+found (one Image changed card). **The measured effect** (the built site, three runs each): the A0
+pair's renderer peak **546, 534, 528 MiB → 301, 305, 301 MiB**, and the comparison **4.5, 3.7, 3.3 s
+→ 2.0, 2.6, 2.9 s**; the **300-page PDF pair does not move** (its pages are A4 and are under the
+cap). **The three small items:** the owner's decision of 2026-11-19 on the memory after a Cancel is
+written into SPEC decision 192; the **SVG site check** now reads a front-desk refusal on the home
+screen (the exact message and the button off) and goes on to the next pair (151 ok, 0 failed), and
+it still fails when it should; and the **second press** with a file that cannot be read any more
+ends in `MESSAGES.fileUnreadable` ("DiffDoc couldn't read a file. It may have been changed or moved.
+Please choose it again."), never a crash. **The page view does not say that the page was drawn
+smaller**: the SVG drawing has no such wording to copy, so the wording is left to the owner (the
+proposal is in `review-shots/s10-e2.md`). SPEC decision 193 holds the numbers and the report is
+`review-shots/s10-e2.md`. **Part F is not started.**
+
 **State (2026-11-19: Part E is built: the memory.** The memory after a Cancel is measured with the
 garbage collection forced and without it (plan decision 6): **without it the reading is 184 to 190 MB
 at 15 s after the Cancel (the bound is 161 to 162 MB); with it, 151 to 164 MB**, so the memory the
 browser has not collected yet is about 25 MB and the reading is inside the bound in most runs (one
-run of five was 3 MB over it). **The bound was not lowered.** The holder is **not** in DiffDoc's code:
+run of five was 3 MB over it). **The bound was not lowered.** **The owner's decision of 2026-11-19: the memory after a Cancel is accepted as the browser's own memory** (with the forced collection 151 to 164 MB against the 161 to 162 MB bound, four runs of five inside it, one 3 MB over; the page's heap is 0 MB, every worker is gone, and the renderer gives the memory back by itself, about 121 MB at 30 s). **Nothing is changed in the code**, because there is no holder in DiffDoc's code to change. The holder is **not** in DiffDoc's code:
 the page's heap after the Cancel holds **nothing** (a heap snapshot: 0 MB of objects), every worker is
 gone, Chromium's own purge of the JavaScript memory changes nothing, and the renderer's memory comes
 back by itself (181 MB at 15 s, 121 MB at 30 s) and goes away with the page. **The colour scan pair
@@ -367,6 +387,11 @@ are set.
   **(2) if the holder is not found after a fair search, the part STOPS and tells the owner what was
   tried, with the numbers** - the bound is never lowered to make the check pass. The colour scan
   pair's about 500 MiB is looked at in the same pass, with the same rules.
+  **The owner's decision of 2026-11-19: the memory after a Cancel is accepted as the browser's own memory.**
+  The bound is **not** changed (it is the check's own, and the check's line is judged on the forced
+  reading), and **nothing is changed in the code**: the page's heap after the Cancel holds nothing,
+  every worker is gone, Chromium's own purge changes nothing, and the renderer's memory comes back
+  by itself (about 121 MB at 30 s). There is no holder in DiffDoc's code to change.
 - **The PDF renderer at 300 pages** (about 1000 MiB in the real app): the first fix the ROADMAP
   names is to stop the page keeping the PDF bytes it read when the files were chosen
   (`readChosen`, `Chosen.input.bytes`), with no time cost.
@@ -379,9 +404,16 @@ are set.
   page was drawn smaller. The cap applies to **drawing for the views and for the picture
   comparison only**; it does not touch the OCR's 300 dpi reading of a scanned page, which has its
   own 50-page limit.
+  **Built in Part E2** (SPEC decision 193): the page is drawn at 150 dpi and made smaller when its
+  longer side would be over 4,000 px; the reading of a scanned page is not touched (a test proves
+  the size). **The page view does not say that the page was drawn smaller**: the SVG drawing has no
+  such wording to copy, so the wording is left to the owner (the proposal is in
+  `review-shots/s10-e2.md`, FOR THE OWNER).
 - **The A0 pair**: a scored answer-key pair with an A0-size page and a small picture change, to
   prove the change is still found at the cap. **If it is not found, the part stops and tells the
   owner** (decision 11).
+  **Built in Part E2**: `pdf-a0-small-change` is in the answer key and in `scored.json`, and the
+  change **is** found at the cap.
 
 **Files touched:** `packages/engine/src/readers/pdf/` (the page drawing and the cap),
 `packages/engine/src/worker/` (the page workers), `tools/browser-checks/pdf-pages.mjs` (the forced

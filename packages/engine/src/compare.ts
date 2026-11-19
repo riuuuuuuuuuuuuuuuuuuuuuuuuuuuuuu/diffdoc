@@ -21,7 +21,7 @@ import { cellText, tableText } from './compare/tables.ts';
 import { pageCards, pageRows, pairPages, type PagePairing, type PageReadings, type PdfPageMap } from './compare/pages.ts';
 import { openPageReader, readPdfPages, type PageEnvironment, type PageFingerprint, type PageReader } from './readers/pdf/pages.ts';
 import type { OcrEngine } from './readers/pdf/ocr.ts';
-import { pagePictureCards, REDRAW_SCALE, type DrawnPair, type PageDrawer } from './compare/pageImages.ts';
+import { pageDrawScale, pagePictureCards, REDRAW_SCALE, type DrawnPair, type PageDrawer } from './compare/pageImages.ts';
 import { compareProperties } from './compare/properties.ts';
 import { compareSectionLayout } from './compare/sectionLayout.ts';
 import { compareHeadersFooters } from './compare/headers.ts';
@@ -347,7 +347,7 @@ async function pdfPictureCards(
   const readers: Partial<Record<'old' | 'new', Promise<PageReader>>> = {};
   const open = (side: 'old' | 'new') => (readers[side] ??= openPageReader((side === 'old' ? oldFile : newFile).bytes, env));
   let side: 'old' | 'new' = 'old'; // the file being drawn, named if it is refused
-  const drawer: PageDrawer = { draw: async (s, page) => { side = s; return (await open(s)).draw(page, REDRAW_SCALE); } };
+  const drawer: PageDrawer = { draw: async (s, page) => { side = s; return (await open(s)).drawCapped(page, REDRAW_SCALE); } };
   try {
     return await pagePictureCards(paired.pairing, paired.pages.old, paired.pages.new, async () => drawer, {
       ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}),
@@ -571,11 +571,17 @@ async function compareDocuments(
   progress(1);
   const changes = [...before, ...byPage(story, pictures)];
   if (isPdf) {
-    const s = REDRAW_SCALE;
     hooks.onPdfPages?.({
       rows,
       boxes: changes.flatMap((card, index) => {
-        return (boxes.get(card) ?? []).map(({ side, page, box: b }) => ({ card: index, side, page, box: { x: b.x * s, y: b.y * s, width: b.width * s, height: b.height * s } }));
+        // The boxes are in the drawing's pixels: a big page is drawn smaller (Stage 10 Part E2), so
+        // the scale is the page's own.
+        return (boxes.get(card) ?? []).map(({ side, page, box: b }) => {
+          const pages = side === 'old' ? paired?.pages.old : paired?.pages.new;
+          const fingerprint = pages?.[page - 1];
+          const s = fingerprint ? pageDrawScale(fingerprint, REDRAW_SCALE) : REDRAW_SCALE;
+          return { card: index, side, page, box: { x: b.x * s, y: b.y * s, width: b.width * s, height: b.height * s } };
+        });
       }),
     });
   }

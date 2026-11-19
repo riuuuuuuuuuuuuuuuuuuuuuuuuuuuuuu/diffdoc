@@ -2,7 +2,10 @@
 // `vite preview`, which sends the Content-Security-Policy as a header (Part B2).
 //
 // Every SVG pair of the answer key goes through the real site: the two files are chosen and
-// Compare is clicked. The check looks at what the user sees:
+// Compare is clicked. A pair the front desk refuses (a file over a limit, so it is never
+// loaded) has its answer on the home screen and its Compare Files button off: the check reads
+// that answer instead of clicking, and fails if the message is not the answer key's or if a pair
+// that should be compared cannot be compared. The check looks at what the user sees:
 // - the change list holds the source cards the answer key expects, and nothing else;
 // - a group of changes is one line with a count (SPEC section 4), and the cards it holds open
 //   under it;
@@ -72,6 +75,26 @@ function rendererMiB() {
 /** The answer key's expectation for a pair. */
 const expected = (id) => JSON.parse(readFileSync(join(pairs, id, 'expected.json'), 'utf8'));
 
+/**
+ * The message on the home screen, when the pair was refused before it was compared: the front
+ * desk refuses a file that is over a limit (the size limit of decision 5), so the file is never
+ * loaded, its box stays empty and the Compare Files button is off. The answer is on the home
+ * screen, not in a comparison.
+ */
+async function frontDeskRefusal(page) {
+  // The files are read when they are chosen: the button is off while they are read, and on when
+  // they are ready. It is off for good only when a refusal is on the screen.
+  await page.waitForFunction(() => {
+    const button = document.querySelector('button.compare-button');
+    const alert = document.querySelector('.message[role=alert]');
+    return (button && !button.disabled) || !!alert;
+  }, undefined, { timeout: 120000 });
+  const button = page.getByRole('button', { name: 'Compare Files' });
+  if (!(await button.isDisabled())) return undefined;
+  const message = await page.locator('.message[role=alert]').first().textContent().catch(() => undefined);
+  return message === undefined ? undefined : message.trim();
+}
+
 /** Open the site with two files chosen. `compare` clicks Compare Files. */
 async function open(browser, dir, { phone = false, dark = false, compare = true } = {}) {
   const context = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1400, height: 1000 }, colorScheme: dark ? 'dark' : 'light' });
@@ -88,8 +111,10 @@ async function open(browser, dir, { phone = false, dark = false, compare = true 
     const path = join(dir, name);
     if (existsSync(path)) await page.locator('input[type=file]').nth(k).setInputFiles(path);
   }
-  if (compare) await page.getByRole('button', { name: 'Compare Files' }).click();
-  return { context, page, errors, outside, dialogs };
+  // A pair refused at the front desk is not compared: the answer is on the home screen.
+  const refused = compare ? await frontDeskRefusal(page) : undefined;
+  if (compare && refused === undefined) await page.getByRole('button', { name: 'Compare Files' }).click();
+  return { context, page, errors, outside, dialogs, refused };
 }
 
 /**
@@ -203,8 +228,14 @@ try {
     }).sort();
     for (const id of ids) {
       const exp = expected(id);
-      const { context, page, errors, outside, dialogs } = await open(browser, join(pairs, id));
-      if (exp.outcome === 'refuse') {
+      const { context, page, errors, outside, dialogs, refused } = await open(browser, join(pairs, id));
+      if (refused !== undefined) {
+        // The pair was refused at the front desk (the file is over a limit, so it is never
+        // loaded): the answer is on the home screen and Compare Files is off.
+        check(exp.outcome === 'refuse', `${id}: refused at the front desk ("${refused}"), but the answer key says it is compared`);
+        check(refused === exp.message, `${id}: refused with "${refused}"`);
+        check(await page.getByRole('button', { name: 'Compare Files' }).isDisabled(), `${id}: the Compare Files button is off`);
+      } else if (exp.outcome === 'refuse') {
         await page.waitForSelector('.message', { timeout: 600000 });
         const message = await page.locator('.message').first().textContent();
         check(message === exp.message, `${id}: refused with "${message}"`);
