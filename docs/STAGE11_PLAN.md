@@ -1,20 +1,38 @@
 # Stage 11 plan: test it, polish it, launch it
 
-**State (2026-11-20: the plan is written. No part is built.** Branch `claude/s11-plan` from master
-(`62a9264`). **PLAN ONLY: no code, no answer-key change.** The owner answers the questions of
-section 9; the answers become section 10. The parts are A to I, one small part each, one session
-each: **A** the baseline and the release checklist, **B** the Known limits, grouped, and the one
-limits line, **C** the About page and the Privacy page, **D** the exports check that hangs, **E**
-the browsers and the phones, **F** the keyboard, the screen reader and the colours, **G** the
-polish: the mockup, the dark mode and the known gaps, **H** the preview link, the deploy and the
-check on every change in CI, **I** the launch. Nothing of Stage 10 is rebuilt; Stage 10 is done
-(SPEC decision 195) and the **163 scored pairs are at 0 / 0**.
+**State (2026-11-20: the plan is written, and the owner has answered it. No part is built.** Branch
+`claude/s11-plan` from master (`62a9264`). **PLAN ONLY: no code, no answer-key change.** **The
+owner's answers to the nine questions of section 9 are in section 10, word for word, with their
+date (2026-11-20)**, and the parts that answer touches have been changed by them. The parts are A
+to I, one small part each, one session each: **A** the baseline and the release checklist, **B**
+the Known limits, grouped, and the one limits line, **C** the About page and the Privacy page,
+**D** the exports check that hangs, **E** the browsers and the phones, **F** the keyboard, the
+screen reader and the colours, **G** the polish: the mockup, the dark mode and the known gaps,
+**H** the preview link, the deploy and the check on every change in CI, **I** the launch. Nothing
+of Stage 10 is rebuilt; Stage 10 is done (SPEC decision 195) and the **163 scored pairs are at
+0 / 0**.
+
+**What the owner's answers of 2026-11-20 change (the short version; section 10 has them word for
+word):** the host is **Netlify** (the owner makes the account himself, and **no password, token
+or key is ever pasted into a chat**); the CI runs `npm run check` on every push and pull request
+and the browser checks and the stress suite nightly, and the **deploy build fails** when the
+report's font or the reading model is missing; the beta is **private**; the screen reader is
+**NVDA on the owner's Windows PC** (there is no Mac, so **no VoiceOver**), with a keyboard-only
+pass and a **symbol (+, -, ~) on the picture views' change boxes**; the phones are the owner's
+**two Android phones** (a **Motorola Edge 50 Pro** and an older **Moto G60**, both timed), and
+**Safari is only checked as WebKit**, which every report calls "**WebKit (not real Safari)**"; the
+**120 megapixel refusal gets its own message**; the **4,000 px cap gets no Known limits line**
+(the page view already says it); the crop wording and the warm colour grade are **not in V1** and
+go into the ROADMAP's list of what comes after V1; the worst allowed Markdown file is **left**;
+the Known limits are **four openable headings** with the **one limits line of section 7**
+(**22 lines** in **4 groups**); and the part drafts the launch message and the owner approves the
+words.
 
 This plan follows `docs/ROADMAP.md` Stage 11 and the SPEC (PRV-1 to PRV-8, PERF-1 to PERF-5, UI-7,
 the security policy of decision 140, and decisions 163, 164 and 180 to 195). Where it changes a
-SPEC line, the owner decides it (section 9); **no SPEC decision is written by this plan.** The
-three SPEC lines that have to be reworded are in section 12, with their exact wording, for the
-owner's approval before they are written.
+SPEC line, the owner decided it (section 10); **no SPEC decision is written by this plan.** The
+SPEC lines that have to be reworded are in section 12, with their exact wording, for the owner's
+approval before they are written.
 
 ---
 
@@ -42,6 +60,7 @@ it online.
 | The dark mode | A toggle in the top bar, kept in `localStorage`, and every browser check runs its pair in dark as well | `apps/web/src/App.tsx:11-20` |
 | The keyboard | The Keys hint, N and P and `/`, a real checkbox for every switch, and a focus ring | `apps/web/src/Result.tsx`, `review-shots/s8g.md` |
 | The GitHub remote | `origin` is `github.com/riuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu/diffdoc`. There is **no CI workflow** and no preview link today | `.git/config`, ROADMAP Stage 2 line 137 |
+| The host | **Not used yet.** The owner's answer of 2026-11-20: **Netlify**, whose `_headers` format the site already has; the account is the owner's to create (section 10 item 1) | `apps/web/public/_headers`, section 10 |
 | The pre-commit hook | `npm run check` (the typecheck, the engine and web tests, and the answer key) on every commit; it has never been bypassed | `.githooks/pre-commit` |
 
 ---
@@ -71,11 +90,17 @@ it online.
 | 11.17 | The forced-colours mode's focus rings | ROADMAP Stage 11 (Known issue, forced-colours mode) | G (F for the keyboard) |
 | 11.18 | Firefox, Safari and real phone touch for the five picture views | ROADMAP Stage 11 (Known gap, browsers and touch) | E |
 
+**One note on the ROADMAP's own words.** Its item 11.18 says "Firefox, Safari and real phone
+touch". The owner has **no Mac and no iPhone** (section 10 item 5), so **Safari is checked only
+through Playwright's WebKit**, and **every report calls it "WebKit (not real Safari)"**. The
+phones are the owner's two **Android** phones. Nothing else in the ROADMAP's Stage 11 needs a
+browser or a phone that the owner does not have.
+
 ### 2.2 Everything Stage 10 handed over (SPEC decision 195 (h))
 
 | # | What was handed over | The part |
 | --- | --- | --- |
-| 1 | **The phone stopwatch test**: on the owner's own Android phone, with a stopwatch, each timed twice and both figures written down: a **12 MP photo pair** (against the target of 3 s on the development machine), a **switch re-compare on a long document** (a 300-page Word file, against the target of under 10 s), a **1 MB Markdown file** (**well under 60 s**, the reading limit of decision 188) and **the reading of a scan**. The phone's browser and version are written down with the figures | E (the sheet in section 2.3, the figures in the report) |
+| 1 | **The phone stopwatch test**: on the owner's own Android phone, with a stopwatch, each timed twice and both figures written down: a **12 MP photo pair** (against the target of 3 s on the development machine), a **switch re-compare on a long document** (a 300-page Word file, against the target of under 10 s), a **1 MB Markdown file** (**well under 60 s**, the reading limit of decision 188) and **the reading of a scan**. The phone's browser and version are written down with the figures. **The owner's answer of 2026-11-20: two Android phones** (a **Motorola Edge 50 Pro**, the main one, and an older **Moto G60**, the slow one, **timed too**); each item is timed **twice on each phone**, and both phones' figures, browsers and versions are written down | E (the sheet in section 2.3, the figures in the report) |
 | 2 | **The "How to check this yourself" text** (`MESSAGES.howToCheckYourself`): final and shown nowhere yet. Stage 11 builds the **Privacy page** that shows it. It makes no promise about working offline (there is no offline cache in V1) | C |
 | 3 | **`node scripts/fetch-pdf-font.mjs`** in the launch steps: the report's Noto Sans font is not in the repository, so a release needs it fetched (with its SHA-256 check) and its licence served beside it | A (the checklist), H (the release build), I (the launch) |
 | 4 | **The stress suite before a release**: `node tools/stress/run.mjs --mode node` and `--mode browser` (the seed is printed with every run). It is **not** part of `npm run check`, so it is a line of the release checklist | A (the checklist) |
@@ -87,17 +112,19 @@ one. The ROADMAP names `node scripts/fetch-pdf-font.mjs`; the **reading model** 
 missing (`apps/web/vite.config.ts`: "The OCR model is missing: run node scripts/fetch-ocr-model.mjs
 before the build"), and `scripts/check-build.mjs` does **not** check for either. So a release built
 without them ships a site whose **reading of scanned pages and whose PDF report do not work**, and
-nothing says so at build time. **PROPOSED:** the release step fetches both, and a release check
-asserts that `dist/tesseract/eng.traineddata.gz`, `dist/tesseract/LICENSE.tessdata`,
-`dist/fonts/NotoSans-Regular.ttf` and `dist/fonts/OFL-NotoSans.txt` are in the built site (the
-licences beside the files they cover, as decisions 159 and 183 require).
+nothing says so at build time. **The owner's answer of 2026-11-20 (section 10 item 2): the release
+step fetches both, and the check `scripts/check-release.mjs` FAILS (not warns) when the font, the
+model or either licence is missing, so a site without them is never deployed.** A developer's
+**local** build may still only warn, so a developer who has not fetched the files is not blocked.
 
 ### 2.3 The owner's phone test, as a sheet
 
-The sheet is prepared in Part E and run by the owner, by hand, with a stopwatch, on his own
-Android phone. The figures go into Part E's report. **The phone's browser and its version are
-written down with the figures**, and the phone figures are never promised on the site before they
-are measured (decision 191 (k)).
+The sheet is prepared in Part E and run by the owner, by hand, with a stopwatch, on **his own two
+Android phones**: the **Motorola Edge 50 Pro** (the main phone) and the older **Moto G60** (the
+slow phone, **timed too**). The figures go into Part E's report. **Each phone's browser and its
+version are written down with its figures**, and the phone figures are never promised on the site
+before they are measured (decision 191 (k)). **Every item is timed twice on each phone**, so the
+warm-up is not read as the time and the slow phone's figures are there beside the fast one's.
 
 | What | How | The target to compare against |
 | --- | --- | --- |
@@ -106,6 +133,10 @@ are measured (decision 191 (k)).
 | **A 1 MB Markdown file** | Drop it in against a small Markdown file, time from the drop to the result | **well under 60 s**, the reading limit of decision 188. On the development machine the reading takes about 9 s (9,220 ms measured on the built site, decision 188 (f)). The file is `answer-key/pairs/md-08-one-mb/old.md`, built by `scripts/build-hostile-files.mjs` |
 | **The reading of a scan** | Drop a scanned PDF pair in, time from the drop to the result, and time the reading itself (the line "Reading pages: N of M") | **PROPOSED:** no target is in any file for the phone; the reading engine's own measured time is **13.5 s a page** (`SECONDS_PER_SCANNED_PAGE`, `messages.ts:402`), the dense case, so the site's own line ("Reading 2 scanned pages may take about 1 minute.") is the reference |
 | The same pair again | A second run of each, so the first run's warm-up is not read as the time | The faster of the two runs, with both written down |
+
+**The sheet's table is the same for both phones**: the Edge 50 Pro's figures are the ones the
+owner reads first, and the Moto G60's are the ones that show what a slow phone does. **Neither
+phone's figures are a promise on the site.**
 
 ### 2.4 Not in Stage 11
 
@@ -166,7 +197,13 @@ are measured (decision 191 (k)).
   the preview.
 - **A launch with a broken feature that nobody looked at.** The PDF report and the reading of
   scanned pages are the two features that depend on a fetched file (§2.2). The launch checks both
-  **on the deployed site**, with a real pair, and not only in the build.
+  **on the deployed site**, with a real pair, and not only in the build. **The owner's answer of
+  2026-11-20 (section 10 item 2): the deploy build FAILS** when the font, the model or a licence
+  is missing, so a site without them is never deployed at all.
+- **A secret in a chat.** The deploy needs an account and a connection to the repository, and maybe
+  a key. **The owner's rule (section 10 item 1): the owner makes the account and puts any key into
+  GitHub's Secrets himself, and no password, token or key is ever pasted into a chat, a report, a
+  document or a commit.** Part H writes the owner's steps down and asks for nothing.
 
 ---
 
@@ -209,10 +246,14 @@ written down, and a measured picture of the site today.
 - **The exports check on `md-03-bold-added`**: the pair is run **ten times** on master and ten times
   on the branch, so the hang's rate is a number and not a story (**PROPOSED:** ten runs each, the
   load written down; the number is the owner's to change). The rate goes into Part D's brief.
-- **The release check for the fetched files** (§2.2): a small check that says the built site has the
-  report's font, the reading model and both licences beside them. **PROPOSED:** a new
-  `scripts/check-release.mjs`, run by hand and not part of `npm run check`, so a developer who has
-  not fetched the files is not blocked.
+- **The release check for the fetched files** (§2.2): a small check, `scripts/check-release.mjs`, that
+  says the built site has the report's font, the reading model and both licences beside them. **The
+  owner's answer of 2026-11-20 (section 10 item 2): the check FAILS, it does not warn**, when
+  `dist/tesseract/eng.traineddata.gz`, `dist/tesseract/LICENSE.tessdata`,
+  `dist/fonts/NotoSans-Regular.ttf` or `dist/fonts/OFL-NotoSans.txt` is missing (the licences
+  beside the files they cover, as decisions 159 and 183 require). **A developer's local build may
+  still only warn**, so the check is run by hand (and by the deploy build in Part H), not by
+  `npm run check`.
 
 **Files touched:** `docs/RELEASE_CHECKLIST.md` (new), `scripts/check-release.mjs` (new),
 `tools/browser-checks/README.md` (the checklist is named there), the plan, the SPEC and the report.
@@ -221,16 +262,18 @@ written down, and a measured picture of the site today.
 result written next to it; the answer key is at 0 / 0 and `npm run eval:slow` passes; the stress
 suite runs in both modes with its seed; the after-Cancel memory reading is written down with the
 forced collection's number and the unforced one, and if it failed once it was run again; the
-exports check's hang rate on `md-03-bold-added` is a number; the release check says the four
-fetched files are in the built site.
+exports check's hang rate on `md-03-bold-added` is a number; the release check **fails** when the
+report's font, the reading model or either licence is missing, and says so with the four paths it
+looked for.
 
 ### Part B: the Known limits, grouped, and the one limits line
 
 **Goal:** the Known limits section is not a wall of text, and the limits are said in one clear line
 that holds every number.
 
-- **The grouping** (section 6): the 23 lines are drawn under short headings the user can open. The
-  three sketches are in section 6; **the owner's answer picks one**. **No line is lost and none is
+- **The grouping** (section 6): the lines are drawn under short headings the user can open. **The
+  owner's answer of 2026-11-20 (section 10 item 8): Option A**, the four openable headings
+  (**Scanned pages**, **Pictures**, **Files and sizes**, **Word**). **No line is lost and none is
   written twice**; every number still comes from `LIMITS`.
 - **The shape in the shared language**: the lines live in the engine, so the grouping is a shape
   there too: `MESSAGES.knownLimitGroups` (a list of `{ heading, lines }`), and `knownLimits` is
@@ -239,33 +282,41 @@ that holds every number.
 - **The one limits line** (section 7): the current line reads badly and puts "text up to 10 MB"
   next to the separate "Markdown files are compared up to 1 MB." line. **One** line holds every
   limit, every number comes from `LIMITS`, and the owner's sentence "Markdown files are compared
-  up to 1 MB." is kept if it can be. **The owner's answer picks the wording.**
+  up to 1 MB." is kept. **The owner's answer of 2026-11-20 (section 10 item 8): the proposal of
+  section 7**, the two sentences, the owner's Markdown sentence kept.
 - **The wording that is missing** (the owner's review of 2026-11-20 and the open items of Stage 10):
-  - **the 4,000 px cap**: `review-shots/s10-e2.md` section 9 item 2 says the cap's price "may be
-    said in one line": the A0 pair's proof is a change of **about 2% of the page's width**, and a
-    smaller one on a page that size may be missed at the cap. **PROPOSED:** one line in the
-    "Pictures" group, or in a "PDF pages" group. **The owner's call** (question 9.6).
   - **a picture over 120 megapixels**: it is refused with the **unsafe** message
     ("This file couldn't be opened safely, so DiffDoc stopped.",
     `packages/engine/src/readers/raster/size.ts:21`), which blames the user's own photo. The SPEC
-    says a message must be "Plain, specific, and never blaming the user" (section 8). **PROPOSED:**
-    a message of the size pattern, e.g. **"This picture is 200 megapixels. DiffDoc opens pictures up
-    to 120 megapixels."** and the size refusal carries it instead of the unsafe one. **The owner's
-    call** (question 9.6).
+    says a message must be "Plain, specific, and never blaming the user" (section 8). **The owner's
+    answer of 2026-11-20 (section 10 item 6): APPROVED**, in these words:
+    > **This picture is X megapixels. DiffDoc opens pictures up to 120 megapixels.**
+    **X is the picture's own size, read from the file, and 120 is `LIMITS.imageCeilingMegapixels`**
+    (never typed). The refusal carries this message instead of the unsafe one.
+  - **the 4,000 px cap**: `review-shots/s10-e2.md` section 9 item 2 says the cap's price "may be
+    said in one line": the A0 pair's proof is a change of **about 2% of the page's width**, and a
+    smaller one on a page that size may be missed at the cap. **The owner's answer of 2026-11-20
+    (section 10 item 6): NOT added**, because **the page view already says it**: "This page was
+    drawn smaller, so very small changes may not show." (`MESSAGES.pageDrawnSmaller`, decision 195
+    (c)). The Known limits stay as they are, and the line is **not** written twice.
 - **The count of the lines** is a number in the SPEC (decision 164's last sentence: "23 lines at
-  this decision"), so it changes with the lines. The new sentence is in section 12.
+  this decision"), so it changes with the lines: **22 lines in 4 groups** (the Markdown line
+  becomes the second sentence of the limits line). The new sentence is in section 12.
 
 **Files touched:** `packages/engine/src/model/messages.ts` (the groups and the limits line),
 `packages/engine/src/model/messages.test.ts` (the groups, the numbers, no line twice),
 `apps/web/src/Home.tsx` (the drawing), `apps/web/src/Home.test.tsx`,
-`packages/engine/src/readers/raster/size.ts` and its test (the 120 MP message, if the owner
-approves it), `docs/SPEC.md`, `docs/ROADMAP.md`, `docs/STAGE11_PLAN.md`, `CLAUDE.md`.
+`packages/engine/src/readers/raster/size.ts` and its test (the 120 MP message),
+`docs/SPEC.md`, `docs/ROADMAP.md`, `docs/STAGE11_PLAN.md`, `CLAUDE.md`.
 
-**Done when:** the 23 lines are on the page under the chosen headings, **every one of them still
-there and none of them twice**, every number read from `LIMITS` (the test raises every limit and
-says the lines change with them), the limits are said in **one** line that holds every limit, and
-the phone shows the section in the chosen form with the height written down (today: 1,417 px on a
-desktop of 1400 px and 2,151 px on a phone of 390 px, `review-shots/s10-f2.md` section 3.3).
+**Done when:** the lines are on the page under the four openable headings, **every one of them
+still there and none of them twice**, every number read from `LIMITS` (the test raises every limit
+and says the lines change with them), the limits are said in **one** line that holds every limit
+and keeps the owner's Markdown sentence, a picture over 120 megapixels is refused with **"This
+picture is X megapixels. DiffDoc opens pictures up to 120 megapixels."** and not with the unsafe
+message, and the phone shows the section in the chosen form with the height written down (today:
+1,417 px on a desktop of 1400 px and 2,151 px on a phone of 390 px, `review-shots/s10-f2.md`
+section 3.3).
 
 ### Part C: the About page and the Privacy page
 
@@ -342,8 +393,8 @@ has no assertion fewer than before and no wait longer than before.
 
 ### Part E: the browsers and the phones
 
-**Goal:** the site is tried in Firefox, in Safari and on real phones, and the phone times are
-measured by the owner with a stopwatch.
+**Goal:** the site is tried in Firefox and in WebKit, and on the owner's two Android phones, and
+the phone times are measured by the owner with a stopwatch.
 
 - **The browsers.** Every check so far ran in Chromium. The gaps the ROADMAP names: the PDF
   reader in the worker (Stage 10 item 8.9), the reading of the scanned pages, the SVG drawing (the
@@ -354,23 +405,33 @@ measured by the owner with a stopwatch.
   the SVG site (`svg-site.mjs`), the reading (`ocr-site.mjs`) and the picture views
   (`picture-drag.mjs`, `slider-focus.mjs`). The result of each run is written down, **including the
   differences**, and nothing is "fixed" for a browser that is not the one the owner uses.
-- **The phones.** The owner's own Android phone, with the stopwatch (section 2.3). The touch gaps:
-  the **iOS long-press callout** on a picture pane (`-webkit-touch-callout`, ROADMAP Stage 11
-  "Known issues, pictures"), and the **nested scroll** on a phone (a TXT result has a scroll box
-  inside the scrolling page). **PROPOSED:** `-webkit-touch-callout: none` on the picture panes and
-  a check that a phone's result page has **one** scroll, not two. An iPhone is needed for the
-  callout; the owner's answer says whether one is available (question 9.5).
+  - **The owner's answer of 2026-11-20 (section 10 item 5): the owner has no Mac, so "Safari" is
+    checked only through Playwright's WebKit, and every report calls it "WebKit (not real
+    Safari)".** No line of any report, of the plan or of the site says "Safari" on its own.
+- **The phones.** The owner's own **two Android phones**: the **Motorola Edge 50 Pro** (the main
+  phone, where the stopwatch test is done) and the older **Moto G60** (the slow phone, **timed
+  too**). The sheet is in section 2.3; each item is timed **twice on each phone**, and both
+  phones' browsers and versions are written down with their figures. The touch gaps:
+  - **the iOS long-press callout** on a picture pane (`-webkit-touch-callout`, ROADMAP Stage 11
+    "Known issues, pictures"): **the owner's answer of 2026-11-20 (section 10 item 5): the fix is
+    added** (`-webkit-touch-callout: none` on the picture panes), **and it is written down as "not
+    tested on a real iPhone"**, because there is no iPhone and no Mac. The fix is the CSS the
+    browsers use; it is in the diff and in the report, and no claim is made that it was seen on
+    Apple's own browser.
+  - **the nested scroll** on a phone (a TXT result has a scroll box inside the scrolling page): a
+    check that a phone's result page has **one** scroll, not two.
 - **The figures are written down as they are.** The phone's browser and its version are named with
   every figure, and the figures are never promised on the site before they are measured.
 
 **Files touched:** `tools/browser-checks/*.mjs` (the `--browser` option and the phone checks),
-`apps/web/src/` (the CSS of the touch gaps, if the cause is there), the plan, the SPEC and the
-report.
+`apps/web/src/` (the CSS of the touch gaps), the plan, the SPEC and the report.
 
-**Done when:** the subset of the checks runs in Firefox and in WebKit, and every difference is
-written down; the owner's phone test is done, **each item timed twice**, with the phone and its
-browser named; the five picture views work with a finger (drag and pinch) on the phone; the iOS
-callout and the nested scroll are either fixed or written down as open.
+**Done when:** the subset of the checks runs in Firefox and in **WebKit (not real Safari)**, and
+every difference is written down under that name; the owner's phone test is done on **both**
+Android phones, **each item timed twice on each**, with each phone's browser named; the five
+picture views work with a finger (drag and pinch) on the phone; the iOS long-press fix is in the
+code and written down as **not tested on a real iPhone**; the nested scroll is fixed or written
+down as open.
 
 ### Part F: the keyboard, the screen reader and the colours
 
@@ -383,20 +444,23 @@ told by colour alone.
   and a result screen (a document, a picture and an SVG) with the keyboard alone and writes down
   every place where the focus is lost, is hidden or is not visible.
 - **The screen reader.** The part reads the home screen, a result screen, the change list, the
-  filters and the export menu with the owner's reader (question 9.4: **VoiceOver** on macOS or iOS
-  is the recommended one, with **NVDA** on Windows if the owner has a Windows machine). What is
-  checked: every control has a name, the summary is announced, the change list says what each
-  change is, the progress and the "Unsure" markers are announced, and the live regions (the
-  summary counts, the progress line, the hidden-changes line) do not interrupt what is being read.
+  filters and the export menu with the owner's reader. **The owner's answer of 2026-11-20 (section
+  10 item 4): the reader is NVDA (free) on the owner's own Windows PC.** The owner has **no Mac
+  and no iPhone**, so **VoiceOver is not used and not mentioned** anywhere. What is checked: every
+  control has a name, the summary is announced, the change list says what each change is, the
+  progress and the "Unsure" markers are announced, and the live regions (the summary counts, the
+  progress line, the hidden-changes line) do not interrupt what is being read.
 - **The colours.** The rule of the project is that colour is never the only signal (CLAUDE.md, and
   the SPEC's section 2: "Red and green inside the document, yellow only in the counts"). The
   summary already names every count ("12 added", "4 removed", "2 modified") beside its dot, and
   the document view marks the old words with a **strike-through** and the new words with a
   **highlight**, which are shapes and not only colours. The part **proves** it and finds the
-  places where it is not true (the picture views' boxes are colour-only, for instance: a change
-  area in a picture is drawn with its colour and has no symbol inside it). **PROPOSED:** the
-  picture views' boxes get a symbol (the same "+", "-", "~" the counts use) or a shape that tells
-  them apart, so a colour-blind user can read a picture result. **The owner's call** (question 9.4).
+  places where it is not true. **The one place that is colour-only is the picture views' change
+  boxes**: a change area in a picture is drawn with its colour and has no symbol inside it.
+  **The owner's answer of 2026-11-20 (section 10 item 4): the boxes get a symbol** — the same
+  "**+**" (added), "**-**" (removed) and "**~**" (modified) that the summary counts use — so a
+  colour-blind user can read a picture result. The symbol is drawn in the box, in the box's own
+  colour's contrast, and it never covers the picture's own detail more than the box already does.
 - **The forced-colours mode.** The focus rings are drawn with `box-shadow`, which Windows
   forced-colours (high contrast) mode removes (ROADMAP Stage 11, "Known issue, forced-colours
   mode"). Part G fixes the rings; this part writes down every control that loses its ring.
@@ -405,9 +469,9 @@ told by colour alone.
 focus ring), `apps/web/src/*.test.tsx`, the plan, the SPEC and the report.
 
 **Done when:** the whole site can be used with the keyboard alone, with nothing lost and nothing
-hidden; the screen reader names every control and reads the summary, the change list and the
-notices; no change is told by colour alone, or the place where it is gets a symbol; every control
-that loses its focus ring in the forced-colours mode is listed.
+hidden; **NVDA** names every control and reads the summary, the change list and the notices; **the
+picture views' change boxes carry a symbol** ("+", "-", "~") and so no change is told by colour
+alone; every control that loses its focus ring in the forced-colours mode is listed.
 
 ### Part G: the polish: the mockup, the dark mode and the known gaps
 
@@ -428,14 +492,16 @@ ROADMAP's Stage 11 are either fixed or written down.
   - **1 to 2 stray tiles at some fractional ratios** between two pictures' sizes: **not traced**
     (ROADMAP Stage 11, "Known issues, pictures"). The part traces it if it can, in one session;
     if it cannot, it stays a Known limit.
-  - **the iOS long-press callout** (Part E);
+  - **the iOS long-press callout** (Part E: the fix is added and written down as **not tested on a
+    real iPhone**);
   - **the nested scroll on a phone** (Part E);
   - **a crop shows only "Dimensions changed"** (decision 92): a user who cut part of a picture away
-    sees no word about the cut. **PROPOSED:** the card's words say what was cut. **The owner's
-    words are needed** (question 9.6).
+    sees no word about the cut. **The owner's answer of 2026-11-20 (section 10 item 6): NOT in
+    V1.** It is written down as open in **the ROADMAP's list of what comes after V1** (the
+    ROADMAP's "Later" list), with the reason.
   - **a warm colour grade under the cut-off shows "No differences found."**: a user may expect
-    "colours changed". **PROPOSED:** the verdict under the cut-off names what was under it.
-    **The owner's words are needed** (question 9.6).
+    "colours changed". **The owner's answer of 2026-11-20 (section 10 item 6): NOT in V1.** It is
+    written down as open in **the ROADMAP's list of what comes after V1**, with the reason.
   - **the forced-colours mode's focus rings** (Part F).
 - **The friendly loading, empty and error screens** (ROADMAP Stage 11, Polish): the site has the
   progress line, the cancel, the clear messages of the SPEC's section 8 and the "Nothing matches"
@@ -443,59 +509,80 @@ ROADMAP's Stage 11 are either fixed or written down.
   names and writes down the screen it gives, so the launch knows what a user sees.
 
 **Files touched:** `apps/web/src/*.tsx`, the CSS, `packages/engine/src/model/messages.ts` (the
-words), the tests, the plan, the SPEC and the report.
+words), the tests, `docs/ROADMAP.md` (the two items that come after V1), the plan, the SPEC and
+the report.
 
 **Done when:** the built site and the mockup are compared side by side and every difference is
 either fixed or written down as a choice; every screen is walked in the dark mode and every
 colour that is wrong is fixed; each of the ROADMAP's known gaps is fixed or written down as open
-with the reason; every state of the SPEC's section 8 has its screen written down.
+with the reason, and **the two items that are not in V1 are in the ROADMAP's list of what comes
+after V1**; every state of the SPEC's section 8 has its screen written down.
 
 ### Part H: the preview link, the deploy and the check on every change in CI
 
 **Goal:** every change is checked automatically and can be seen online, and the site is deployed
 where the security header is really sent.
 
-- **The check on every change in CI.** A GitHub Actions workflow on the remote that exists
-  (`origin`, `github.com/riuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu/diffdoc`), running `npm run check` on
-  every push and every pull request. **PROPOSED:** the **browser checks** and the **stress suite**
-  run on a **schedule** (nightly) and not on every push, because they take about 20 minutes each
-  (the stress suite's own figure) and the browser checks need Playwright's browser. The
-  **answer key** runs on every change, as the hook runs it now. **The owner's call** (question
-  9.2).
+- **The host: Netlify** (the owner's answer of 2026-11-20, section 10 item 1). The site's
+  `apps/web/public/_headers` is already in Netlify's format, and Netlify sends deploy previews,
+  so the preview link of this part comes with it.
+  - **The owner's own steps, which Part H writes down for him and does not do for him:**
+    1. create the free Netlify account;
+    2. connect the GitHub repository (`origin`, `github.com/riuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu/diffdoc`)
+       to it;
+    3. the **build command** and the **folder to publish** (the built site is `apps/web/dist`).
+    The exact command and folder are in the checklist Part A writes, and they are the same two
+    lines Netlify asks for.
+  - **Never ask the owner to paste a password, a token or a key into any chat.** If a key is
+    needed, the owner puts it into **GitHub's Secrets** himself (or into Netlify's own secret
+    store), and nobody reads it, copies it or asks for it. Nothing of that kind is ever written
+    into a report, a document or a commit either.
+- **The check on every change in CI.** A GitHub Actions workflow on the remote that exists,
+  running `npm run check` on **every push and every pull request**. **The owner's answer of
+  2026-11-20 (section 10 item 2): option 1** — the **browser checks and the stress suite run on a
+  nightly schedule**, not on every push, because they take about 20 minutes each (the stress
+  suite's own figure) and the browser checks need Playwright's browser. The **answer key** runs on
+  every change, as the hook runs it now.
 - **The preview link.** Every change (or every pull request) gets a link where the change can be
-  seen. **PROPOSED:** the host's own preview (Netlify deploy previews), which needs the host of
-  question 9.1. If the host has no previews, **PROPOSED:** a workflow that builds the site and
-  publishes it under a path named after the branch, which is a second thing to keep working.
+  seen: **Netlify's deploy preview** for the branch.
 - **The deploy.** The site is deployed to the host, and **the security header is proved on the
   live site**: the Content-Security-Policy is sent as an HTTP header on every response, because a
   meta tag alone does not reach the comparison worker (decision 140). **A host that cannot send
   the header is not allowed.** The check `tools/browser-checks/csp-header.mjs` is run against the
   live site, not only against `vite preview`.
 - **The release build** (Part A's checklist): the two fetched files are fetched, the build is made,
-  and the release check says the four files are in it.
+  and **`node scripts/check-release.mjs` FAILS** when the report's font, the reading model or
+  either licence is missing. **The owner's answer of 2026-11-20 (section 10 item 2): the deploy
+  build runs that check and fails, so a site without them is never deployed.** A developer's local
+  build may still only warn.
 - **The content security policy in production**: the built site carries the policy as a meta tag
   and the host sends the same text as a header. The test `scripts/csp-header.test.mjs` (part of
   `npm run check`) says the two are the same; the live check says the host sends it.
 
-**Files touched:** `.github/workflows/` (new), the deploy configuration for the host (new),
-`docs/RELEASE_CHECKLIST.md`, `tools/browser-checks/README.md`, the plan, the SPEC and the report.
+**Files touched:** `.github/workflows/` (new), the deploy configuration for Netlify (new, the
+`netlify.toml` with the build command and the folder to publish), `docs/RELEASE_CHECKLIST.md`,
+`tools/browser-checks/README.md`, the plan, the SPEC and the report.
 
-**Done when:** every push runs `npm run check` in CI and the run is green on the branch; every
-change has a link where it can be seen; the site is deployed and **the live site's header is the
-policy** (proved by the check against the live site); the deployed site compares a pair and makes
-all four exports, and the reading of a scanned page works there.
+**Done when:** every push runs `npm run check` in CI and the run is green on the branch, and the
+browser checks and the stress suite run nightly; every change has a Netlify preview link where it
+can be seen; the site is deployed and **the live site's header is the policy** (proved by the
+check against the live site); **the deploy build fails when the font or the model is missing**, and
+the deployed site compares a pair and makes all four exports, and the reading of a scanned page
+works there.
 
 ### Part I: the launch
 
 **Goal:** the site is online, a few people try it, the feedback is read, and it opens to everyone.
 
 - **The launch message**: it leads with **the privacy promise** and the **all-in-one angle** (the
-  ROADMAP's Stage 11, Launch). The part drafts it, **the owner approves the words**, and the
-  message says only what is true: nothing is uploaded, everything happens on the user's own
-  device, and DiffDoc compares PDF, Word, TXT, Markdown, PNG, JPG, WEBP and SVG in one place.
-- **The beta**: a **private** beta with a few people the owner picks (question 9.3), with the
-  privacy promise at the top. What is asked of them: the format they use it for, what they
-  expected, what confused them, and whether they would use it again.
+  ROADMAP's Stage 11, Launch). **The owner's answer of 2026-11-20 (section 10 item 9): the part
+  drafts it and the owner approves the words.** The message says only what is true: nothing is
+  uploaded, everything happens on the user's own device, and DiffDoc compares PDF, Word, TXT,
+  Markdown, PNG, JPG, WEBP and SVG in one place.
+- **The beta**: a **private** beta with a few people the owner picks (**the owner's answer of
+  2026-11-20, section 10 item 3**), with the privacy promise at the top. What is asked of them:
+  the format they use it for, what they expected, what confused them, and whether they would use
+  it again.
 - **The feedback**: it is collected in one place (a document, a form, an email) and read. Every
   piece of feedback is either **done**, **a Known limit** (with a line on the site), or **not for
   V1** (with the reason). Nothing is lost.
@@ -525,8 +612,8 @@ none, unless a part's fix would change a result, and then the part stops and tel
 | The Known limits groups and the one limits line | `packages/engine/src/model/messages.ts`, `apps/web/src/Home.tsx` | B |
 | The About and Privacy sections | `apps/web/src/Home.tsx`, `apps/web/src/App.tsx` | C |
 | The exports check on `md-03-bold-added`, ten times | `tools/browser-checks/exports.mjs` | A (the rate), D (the fix) |
-| The browser runs (Firefox, WebKit) and the phone runs | `tools/browser-checks/*.mjs` | E |
-| The CI workflow | `.github/workflows/` | H |
+| The browser runs (Firefox, **WebKit (not real Safari)**) and the phone runs on the two Android phones | `tools/browser-checks/*.mjs` | E |
+| The CI workflow and the Netlify deploy configuration | `.github/workflows/`, `netlify.toml` | H |
 
 ### 5.1 Every check that failed, hung or was skipped in Stage 10, and what will be done
 
@@ -539,13 +626,14 @@ none, unless a part's fix would change a result, and then the part stops and tel
 | 5 | **`tools/browser-checks/pdf-pages.mjs` could not run at all** until Part E1 gave the check its own harness page | `review-shots/s10-e1.md` section 8 item 6; fixed by decision 192 (f) | **Part A**: the check runs, and the after-Cancel reading is in the baseline (item 3) |
 | 6 | **The slow pairs are not in `npm run eval`**: `md-06` and `md-07` are in `scored-slow.json`, and `img-22` with them | `answer-key/scored-slow.json` | **Part A**: `npm run eval:slow` is a line of the checklist, and it passes before a release |
 | 7 | **The browser safety check does not cover the Markdown pairs**: the memory of a stopped Markdown reading is 714 MiB, over the line of a small refusal | decision 189 (e); `tools/browser-checks/markdown-limit.mjs` measures it | **Part A**: `markdown-limit.mjs` is a line of the checklist, next to the safety check. The gap is written down, not hidden |
-| 8 | **The worst allowed Markdown file** (256 levels deep, about 10 MB) does not finish inside the 120 s of the Node time limit; the owner decides the fix | decision 187 (e); `review-shots/s10-c1b.md` section 7 | **The question for the owner** (9.7): the 1 MB size limit and the 60 s reading limit now bound what a user can reach, so the options are to leave it as a Known limit or to look for a cheap count. **Part A** writes down what the site's own limits do today |
-| 9 | **The build only warns** when the report's font or the reading model is missing, and the build check does not look for either | `apps/web/vite.config.ts`, `scripts/check-build.mjs` | **Part A** (the release check, §2.2) and **Part H** (the release build). A release without the two files ships a site whose reading and report do not work |
+| 8 | **The worst allowed Markdown file** (256 levels deep, about 10 MB) does not finish inside the 120 s of the Node time limit; the owner decides the fix | decision 187 (e); `review-shots/s10-c1b.md` section 7 | **The owner's answer of 2026-11-20 (section 10 item 7): option 1 — leave it.** The 1 MB size limit and the 60 s reading limit of decision 188 settle it for the user, and the SPEC's sentence is reworded (section 12.2). No new work is started. **Part A** writes down what the site's own limits do today |
+| 9 | **The build only warns** when the report's font or the reading model is missing, and the build check does not look for either | `apps/web/vite.config.ts`, `scripts/check-build.mjs` | **Part A** (the release check, §2.2) and **Part H** (the deploy build). **The owner's answer of 2026-11-20 (section 10 item 2): the deploy build FAILS** when the font, the model or either licence is missing, so a site without them is never deployed; a developer's local build may still only warn |
 | 10 | **The top bar's Privacy link goes nowhere** (`#privacy`, no such section) | `apps/web/src/App.tsx:102` | **Part C**: the Privacy page is built |
-| 11 | **The Known limits section is 23 lines**, about 46 lines of text on a phone (2,151 px) | `review-shots/s10-f2.md` section 3.3 and section 8 item 2 | **Part B**: the grouping (section 6) and the owner's answer |
-| 12 | **The limits line reads badly** and puts "text up to 10 MB" next to the separate Markdown line | `packages/engine/src/model/messages.ts:381-383` | **Part B**: the one line (section 7) and the owner's answer |
-| 13 | **The picture over 120 megapixels is refused with the unsafe message**, which blames the user's own photo | `packages/engine/src/readers/raster/size.ts:21` | **Part B**: the message, if the owner approves it (question 9.6) |
-| 14 | **The 4,000 px cap's price is not said anywhere in the Known limits** (the A0 pair's proof is a change of about 2% of the page's width) | `review-shots/s10-e2.md` section 9 item 2 | **Part B**: one line, if the owner approves it (question 9.6) |
+| 11 | **The Known limits section is 23 lines**, about 46 lines of text on a phone (2,151 px) | `review-shots/s10-f2.md` section 3.3 and section 8 item 2 | **Part B**: the grouping (section 6), **Option A** by the owner's answer (section 10 item 8) |
+| 12 | **The limits line reads badly** and puts "text up to 10 MB" next to the separate Markdown line | `packages/engine/src/model/messages.ts:381-383` | **Part B**: the one line (section 7), **the proposal** by the owner's answer (section 10 item 8): 22 lines in 4 groups |
+| 13 | **The picture over 120 megapixels is refused with the unsafe message**, which blames the user's own photo | `packages/engine/src/readers/raster/size.ts:21` | **Part B**: the message is **approved** (section 10 item 6): "This picture is X megapixels. DiffDoc opens pictures up to 120 megapixels.", with X from the file and 120 from `LIMITS` |
+| 14 | **The 4,000 px cap's price is not said anywhere in the Known limits** (the A0 pair's proof is a change of about 2% of the page's width) | `review-shots/s10-e2.md` section 9 item 2 | **Nothing is added** (section 10 item 6): the page view already says "This page was drawn smaller, so very small changes may not show." (`MESSAGES.pageDrawnSmaller`), so the line is not written twice |
+| 14b | **A crop shows only "Dimensions changed"**, and **a warm colour grade under the cut-off shows "No differences found."** | decision 92; ROADMAP Stage 11 (Wording, pictures) | **Not in V1** (section 10 item 6): both are written down as open in **the ROADMAP's list of what comes after V1**, with the reason. **Part G** writes that list |
 | 15 | **The machine's speed changes by a factor of two between sessions**, so the numbers of two reports are not comparable | decision 191 (e); `review-shots/s10-d2.md` section 7 item 5 | **Every part**: the load is written next to every number, and a before and an after are measured in the same session |
 | 16 | **The four photographs of Part F1 are the 1920-pixel thumbnails** (Wikimedia refused the originals with "429 Too Many Requests" on 2026-11-19) | `review-shots/s10-f1.md` section 7 item 3 | **Nothing to do**: the pictures are checked against the SHA-1 in `answer-key/CREDITS.md` and the answer key's width is 1920 anyway. Fetching the originals again is the owner's call and changes nothing |
 
@@ -560,16 +648,22 @@ wall of text, and the project's rule is that the UI stays simple. **The rules th
 no line is lost and none is written twice; every number still comes from `LIMITS`; the lines stay
 information, never a change, never counted and never on a result screen.**
 
-The four groups the 23 lines fall into:
+**The owner's answer of 2026-11-20 (section 10 item 8): Option A**, the four openable headings,
+with the one limits line of section 7. The section after Part B is therefore **22 lines in 4
+groups** (the separate "Markdown files are compared up to 1 MB." line becomes the second sentence
+of the limits line, so one line goes and none is lost).
+
+The four groups the lines fall into:
 
 | The group | The lines | How many |
 | --- | --- | --- |
 | **Scanned pages** | the 14 of Stage 7 (English only; a page with text and a picture; a text layer that is not read again; a scan inside a Word file; handwriting; the quality of the scan; the letters that look alike; spacing; a paragraph split or joined; "Unsure"; a word read on one side only; the 50-page limit; the download of the engine and the model; one page at a time) **and** "Reading a scanned page on a phone is slow…" | 15 |
 | **Pictures** | the false areas after a save; the small real change the slider finds; the many small areas after a move of a different sharpness | 3 |
-| **Files and sizes** | the limits line; the Markdown limit; the UTF-8 reading; the 1 KB = 1,000 bytes line | 4 |
+| **Files and sizes** | the limits line (with the Markdown limit as its second sentence); the UTF-8 reading; the 1 KB = 1,000 bytes line | 3 |
 | **Word** | "DiffDoc does not show where the lines and pages fall in a Word file." | 1 |
+| **In all** | | **22** |
 
-### Option A: four short headings, each one openable (PROPOSED: the recommendation)
+### Option A: four short headings, each one openable (**THE OWNER'S ANSWER**)
 
 ```
 Known limits
@@ -582,7 +676,7 @@ Known limits
 
 Each heading is a native `<details>`/`<summary>`, so it works with the keyboard and with a screen
 reader, and it opens to show the lines under it. **The phone shows four lines instead of about
-46**, and every one of the 23 lines is one click away. **No line is lost and none is written
+46**, and every one of the 22 lines is one click away. **No line is lost and none is written
 twice.**
 
 ### Option B: the same four headings, always open
@@ -618,12 +712,12 @@ one that makes the home page short **and** keeps everything visible in one place
 
 ### The recommendation
 
-**Option A.** It is the only one of the three that makes the phone short, which is what the owner
-named as the problem, and it needs no second page. A user who wants to know "does DiffDoc read
-handwriting?" opens **Scanned pages** and reads the answer; a user who never opens anything sees
-four short headings and knows there are limits. It is also the smallest change: the headings are
-four new words and a `<details>` around each group, and the model holds the groups so the numbers
-still come from `LIMITS`.
+**Option A**, which is the owner's answer. It is the only one of the three that makes the phone
+short, which is what the owner named as the problem, and it needs no second page. A user who
+wants to know "does DiffDoc read handwriting?" opens **Scanned pages** and reads the answer; a
+user who never opens anything sees four short headings and knows there are limits. It is also the
+smallest change: the headings are four new words and a `<details>` around each group, and the
+model holds the groups so the numbers still come from `LIMITS`.
 
 **Option C** is the one to choose if the owner would rather the home page carried almost nothing:
 it is Option A with the lines also on the About page, and the cost is a second place where the
@@ -632,6 +726,8 @@ the same page").
 
 **Option B** is the one to choose if the owner thinks a hidden limit is a hidden fault. It costs
 nothing but the height, and the height is the thing the owner complained about.
+
+**Neither Option B nor Option C was chosen** (section 10 item 8).
 
 ---
 
@@ -649,7 +745,7 @@ and the next line says:
 So the section says "text up to 10 MB" and then says Markdown is 1 MB, with nothing to say which
 one a Markdown file gets, and the list runs the rule and its exception in the wrong order.
 
-### Proposal (PROPOSED; the owner's answer picks the wording)
+### Proposal (**THE OWNER'S ANSWER**, section 10 item 8)
 
 > **Files over the limits are not compared: any file up to 50 MB, a PDF or Word file up to 300
 > pages, a picture up to 50 megapixels, a plain text file up to 10 MB and an SVG file up to 10 MB.
@@ -665,24 +761,26 @@ one a Markdown file gets, and the list runs the rule and its exception in the wr
   section has **22 lines** instead of 23, and the number in the SPEC (decision 164's last sentence)
   changes with it (section 12).
 
-### The alternative (PROPOSED)
+### The alternative (**not chosen**)
 
 > **Files over the limits are not compared: any file up to 50 MB, a PDF or Word file up to 300
 > pages, a picture up to 50 megapixels, a plain text file up to 10 MB (Markdown up to 1 MB) and an
 > SVG file up to 10 MB.**
 
 One sentence, the owner's words not kept, and the Markdown limit sits in its place in the list.
-Shorter, and the order is the order of the formats.
+Shorter, and the order is the order of the formats. **The owner's answer of 2026-11-20: not
+chosen** (section 10 item 8); the chosen line keeps the owner's sentence.
 
 ### What the line does not carry, and why
 
 - **The 120 megapixel ceiling** (a picture over it is refused before a pixel is decoded): it is a
   different kind of limit from the others (a refusal, not a comparison), and the line would get
-  long. **PROPOSED:** the **message** says it instead (question 9.6), and the line stays short.
+  long. **The owner's answer of 2026-11-20 (section 10 item 6): the message says it instead**
+  ("This picture is X megapixels. DiffDoc opens pictures up to 120 megapixels."), and the line
+  stays short.
 - **The SVG's own limits** (100,000 elements and 256 levels of nesting) and the **phone warning**
   (about 100 pages or 25 megapixels): they are the limits of one format and of one kind of device.
-  They are not in the line today either, and **this plan does not add them**. If the owner wants
-  them, they are a separate line (question 9.6).
+  They are not in the line today either, and **this plan does not add them**.
 - **The Markdown reading limit of 60 seconds**: it is a time, not a size, and the site says it when
   it happens ("This Markdown file is too complex for DiffDoc to read, so DiffDoc stopped.",
   decision 188 (c)).
@@ -719,10 +817,18 @@ view) and the check's assertions stay exactly as many as they are.
 
 ## 9. Questions for the owner
 
+**All nine questions were answered on 2026-11-20.** The answers are in section 10, word for word,
+and the parts that answer touches have been changed by them. This section is kept as the record of
+what was asked and what the options were; where an option was chosen, the part says so and says
+which one.
+
 Each question has the options and the recommendation. The answers become section 10, and the parts
 start after they are in.
 
 ### 9.1 The host for the deploy
+
+**Answered 2026-11-20: option 1, NETLIFY** (section 10 item 1). The options below are the record
+of what was asked; **only option 1 was chosen.**
 
 The site must be deployed where **the Content-Security-Policy is sent as an HTTP header on every
 response**, because a meta tag alone does not reach the comparison worker (decision 140). **A host
@@ -740,6 +846,9 @@ Netlify's format.
 
 ### 9.2 The check on every change in CI
 
+**Answered 2026-11-20: option 1**, with the **ADD** about the deploy build (section 10 item 2).
+Only option 1 was chosen.
+
 1. **`npm run check` on every push and every pull request, and the browser checks and the stress
    suite on a nightly schedule** (**recommended**): the fast check on every change, the slow ones
    where there is time for them. The answer key runs on every change, as the hook runs it now.
@@ -749,6 +858,8 @@ Netlify's format.
 
 ### 9.3 The beta
 
+**Answered 2026-11-20: option 1**, a private beta (section 10 item 3). Only option 1 was chosen.
+
 1. **A private beta with a few people the owner picks** (**recommended**): the feedback is read
    and the fixes land before the site opens to everyone.
 2. **A public beta**: more feedback, and the fixes land after some users have seen the rough edges.
@@ -756,42 +867,63 @@ Netlify's format.
 
 ### 9.4 The keyboard, the screen reader and the colours
 
-1. **The screen reader: VoiceOver (the owner's own Mac or iPhone), with a keyboard-only pass, and
-   the picture views' boxes given a symbol** (**recommended**): one reader, done properly, and the
-   one place where colour really is the only signal gets a shape as well.
-2. **VoiceOver and NVDA** (if the owner has a Windows machine): more readers, more time.
+**Answered 2026-11-20: a CORRECTION (section 10 item 4).** The owner works on Windows and has
+**no Mac and no iPhone**, so **none of the options below was chosen**: VoiceOver is not possible,
+and the reader is **NVDA (free) on the owner's Windows PC**, with a keyboard-only pass and a
+symbol (+, -, ~) on the picture views' change boxes.
+
+The options below are the record of what was asked:
+
+1. ~~**The screen reader: VoiceOver (the owner's own Mac or iPhone), with a keyboard-only pass, and
+   the picture views' boxes given a symbol**~~ (**not possible**: there is no Mac and no iPhone).
+2. ~~**VoiceOver and NVDA** (if the owner has a Windows machine)~~ (**not possible**: there is no
+   Mac).
 3. **The keyboard and the colours only, no screen reader**: the least, and the ROADMAP's item 11.3
-   is not covered.
+   is not covered. **Not chosen either.**
 
 ### 9.5 The phones
 
-1. **The owner's own Android phone for the stopwatch test, plus an iPhone for the iOS callout if
-   one is available** (**recommended**): the stopwatch test is what the files name (section 2.3),
-   and the iPhone is the only way to check the long-press callout.
-2. **The Android phone only**: the stopwatch test, and the iOS callout stays an open item.
-3. **An Android phone and an iPhone, both for the stopwatch test**: more figures, and the target
-   for a phone is not in any file anyway.
+**Answered 2026-11-20: a CORRECTION (section 10 item 5).** The phones are the owner's **two
+Android phones**: a **Motorola Edge 50 Pro** (the main one, for the stopwatch test) and an older
+**Moto G60** (the slow one, timed too). **There is no iPhone and no Mac**, so every option below
+that needs one is **not possible**, and none of the options was chosen as it was written.
+
+The options below are the record of what was asked:
+
+1. ~~**The owner's own Android phone for the stopwatch test, plus an iPhone for the iOS callout if
+   one is available**~~ (**there is no iPhone**): the stopwatch test is what the files name
+   (section 2.3), and the iOS callout is fixed in the code and written down as **not tested on a
+   real iPhone**.
+2. ~~**The Android phone only**~~: **the owner has two Android phones**, and both are timed.
+3. ~~**An Android phone and an iPhone, both for the stopwatch test**~~ (**there is no iPhone**):
+   both Android phones are timed, and the target for a phone is not in any file anyway.
 
 ### 9.6 The wording that is missing (Part B and Part G)
+
+**Answered 2026-11-20 (section 10 item 6): item 1 APPROVED, item 2 NOT added, items 3 and 4 NOT
+in V1** (they go into the ROADMAP's list of what comes after V1).
 
 Four small pieces of wording, each with a proposal. The owner can approve each one, change it or
 leave it out.
 
-1. **The 120 megapixel refusal** (**recommended**): a picture over 120 MP is refused with "This
+1. **The 120 megapixel refusal** (**approved**): a picture over 120 MP is refused with "This
    file couldn't be opened safely, so DiffDoc stopped.", which blames the user's own photo. The
    proposal, in the pattern of the size messages of the SPEC's section 8:
    > **This picture is 200 megapixels. DiffDoc opens pictures up to 120 megapixels.**
-2. **The 4,000 px cap** (**recommended**, one line in the Known limits): the A0 pair's proof is a
-   change of about 2% of the page's width, and a smaller one on a page that size may be missed at
-   the cap. The proposal:
+2. **The 4,000 px cap** (**not added**): the A0 pair's proof is a change of about 2% of the page's
+   width, and a smaller one on a page that size may be missed at the cap. The proposal was:
    > A very large PDF page is drawn smaller, so a change smaller than about 2% of its width may not
    > show.
-3. **The crop that says only "Dimensions changed"** (decision 92): the proposal is a card's words
-   that say what was cut. The exact words are the owner's.
-4. **The warm colour grade under the cut-off that says "No differences found."**: the proposal is a
-   verdict under the cut-off that names what was under it. The exact words are the owner's.
+   **The page view already says it**, so the line is not written twice.
+3. **The crop that says only "Dimensions changed"** (decision 92): the proposal was a card's words
+   that say what was cut. **Not in V1.**
+4. **The warm colour grade under the cut-off that says "No differences found."**: the proposal was
+   a verdict under the cut-off that names what was under it. **Not in V1.**
 
 ### 9.7 The worst allowed Markdown file
+
+**Answered 2026-11-20: option 1, leave it** (section 10 item 7), and the SPEC's sentence is
+reworded as the plan says (section 12.2).
 
 Decision 187 (e) says the worst **allowed** file (256 levels deep, about 10 MB) does not finish
 inside the 120 s of the Node time limit, and that the owner decides the fix. The 1 MB size limit
@@ -806,6 +938,10 @@ cannot reach any more.
 
 ### 9.8 The Known limits section (section 6) and the limits line (section 7)
 
+**Answered 2026-11-20: option 1** (section 10 item 8): **Option A** (the four openable headings)
+**and** the proposal of section 7 (two sentences, the owner's Markdown sentence kept, **22 lines
+in 4 groups**).
+
 1. **Option A (the four openable headings)** and **the proposal of section 7** (**recommended**).
 2. **Option B** (the four headings, always open) and the proposal of section 7.
 3. **Option C** (a short list on the home page, the whole list on the About page) and the proposal
@@ -815,6 +951,9 @@ cannot reach any more.
 
 ### 9.9 The launch message
 
+**Answered 2026-11-20: option 1** (section 10 item 9): the part drafts it and the owner approves
+the words.
+
 1. **The part drafts it and the owner approves the words** (**recommended**): the ROADMAP says the
    message leads with the privacy promise and the all-in-one angle, and those are the owner's
    words to own.
@@ -822,22 +961,63 @@ cannot reach any more.
 
 ---
 
-## 10. Decisions (the owner's answers, to be written here)
+## 10. Decisions (the owner's answers)
 
-**Empty until the owner answers section 9.** Each answer is written here as it is given, with its
-date, and the parts that depend on it are named. (Stage 10's answers are in
-`docs/STAGE10_PLAN.md` section 6, in the same way.)
+**The owner's answers of 2026-11-20, word for word.** Each answer names the part it changes.
+**The items are numbered 1 to 9 in the order of the questions: item N is the answer to question
+9.N.**
 
-1. **The Known limits section.** (question 9.8)
-2. **The limits line.** (question 9.8)
-3. **The host for the deploy.** (question 9.1)
-4. **The check on every change in CI.** (question 9.2)
-5. **The beta.** (question 9.3)
-6. **The keyboard, the screen reader and the colours.** (question 9.4)
-7. **The phones.** (question 9.5)
-8. **The wording that is missing.** (question 9.6)
-9. **The worst allowed Markdown file.** (question 9.7)
-10. **The launch message.** (question 9.9)
+1. **9.1 Host: NETLIFY.** The owner creates the free account and connects the GitHub repo himself.
+   Part H must list the owner's own steps (create the account, connect the repo, the build command
+   and the folder to publish), and NEVER ask the owner to paste a password, a token or a key into
+   any chat. If a key is needed, the owner puts it into GitHub's Secrets himself.
+   *Changes Part H and section 1.*
+2. **9.2 CI: option 1.** `npm run check` on every push and pull request; the browser checks and
+   the stress suite nightly. **ADD: the DEPLOY build must run `scripts/check-release.mjs` and FAIL
+   (not warn) if the font, the OCR model or their licences are missing, so a site without them is
+   never deployed. Developers' local builds may still only warn.**
+   *Changes Part A and Part H.*
+3. **9.3 Beta: option 1,** a private beta with a few people the owner picks.
+   *Changes Part I.*
+4. **9.4 CORRECTION:** the owner works on Windows and has no Mac and no iPhone, so VoiceOver is
+   not possible. The screen reader is **NVDA (free)** on the owner's Windows PC, plus a
+   keyboard-only pass, plus a symbol (+, -, ~) on the picture views' change boxes.
+   *Changes Part F.*
+5. **9.5 CORRECTION:** the phones are the owner's Android phones: a **Motorola Edge 50 Pro** (the
+   main phone, for the stopwatch test) and an older **Moto G60** (the slow phone, timed too).
+   There is no iPhone and no Mac. So, in Part E:
+   - "Safari" is checked only through Playwright's **WebKit**, and **every report must call it
+     "WebKit (not real Safari)"**.
+   - The iOS long-press fix (`-webkit-touch-callout: none`) **is added**, and written down as
+     **"not tested on a real iPhone"**.
+   *Changes Part E, section 2.2 item 1, section 2.3 and section 2.1's note.*
+6. **9.6:** (1) **APPROVED:** "This picture is X megapixels. DiffDoc opens pictures up to 120
+   megapixels." (X and 120 from the file and `LIMITS`). (2) **NOT added:** the page view already
+   shows "This page was drawn smaller, so very small changes may not show." (3) and (4) **NOT in
+   V1:** written down as open in the ROADMAP's list after V1.
+   *Changes Part B and Part G.*
+7. **9.7: option 1.** Leave it; the 1 MB and 60 s limits settle it. Reword the SPEC sentence as
+   the plan says.
+   *Changes section 12 (a new 12.2) and Part A.*
+8. **9.8: option 1,** Option A (four openable headings) and the proposal of section 7 (two
+   sentences, the owner's Markdown sentence kept; **22 lines**).
+   *Changes Part B, section 6 and section 7.*
+9. **9.9: option 1.** The part drafts the launch message and the owner approves the words.
+   *Changes Part I.*
+
+**In the order the questions were asked, with the parts they touch:**
+
+| # | The question | The answer | The part |
+| --- | --- | --- | --- |
+| 1 | The host for the deploy (9.1) | **Netlify**, the owner's account, the owner's steps, no secret in a chat | H |
+| 2 | The check on every change in CI (9.2) | **Option 1**, and the **deploy build fails** without the font or the model | A, H |
+| 3 | The beta (9.3) | **Option 1**, a private beta | I |
+| 4 | The keyboard, the screen reader and the colours (9.4) | **NVDA on Windows**, a keyboard-only pass, and a **symbol on the picture views' boxes** | F |
+| 5 | The phones (9.5) | **Two Android phones**, and **WebKit (not real Safari)** | E |
+| 6 | The wording that is missing (9.6) | The **120 MP message approved**, the **cap line not added**, (3) and (4) **not in V1** | B, G |
+| 7 | The worst allowed Markdown file (9.7) | **Option 1**, leave it, and reword the SPEC's sentence | A, section 12 |
+| 8 | The Known limits section and the limits line (9.8) | **Option A** and the **proposal of section 7** | B |
+| 9 | The launch message (9.9) | **Option 1**, the part drafts it | I |
 
 ---
 
@@ -846,11 +1026,12 @@ date, and the parts that depend on it are named. (Stage 10's answers are in
 - The privacy proof covers the formats and the exports the check runs; a format or an export that
   is not in the check is not proved by it.
 - The stress suite is run by hand before a release; it is not part of `npm run check`.
-- The browser checks and the stress suite run in CI on a schedule, not on every change (unless the
-  owner chooses otherwise, question 9.2), so a push is not proved by the slow checks.
+- The browser checks and the stress suite run in CI on a **nightly schedule**, not on every change
+  (the owner's answer of 2026-11-20, section 10 item 2), so a push is not proved by the slow
+  checks.
 - The picture times are the ones that were measured (a 12 MP pair about 4 to 5 s on the site, a
-  50 MP pair about 18 to 28 s); the phone figures are the ones the owner's stopwatch gives, and
-  they are not promised on the site before they are measured.
+  50 MP pair about 18 to 28 s); the phone figures are the ones the owner's stopwatch gives, on
+  **both** his Android phones, and they are not promised on the site before they are measured.
 - The slider's floor stays at 0.05; how far below it the slider should go is in no file.
 - The plain-region rule still decides a big region's label, so an edit over a smooth region can
   still read as Area added or Area removed (decision 117).
@@ -860,15 +1041,22 @@ date, and the parts that depend on it are named. (Stage 10's answers are in
 - The 50-megapixel picture pair still holds about 1 GB in the browser (the owner's acceptance of
   2026-11-16).
 - A PDF's pages are drawn at 150 dpi for the picture comparison, and a page bigger than 4,000 px is
-  drawn smaller.
+  drawn smaller. **The cap's price is not in the Known limits** (the owner's answer of 2026-11-20:
+  the page view already says "This page was drawn smaller, so very small changes may not show.").
 - The Word layout is not shown, and the files above the V1 limits are not compared; both are said
   on the site.
-- The Firefox, Safari and phone runs cover a **subset** of the checks; a browser that is not run
-  is not proved by them.
+- The Firefox, **WebKit (not real Safari)** and phone runs cover a **subset** of the checks; a
+  browser that is not run is not proved by them, and **no real Safari and no real iPhone is ever
+  run**, because the owner has no Mac and no iPhone.
+- The **iOS long-press fix** is in the code and is **not tested on a real iPhone**.
 - The 1 to 2 stray tiles at some fractional ratios are not traced, unless Part G traces them.
-- The keyboard and the screen reader pass is one reader (or two), not every reader.
-- The worst allowed Markdown file does not finish inside the Node time limit, unless the owner
-  chooses the fix (question 9.7).
+- The keyboard and the screen reader pass is **NVDA on Windows**, one reader, not every reader.
+- **A crop that shows only "Dimensions changed"** and **a warm colour grade under the cut-off that
+  shows "No differences found."** are **not in V1**: they are in the ROADMAP's list of what comes
+  after V1.
+- The worst allowed Markdown file does not finish inside the Node time limit. **The owner's answer
+  of 2026-11-20: leave it** — the 1 MB size limit and the 60 s reading limit settle it for the
+  user, and the SPEC's sentence says so.
 
 ---
 
@@ -886,24 +1074,50 @@ Today (after decision 195 (e)):
 > come from `LIMITS` (locked decision 5). They are information, never a change, never counted and
 > never on a result screen.
 
-**PROPOSED** (if the grouping of section 6 and the one line of section 7 are approved; the number
-depends on the answers):
+**PROPOSED** (the grouping of section 6 and the one line of section 7 are **approved**; the number
+is now known):
 
-> The known limits are a list of groups of plain lines (**N lines in M groups** at this decision);
+> The known limits are a list of groups of plain lines (**22 lines in 4 groups** at this decision);
 > the numbers in them come from `LIMITS` (locked decision 5). They are information, never a
 > change, never counted and never on a result screen.
 
 Why: the number of lines changes with the answers, and the sentence must be true when it is read
 (the same kind of number as the "14 lines" it replaced). **The exact number is written when the
-part is built.**
+part is built**, and it is 22 unless the part's own words change a line.
 
-### 12.2 The ROADMAP's Stage 11 section
+### 12.2 Decision 187 (e): the worst allowed Markdown file
+
+Today:
+
+> (e) **What this decision does not settle.** The worst **allowed** file (256 levels deep, repeated
+> to about 10 MB) does **not** finish inside the 120 s of the Node time limit: the parser runs out
+> of memory. The limit stops the deep file; it does not make a big file with the deepest allowed
+> nesting safe. The measurements, the three shapes of that file and the options for a fix are in
+> `review-shots/s10-c1.md`, and **the owner decides the fix**; nothing is changed here.
+
+**PROPOSED** (the owner's answer of 2026-11-20, section 10 item 7: **option 1 — leave it**):
+
+> (e) **What this decision does not settle, and what settles it.** The worst **allowed** file (256
+> levels deep, repeated to about 10 MB) does **not** finish inside the 120 s of the Node time
+> limit: the parser runs out of memory. The limit stops the deep file; it does not make a big file
+> with the deepest allowed nesting safe. The measurements, the three shapes of that file and the
+> options for a fix are in `review-shots/s10-c1.md`. **The owner's decision of 2026-11-20: the
+> limits of decision 188 settle it for the user** — a Markdown file is compared up to 1 MB and its
+> reading is stopped after 60 seconds, so no file of that shape reaches the parser — and **no
+> further work is done**.
+
+### 12.3 The ROADMAP's Stage 11 section
 
 When the stage is done, the ROADMAP's Stage 11 gets a **Done (date)** block, as Stage 10's does:
 what each part did, the owner's answers of section 10, the figures of the phone test and the
 browsers, and what was **not** finished.
 
-### 12.3 The CLAUDE.md's "Current stage"
+**The ROADMAP's list of what comes after V1** also gets the two items that are not in V1 (the
+crop that shows only "Dimensions changed", and the warm colour grade under the cut-off that shows
+"No differences found."), with the reason. **That edit is Part G's, and it is not made by this
+plan.**
+
+### 12.4 The CLAUDE.md's "Current stage"
 
 It says what is done and what is next, in the way Stage 10's does: the parts that are built, the
 answer key's count, and the next part.
