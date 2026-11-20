@@ -536,6 +536,12 @@ A switch on a 300-page Word file re-compares in about the time of the first comp
 
 ## Stage 11. Test, polish and launch
 
+**The plan is written** (2026-11-20, branch `claude/s11-plan`): `docs/STAGE11_PLAN.md`. **No part is
+built.** The plan has nine parts (A the baseline and the release checklist, B the Known limits and
+the one limits line, C the About and Privacy pages, D the exports check that hangs, E the browsers
+and the phones, F the keyboard, the screen reader and the colours, G the polish, H the preview link,
+the deploy and the CI, I the launch) and nine questions for the owner.
+
 **What Stage 10 hands to Stage 11** (SPEC decision 195 (h)):
 - **The phone stopwatch test** (the plan's section 8.2, `docs/STAGE10_PLAN.md`): on the owner's
   own Android phone, with a stopwatch, each timed twice and both figures written down: a **12 MP
