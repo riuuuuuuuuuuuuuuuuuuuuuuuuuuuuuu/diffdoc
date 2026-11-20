@@ -29,9 +29,11 @@ test('the cap: a page over 4,000 pixels on its longer side is drawn smaller for 
   const reader = await openPageReader(onePage(100, 2000), nodeEnvironment());
   try {
     const capped = await reader.drawCapped(1, REDRAW_SCALE);
-    assert.equal(capped.height, PAGE_DRAW_MAX, 'the page is drawn 4,000 pixels high');
-    assert.equal(capped.width, 200, 'the page keeps its shape');
-    assert.ok(Math.max(capped.width, capped.height) <= PAGE_DRAW_MAX);
+    assert.equal(capped.raster.height, PAGE_DRAW_MAX, 'the page is drawn 4,000 pixels high');
+    assert.equal(capped.raster.width, 200, 'the page keeps its shape');
+    assert.ok(Math.max(capped.raster.width, capped.raster.height) <= PAGE_DRAW_MAX);
+    // The drawing says the page was drawn smaller, so the page view can tell the user (Stage 10 Part F2).
+    assert.equal(capped.smaller, true, 'the page says it was drawn smaller');
     // Without the cap, the same page is drawn at 150 dpi, as it always was.
     const full = await reader.draw(1, REDRAW_SCALE);
     assert.deepEqual([full.width, full.height], [209, 4167]);
@@ -44,7 +46,9 @@ test('a page under the cap is drawn at 150 dpi, as it always was', async () => {
   const reader = await openPageReader(onePage(595, 842), nodeEnvironment());
   try {
     const capped = await reader.drawCapped(1, REDRAW_SCALE);
-    assert.deepEqual([capped.width, capped.height], [1240, 1755]);
+    assert.deepEqual([capped.raster.width, capped.raster.height], [1240, 1755]);
+    // A page that fits is not drawn smaller, so the page view says nothing (Stage 10 Part F2).
+    assert.equal(capped.smaller, false, 'the page does not say it was drawn smaller');
   } finally {
     await reader.close();
   }

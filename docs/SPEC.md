@@ -433,7 +433,10 @@ These come from locked decision 5. They are checked before a comparison starts, 
 | SVG | 10 MB, and at most 100,000 elements. Deeper than 256 levels is refused as unsafe (Stage 6 decision 151) |
 | Phones | A warning before anything above about 100 pages or 25 megapixels, with Continue and Cancel |
 
-**MB means 1,000,000 bytes** everywhere in DiffDoc, in the limits and in every message. The 50 MB limit is 50,000,000 bytes.
+**MB means 1,000,000 bytes and KB means 1,000 bytes** everywhere in DiffDoc, in the limits and in
+every message. The 50 MB limit is 50,000,000 bytes. Windows counts 1 KB as 1,024 bytes, so a
+file's size there reads slightly smaller than it does here; the site's Known limits section says
+so in one line.
 
 ---
 
@@ -468,6 +471,7 @@ Plain, specific, and never blaming the user. Each message says what happened and
 | Heavy job on a phone | "This is a big comparison for a phone and may take a few minutes." — Continue / Cancel |
 | Cancelled | "Comparison cancelled. Nothing was uploaded." |
 | A PDF page can't be drawn for the page views | "This page couldn’t be drawn." Shown in the page pane; a file that can't be read any more shows "DiffDoc couldn't read a file. It may have been changed or moved. Please choose it again." instead (Stage 6 decision 148) |
+| A PDF page drawn smaller than its full size (the 4,000 px cap) | "This page was drawn smaller, so very small changes may not show." A quiet line under the page, only on a page the cap made smaller (Stage 10 decision 195) |
 
 ---
 
@@ -925,7 +929,7 @@ are built: Part E's are 155 to 158 here; Part C's, Part D's and Part F's follow.
 - **161. The limit of 50 scanned pages a file, and the refusal (Stage 7 Part F, decision 5, 2026-11-13).** A file with **more than 50 scanned pages** (`LIMITS.scannedPages`) is **refused before any page is drawn or read**, with the message the owner approved: **"This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages."** (`MESSAGES.tooManyScannedPages`). The count is found by the quick pass of decision 156 (each page is asked whether it has text of its own, and nothing else), so the file is refused before the reading engine is asked for its files: **no `/tesseract/` file is fetched for a refused file.** The limit is **per file**, so a pair of two 50-page scans is compared (100 pages read). The old file is checked first, so the same pair always refuses the same side. The answer key's `pdf-28-too-many-scanned-pages` (51 scanned pages in each file) is scored: the refusal, its wording and its side.
 - **162. The temporary notice about pages without text is gone from the engine too (Stage 7 Part F, decision 83, 2026-11-13).** `MESSAGES.pdfPagesWithoutText`, the `pdfPagesWithoutText` flag (`NotCompared`) and the place the notice had in the result are **deleted**: the pages are read from a scan now, so no result says anything about pages without text. The answer key's `pdf-15-blank-page-added` is the one pair that expected this notice; its `expected.json` changes by **removing that one notice** (and the note that mentions it), and **no other `expected.json` changed**.
 - **163. The known limits on the About page (Stage 7 Part F, 2026-11-13).** The known limits of reading scanned pages (`docs/STAGE7_PLAN.md` section 7) are written for the user in plain words, one line each, as `MESSAGES.knownLimits`, and shown on the site's **About** section (`#about`), under the heading "What DiffDoc does not compare yet". The numbers in the lines come from `LIMITS`, so raising a limit changes the line with it (locked decision 5). They are information, never a change, never counted and never on a result screen.
-- **164. The About page says what a user can act on (Stage 7 polish, 2026-11-14).** The heading of the site's **About** section (`#about`) is **"Known limits"** (it was "What DiffDoc does not compare yet", decision 163): the lines are not all about what is left out, and the shorter heading fits every line under it. The two internal notes are **off the site**: "Firefox and Safari have not been checked yet. Only Chromium was." and "A phone reads the pages more slowly than a laptop. It has not been measured yet." They are notes for us and not things a user of the site can act on, so they are lines of the **ROADMAP's Stage 10** instead. The known limits are **14 lines**; the numbers in them come from `LIMITS` (locked decision 5). They are information, never a change, never counted and never on a result screen.
+- **164. The About page says what a user can act on (Stage 7 polish, 2026-11-14).** The heading of the site's **About** section (`#about`) is **"Known limits"** (it was "What DiffDoc does not compare yet", decision 163): the lines are not all about what is left out, and the shorter heading fits every line under it. The two internal notes are **off the site**: "Firefox and Safari have not been checked yet. Only Chromium was." and "A phone reads the pages more slowly than a laptop. It has not been measured yet." They are notes for us and not things a user of the site can act on, so they are lines of the **ROADMAP's Stage 10** instead. The known limits are a list of plain lines (**23 lines** at this decision); the numbers in them come from `LIMITS` (locked decision 5). They are information, never a change, never counted and never on a result screen.
 - **165. The lines of a scanned page: the words decide, not the gap (Stage 7 polish, 2026-11-14).** On a page read from a scan, **the words say where a paragraph ends, not the gap between the lines**. The cause: the reader gives the **height of the ink**, not the size of the font, so the step of a scan is about twice the size the layout works with, and the step is never measured for a scan (each page has its own size, so no size ever has the three steps the measurement needs, and the usual 1.25 times the size is far too small). Every line break in a scan therefore looked like a paragraph gap. The rule: **a line that does not end a sentence and the next line that starts in lower case are one paragraph**, whatever the gap between them is (decision 76's first clause, used inside a piece as well as across a page or column break). A line that ends with a full stop still ends its paragraph, and a heading still stands alone (the line under it starts with a capital). **A digital page is unchanged**: the gap decides there, as before. This is the case of `pdf-30` page 1, where one sentence ("The deck surface was walked from the north end to the south end and checked for cracks.") was two paragraphs ("...checked for" and "cracks.") on both sides; it is one paragraph now. **No `expected.json` changed**, and every pair of the answer key stays at 0 missed changes and 0 false alarms.
 - **166. The Compare Files button after a refusal of the whole pair (Stage 7 polish, 2026-11-14).** When a pair is refused as a whole (the front desk, or the engine: "This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages."), the **Compare Files button is off**: it is disabled and it looks off (the site's own disabled style), and it stays off **until a file is removed or changed**, as after the 50 MB refusal. The same pair would be refused again, so pressing the button again would only repeat the message. The message of the refusal stays on the screen. A cancelled or failed comparison leaves the button as it was.
 
@@ -1238,3 +1242,83 @@ are written as the parts are built: Part B's is 186.
   - (e) **The new scored pairs.** Four pairs, all from photographs cleared for the repository (`answer-key/CREDITS.md`), all scored at Low: `img-36-real-group-retouch` (a smoothed box on a group photo, **Area changed**), `img-37-real-waterfall-clone` (a clone-stamped box on a waterfall, **Area changed**), `img-38-real-map-road` (a red road drawn on a 1906 map, **Area changed**) and `img-39-real-clear-sky` (a dark patch over clear sky, **Area added**, the rule's own case). The three G2 pairs read **Area removed** and **Area added** before this decision and **Area changed** after it; the clear-sky pair reads **Area added** before and after.
   - (f) **The answer key.** No existing `expected.json` changed, the plain-text golden file is untouched, the ten accepted golden JSON files are unchanged, and the **163 pairs** of `scored.json` (the four new pairs are the 160th to the 163rd) are at 0 missed changes and 0 false alarms. `npm run eval:slow` passes.
   - (g) **What else changed, and what did not.** The change of a label at a slider position other than the default is the only difference: the areas, their boxes and their number are the same everywhere, and **no pair's result at the default sensitivity changed**. `scripts/check-picture-identical.mjs` against master: **50 pairs, 22 positions each, 974 comparisons, 52 differences**, every one of them a label of a small area at a slider position other than the default, and every one of them **toward the answer key's own label** (for example `img-31-real-table` read Area added at 13 positions and reads Area changed, which is what the pair expects). The differences are listed in `review-shots/s10-f1.md`. **The plain-region rule is not changed for a big region**, so the known limit of decision 117 stands.
+  - (h) **The owner's decision of 2026-11-20: this rule is approved.** A small area (its box at most **2%** of the compared picture) keeps the label it has at the default sensitivity, and a big area keeps the plain-region rule at the slider's cut-off. **The limit stays at 2%**, and the big recoloured rectangles of `img-01`, `img-08`, `img-18` and `img-22` that read **Area removed** at the Low end of the slider **stay as they are** (decision 195 (b) holds the whole of it).
+
+- **195. Stage 10 is done (2026-11-20).**
+  - (a) **The parts of the stage, one line each, with the decision that holds it.** **B** the
+    privacy proof (decision 186); **C** the safety suite (decisions 187, 188 and 189); **D** the
+    speed (decisions 190 and 191); **E** the memory (decisions 192 and 193); **F** the labels at
+    Low, the Known limits, the wording and the docs (decisions 194 and 195). There was no Part A:
+    the stage had five parts, B to F (`docs/STAGE10_PLAN.md`, plan decision 8). **The optional
+    server helper was not built in V1** (plan decision 2), and the engine's other accuracy misses
+    stay as the Known limits of (d).
+  - (b) **The owner's decision of 2026-11-20: the rule of decision 194 is approved.** A small
+    area (its box at most **2%** of the compared picture) **keeps the label it has at the default
+    sensitivity**, and a big area **keeps the plain-region rule** at the slider's cut-off. **The
+    limit stays at 2%**: the big recoloured rectangles of `img-01`, `img-08`, `img-18` and
+    `img-22` (2.28% to 7.8% of their pictures) that read **Area removed** at the Low end of the
+    slider **stay as they are**, and the answer key expects that. Raising the limit above 7.8%
+    would fix those four and would take the rule's own case (the clear sky, which reads Area added)
+    with it.
+  - (c) **A page drawn smaller than its full size says so** (plan decision 11, and the wording the
+    owner approved; the proposal is in `review-shots/s10-e2.md`, section 9, item 1):
+    **`MESSAGES.pageDrawnSmaller`**, "This page was drawn smaller, so very small changes may not
+    show." The **engine** says which page was drawn smaller: the drawing of a page carries it
+    (`DrawnPage.smaller` in `readers/pdf/pages.ts`, and `oldSmaller` and `newSmaller` in the
+    `draw` answer of the worker protocol), so the page never works it out for itself. The **page
+    view** shows the line **under the page**, in the same quiet style as the other quiet lines
+    (`MESSAGES.pagesWaiting`), in all five page views. **Only a page the 4,000 px cap made smaller
+    says it**; a page that fits says nothing. The reading of a scanned page is not touched (it
+    draws at 300 dpi, decision 193 (b)).
+  - (d) **The nine new Known limits lines** (plan decisions 9, 10 and 12, and the owner's answer of
+    2026-11-17 to the sixth question of `review-shots/s10-c0.md`). They are one short line each,
+    in plain words, **no line written twice**, and **every number comes from `LIMITS`** (locked
+    decision 5), so raising a limit changes the line with it. The nine lines, as they show:
+
+    > A picture that was saved again can show areas that did not really change, for example where text was drawn again or a plain colour was saved in a new way.
+    > A small real change in a picture can be missed. Move the sensitivity slider to find it.
+    > When a picture was moved and is a different sharpness, the result can show many small areas instead of the change.
+    > DiffDoc does not show where the lines and pages fall in a Word file.
+    > Files over the limits are not compared: a file up to 50 MB, a PDF or Word file up to 300 pages, a picture up to 50 megapixels, text up to 10 MB and SVG up to 10 MB.
+    > Markdown files are compared up to 1 MB.
+    > Reading a scanned page on a phone is slow, and a scan of many pages can take a long time.
+    > Text files are read as UTF-8; in a file saved in another encoding, some letters may show as �.
+    > Sizes use 1 KB = 1,000 bytes, as macOS, Android and iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the same file.
+
+    The list is now **23 lines** (the 14 of the reading of scanned pages, decision 163, and these
+    nine). The Word layout line is written **once** (plan decision 12). The last line is the
+    owner's own wording (plan decision 9), and the UTF-8 line is the owner's own wording too.
+  - (e) **The two SPEC lines of `docs/STAGE10_PLAN.md` section 8.1 are reworded, as the owner
+    approved.** **Section 7's paragraph** now reads: "**MB means 1,000,000 bytes and KB means
+    1,000 bytes** everywhere in DiffDoc, in the limits and in every message. The 50 MB limit is
+    50,000,000 bytes. Windows counts 1 KB as 1,024 bytes, so a file's size there reads slightly
+    smaller than it does here; the site's Known limits section says so in one line." **Decision
+    164's last sentence** (the plan calls it decision 163, but the sentence is in decision 164)
+    now reads: "The known limits are a list of plain lines (**23 lines** at this decision); the
+    numbers in them come from `LIMITS` (locked decision 5). They are information, never a change,
+    never counted and never on a result screen." **Section 8's table** has a row for the page
+    drawn smaller.
+  - (f) **The answer key is untouched**: no `expected.json` changed, the plain-text golden file is
+    untouched, the ten accepted golden JSON files are unchanged, and the **163 pairs** of
+    `scored.json` are at 0 missed changes and 0 false alarms. `npm run eval:slow` passes. The
+    **tests** are `packages/engine/src/model/messages.test.ts` (the nine lines, the numbers from
+    `LIMITS`, and no line written twice), `packages/engine/src/readers/pdf/drawCap.test.ts` (a page
+    over the cap says it was drawn smaller, a page that fits does not) and
+    `apps/web/src/PdfPageViews.test.tsx` (the quiet line under a capped page, and nothing under a
+    page that fits).
+  - (g) **The docs**: the ROADMAP's Stage 10 is **done**, with what it did and the owner's
+    decisions; the ROADMAP's Stage 11 has **everything Stage 10 hands over** (the phone stopwatch
+    test, the "How to check this yourself" text, the report's font in the launch steps, the stress
+    suite before a release, and the after-Cancel memory reading); `docs/STAGE10_PLAN.md`'s state
+    line says the stage is done; and `CLAUDE.md` is up to date.
+  - (h) **What Stage 10 hands to Stage 11.** (1) The **phone stopwatch test** (the plan's section
+    8.2): a 12 MP photo pair, a switch re-compare on a long document, a 1 MB Markdown file
+    (**well under 60 s**, the reading limit of decision 188) and the reading of a scan, each timed
+    twice on the owner's own phone, with the figures in the report. (2) The **"How to check this
+    yourself"** text (`MESSAGES.howToCheckYourself`), final and not shown anywhere yet: Stage 11
+    builds the Privacy page that shows it. (3) **`node scripts/fetch-pdf-font.mjs`** in the launch
+    steps: the report's Noto Sans font is not in the repository, and a release needs it. (4) The
+    **stress suite before a release** (`node tools/stress/run.mjs --mode node` and `--mode
+    browser`), which is not part of `npm run check`. (5) The **after-Cancel memory reading** of
+    `tools/browser-checks/pdf-pages.mjs`: the owner accepted it as the browser's own memory
+    (decision 192 (f')), and **if it fails once, it is run again**; the bound is never raised.

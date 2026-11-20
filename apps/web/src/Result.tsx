@@ -1231,10 +1231,13 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
         : !drawing || drawing.kind === 'drawing' ? pageWait(MESSAGES.drawingPage)
         : drawing.kind === 'error' ? pageWait(drawing.message, 'alert')
         : pageSize && (drawing.old || drawing.new) ? (
-          <PictureViewer key={rowIndex} old={drawing.old ?? drawing.new!} current={drawing.new ?? drawing.old!} boxes={pageBoxes} selected={current}
-            details={shown.fileDetails} mode={tab === 'pages' ? 'side' : tab as PictureMode} move={NO_MOVE}
-            missing={!drawing.old ? { side: 'old', pane: MESSAGES.noOldPage, note: MESSAGES.onlyInNewFile }
-              : !drawing.new ? { side: 'new', pane: MESSAGES.noNewPage, note: MESSAGES.onlyInOldFile } : undefined} />
+          <>
+            <PictureViewer key={rowIndex} old={drawing.old ?? drawing.new!} current={drawing.new ?? drawing.old!} boxes={pageBoxes} selected={current}
+              details={shown.fileDetails} mode={tab === 'pages' ? 'side' : tab as PictureMode} move={NO_MOVE}
+              missing={!drawing.old ? { side: 'old', pane: MESSAGES.noOldPage, note: MESSAGES.onlyInNewFile }
+                : !drawing.new ? { side: 'new', pane: MESSAGES.noNewPage, note: MESSAGES.onlyInOldFile } : undefined} />
+            {drawing.smaller && <p className="page-wait" role="status">{MESSAGES.pageDrawnSmaller}</p>}
+          </>
         ) : pageWait(MESSAGES.pageNotDrawn, 'alert')}
     </div>
   );

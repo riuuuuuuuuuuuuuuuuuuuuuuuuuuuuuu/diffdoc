@@ -1,5 +1,20 @@
 # Stage 10 plan: make it private, safe and fast
 
+**State (2026-11-20: Stage 10 is done.** All five parts are built: **B** the privacy proof (SPEC
+decision 186), **C** the safety suite (187, 188 and 189), **D** the speed (190 and 191), **E** the
+memory (192 and 193) and **F** the labels at Low, the Known limits, the wording and the docs (194
+and 195). **Part F2** added the quiet line under a page the 4,000 px cap made smaller
+(**"This page was drawn smaller, so very small changes may not show."**, the wording approved by
+the owner), the **nine new Known limits lines** on the home page (**23 lines** in all, no line
+written twice, every number read from `LIMITS`), and the **two SPEC rewordings of section 8.1**
+(section 7's paragraph about MB and KB, and decision 164's last sentence). **The owner's decisions
+of 2026-11-20: the rule of Part F1 is approved** (a small area, its box at most **2%** of the
+compared picture, keeps the label it has at the default sensitivity, and a big area keeps the
+plain-region rule), **the limit stays at 2%**, and the big recoloured rectangles that read Area
+removed at the Low end stay as they are. **No `expected.json` changed** and the **163 scored pairs
+are at 0 / 0**. SPEC decision 195 holds it all, and the report is `review-shots/s10-f2.md`.
+**Stage 11 is next.**
+
 **State (2026-11-19: Part F1 is built: the labels of small picture areas at Low.** A small area
 (its box at most **2%** of the picture) now **keeps the label it has at the default sensitivity**,
 so the slider decides which pixels count as changed and not what a small change is called; a big
@@ -487,6 +502,26 @@ the 129 pairs are still at 0 / 0 and no existing `expected.json` changed; the ne
 are on the home page, short and in plain words, with no line written twice; the SPEC lines of
 section 8 are reworded as the owner approves them.
 
+**Built in Part F2 (2026-11-20, SPEC decision 195).** The rule of Part F1 is in (decision 194),
+the nine new Known limits lines are on the home page (23 lines in all), the quiet line under a page
+drawn smaller is on the page views, and the two SPEC lines of section 8.1 are reworded. **The
+owner's decisions of 2026-11-20:**
+
+1. **The rule of F1 is approved.** A small area (its box at most **2%** of the compared picture)
+   keeps the label it has at the default sensitivity, and a big area keeps the plain-region rule
+   at the slider's cut-off (decision 194).
+2. **The limit stays at 2%.** The big recoloured rectangles of `img-01`, `img-08`, `img-18` and
+   `img-22` (2.28% to 7.8% of their pictures) that read **Area removed** at the Low end of the
+   slider **stay as they are**, and the answer key expects that. Raising the limit above 7.8%
+   would fix those four and would take the rule's own case (the clear sky, which reads Area added)
+   with it.
+3. **The page says when it was drawn smaller**, in the wording proposed in `review-shots/s10-e2.md`
+   section 9 item 1: **"This page was drawn smaller, so very small changes may not show."** The
+   engine says which page it was (the drawing of a page carries it), and the page view shows the
+   line under the page, in the same quiet style as `MESSAGES.pagesWaiting`.
+4. **The Known limits lines** are the nine of F2, each one short line in plain words, **no line
+   written twice**, and **every number read from `LIMITS`** (locked decision 5).
+
 ---
 
 ## 5. Test files
@@ -631,7 +666,7 @@ The owner answered the design questions on 2026-11-17; the answers are as writte
 
 ## 8. The SPEC lines to be reworded, and the phone test
 
-### 8.1 The two SPEC lines to be reworded (for the owner's approval; not written yet)
+### 8.1 The two SPEC lines to be reworded (approved by the owner; **written in Stage 10 Part F2**, SPEC decision 195 (e))
 
 **(a) SPEC section 7, the last paragraph.** Today:
 
@@ -648,7 +683,8 @@ Proposed:
 Why: the decision of 9 keeps 1,000 everywhere (no number changes), and the Known limits line says
 so to the user. The SPEC should say that KB is 1,000 too, so the rule is in one place.
 
-**(b) SPEC decision 163, the last sentence.** Today:
+**(b) SPEC decision 164, the last sentence** (the plan says 163, but the sentence is in decision
+164). Today:
 
 > The known limits are **14 lines**; the numbers in them come from `LIMITS` (locked decision 5).
 > They are information, never a change, never counted and never on a result screen.

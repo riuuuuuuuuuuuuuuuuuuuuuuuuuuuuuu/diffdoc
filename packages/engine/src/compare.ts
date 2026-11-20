@@ -347,7 +347,7 @@ async function pdfPictureCards(
   const readers: Partial<Record<'old' | 'new', Promise<PageReader>>> = {};
   const open = (side: 'old' | 'new') => (readers[side] ??= openPageReader((side === 'old' ? oldFile : newFile).bytes, env));
   let side: 'old' | 'new' = 'old'; // the file being drawn, named if it is refused
-  const drawer: PageDrawer = { draw: async (s, page) => { side = s; return (await open(s)).drawCapped(page, REDRAW_SCALE); } };
+  const drawer: PageDrawer = { draw: async (s, page) => { side = s; return (await open(s)).drawCapped(page, REDRAW_SCALE).then((drawn) => drawn.raster); } };
   try {
     return await pagePictureCards(paired.pairing, paired.pages.old, paired.pages.new, async () => drawer, {
       ...(options.sensitivity !== undefined ? { sensitivity: options.sensitivity } : {}),

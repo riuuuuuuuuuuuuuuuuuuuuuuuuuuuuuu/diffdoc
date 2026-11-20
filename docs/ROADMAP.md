@@ -362,6 +362,33 @@ in the Known limits section instead. The other engine accuracy misses (the G2 fa
 missed edit, the moved-pictures sharpness case) stay as known limits and each is listed on the
 home page, so a user is told, not surprised.
 
+**Done (2026-11-20).** All five parts are built (SPEC decisions 186 to 195; the last part's report is
+`review-shots/s10-f2.md`, branch `claude/s10-f2`). What the stage did:
+- **B, the privacy proof** (decision 186): no request leaves our origin during a comparison or an
+  export of any format; with the network off every step ends in one clear message; the "How to
+  check this yourself" text is final and waits for Stage 11's Privacy page.
+- **C, the safety suite** (decisions 187 to 189): 33 scored hostile pairs (one per format and one
+  per known failure), the Markdown limits (1 MB, and 60 seconds of reading), the browser safety
+  check (41 pairs, 0 failed) and the hand-run stress suite.
+- **D, the speed** (decisions 190 and 191): the switch re-compare costs at most what the first
+  comparison costs, and the picture engine is quicker with the same answers. **The owner's decision
+  of 2026-11-19: the times are accepted as measured** (a 12 MP pair about 4 to 5 s, a 50 MP pair
+  about 18 to 28 s), **no new decoder is built in V1**, and the times are checked again on a phone
+  in Stage 11.
+- **E, the memory** (decisions 192 and 193): the page no longer keeps a PDF pair's bytes (88 MB
+  less after the forced collection), and a drawn page is at most 4,000 px on its longer side, with
+  the page saying so when it was drawn smaller. **The owner's decision of 2026-11-19: the memory
+  after a Cancel is the browser's own memory**, and the bound was not lowered.
+- **F, the labels at Low, the Known limits and the wording** (decisions 194 and 195): a small area
+  (its box at most 2% of the picture) keeps the label it has at the default sensitivity, the nine
+  new Known limits lines are on the home page, and a page drawn smaller says so.
+
+**The owner's decisions of 2026-11-20.** The rule of decision 194 is approved: a small area keeps
+the label it has at the default sensitivity, and a big area keeps the plain-region rule. **The
+limit stays at 2%**, and the big recoloured rectangles of `img-01`, `img-08`, `img-18` and
+`img-22` that read Area removed at the Low end of the slider **stay as they are** (raising the
+limit above 7.8% would fix them and would take the rule's own case, the clear sky, with it).
+
 **Privacy.** Prove that files never leave the user's device:
 - nothing is uploaded
 - every tool DiffDoc needs loads from our own website
@@ -508,6 +535,27 @@ A switch on a 300-page Word file re-compares in about the time of the first comp
 ---
 
 ## Stage 11. Test, polish and launch
+
+**What Stage 10 hands to Stage 11** (SPEC decision 195 (h)):
+- **The phone stopwatch test** (the plan's section 8.2, `docs/STAGE10_PLAN.md`): on the owner's
+  own Android phone, with a stopwatch, each timed twice and both figures written down: a **12 MP
+  photo pair** (against the target of 3 s on the development machine), a **switch re-compare on a
+  long document** (a 300-page Word file, against the target of under 10 s), a **1 MB Markdown
+  file** (against the reading limit of SPEC decision 188: **well under 60 s**; the file is
+  `answer-key/pairs/md-08-one-mb/old.md`, built by `scripts/build-hostile-files.mjs`), and the
+  **reading of a scan**. The phone's browser and version are written down with the figures.
+- **The "How to check this yourself" text** (`MESSAGES.howToCheckYourself`): it is final and it is
+  shown nowhere yet. Stage 11 builds the **Privacy page** that shows it. It makes no promise about
+  working offline (there is no offline cache in V1).
+- **`node scripts/fetch-pdf-font.mjs`** in the launch steps: the PDF report's Noto Sans font is
+  not in the repository, so a release needs it fetched (with its SHA-256 check) and its licence
+  served beside it.
+- **The stress suite before a release**: `node tools/stress/run.mjs --mode node` and `--mode
+  browser` (the seed is printed with every run). It is **not** part of `npm run check`, so it is a
+  line of the release checklist.
+- **The after-Cancel memory reading** (`tools/browser-checks/pdf-pages.mjs`): the owner accepted it
+  as the browser's own memory (SPEC decision 192 (f')), and **if it fails once, it is run again**.
+  The bound is never raised and the check is never skipped.
 
 - **Testing:**
   - Run the full answer key and measure accuracy: missed changes and false alarms.

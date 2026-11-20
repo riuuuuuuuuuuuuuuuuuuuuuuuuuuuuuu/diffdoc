@@ -395,7 +395,9 @@ describe('Home: the About page (Stage 7 Part F)', () => {
     expect(about).toBeTruthy();
     const lines = Array.from(about!.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '');
     expect(lines).toEqual([...MESSAGES.knownLimits]);
-    expect(lines.length).toBe(14);
+    expect(lines.length).toBe(23);
+    // No line is written twice (Stage 10 Part F2, decision 195).
+    expect(new Set(lines).size).toBe(lines.length);
   });
 
   it('the top bar\'s About link points at the section with the limits', () => {

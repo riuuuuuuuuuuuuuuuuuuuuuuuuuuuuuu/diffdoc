@@ -232,6 +232,7 @@ async function handleDraw(
 ): Promise<void> {
   const { id } = request;
   const drawn: { old?: Raster; new?: Raster } = {};
+  const smaller: { old?: boolean; new?: boolean } = {};
   try {
     for (const side of ['old', 'new'] as const) {
       const wanted = request[side];
@@ -244,12 +245,21 @@ async function handleDraw(
         throw error instanceof ReadRefusal ? new PageRefusal(error.refusal, side) : error;
       }
       try {
-        drawn[side] = await reader.drawCapped(wanted.page, REDRAW_SCALE);
+        // The cap of Stage 10 Part E2 (plan decision 11): a page bigger than 4,000 px is drawn
+        // smaller, and the drawing says so, so the page view can tell the user.
+        const page = await reader.drawCapped(wanted.page, REDRAW_SCALE);
+        drawn[side] = page.raster;
+        if (page.smaller) smaller[side] = true;
       } finally {
         await reader.close();
       }
     }
-    post({ type: 'drawn', id, outcome: { kind: 'drawn', ...drawn } }, [drawn.old, drawn.new].flatMap((r) => (r ? [r.data.buffer as ArrayBuffer] : [])));
+    post({ type: 'drawn', id, outcome: {
+      kind: 'drawn',
+      ...drawn,
+      ...(smaller.old ? { oldSmaller: true } : {}),
+      ...(smaller.new ? { newSmaller: true } : {}),
+    } }, [drawn.old, drawn.new].flatMap((r) => (r ? [r.data.buffer as ArrayBuffer] : [])));
   } catch (error) {
     if (error instanceof PageRefusal) post({ type: 'drawn', id, outcome: { kind: 'refused', file: error.side, message: error.refusal } });
     else post(failed(id, error));

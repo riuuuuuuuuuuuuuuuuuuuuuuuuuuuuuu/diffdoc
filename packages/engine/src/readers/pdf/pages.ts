@@ -154,6 +154,17 @@ export interface PageFingerprint {
 
 export type ImagePath = 'auto' | 'slow';
 
+/**
+ * A page drawn for the views and for the picture comparison: the pixels, and whether the page was
+ * drawn smaller than its full size (the cap of Stage 10 Part E2, plan decision 11). The page view
+ * says so when it is (MESSAGES.pageDrawnSmaller).
+ */
+export interface DrawnPage {
+  readonly raster: Raster;
+  /** The page was drawn smaller than the wanted scale, because its longer side would be over PAGE_DRAW_MAX pixels. */
+  readonly smaller: boolean;
+}
+
 export interface PageReader {
   readonly pageCount: number;
   /** Names the options the file was opened with; equal keys read with the same decoder path. */
@@ -173,7 +184,7 @@ export interface PageReader {
    * Stage 10 Part E2 (plan decision 11): the longer side of the drawing is at most PAGE_DRAW_MAX
    * pixels, so a page bigger than that is drawn smaller.
    */
-  drawCapped(page: number, scale: number): Promise<Raster>;
+  drawCapped(page: number, scale: number): Promise<DrawnPage>;
   /**
    * The pages that have no text of their own (decision 2): the scanned pages. Only the text is asked of
    * each page: no drawing, no fingerprint (Stage 7 Part E follow-up: this quick pass finds the count of
@@ -249,7 +260,7 @@ export async function openPageReader(bytes: Uint8Array, env: PageEnvironment, op
     optionsKey: optionsKeyOf(options),
     read: (page, path = 'auto') => readPage(pdfjs, doc, page, path, open.readScan).catch((error: unknown) => { throw pdfFailure(error); }),
     draw: (page, scale) => drawPage(pdfjs, doc, page, scale).catch((error: unknown) => { throw pdfFailure(error); }),
-    drawCapped: (page, scale) => drawPage(pdfjs, doc, page, scale, true).catch((error: unknown) => { throw pdfFailure(error); }),
+    drawCapped: (page, scale) => drawCappedPage(pdfjs, doc, page, scale).catch((error: unknown) => { throw pdfFailure(error); }),
     textlessPages: () => textlessPages(pdfjs, doc).catch((error: unknown) => { throw pdfFailure(error); }),
     close: () => task.destroy(),
   };
@@ -367,27 +378,42 @@ async function textlessPages(pdfjs: PdfJs, doc: PDFDocumentProxy): Promise<reado
  * One page drawn at `scale`, read back as RGBA; annotations are never drawn (decision 131). The page was read before
  * (readPage applied decision 72 to it), and warnings while drawing are not looked at or printed, as there.
  *
- * `capped` is the cap of Stage 10 Part E2 (plan decision 11): the page is drawn smaller when its
- * longer side would be over PAGE_DRAW_MAX pixels. It is for the views and for the picture
- * comparison; the reading of a scanned page draws at 300 dpi without it (decision 9).
+ * This is the drawing without the cap of Stage 10 Part E2 (plan decision 11): the reading of a
+ * scanned page draws at 300 dpi this way (decision 9).
  */
-async function drawPage(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, scale: number, capped = false): Promise<Raster> {
+async function drawPage(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, scale: number): Promise<Raster> {
   const warnings = listenForWarnings();
   try {
-    return await drawPageListened(pdfjs, doc, number, scale, capped);
+    return (await drawPageListened(pdfjs, doc, number, scale, false)).raster;
   } finally {
     warnings.stop();
   }
 }
 
-async function drawPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, scale: number, capped: boolean): Promise<Raster> {
+/**
+ * The page drawn for the views and for the picture comparison, with the cap of Stage 10 Part E2
+ * (plan decision 11): the page is drawn smaller when its longer side would be over PAGE_DRAW_MAX
+ * pixels, and the drawing says so, so the page view can tell the user (MESSAGES.pageDrawnSmaller).
+ * The reading of a scanned page draws at 300 dpi without the cap (decision 9).
+ */
+async function drawCappedPage(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, scale: number): Promise<DrawnPage> {
+  const warnings = listenForWarnings();
+  try {
+    return await drawPageListened(pdfjs, doc, number, scale, true);
+  } finally {
+    warnings.stop();
+  }
+}
+
+async function drawPageListened(pdfjs: PdfJs, doc: PDFDocumentProxy, number: number, scale: number, capped: boolean): Promise<DrawnPage> {
   const page = await doc.getPage(number);
   const factory = doc.canvasFactory as CanvasFactory;
   try {
-    if (!capped) return await drawRgba(page, factory, scale, pdfjs.AnnotationMode.DISABLE);
+    if (!capped) return { raster: await drawRgba(page, factory, scale, pdfjs.AnnotationMode.DISABLE), smaller: false };
     // The page as it is drawn at 72 dpi, so the cap can be applied to it.
     const at72 = page.getViewport({ scale: 1 });
-    return await drawRgba(page, factory, cappedScale(at72.width, at72.height, scale), pdfjs.AnnotationMode.DISABLE);
+    const used = cappedScale(at72.width, at72.height, scale);
+    return { raster: await drawRgba(page, factory, used, pdfjs.AnnotationMode.DISABLE), smaller: used < scale };
   } finally {
     page.cleanup();
   }

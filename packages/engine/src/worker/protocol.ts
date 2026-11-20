@@ -104,9 +104,13 @@ export type ToWorker =
 /** One page of one file to draw. `page` counts from 1. */
 export interface DrawRequest { readonly blob: Blob; readonly page: number }
 
-/** The answer to a `draw` request: the pages drawn (their pixels transferred), or the refusal of a file that cannot be read any more. */
+/**
+ * The answer to a `draw` request: the pages drawn (their pixels transferred), or the refusal of a file that cannot be read any more.
+ * `oldSmaller` and `newSmaller`: the page was drawn smaller than its full size, because its longer side would be over the
+ * 4,000 px cap of Stage 10 Part E2 (plan decision 11). The page view says so (MESSAGES.pageDrawnSmaller).
+ */
 export type DrawnOutcome =
-  | { readonly kind: 'drawn'; readonly old?: Raster; readonly new?: Raster }
+  | { readonly kind: 'drawn'; readonly old?: Raster; readonly new?: Raster; readonly oldSmaller?: boolean; readonly newSmaller?: boolean }
   | { readonly kind: 'refused'; readonly file: 'old' | 'new'; readonly message: RefusalMessage };
 
 /** The answer to a `pages` request. */

@@ -94,7 +94,7 @@ export function rowBoxes(shown: Shown, row: PageRow | undefined, size: { width: 
 /** The page being shown, as the page views draw it. */
 export type PageDrawing =
   | { readonly kind: 'drawing' }
-  | { readonly kind: 'drawn'; readonly old?: PictureSource; readonly new?: PictureSource }
+  | { readonly kind: 'drawn'; readonly old?: PictureSource; readonly new?: PictureSource; readonly smaller?: boolean }
   | { readonly kind: 'error'; readonly message: string };
 
 /** The site's folder of pdf.js files (SPEC Stage 6 decision 131). */
@@ -127,6 +127,9 @@ export function usePageDrawing(shown: Shown, files: { readonly old: File; readon
         kind: 'drawn',
         ...(outcome.old && oldPage !== undefined ? { old: source(o.name, oldPage, outcome.old) } : {}),
         ...(outcome.new && newPage !== undefined ? { new: source(n.name, newPage, outcome.new) } : {}),
+        // The cap of Stage 10 Part E2 (plan decision 11): a page drawn smaller than its full size
+        // says so, and the page view tells the user (MESSAGES.pageDrawnSmaller, Stage 10 Part F2).
+        ...(outcome.oldSmaller || outcome.newSmaller ? { smaller: true } : {}),
       });
     });
     return () => { live = false; setDrawing(undefined); };

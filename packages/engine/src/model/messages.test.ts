@@ -42,12 +42,54 @@ test('the refusal of a file with too many scanned pages (Stage 7 Part F)', () =>
 
 test('the known limits of reading scanned pages are one line each, and name the limit (Stage 7 Part F)', () => {
   const limits = MESSAGES.knownLimits;
-  assert.equal(limits.length, 14);
+  assert.equal(limits.length, 23);
   assert.ok(limits.every((line) => line.length > 0 && line.endsWith('.')));
   assert.ok(limits.some((line) => line.includes(`${LIMITS.scannedPages} scanned pages`)));
   // The plain words of the plan's section 7, in its order.
   assert.ok(limits[0]!.includes('English only'));
   assert.ok(limits[11]!.includes('refused'));
+});
+
+test('the Known limits lines of Stage 10 Part F2 (decision 195) are one line each, and no line is written twice', () => {
+  const limits = MESSAGES.knownLimits;
+  // No line is written twice.
+  assert.equal(new Set(limits).size, limits.length);
+  // The nine new lines are there, each with its own words.
+  const expected = [
+    'A picture that was saved again can show areas that did not really change, for example where text was drawn again or a plain colour was saved in a new way.',
+    'A small real change in a picture can be missed. Move the sensitivity slider to find it.',
+    'When a picture was moved and is a different sharpness, the result can show many small areas instead of the change.',
+    'DiffDoc does not show where the lines and pages fall in a Word file.',
+    `Files over the limits are not compared: a file up to ${LIMITS.anyFileBytes / 1_000_000} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels, text up to ${LIMITS.textBytes / 1_000_000} MB and SVG up to ${LIMITS.svgBytes / 1_000_000} MB.`,
+    `Markdown files are compared up to ${LIMITS.mdBytes / 1_000_000} MB.`,
+    'Reading a scanned page on a phone is slow, and a scan of many pages can take a long time.',
+    'Text files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
+    'Sizes use 1 KB = 1,000 bytes, as macOS, Android and iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the same file.',
+  ];
+  for (const line of expected) assert.ok(limits.includes(line), `the line is there: ${line}`);
+  // The numbers come from LIMITS, so raising a limit changes the line with it (locked decision 5).
+  const limitsTable = LIMITS as { -readonly [K in keyof typeof LIMITS]: number };
+  const saved = { ...limitsTable };
+  try {
+    limitsTable.anyFileBytes = 60_000_000;
+    limitsTable.documentPages = 400;
+    limitsTable.imageMegapixels = 60;
+    limitsTable.textBytes = 20_000_000;
+    limitsTable.svgBytes = 20_000_000;
+    limitsTable.mdBytes = 2_000_000;
+    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('a file up to 60 MB')));
+    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('up to 400 pages')));
+    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('up to 60 megapixels')));
+    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('text up to 20 MB')));
+    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('SVG up to 20 MB')));
+    assert.ok(MESSAGES.knownLimits.some((line) => line === 'Markdown files are compared up to 2 MB.'));
+  } finally {
+    Object.assign(limitsTable, saved);
+  }
+});
+
+test('a page drawn smaller than its full size says so (Stage 10 Part F2, decision 195)', () => {
+  assert.equal(MESSAGES.pageDrawnSmaller, 'This page was drawn smaller, so very small changes may not show.');
 });
 
 test('the Ignore row and the hidden line keep their wording (Stage 8 Part D, decision 171)', () => {

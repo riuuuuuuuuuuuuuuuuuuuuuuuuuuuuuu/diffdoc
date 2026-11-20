@@ -3,7 +3,7 @@
 // pages of A4 at 150 dpi and records what it was asked; jsdom has no canvas, so what is checked is what the page is given.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { formatSize, type ChangeCard, type FileDetails, type Raster } from '@diffdoc/engine';
+import { formatSize, MESSAGES, type ChangeCard, type FileDetails, type Raster } from '@diffdoc/engine';
 import { readFileSync } from 'node:fs';
 import { Result, type Shown } from './Result.tsx';
 
@@ -149,6 +149,26 @@ describe('the page picker (VIEW-13, decision 148)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Pages' }));
     expect(screen.getByText(/can be viewed when the pictures and page layout are checked/)).toBeTruthy();
     expect(asked).toEqual([]);
+  });
+});
+
+describe('a page drawn smaller than its full size (Stage 10 Part F2, decision 195)', () => {
+  it('a page over the 4,000 px cap says so, in a quiet line under the page', async () => {
+    answer = (pages) => ({ kind: 'drawn', ...(pages.old ? { old: page() } : {}), ...(pages.new ? { new: page() } : {}), oldSmaller: true, newSmaller: true });
+    try {
+      show();
+      fireEvent.click(screen.getByRole('tab', { name: 'Pages' }));
+      expect(await screen.findByText(MESSAGES.pageDrawnSmaller)).toBeTruthy();
+    } finally {
+      answer = (pages) => ({ kind: 'drawn', ...(pages.old ? { old: page() } : {}), ...(pages.new ? { new: page() } : {}) });
+    }
+  });
+
+  it('a page that fits says nothing', async () => {
+    show();
+    fireEvent.click(screen.getByRole('tab', { name: 'Pages' }));
+    await screen.findByRole('img', { name: 'Old version: old.pdf, page 1' });
+    expect(screen.queryByText(MESSAGES.pageDrawnSmaller)).toBeNull();
   });
 });
 

@@ -83,6 +83,13 @@ export const MESSAGES = {
   pagesWaiting: 'The pages can be viewed when the pictures and page layout are checked.',
   /** Decision 148: while the page shown is drawn. */
   drawingPage: 'Drawing the page…',
+  /**
+   * Stage 10 Part F2 (SPEC decision 195): a page that was drawn smaller than its full size, because
+   * its longer side would be over the 4,000 px cap of Stage 10 Part E2 (plan decision 11). The page
+   * view says so, in the same quiet style as the other quiet lines. The wording is the owner's
+   * (the proposal in `review-shots/s10-e2.md`, section 9, item 1).
+   */
+  pageDrawnSmaller: 'This page was drawn smaller, so very small changes may not show.' as const,
   /** Decision 148, section 8: a page could not be drawn for a reason that is not the file's (a file that cannot be read any more says fileUnreadable). */
   pageNotDrawn: 'This page couldn’t be drawn.',
   /** Decision 148: a page only one file has. The pane of the missing side in Pages, and the note above the one-pane views. */
@@ -360,6 +367,26 @@ export const MESSAGES = {
       `A file with more than ${LIMITS.scannedPages} scanned pages is refused, not compared.`,
       'The reading engine and the English model (about 15 MB) are downloaded from our own site the first time a scanned page is read, and the browser keeps them for next time.',
       'The reading runs one page at a time, so it is slower than a reading on a server would be. Only one reading engine runs at a time, so the page workers take turns with it.',
+      // Stage 10 Part F2 (SPEC decision 195): the new lines of plan decisions 9, 10 and 12. The
+      // numbers come from LIMITS, so raising a limit changes the line with it (locked decision 5).
+      // (a) The false areas on re-rendered text and on recompressed flat graphics.
+      'A picture that was saved again can show areas that did not really change, for example where text was drawn again or a plain colour was saved in a new way.',
+      // (b) A small real edit missed at the default sensitivity.
+      'A small real change in a picture can be missed. Move the sensitivity slider to find it.',
+      // (c) The many tiny areas on a moved picture of a different sharpness.
+      'When a picture was moved and is a different sharpness, the result can show many small areas instead of the change.',
+      // (d) The exact Word page layout: written once, here.
+      'DiffDoc does not show where the lines and pages fall in a Word file.',
+      // (e) The files over the V1 limits are not compared.
+      `Files over the limits are not compared: a file up to ${LIMITS.anyFileBytes / MB} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels, text up to ${LIMITS.textBytes / MB} MB and SVG up to ${LIMITS.svgBytes / MB} MB.`,
+      // (f) The Markdown limit (SPEC decision 188).
+      `Markdown files are compared up to ${LIMITS.mdBytes / MB} MB.`,
+      // (g) Reading a scanned page on a phone is slow.
+      'Reading a scanned page on a phone is slow, and a scan of many pages can take a long time.',
+      // (h) The encoding of a text file (the owner's answer of 2026-11-17, s10-c0.md question 6).
+      'Text files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
+      // (i) The file sizes, in the owner's words (plan decision 9).
+      'Sizes use 1 KB = 1,000 bytes, as macOS, Android and iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the same file.',
     ];
   },
 } as const;
