@@ -45,10 +45,22 @@ test('a header that cannot be read is damaged', () => {
   assert.equal(refusal(() => headerSize(webp('ALPH', []), 'webp')), MESSAGES.damaged);
 });
 
-test('above 120 megapixels the file is refused as unsafe, from the header alone', () => {
-  assert.equal(refusal(() => checkedSize(png(20_000, 20_000), 'png')), MESSAGES.unsafe);
-  assert.equal(refusal(() => checkedSize(png(12_000, 10_001), 'png')), MESSAGES.unsafe);
-  assert.deepEqual(checkedSize(png(12_000, 10_000), 'png'), { width: 12_000, height: 10_000 }); // exactly 120 MP
-  assert.equal(refusal(() => checkedSize(jpeg(65_535, 65_535), 'jpg')), MESSAGES.unsafe);
-  assert.equal(refusal(() => checkedSize(webp('VP8X', [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]), 'webp')), MESSAGES.unsafe);
+test('above 120 megapixels the file is refused with its own size (Stage 11 Part B, decision 198)', () => {
+  // 20,000 x 20,000 is 400 megapixels: the message names it, and not the unsafe message.
+  assert.equal(refusal(() => checkedSize(png(20_000, 20_000), 'png')), MESSAGES.pictureTooLarge(400_000_000));
+  assert.equal(MESSAGES.pictureTooLarge(400_000_000), 'This picture is 400 megapixels. DiffDoc opens pictures up to 120 megapixels.');
+  // Just over the ceiling: one decimal, so the message shows that it is over it.
+  assert.equal(refusal(() => checkedSize(png(12_000, 10_001), 'png')), MESSAGES.pictureTooLarge(120_012_000));
+  assert.equal(MESSAGES.pictureTooLarge(120_012_000), 'This picture is 120.1 megapixels. DiffDoc opens pictures up to 120 megapixels.');
+  // Exactly 120 MP is allowed.
+  assert.deepEqual(checkedSize(png(12_000, 10_000), 'png'), { width: 12_000, height: 10_000 });
+  assert.equal(refusal(() => checkedSize(jpeg(65_535, 65_535), 'jpg')), MESSAGES.pictureTooLarge(65_535 * 65_535));
+  assert.equal(refusal(() => checkedSize(webp('VP8X', [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]), 'webp')), MESSAGES.pictureTooLarge(16_777_216 * 16_777_216));
+});
+
+test('a picture that is damaged is still the damaged message, and never the size one (decision 198)', () => {
+  assert.equal(refusal(() => headerSize(new Uint8Array(40), 'png')), MESSAGES.damaged);
+  assert.equal(refusal(() => checkedSize(png(0, 600), 'png')), MESSAGES.damaged);
+  assert.equal(refusal(() => checkedSize(jpeg(4000, 3000).subarray(0, 14), 'jpg')), MESSAGES.damaged);
+  assert.notEqual(MESSAGES.damaged, MESSAGES.pictureTooLarge(400_000_000));
 });

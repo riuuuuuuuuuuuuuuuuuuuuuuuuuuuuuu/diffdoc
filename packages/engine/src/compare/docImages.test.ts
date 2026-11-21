@@ -171,15 +171,15 @@ test('a linked picture is never fetched: its link text is compared by the bytes-
   assert.deepEqual(fetched, []);
 });
 
-test('a picture whose header claims more than 120 megapixels refuses the whole file as unsafe, before decoding', async () => {
+test('a picture whose header claims more than 120 megapixels refuses the whole file with the size message, before decoding', async () => {
   const huge = new Uint8Array(33);
   huge.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
   new DataView(huge.buffer).setUint32(16, 20_000);
   new DataView(huge.buffer).setUint32(20, 20_000);
   const parts = { body: para('x') + drawing('rA'), images: [img('rA', huge)] };
-  assert.throws(() => readDocx(buildDocx(parts), 'a.docx'), (e: Error) => e.message === MESSAGES.unsafe);
+  assert.throws(() => readDocx(buildDocx(parts), 'a.docx'), (e: Error) => e.message === MESSAGES.pictureTooLarge(400_000_000));
   const outcome = await compareFiles(docx({ body: para('x') }), docx(parts));
-  assert.deepEqual(outcome, { kind: 'refused', file: 'new', message: MESSAGES.unsafe });
+  assert.deepEqual(outcome, { kind: 'refused', file: 'new', message: MESSAGES.pictureTooLarge(400_000_000) });
 });
 
 test('a picture part that unpacks past the zip limits refuses the file, as every part does (decision 40)', async () => {

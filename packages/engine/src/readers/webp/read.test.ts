@@ -42,7 +42,7 @@ test('a picture above the ceiling is refused without decoding', async () => {
   // VP8X canvas 12000 × 12000 (144 megapixels): width - 1 and height - 1 in 24 bits.
   const v = 12000 - 1, size = [v & 255, (v >> 8) & 255, v >> 16];
   const huge = Uint8Array.from([...Buffer.from('RIFF'), 22, 0, 0, 0, ...Buffer.from('WEBPVP8X'), 10, 0, 0, 0, 0, 0, 0, 0, ...size, ...size, 0, 0, 0, 0]);
-  assert.equal(await refusal(() => readWebp(huge)), MESSAGES.unsafe);
+  assert.equal(await refusal(() => readWebp(huge)), MESSAGES.pictureTooLarge(144_000_000));
   assert.equal(calls, 0);
   useDecoder(sharpDecoder);
 });

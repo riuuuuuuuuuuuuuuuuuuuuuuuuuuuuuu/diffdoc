@@ -47,7 +47,7 @@ test('a picture above the ceiling is refused without decoding', async () => {
   useDecoder(async (b, t) => { calls++; return sharpDecoder(b, t); });
   // SOI, then a baseline frame header claiming 12000 × 12000 (144 megapixels), then a scan and the end.
   const huge = Uint8Array.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0x2e, 0xe0, 0x2e, 0xe0, 1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 0xff, 0xd9]);
-  assert.equal(await refusal(() => readJpg(huge)), MESSAGES.unsafe);
+  assert.equal(await refusal(() => readJpg(huge)), MESSAGES.pictureTooLarge(144_000_000));
   assert.equal(calls, 0);
   useDecoder(sharpDecoder);
 });

@@ -1,8 +1,7 @@
 # Stage 11 plan: test it, polish it, launch it
 
 **State (2026-11-21: Part B is built: the Known limits grouped, the one limits line, and the 120
-megapixel message. The 120 megapixel message is NOT built, and the reason is in decision 198
-(c).)** Branch `claude/s11-b` from master (`33f0603`). The **Known limits are four groups** under
+megapixel message.)** Branch `claude/s11-b` from master (`33f0603`). The **Known limits are four groups** under
 four short headings, each one a native `<details>`/`<summary>`, **closed by default** (**Scanned
 pages** 15 lines, **Pictures** 3, **Files and sizes** 3, **Word** 1): the shape is in the shared
 language (`MESSAGES.knownLimitGroups` is a list of `{ heading, lines }` and `MESSAGES.knownLimits`
@@ -13,13 +12,15 @@ word for word ("... any file up to 50 MB, a PDF or Word file up to 300 pages, a 
 megapixels, a plain text file up to 10 MB and an SVG file up to 10 MB. Markdown files are compared
 up to 1 MB."), and the separate Markdown line is gone. The **closed section is 239 px** on a
 desktop of 1400 px and **239 px** on a phone of 390 px (it was 1,417 px and 2,151 px); with
-**Scanned pages** open it is 753 px and 1,242 px. **The 120 megapixel message is NOT in the site**:
-the owner's approved message ("This picture is X megapixels. DiffDoc opens pictures up to 120
-megapixels.") changes the answer key's message of **three pairs** (`unsafe-08-pixel-bomb`,
-`unsafe-29-jpg-pixel-bomb`, `unsafe-32-webp-pixel-bomb`), and **no `expected.json` changed**, so
-the change waits for the owner and is ready to apply
-(`review-shots/s11-b/the-120-mp-message.patch`). **No `expected.json` changed, and the 163 scored
-pairs are at 0 / 0.** SPEC decision 198 holds it all, and the report is `review-shots/s11-b.md`.
+**Scanned pages** open it is 753 px and 1,242 px. **The 120 megapixel message is in
+the site**: a picture over the ceiling is refused with the owner's approved message ("This
+picture is X megapixels. DiffDoc opens pictures up to 120 megapixels.") and not with the unsafe
+message; a damaged picture keeps the damaged message and a hostile one the unsafe message. **The
+owner pre-approved (2026-11-21) changing the message of the three answer-key pairs that expected
+the unsafe message** (`unsafe-08-pixel-bomb`, `unsafe-29-jpg-pixel-bomb`,
+`unsafe-32-webp-pixel-bomb`) **and only the message in them**, and the generator
+(`tools/answer-key/generate.py`) writes the same message. **No other `expected.json` changed, and
+the 163 scored pairs are at 0 / 0.** SPEC decision 198 holds it all, and the report is `review-shots/s11-b.md`.
 **Part C is next.**)
 
 **State (2026-11-21: Part D is built: the checks that failed (the scope changed by the owner), and

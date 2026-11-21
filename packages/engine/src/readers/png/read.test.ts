@@ -140,7 +140,7 @@ test('a 1-bit 20000 × 20000 PNG is refused by the ceiling without decoding', ()
   const file = png({ width: 20_000, height: 20_000, depth: 1, colourType: 0 }, undefined, [], [], zlib);
   assert.ok(file.length < 1_000_000);
   const start = performance.now();
-  assert.equal(refusal(() => readPng(file)), MESSAGES.unsafe);
+  assert.equal(refusal(() => readPng(file)), MESSAGES.pictureTooLarge(400_000_000));
   assert.ok(performance.now() - start < 50, 'refused from the header, nothing unpacked');
 });
 

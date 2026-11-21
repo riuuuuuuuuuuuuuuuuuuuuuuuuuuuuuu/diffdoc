@@ -5,6 +5,7 @@
 import { LIMITS } from './limits.ts';
 
 const MB = 1_000_000; // SPEC section 7
+const MEGAPIXEL = 1_000_000; // a megapixel is 1,000,000 pixels (SPEC decision 94)
 
 /** The formats every unsupported-format message lists. */
 const COMPARES = 'It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG.';
@@ -17,6 +18,16 @@ const COMPARES = 'It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG.';
 function sizeOverLimit(bytes: number, limitBytes: number): string {
   const whole = Math.round(bytes / MB);
   return whole > limitBytes / MB ? String(whole) : (Math.ceil(bytes / (MB / 10)) / 10).toFixed(1);
+}
+
+/**
+ * A picture over the ceiling, in megapixels. Rounded the way the size messages round: whole
+ * megapixels, and one decimal (rounded up) when the whole number would not show that the
+ * picture is over the ceiling.
+ */
+function megapixelsOverLimit(pixels: number): string {
+  const whole = Math.round(pixels / MEGAPIXEL);
+  return whole > LIMITS.imageCeilingMegapixels ? String(whole) : (Math.ceil(pixels / (MEGAPIXEL / 10)) / 10).toFixed(1);
 }
 
 /** One group of the Known limits: a heading the user opens, and the lines under it. */
@@ -109,6 +120,13 @@ export const MESSAGES = {
   passwordProtectedWord: "This Word file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
   damaged: "This file is damaged and couldn't be opened.",
   unsafe: "This file couldn't be opened safely, so DiffDoc stopped.",
+  /**
+   * Stage 11 Part B (SPEC decision 198): a picture over the ceiling of LIMITS.imageCeilingMegapixels
+   * is refused with a message that says how big the picture is, and not with the unsafe message,
+   * which blamed the user's own photo. The size is the picture's own, read from its header.
+   */
+  pictureTooLarge: (pixels: number) =>
+    `This picture is ${megapixelsOverLimit(pixels)} megapixels. DiffDoc opens pictures up to ${LIMITS.imageCeilingMegapixels} megapixels.` as const,
   /**
    * Stage 10 decision 188: the reading of one Markdown file took longer than
    * LIMITS.mdReadSeconds, so DiffDoc stopped. The parser cannot be interrupted from inside,
@@ -458,7 +476,7 @@ type MessageText<K extends keyof typeof MESSAGES> = Text<(typeof MESSAGES)[K]>;
 /** Why a comparison stopped before producing a result. */
 export type RefusalMessage = MessageText<
   | 'fileTooLarge' | 'tooManyPages' | 'tooManyPagesWord' | 'tooManyScannedPages' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
-  | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe' | 'browserAltersPictures' | 'fileUnreadable'
+  | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe' | 'pictureTooLarge' | 'browserAltersPictures' | 'fileUnreadable'
   | 'mdTooComplex'
 >;
 

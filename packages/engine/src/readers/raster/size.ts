@@ -5,7 +5,7 @@
 
 import { LIMITS } from '../../model/limits.ts';
 import type { RasterFormat, Size } from '../../model/file.ts';
-import { damaged, unsafe } from '../refusal.ts';
+import { damaged, pictureTooLarge } from '../refusal.ts';
 
 const MEGAPIXEL = 1_000_000;
 
@@ -16,9 +16,14 @@ export function headerSize(bytes: Uint8Array, format: RasterFormat): Size {
   return size;
 }
 
-/** Refuses a picture above the ceiling as unsafe. */
+/**
+ * Refuses a picture above the ceiling (Stage 11 Part B, SPEC decision 198). The refusal names
+ * the picture's own size, so a user with a very large photo is not told that their file could
+ * not be opened safely.
+ */
 export function checkCeiling(size: Size): void {
-  if (size.width * size.height > LIMITS.imageCeilingMegapixels * MEGAPIXEL) throw unsafe();
+  const pixels = size.width * size.height;
+  if (pixels > LIMITS.imageCeilingMegapixels * MEGAPIXEL) throw pictureTooLarge(pixels);
 }
 
 /** Reads the header size and applies the ceiling: the first thing every image reader does. */

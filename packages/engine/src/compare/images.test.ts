@@ -138,13 +138,13 @@ test('whole-file cards come first, then the areas in numbered order; onPictures 
   assert.ok(seen && typeof seen === 'object' && 'findings' in seen && 'differenceMap' in seen);
 });
 
-test('a picture whose header claims more than the ceiling is refused as unsafe, and a cut-off one as damaged', async () => {
+test('a picture whose header claims more than the ceiling is refused with the size message, and a cut-off one as damaged', async () => {
   useDecoder(sharpDecoder);
   const good = await png();
   const bomb = good.slice();
   new DataView(bomb.buffer).setUint32(16, 20000);
   new DataView(bomb.buffer).setUint32(20, 20000);
-  assert.deepEqual(await compareFiles(file('a.png', good), file('b.png', bomb)), { kind: 'refused', file: 'new', message: MESSAGES.unsafe });
+  assert.deepEqual(await compareFiles(file('a.png', good), file('b.png', bomb)), { kind: 'refused', file: 'new', message: MESSAGES.pictureTooLarge(400_000_000) });
   const cut = good.slice(0, Math.floor(good.length * 0.6));
   assert.deepEqual(await compareFiles(file('a.png', cut), file('b.png', good)), { kind: 'refused', file: 'old', message: MESSAGES.damaged });
 });

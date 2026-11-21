@@ -80,7 +80,7 @@ for (let o = 1; o <= 8 && full; o++) {
   files[`webp-orientation-${o}.webp`] = [await opaque().webp({ lossless: true }).withMetadata({ orientation: o }).toBuffer(), 'exact'];
 }
 const whole = files['jpg-baseline.jpg'][0];
-files['jpg-truncated.jpg'] = [whole.subarray(0, Math.floor(whole.length * 0.6)), 'damaged'];
+files['jpg-truncated.jpg'] = [whole.subarray(0, Math.floor(whole.length * 0.6)), MESSAGES.damaged];
 // 5. Every picture file of the answer key: PNG and lossless WebP must be equal, JPEG within 2 levels,
 // and a refused file must be refused the same way in both. PNG is plain JavaScript, so it is the
 // same code in both; it is here so that every file of every picture pair is read in Chromium.
@@ -94,12 +94,14 @@ for (const id of readdirSync(keyPairs).filter((d) => d.startsWith('img-') || ['u
   for (const side of full ? ['old', 'new'] : representatives[id]) {
     const file = readdirSync(join(keyPairs, id)).find((f) => f.startsWith(`${side}.`));
     const refused = expected.outcome === 'refuse' && expected.file === side;
-    const expect = refused ? (expected.message === MESSAGES.unsafe ? 'unsafe' : 'damaged') : file.endsWith('.jpg') ? 2 : 'exact';
+    // A refused file is refused with the exact message the answer key expects (Stage 11 Part B,
+    // decision 198 (c): a picture over the ceiling is refused with its own size).
+    const expect = refused ? expected.message : file.endsWith('.jpg') ? 2 : 'exact';
     files[`${id}-${file}`] = [readFileSync(join(keyPairs, id, file)), expect];
   }
 }
 const lossy = files['webp-lossy.webp'][0];
-files['webp-truncated.webp'] = [lossy.subarray(0, Math.floor(lossy.length * 0.6)), 'damaged'];
+files['webp-truncated.webp'] = [lossy.subarray(0, Math.floor(lossy.length * 0.6)), MESSAGES.damaged];
 for (const [name, [bytes]] of Object.entries(files)) writeFileSync(join(dir, name), bytes);
 
 useDecoder(sharpDecoder);
@@ -169,11 +171,10 @@ for (const canvas of [false, true]) {
     const [inBrowser, inNode] = [await ask({ op: 'read', url: `/${name}`, format: name.endsWith('.jpg') ? 'jpg' : name.endsWith('.png') ? 'png' : 'webp', canvas }), (nodeReads.get(name) ?? nodeReads.set(name, await nodeRead(name, bytes)).get(name))];
     if (inBrowser.error) { fail(`${name}: ${inBrowser.error}`); continue; }
     if (inBrowser.data) inBrowser.data = Buffer.from(inBrowser.data, 'base64');
-    if (expect === 'damaged' || expect === 'unsafe') {
-      const want = MESSAGES[expect];
-      const ok = inBrowser.refusal === want && inNode.refusal === want;
+    if (typeof expect === 'string' && expect !== 'exact' && expect !== 'report') {
+      const ok = inBrowser.refusal === expect && inNode.refusal === expect;
       console.log(`  ${name}: browser "${inBrowser.refusal}", Node "${inNode.refusal}"`);
-      if (!ok) fail(`${name} should be ${expect}`);
+      if (!ok) fail(`${name} should be refused with "${expect}"`);
       continue;
     }
     if (inBrowser.refusal || inNode.refusal) { fail(`${name}: browser ${inBrowser.refusal}, Node ${inNode.refusal}`); continue; }

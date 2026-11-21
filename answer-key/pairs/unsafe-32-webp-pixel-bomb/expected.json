@@ -17,7 +17,7 @@
   "options": {},
   "outcome": "refuse",
   "file": "new",
-  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "message": "This picture is 400 megapixels. DiffDoc opens pictures up to 120 megapixels.",
   "changes": [],
   "unscored": [],
   "notes": [

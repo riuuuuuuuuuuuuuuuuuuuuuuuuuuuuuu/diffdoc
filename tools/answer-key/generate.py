@@ -43,6 +43,24 @@ MSG_WORD_PASSWORD = ("This Word file is password-protected, so DiffDoc can't ope
 MSG_CANT_PAIR = ("These two files can't be compared with each other. Choose two "
                  "documents of the same type, two images, or two SVG files.")
 
+# Stage 11 Part B (SPEC decision 198): the message of a picture over the ceiling, and the
+# ceiling itself. The size is the picture's own, read from its header, and it is rounded the
+# way the site's size messages round: whole megapixels, and one decimal (rounded up) when the
+# whole number would not show that the picture is over the ceiling.
+IMAGE_CEILING_MEGAPIXELS = 120
+
+
+def msg_picture_too_large(width, height):
+    """The message of a picture over the ceiling (Stage 11 Part B, decision 198)."""
+    megapixels = width * height / 1_000_000
+    whole = int(megapixels + 0.5)
+    if whole > IMAGE_CEILING_MEGAPIXELS:
+        size = str(whole)
+    else:
+        size = f"{int(megapixels * 10 + 0.999999) / 10:.1f}"
+    return (f"This picture is {size} megapixels. DiffDoc opens pictures up to "
+            f"{IMAGE_CEILING_MEGAPIXELS} megapixels.")
+
 # Label -> change type, from SPEC.md section 3. Used to catch typos here.
 CATALOGUE = {
     "Paragraph added": "Added", "Paragraph removed": "Removed",
@@ -2321,7 +2339,7 @@ def gen_images_extra():
     assert len(bomb) < 1_000_000, len(bomb)
     emit("unsafe-08-pixel-bomb", cat, "Small PNG that claims a huge picture", "Safety", "safety",
          ("old.png", png_bytes(base)), ("new.png", bomb),
-         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         {"outcome": "refuse", "file": "new", "message": msg_picture_too_large(20000, 20000)},
          notes=[f"new.png is {len(bomb):,} bytes but its header says 20000 x 20000 pixels (400 "
                 "megapixels, over the 120 megapixel ceiling). It must be refused from the header "
                 "without decoding a pixel, and without crashing or freezing the page (PRV-7)."],
@@ -3912,7 +3930,7 @@ def gen_hostile():
 
     emit("unsafe-29-jpg-pixel-bomb", cat, "Small JPG that claims a huge picture", "Safety", "safety",
          ("old.jpg", base_jpg), ("new.jpg", jpeg_pixel_bomb(20000, 20000)),
-         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         {"outcome": "refuse", "file": "new", "message": msg_picture_too_large(20000, 20000)},
          notes=["new.jpg is a few bytes long but its frame header says 20000 x 20000 pixels "
                 "(400 megapixels, over the 120 megapixel ceiling). It is refused from the "
                 "header, before a pixel is decoded (Stage 5 decision 94)."],
@@ -3933,7 +3951,7 @@ def gen_hostile():
 
     emit("unsafe-32-webp-pixel-bomb", cat, "Small WEBP that claims a huge picture", "Safety", "safety",
          ("old.webp", base_webp), ("new.webp", webp_pixel_bomb(20000, 20000)),
-         {"outcome": "refuse", "file": "new", "message": MSG_UNSAFE},
+         {"outcome": "refuse", "file": "new", "message": msg_picture_too_large(20000, 20000)},
          notes=["new.webp is a few bytes long but its VP8X header says 20000 x 20000 pixels "
                 "(400 megapixels, over the 120 megapixel ceiling). It is refused from the "
                 "header, before a pixel is decoded (Stage 5 decision 94)."],
