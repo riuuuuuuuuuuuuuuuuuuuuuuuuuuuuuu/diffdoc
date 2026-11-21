@@ -411,12 +411,19 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
 
       <p className="tagline">Fast. Private. Works with documents, images and SVG.</p>
 
-      {/* The About page (Stage 7 Part F): the known limits, in plain words. */}
+      {/* The About page (Stage 7 Part F): the known limits, in plain words. Stage 11 Part B
+          (decision 198): the lines are under four headings, each one a native <details>, closed
+          by default, so the phone shows four short lines and every limit is one click away. */}
       <section className="about" id="about" aria-labelledby="about-title">
         <h2 id="about-title">Known limits</h2>
-        <ul className="about__list">
-          {MESSAGES.knownLimits.map((limit) => <li key={limit}>{limit}</li>)}
-        </ul>
+        {MESSAGES.knownLimitGroups.map((group) => (
+          <details key={group.heading} className="about__group">
+            <summary className="about__heading">{group.heading}</summary>
+            <ul className="about__list">
+              {group.lines.map((limit) => <li key={limit}>{limit}</li>)}
+            </ul>
+          </details>
+        ))}
       </section>
     </main>
   );

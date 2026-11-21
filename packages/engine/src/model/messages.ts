@@ -19,6 +19,76 @@ function sizeOverLimit(bytes: number, limitBytes: number): string {
   return whole > limitBytes / MB ? String(whole) : (Math.ceil(bytes / (MB / 10)) / 10).toFixed(1);
 }
 
+/** One group of the Known limits: a heading the user opens, and the lines under it. */
+export interface KnownLimitGroup {
+  readonly heading: string;
+  readonly lines: readonly string[];
+}
+
+/**
+ * The known limits in four groups (Stage 11 Part B, SPEC decision 198).
+ *
+ * The lines are the ones of decision 195 (d), none lost and none written twice, in the groups of
+ * the plan's section 6: the fourteen of the reading of scanned pages and the phone's slow reading
+ * (15), the three of the pictures (3), the limits line and the two lines of the sizes (3), and the
+ * Word line (1). Every number comes from LIMITS, so raising a limit changes the line with it
+ * (locked decision 5).
+ */
+function knownLimitGroups(): readonly KnownLimitGroup[] {
+  return [
+    {
+      heading: 'Scanned pages',
+      lines: [
+        // The fourteen of Stage 7 Part F (decision 163), in their order.
+        'Scanned pages are read in English only. A page in another language is not read.',
+        'A page with both text and a picture is not read. The picture is compared as a picture, and its words are never compared as words.',
+        'A PDF page that already has a text layer is not read again, so a scan with a bad text layer stays a bad text layer.',
+        'A scan inside a Word file is not read.',
+        'Handwriting is not read.',
+        'The reading is only as good as the scan: a bad photocopy reads badly, and the changes it makes are marked "Unsure" or left out.',
+        'When both sides were read from a scan, a difference made only of letters that look alike (O and 0, l, 1 and I, S and 5, B and 8, a missing or an extra dot or comma) is not reported. A digit against another digit is always reported.',
+        'In scanned text, a change of spacing only is not reported.',
+        'In scanned text, a paragraph split or joined without any other change is not reported.',
+        'A word the reader was not sure of is not a change of its own: the change it makes is marked "Unsure" instead of being a plain addition or removal.',
+        'A word that one side read and the other did not is a change, marked "Unsure": the reader may simply have missed it.',
+        `A file with more than ${LIMITS.scannedPages} scanned pages is refused, not compared.`,
+        'The reading engine and the English model (about 15 MB) are downloaded from our own site the first time a scanned page is read, and the browser keeps them for next time.',
+        'The reading runs one page at a time, so it is slower than a reading on a server would be. Only one reading engine runs at a time, so the page workers take turns with it.',
+        // Stage 10 Part F2 (SPEC decision 195), (g).
+        'Reading a scanned page on a phone is slow, and a scan of many pages can take a long time.',
+      ],
+    },
+    {
+      heading: 'Pictures',
+      lines: [
+        // Stage 10 Part F2 (SPEC decision 195), (a), (b) and (c).
+        'A picture that was saved again can show areas that did not really change, for example where text was drawn again or a plain colour was saved in a new way.',
+        'A small real change in a picture can be missed. Move the sensitivity slider to find it.',
+        'When a picture was moved and is a different sharpness, the result can show many small areas instead of the change.',
+      ],
+    },
+    {
+      heading: 'Files and sizes',
+      lines: [
+        // The one limits line (Stage 11 Part B, decision 198): every limit in one line, the
+        // owner's own Markdown sentence kept as its second sentence.
+        `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / MB} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels, a plain text file up to ${LIMITS.textBytes / MB} MB and an SVG file up to ${LIMITS.svgBytes / MB} MB. Markdown files are compared up to ${LIMITS.mdBytes / MB} MB.`,
+        // Stage 10 Part F2 (SPEC decision 195), (h): the encoding of a text file.
+        'Text files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
+        // Stage 10 Part F2 (SPEC decision 195), (i): the file sizes, in the owner's words.
+        'Sizes use 1 KB = 1,000 bytes, as macOS, Android and iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the same file.',
+      ],
+    },
+    {
+      heading: 'Word',
+      lines: [
+        // Stage 10 Part F2 (SPEC decision 195), (d): the exact Word page layout, written once, here.
+        'DiffDoc does not show where the lines and pages fall in a Word file.',
+      ],
+    },
+  ];
+}
+
 export const MESSAGES = {
   /** Section 8 shows the 50 MB case; the same wording names the limit that applies (section 7). */
   fileTooLarge: (bytes: number, limitBytes: number) =>
@@ -347,47 +417,20 @@ export const MESSAGES = {
    */
   partNotLoaded: "DiffDoc couldn't load a part it needs. Check your internet connection and try again. Your files were not sent anywhere." as const,
   /**
-   * Stage 7 Part F: the known limits of reading scanned pages, in plain words, for the About
-   * page (docs/STAGE7_PLAN.md section 7). One line each. The numbers come from LIMITS, so
-   * raising a limit changes the line with it (locked decision 5).
+   * The known limits in four groups (Stage 11 Part B, SPEC decision 198): the headings the user
+   * opens, and the lines under them. `knownLimits` is derived from this list, so the two can
+   * never disagree and no line is written twice.
+   */
+  get knownLimitGroups(): readonly KnownLimitGroup[] {
+    return knownLimitGroups();
+  },
+  /**
+   * Every known limit, in the order of the groups: the plain lines of the About section
+   * (docs/STAGE7_PLAN.md section 7 and Stage 10 Part F2), one line each. The numbers come from
+   * LIMITS, so raising a limit changes the line with it (locked decision 5).
    */
   get knownLimits(): readonly string[] {
-    return [
-      'Scanned pages are read in English only. A page in another language is not read.',
-      'A page with both text and a picture is not read. The picture is compared as a picture, and its words are never compared as words.',
-      'A PDF page that already has a text layer is not read again, so a scan with a bad text layer stays a bad text layer.',
-      'A scan inside a Word file is not read.',
-      'Handwriting is not read.',
-      'The reading is only as good as the scan: a bad photocopy reads badly, and the changes it makes are marked "Unsure" or left out.',
-      'When both sides were read from a scan, a difference made only of letters that look alike (O and 0, l, 1 and I, S and 5, B and 8, a missing or an extra dot or comma) is not reported. A digit against another digit is always reported.',
-      'In scanned text, a change of spacing only is not reported.',
-      'In scanned text, a paragraph split or joined without any other change is not reported.',
-      'A word the reader was not sure of is not a change of its own: the change it makes is marked "Unsure" instead of being a plain addition or removal.',
-      'A word that one side read and the other did not is a change, marked "Unsure": the reader may simply have missed it.',
-      `A file with more than ${LIMITS.scannedPages} scanned pages is refused, not compared.`,
-      'The reading engine and the English model (about 15 MB) are downloaded from our own site the first time a scanned page is read, and the browser keeps them for next time.',
-      'The reading runs one page at a time, so it is slower than a reading on a server would be. Only one reading engine runs at a time, so the page workers take turns with it.',
-      // Stage 10 Part F2 (SPEC decision 195): the new lines of plan decisions 9, 10 and 12. The
-      // numbers come from LIMITS, so raising a limit changes the line with it (locked decision 5).
-      // (a) The false areas on re-rendered text and on recompressed flat graphics.
-      'A picture that was saved again can show areas that did not really change, for example where text was drawn again or a plain colour was saved in a new way.',
-      // (b) A small real edit missed at the default sensitivity.
-      'A small real change in a picture can be missed. Move the sensitivity slider to find it.',
-      // (c) The many tiny areas on a moved picture of a different sharpness.
-      'When a picture was moved and is a different sharpness, the result can show many small areas instead of the change.',
-      // (d) The exact Word page layout: written once, here.
-      'DiffDoc does not show where the lines and pages fall in a Word file.',
-      // (e) The files over the V1 limits are not compared.
-      `Files over the limits are not compared: a file up to ${LIMITS.anyFileBytes / MB} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels, text up to ${LIMITS.textBytes / MB} MB and SVG up to ${LIMITS.svgBytes / MB} MB.`,
-      // (f) The Markdown limit (SPEC decision 188).
-      `Markdown files are compared up to ${LIMITS.mdBytes / MB} MB.`,
-      // (g) Reading a scanned page on a phone is slow.
-      'Reading a scanned page on a phone is slow, and a scan of many pages can take a long time.',
-      // (h) The encoding of a text file (the owner's answer of 2026-11-17, s10-c0.md question 6).
-      'Text files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
-      // (i) The file sizes, in the owner's words (plan decision 9).
-      'Sizes use 1 KB = 1,000 bytes, as macOS, Android and iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the same file.',
-    ];
+    return knownLimitGroups().flatMap((group) => group.lines);
   },
 } as const;
 

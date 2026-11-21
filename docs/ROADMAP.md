@@ -536,11 +536,19 @@ A switch on a 300-page Word file re-compares in about the time of the first comp
 
 ## Stage 11. Test, polish and launch
 
-**The plan is written** (2026-11-20, branch `claude/s11-plan`): `docs/STAGE11_PLAN.md`. **No part is
-built.** The plan has nine parts (A the baseline and the release checklist, B the Known limits and
-the one limits line, C the About and Privacy pages, D the exports check that hangs, E the browsers
-and the phones, F the keyboard, the screen reader and the colours, G the polish, H the preview link,
-the deploy and the CI, I the launch) and nine questions for the owner.
+**The plan is written** (2026-11-20, branch `claude/s11-plan`): `docs/STAGE11_PLAN.md`. The plan
+has nine parts (A the baseline and the release checklist, B the Known limits and the one limits
+line, C the About and Privacy pages, D the exports check that hangs, E the browsers and the
+phones, F the keyboard, the screen reader and the colours, G the polish, H the preview link, the
+deploy and the CI, I the launch) and nine questions for the owner.
+
+**Parts A, B and D are built** (SPEC decisions 196, 198 and 197). **Part B (2026-11-21):** the Known
+limits are **four openable groups** (**Scanned pages**, **Pictures**, **Files and sizes**,
+**Word**), each one a native `<details>`, closed by default, and the limits are said in **one
+line** that holds every limit. The **120 megapixel refusal keeps the unsafe message** for now: the
+owner's new message ("This picture is X megapixels. DiffDoc opens pictures up to 120
+megapixels.") changes the answer key's message of three pairs, and the answer key is not changed
+without the owner's word (decision 198 (c)).
 
 **What Stage 10 hands to Stage 11** (SPEC decision 195 (h)):
 - **The phone stopwatch test** (the plan's section 8.2, `docs/STAGE10_PLAN.md`): on the owner's

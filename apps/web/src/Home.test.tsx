@@ -395,9 +395,29 @@ describe('Home: the About page (Stage 7 Part F)', () => {
     expect(about).toBeTruthy();
     const lines = Array.from(about!.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '');
     expect(lines).toEqual([...MESSAGES.knownLimits]);
-    expect(lines.length).toBe(23);
+    expect(lines.length).toBe(22);
     // No line is written twice (Stage 10 Part F2, decision 195).
     expect(new Set(lines).size).toBe(lines.length);
+  });
+
+  it('shows the four headings, each one openable, with every line inside one of them (decision 198)', () => {
+    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
+    const groups = Array.from(container.querySelectorAll('#about details'));
+    // The four headings of the owner's answer (plan section 10 item 8).
+    expect(groups.map((group) => group.querySelector('summary')?.textContent)).toEqual(['Scanned pages', 'Pictures', 'Files and sizes', 'Word']);
+    // Each heading is a native summary, so it works with the keyboard and with a screen reader.
+    expect(groups.every((group) => group.querySelector('summary')?.tagName === 'SUMMARY')).toBe(true);
+    // Closed by default: the phone shows four short lines and every limit is one click away.
+    expect(groups.every((group) => !(group as HTMLDetailsElement).open)).toBe(true);
+    // Every line is inside exactly one group, and no line is lost.
+    const lines = Array.from(container.querySelectorAll('#about li')).map((li) => li.textContent?.trim() ?? '');
+    expect(lines).toEqual([...MESSAGES.knownLimits]);
+    expect(lines.length).toBe(22);
+    for (const group of groups) {
+      const own = Array.from(group.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '');
+      expect(own.length).toBeGreaterThan(0);
+      for (const line of own) expect(lines.filter((other) => other === line).length).toBe(1);
+    }
   });
 
   it('the top bar\'s About link points at the section with the limits', () => {

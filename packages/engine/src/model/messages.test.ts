@@ -42,7 +42,7 @@ test('the refusal of a file with too many scanned pages (Stage 7 Part F)', () =>
 
 test('the known limits of reading scanned pages are one line each, and name the limit (Stage 7 Part F)', () => {
   const limits = MESSAGES.knownLimits;
-  assert.equal(limits.length, 23);
+  assert.equal(limits.length, 22);
   assert.ok(limits.every((line) => line.length > 0 && line.endsWith('.')));
   assert.ok(limits.some((line) => line.includes(`${LIMITS.scannedPages} scanned pages`)));
   // The plain words of the plan's section 7, in its order.
@@ -50,18 +50,62 @@ test('the known limits of reading scanned pages are one line each, and name the 
   assert.ok(limits[11]!.includes('refused'));
 });
 
+test('the Known limits are four groups of lines (Stage 11 Part B, decision 198)', () => {
+  const groups = MESSAGES.knownLimitGroups;
+  // The four headings of the owner's answer (plan section 10 item 8).
+  assert.deepEqual(groups.map((group) => group.heading), ['Scanned pages', 'Pictures', 'Files and sizes', 'Word']);
+  const lines = groups.flatMap((group) => group.lines);
+  // 22 lines in 4 groups (15, 3, 3 and 1).
+  assert.deepEqual(groups.map((group) => group.lines.length), [15, 3, 3, 1]);
+  assert.equal(lines.length, 22);
+  // No line is lost: the flat list is the one the section has always shown.
+  assert.deepEqual(lines, [...MESSAGES.knownLimits]);
+  // No line is written twice.
+  assert.equal(new Set(lines).size, lines.length);
+  // Every line is in exactly one group.
+  for (const group of groups) {
+    for (const line of group.lines) {
+      assert.equal(groups.filter((other) => other.lines.includes(line)).length, 1, `one group only: ${line}`);
+    }
+  }
+  // Every number comes from LIMITS, so raising a limit changes the line with it (locked decision 5).
+  const limitsTable = LIMITS as { -readonly [K in keyof typeof LIMITS]: number };
+  const saved = { ...limitsTable };
+  try {
+    limitsTable.scannedPages = 60;
+    limitsTable.anyFileBytes = 60_000_000;
+    limitsTable.documentPages = 400;
+    limitsTable.imageMegapixels = 60;
+    limitsTable.textBytes = 20_000_000;
+    limitsTable.svgBytes = 20_000_000;
+    limitsTable.mdBytes = 2_000_000;
+    const after = MESSAGES.knownLimitGroups.flatMap((group) => group.lines);
+    assert.ok(after.some((line) => line.includes('more than 60 scanned pages')));
+    assert.ok(after.some((line) => line.includes('any file up to 60 MB')));
+    assert.ok(after.some((line) => line.includes('up to 400 pages')));
+    assert.ok(after.some((line) => line.includes('a picture up to 60 megapixels')));
+    assert.ok(after.some((line) => line.includes('a plain text file up to 20 MB')));
+    assert.ok(after.some((line) => line.includes('an SVG file up to 20 MB')));
+    assert.ok(after.some((line) => line.includes('Markdown files are compared up to 2 MB.')));
+    // Only the two lines that hold a number changed with the limits.
+    assert.equal(after.filter((line, i) => line !== lines[i]).length, 2);
+  } finally {
+    Object.assign(limitsTable, saved);
+  }
+});
+
 test('the Known limits lines of Stage 10 Part F2 (decision 195) are one line each, and no line is written twice', () => {
   const limits = MESSAGES.knownLimits;
   // No line is written twice.
   assert.equal(new Set(limits).size, limits.length);
-  // The nine new lines are there, each with its own words.
+  // The lines of Stage 10 Part F2 are there, each with its own words. The limits line is the one
+  // of decision 198: one line that holds every limit, with the owner's Markdown sentence in it.
   const expected = [
     'A picture that was saved again can show areas that did not really change, for example where text was drawn again or a plain colour was saved in a new way.',
     'A small real change in a picture can be missed. Move the sensitivity slider to find it.',
     'When a picture was moved and is a different sharpness, the result can show many small areas instead of the change.',
     'DiffDoc does not show where the lines and pages fall in a Word file.',
-    `Files over the limits are not compared: a file up to ${LIMITS.anyFileBytes / 1_000_000} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels, text up to ${LIMITS.textBytes / 1_000_000} MB and SVG up to ${LIMITS.svgBytes / 1_000_000} MB.`,
-    `Markdown files are compared up to ${LIMITS.mdBytes / 1_000_000} MB.`,
+    `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / 1_000_000} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels, a plain text file up to ${LIMITS.textBytes / 1_000_000} MB and an SVG file up to ${LIMITS.svgBytes / 1_000_000} MB. Markdown files are compared up to ${LIMITS.mdBytes / 1_000_000} MB.`,
     'Reading a scanned page on a phone is slow, and a scan of many pages can take a long time.',
     'Text files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
     'Sizes use 1 KB = 1,000 bytes, as macOS, Android and iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the same file.',
@@ -77,12 +121,12 @@ test('the Known limits lines of Stage 10 Part F2 (decision 195) are one line eac
     limitsTable.textBytes = 20_000_000;
     limitsTable.svgBytes = 20_000_000;
     limitsTable.mdBytes = 2_000_000;
-    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('a file up to 60 MB')));
+    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('any file up to 60 MB')));
     assert.ok(MESSAGES.knownLimits.some((line) => line.includes('up to 400 pages')));
     assert.ok(MESSAGES.knownLimits.some((line) => line.includes('up to 60 megapixels')));
-    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('text up to 20 MB')));
-    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('SVG up to 20 MB')));
-    assert.ok(MESSAGES.knownLimits.some((line) => line === 'Markdown files are compared up to 2 MB.'));
+    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('plain text file up to 20 MB')));
+    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('SVG file up to 20 MB')));
+    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('Markdown files are compared up to 2 MB.')));
   } finally {
     Object.assign(limitsTable, saved);
   }
