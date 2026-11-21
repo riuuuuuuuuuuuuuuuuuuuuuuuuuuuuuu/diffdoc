@@ -109,11 +109,11 @@ it.** They are not part of `npm run check`, so a release runs them by hand.
 | 5.17 | `node tools/browser-checks/svg-drawing.mjs` | `SVG drawing check passed`; the browser's drawing and Node's agree on the areas of every SVG pair |
 | 5.18 | `node tools/browser-checks/decoders.mjs` | no `FAIL` line; the JPEG and WebP decoders agree with Node's, and the cut-off files give the damaged message |
 
-**One open item (2026-11-21, `review-shots/s11-d.md` section 3).** The **search check (5.8)** ends
-in a `TimeoutError` at its line 145 today, and the site is right: the check clicks a card inside a
-group it had itself closed a moment earlier (the group opens by itself when the current change is
-one of its places, SPEC decision 174 (b)). **The check was not changed** and the owner decides. It
-is written down here so that a release does not read this list as a list of commands that all pass.
+**The search check (5.8) was repaired on 2026-11-21** (`review-shots/s11-d.md` section 3, SPEC
+decision 197 (d)): the check clicked a card inside a group it had itself closed a moment earlier
+(the group's row opens by itself when the current change is one of its places, SPEC decision
+174 (b)). **Only that step changed**, no assertion was removed, and the check runs whole with
+**192 ok and 0 failed**. The site's code was not changed.
 
 **The exports check hangs on `md-03-bold-added` on some runs** (Stage 10 Part F2). **The hang did
 not come back in the 20 runs of 2026-11-21** (0 hung in 20 runs, `review-shots/s11-a.md` section 4:

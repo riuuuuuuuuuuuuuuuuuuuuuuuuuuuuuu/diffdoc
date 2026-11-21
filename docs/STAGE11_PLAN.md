@@ -1,15 +1,18 @@
 # Stage 11 plan: test it, polish it, launch it
 
-**State (2026-11-21: Part D is built: the checks that failed (the scope changed by the owner).**
-Branch `claude/s11-d` from master (`0bcd084`). The **exports check did not come back** (0 hung in
-20 runs, Part A), so Part D is **the four checks of the baseline that failed**. **The report is
-corrected**: the forced-collection readings were 157, 166, 155, 159, 164 and 171 MB, so **three of
-the six were over the bound**, not none (decision 197 (f)). **The three stale tab expectations**
-(`filters.mjs`, `word-pictures.mjs`, `word-layout.mjs`) are brought up to date with decision
-176 (a) and the three checks run whole: **194 ok and 0 failed**, **16 ok and 0 failed**, **31 ok
-and 0 failed**. **The search check's crash is the check's own doing and the check was not
-changed** (the site is right: the check closed the group it wanted to click in), with the
-screenshot and the readings in `review-shots/s11-d.md` section 3, and the owner decides. **The
+**State (2026-11-21: Part D is built: the checks that failed (the scope changed by the owner), and
+the owner's answers of the same day are in it.** Branch `claude/s11-d` from master (`0bcd084`). The
+**exports check did not come back** (0 hung in 20 runs, Part A), so Part D is **the four checks of
+the baseline that failed**. **The report is corrected**: the forced-collection readings were 157,
+166, 155, 159, 164 and 171 MB, so **three of the six were over the bound**, not none (decision 197
+(f)). **The three stale tab expectations** (`filters.mjs`, `word-pictures.mjs`, `word-layout.mjs`)
+are brought up to date with decision 176 (a) and the three checks run whole: **194 ok and 0
+failed**, **16 ok and 0 failed**, **31 ok and 0 failed**. **VIEW-14 and the tab lines of decisions
+121 and 148 are brought up to date** with decision 176 (a), with the note "(updated 2026-11-21 to
+match decision 176 (a))" (the owner's approval). **The search check's crash is the check's own
+doing, and the owner approved fixing the check**: the site is right (the check closed the group it
+wanted to click in), **only that step changed**, and the check runs whole with **192 ok and 0
+failed**; the screenshot and the readings are in `review-shots/s11-d.md` section 3. **The
 after-Cancel reading is judged at 30 s** against **the same bound** (the owner's decision of
 2026-11-21), the check takes that reading too, and **three runs gave nine readings of 120 to
 122 MB against bounds of 161 to 162 MB** (75 ok and 0 failed each). The **release checklist**
@@ -415,14 +418,19 @@ by this part.
      tab row of a document result), and the decision is quoted in a comment next to each:
      `tools/browser-checks/filters.mjs` (the PDF of `pdf-33`), `tools/browser-checks/word-pictures.mjs`
      and `tools/browser-checks/word-layout.mjs` (the Word result). **Only the expected tab list
-     changes**; every other line of the three checks stays. **VIEW-14 itself is not changed**: its
-     row and the sentences of decisions 121 and 148 still name the tabs of Stage 6, the owner
-     decides whether they are reworded.
+     changes**; every other line of the three checks stays. **VIEW-14 and the tab lines of
+     decisions 121 and 148 are brought up to date** with decision 176 (a), with the note "(updated
+     2026-11-21 to match decision 176 (a))"; nothing else in them changes (the owner's approval
+     of 2026-11-21).
   3. **The search check's crash** (`tools/browser-checks/text-view-search.mjs`, line 145) is
      settled with the facts: a screenshot at that moment, and why the element is not visible. **If
      the site is wrong** (a user could not see or click that change), the site is fixed, a test is
      added and the check runs whole. **If the check is wrong**, **the check is not changed**: what
-     the screen shows and why is written down, and the owner decides.
+     the screen shows and why is written down, and the owner decides. **The owner's answer of
+     2026-11-21: the site is right and the CHECK is fixed** — only the step at line 145 changes:
+     the row's state is waited for with the check's own 30 s wait (no longer one is added), **an
+     open row is not closed and a closed row is opened first**, no assertion is removed and the
+     number of checks does not go down.
   4. **The after-Cancel reading** (`tools/browser-checks/pdf-pages.mjs`) is **judged at 30 s**
      (the owner's decision of 2026-11-21) against **the same bound**
      (`base + max(60, 0.2 x (peak - base))`, never raised): the check also takes a reading at 30 s
@@ -432,24 +440,25 @@ by this part.
      If a run is still over the bound at 30 s, **nothing more is changed** and it is written down.
   5. **The release checklist** (`docs/RELEASE_CHECKLIST.md`) says what a release needs: the
      after-Cancel reading is judged at 30 s and is run again if it fails once; **the exports check
-     takes about an hour**; **the stress suite's browser mode needs `PLAYWRIGHT`**; and the open
-     item is named.
+     takes about an hour**; **the stress suite's browser mode needs `PLAYWRIGHT`**; and the search
+     check is named as repaired.
 - **The rules (the owner's):** **no assertion is removed**, **no wait is raised**, **no bound is
   raised**, **no check is skipped**, and **the number of checks a check runs does not go down**. A
   check's expectation may be brought up to date with the SPEC **only where the owner says so**.
 
 **Files touched:** `tools/browser-checks/filters.mjs`, `tools/browser-checks/word-pictures.mjs`,
-`tools/browser-checks/word-layout.mjs`, `tools/browser-checks/pdf-pages.mjs` (the 30 s reading),
-`docs/RELEASE_CHECKLIST.md`, `docs/SPEC.md`, `docs/STAGE11_PLAN.md`, `CLAUDE.md`, the report and
-the baseline's report.
+`tools/browser-checks/word-layout.mjs`, `tools/browser-checks/text-view-search.mjs` (the one step),
+`tools/browser-checks/pdf-pages.mjs` (the 30 s reading), `docs/RELEASE_CHECKLIST.md`,
+`docs/SPEC.md`, `docs/STAGE11_PLAN.md`, `CLAUDE.md`, the report and the baseline's report.
 
 **Done when:** the three stale tab expectations match decision 176 (a) and the three checks run
 whole with **0 failed**; the search check's crash is settled with a screenshot and the facts, and
-either the site is fixed or the check is left as it is for the owner; the after-Cancel reading is
-judged at 30 s against the same bound, the check has run three times and every cancel line is
-written down; the release checklist says the hour of the exports check, the `PLAYWRIGHT` of the
-stress suite's browser mode and the 30 s judgement; **no `expected.json` changed and no line of
-the site's code changed**.
+either the site is fixed or **the check's one step is fixed** (the owner's answer of 2026-11-21)
+so that the check runs whole with **192 ok and 0 failed**; the after-Cancel reading is judged at
+30 s against the same bound, the check has run three times and every cancel line is written down;
+the release checklist says the hour of the exports check, the `PLAYWRIGHT` of the stress suite's
+browser mode and the 30 s judgement; **no `expected.json` changed and no line of the site's code
+changed**.
 
 ### Part E: the browsers and the phones
 

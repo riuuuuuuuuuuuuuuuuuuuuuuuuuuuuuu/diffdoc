@@ -141,7 +141,17 @@ try {
       check(await box(page).inputValue() === 'budgetnp', `${name}, text-08: "n" and "p" went into the box ("${await box(page).inputValue()}")`);
       await box(page).fill('budget');
       // "budgetnp" hid every change for a moment, so the current change moved to none; pick it again.
-      await page.locator('.change-group__head').click();
+      // The group's row opens by itself when the current change is one of its places (decision 174 (b)),
+      // and the current change comes back when the search is shown again (decision 178), so the row may
+      // already be open here: then the place inside it is clicked at once, because a click on an open
+      // row closes it; only a row that is still closed is opened first. The row's own effect opens it a
+      // moment after it is drawn, so the state is waited for with the check's own 30 s wait (no longer
+      // wait is added).
+      const head = page.locator('.change-group__head');
+      const opened = await page.waitForFunction(
+        () => document.querySelector('.change-group__head')?.getAttribute('aria-expanded') === 'true',
+        undefined, { timeout: 30000 }).then(() => true, () => false);
+      if (!opened) await head.click();
       await page.locator('.changes__list [data-change]').nth(1).click();
       const was = await page.$eval('.changes__list [aria-current="true"]', (e) => Number(e.dataset.change));
       await box(page).focus();
