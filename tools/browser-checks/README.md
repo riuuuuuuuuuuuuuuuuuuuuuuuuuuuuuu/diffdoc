@@ -5,6 +5,11 @@ through Playwright), drop in each pair, and print what the result screen
 says. They are slow, so they are not part of `npm run check`. Run them by
 hand before a stage is signed off.
 
+**The release checklist** is `docs/RELEASE_CHECKLIST.md` (Stage 11 Part A): every
+command a release needs, in the order it needs them, with what each one must
+say to pass. Every check of this folder is a line of it, and so are the stress
+suite, the slow pairs and the two fetched files.
+
 For each pair the run prints the summary line, the change cards, the quiet
 notices and the File details panel, and saves a screenshot of the result
 (and of Redline when the pair has one). It also checks that nothing was

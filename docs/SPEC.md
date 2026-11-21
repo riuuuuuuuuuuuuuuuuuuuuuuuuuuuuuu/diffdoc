@@ -1322,3 +1322,64 @@ are written as the parts are built: Part B's is 186.
     browser`), which is not part of `npm run check`. (5) The **after-Cancel memory reading** of
     `tools/browser-checks/pdf-pages.mjs`: the owner accepted it as the browser's own memory
     (decision 192 (f')), and **if it fails once, it is run again**; the bound is never raised.
+
+## Stage 11 decisions
+
+Stage 11 is the last stage of V1: test it, polish it and launch it (the ROADMAP's Stage 11). The
+plan is `docs/STAGE11_PLAN.md`; the owner's answers of 2026-11-20 are its section 10. The
+decisions here are written as the parts are built: Part A's is 196.
+
+- **196. The baseline and the release checklist (Stage 11 Part A, 2026-11-21).**
+  - (a) **The release checklist** (`docs/RELEASE_CHECKLIST.md`, new): every command a release of
+    DiffDoc needs, in the order it needs them, with what each one must say to pass. **Every
+    command in it exists in the repository today** (each one was checked before it was written
+    down): `npm run check`, `npm run eval:slow`, `node scripts/fetch-pdf-font.mjs`, `node
+    scripts/fetch-ocr-model.mjs`, `npm run build`, `node scripts/check-release.mjs`, the eighteen
+    browser checks, the stress suite in both modes, the after-Cancel memory reading, and the
+    owner's phone test. It is run **by hand, one command at a time, on an idle machine, with the
+    load written next to every number** (the lesson of decision 191 (e)). **A command that fails
+    is written down as it failed**; no bound is raised, no wait is lengthened and no check is
+    skipped.
+  - (b) **The release check** (`scripts/check-release.mjs`, new): the built site must hold the
+    report's font, the reading model and **both licences beside them**:
+    `dist/fonts/NotoSans-Regular.ttf`, `dist/fonts/OFL-NotoSans.txt`,
+    `dist/tesseract/eng.traineddata.gz` and `dist/tesseract/LICENSE.tessdata`. The check **FAILS
+    (exit 1)** with a plain message naming what is missing and **printing the four paths it
+    looked for**; it also fails when a file is empty or is not the bytes the fetch scripts
+    checked (the SHA-256 is the fetch script's own, so the check cannot drift from it). The build
+    itself only **warns** when a fetched file is missing, so this check is the gate that keeps a
+    site without them from being deployed (the owner's decision of 2026-11-20, plan section 10
+    item 2). **It is run by hand and by the deploy build (Part H), and it is not in `npm run
+    check`**: a developer's local build may still only warn.
+  - (c) **The baseline of the day, with its key numbers** (the whole table is in
+    `review-shots/s11-a.md`). `npm run check`: **163 pairs, 0 missed changes, 0 false alarms**
+    (4 min 59 s). `npm run eval:slow`: **3 slow pairs, 0 / 0** (2 min 21 s). The stress suite:
+    **168 cases, 0 FAIL** in Node mode (5 min 27 s) and **56 cases, 0 FAIL** in browser mode
+    (1 min 57 s), the seed **20261118** printed with both. The browser checks that passed:
+    `safety` (41 pairs, all `OK`), `privacy` (**130 checks**, the cold offline proof 45 of 45 steps
+    in the clear message), `svg-site` (**151 ok, 0 failed**), `ocr-site`, `walk` (**450 checks**),
+    `switches`, `page-views`, `picture-drag`, `slider-focus`, `csp-header`, `markdown-limit`,
+    `svg-drawing`, `decoders`, and the exports check (**7,046 checks, all passed**, about an hour).
+  - (d) **The four checks that failed, written down and not fixed** (FOR THE OWNER in the
+    report). `filters.mjs` (4 lines), `word-pictures.mjs` (1 line) and `word-layout.mjs` (1 line):
+    the checks expect a result to have the tabs of Stage 8 Part E, and the site shows the **Text
+    View** tab as well (Stage 8 Part F). `text-view-search.mjs`: the check crashed with a
+    `TimeoutError` at its line 145, clicking a change in the list that it found but that was
+    **not visible**. `pdf-pages.mjs`, **twice**
+    (the owner's rule: run again when it fails once): the renderer's memory at 15 s after a Cancel
+    was **184 to 189 MB** against the bound of **161 to 162 MB**, and **two of the six runs** were
+    over it; **with the forced collection it was 155 to 159 MB**, inside the bound in every run.
+    **No bound was raised, no check was skipped and no code was changed.**
+  - (e) **The exports check's hang rate on `md-03-bold-added`**, measured for Part D's brief: **0
+    hung in 20 runs** (10 on master, 10 on this branch; the same code both times), each run
+    **746 to 760 s** and **452 checks, all passed**. The measurement's own outer limit was 1,200 s
+    (a healthy run of this pair takes about 750 s); **no assertion of the check was changed**. The
+    hang of Stage 10 Part F2 did not happen in these runs: the check's own wait for the picture
+    pane is 60 s and it goes on after it (`tools/browser-checks/exports.mjs:487`), so a document
+    result that never has a picture pane costs 60 s and no more. **The rate is a number, not a
+    proof that the hang is gone.**
+  - (f) **What this part did not touch**: no `expected.json` changed, the plain-text golden file
+    and the ten accepted golden JSON files are unchanged, the **163 pairs** are at 0 / 0, and **no
+    line of the site's code changed** (`apps/web/src`, `packages/engine/src`, `apps/web/csp.ts`,
+    `apps/web/public/_headers`, `apps/web/vite.config.ts` and `apps/web/src/export/golden` are
+    as they were on master). The report is `review-shots/s11-a.md`.

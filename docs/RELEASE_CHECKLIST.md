@@ -1,0 +1,155 @@
+# The release checklist
+
+**What this is:** every command a release of DiffDoc needs, in the order it needs them, with what
+each one must say to pass. Every command here exists in the repository today (Stage 11 Part A,
+2026-11-21); nothing is invented. **The list is run by hand, one command at a time, on an idle
+machine, with the load written next to every number** (the lesson of Stage 10, decision 191 (e)).
+The baseline of the day Part A ran every line of it is in `review-shots/s11-a.md`.
+
+**The rules of the list:**
+
+- **One heavy command at a time.** Nothing runs in the background while another check runs.
+- **A command that fails is written down as it failed**, with the exact failing line. It is not
+  fixed here and it is not skipped.
+- **No bound is raised and no wait is lengthened** to make a command pass. The after-Cancel memory
+  reading is the one that is run again when it fails once (the owner's rule, Stage 10 decision 192).
+- **The site's code is not changed** by a release. A release is these commands and nothing else.
+
+## 0. Before anything: the machine
+
+    npm install                                     # the pre-commit hook too (core.hooksPath)
+    npx playwright install chromium                 # Playwright is not a repo dependency
+    export PLAYWRIGHT=~/.npm/_npx/<hash>/node_modules/playwright/index.mjs
+
+- `npm install` says nothing about an error; the hook is enabled by it (`.githooks/pre-commit`).
+- Playwright's browser must be installed, or every browser check below fails at once with a
+  "browser not found" error. `PLAYWRIGHT` may point at any copy of Playwright's `index.mjs`.
+
+**The load:** write `uptime` down before every command below. The machine's own speed changes by a
+factor of two between sessions (Stage 10, decision 191 (e)), so a number without the load beside
+it cannot be compared with a number from another day.
+
+## 1. The code: the typecheck, the tests and the answer key
+
+    npm run check
+
+- **What it must say:** the typecheck is silent, the engine and the web tests pass, and the answer
+  key ends with its summary line:
+  `Missed changes: 0   False alarms: 0   (163 pairs scored)`.
+- `npm run check` is the typecheck, the tests and the answer key. The build's own check is step 4.
+- **It is not a release on its own:** the slow pairs (step 2) are not in it.
+
+## 2. The slow pairs
+
+    npm run eval:slow
+
+- **What it must say:** the same summary line, for the slow pairs only:
+  `Missed changes: 0   False alarms: 0   (3 slow pairs scored)` — the three slow pairs are
+  `img-22-over-50mp`, `md-06-too-complex-links` and `md-07-too-complex-nesting`
+  (`answer-key/scored-slow.json`).
+- **They are not in `npm run eval`**, so a release that runs only step 1 has proved much less than
+  it looks.
+
+## 3. The two fetched files
+
+    node scripts/fetch-pdf-font.mjs
+    node scripts/fetch-ocr-model.mjs
+
+- **What they must say:** one line of the file's own size for each file, with its path:
+  `.../answer-key/.cache/pdf-font/NotoSans-Regular.ttf: 431,364 bytes`,
+  `.../answer-key/.cache/pdf-font/OFL.txt: 4,396 bytes`,
+  `.../answer-key/.cache/ocr/eng.traineddata.gz: 10,923,060 bytes`,
+  `.../answer-key/.cache/ocr/COPYING: 691 bytes`.
+- Both scripts check the SHA-256 of what they download against the hash recorded in the script, so
+  a wrong or truncated download is never used. When the file is already in the cache and its bytes
+  are the expected ones, nothing is downloaded and the same four lines are printed.
+- **Neither file is in the repository.** A release needs both: without the model the reading of
+  scanned pages does not work, and without the font the PDF report does not work.
+
+## 4. The build, and the release check
+
+    npm run build
+    node scripts/check-release.mjs
+
+- **`npm run build` must say:** the Vite build's own lines, and then the two lines of
+  `scripts/check-build.mjs`:
+  `The site carries no Node code: no sharp, no Node drawing, no Node reading engine, no Node built-in.`
+  and `The site carries none of jsPDF's optional extras: html2canvas, dompurify, canvg, core-js.`
+- **`node scripts/check-release.mjs` must say:** the four files of the built site, with their sizes:
+  `tesseract/eng.traineddata.gz`, `tesseract/LICENSE.tessdata`, `fonts/NotoSans-Regular.ttf` and
+  `fonts/OFL-NotoSans.txt`. It **fails** (exit 1) with a plain message naming what is missing, and
+  it prints the four paths it looked for.
+- The build itself only **warns** when a fetched file is missing, so this check is the gate: a site
+  without the four files is never deployed.
+
+## 5. The browser checks
+
+Every one of them serves the built site (`vite preview`, which sends the Content-Security-Policy as
+an HTTP header) and drives a real Chromium. **Each one exits 0 and prints no line with `FAIL` in
+it.** They are not part of `npm run check`, so a release runs them by hand.
+
+| # | Command | What it must say |
+| --- | --- | --- |
+| 5.1 | `node tools/browser-checks/safety.mjs` | `SAFETY CHECK PASSED`, and one line per pair ending in `OK` (the 40 hostile pairs and `pdf-28`) |
+| 5.2 | `node tools/browser-checks/privacy.mjs` | no request outside our own origin, the self-test fails as it must, and the cold offline proof ends in the clear message |
+| 5.3 | `node tools/browser-checks/exports.mjs` | `Every export matches the screen, on every screen and in both colours.` and the count line `N checks, all passed.` |
+| 5.4 | `node tools/browser-checks/svg-site.mjs` | no `FAIL` line; the SVG pairs of the answer key all pass |
+| 5.5 | `node tools/browser-checks/ocr-site.mjs` | no `FAIL` line; the scanned pairs are read in the browser and the cards are the answer key's |
+| 5.6 | `node tools/browser-checks/walk.mjs` | `Every change is walked end to end, in every view, on a desktop and a phone.` and `N checks passed.` |
+| 5.7 | `node tools/browser-checks/filters.mjs` | `The filters, the swap rows and Raw Changes are right, on every screen and in both colours.` |
+| 5.8 | `node tools/browser-checks/text-view-search.mjs` | `Text View and the search are right, on every screen and in both colours.` |
+| 5.9 | `node tools/browser-checks/switches.mjs` | `The switches, the hidden lines and the slider's hidden line are right, on every screen and in both colours.` |
+| 5.10 | `node tools/browser-checks/page-views.mjs` | no `FAIL` line; the five page views of a PDF, on a desktop and a phone, in light and in dark |
+| 5.11 | `node tools/browser-checks/word-pictures.mjs` | no `FAIL` line; the Word picture cards and the picture placeholder rows |
+| 5.12 | `node tools/browser-checks/word-layout.mjs` | no `FAIL` line; the Page layout changed card of a Word file |
+| 5.13 | `node tools/browser-checks/picture-drag.mjs` | no `FAIL` line; a drag moves both pictures in Overlay and in Side by Side |
+| 5.14 | `node tools/browser-checks/slider-focus.mjs` | `Slider focus kept on every move, desktop and phone.` |
+| 5.15 | `node tools/browser-checks/csp-header.mjs` | no `FAIL` line; the policy is an HTTP header on every response, `eval` is blocked and WebAssembly compiles |
+| 5.16 | `node tools/browser-checks/markdown-limit.mjs` | `MARKDOWN LIMIT CHECK PASSED`; the 1 MB Markdown file is compared and the worst one ends in our own message |
+| 5.17 | `node tools/browser-checks/svg-drawing.mjs` | `SVG drawing check passed`; the browser's drawing and Node's agree on the areas of every SVG pair |
+| 5.18 | `node tools/browser-checks/decoders.mjs` | no `FAIL` line; the JPEG and WebP decoders agree with Node's, and the cut-off files give the damaged message |
+
+**The exports check hangs on `md-03-bold-added` on some runs** (Stage 10 Part F2, and Stage 11
+Part D). **A run that does not finish is a failure**, and it is written down as one. The check is
+never weakened and no wait is raised (the owner's rule, Stage 11 Part D). **The whole check takes
+about an hour** (measured: 7,046 checks in 53 minutes on 2026-11-21), so it is given a longer
+command limit than the others.
+
+## 6. The stress suite
+
+    node tools/stress/run.mjs --mode node
+    node tools/stress/run.mjs --mode browser
+
+- **What they must say:** the summary of the run with the **seed printed with it**, and **no FAIL
+  line**: every case ends in one of our messages or in a result, inside 120 s and 1 GB.
+- The Node mode runs the 168 fixed cases and the browser mode a sample of them through the built
+  site (measured on 2026-11-21: **5 min 27 s** and **1 min 57 s**; the suite's own README says
+  about 20 minutes for the longer `--minutes 20` run).
+- **The stress suite is not part of `npm run check` and not part of the answer key**: it is the
+  wider net, and a release runs it by hand.
+
+## 7. The after-Cancel memory reading
+
+    node tools/browser-checks/pdf-pages.mjs
+
+- **What it must say:** the memory of the renderer before the read, at the peak, 3 s and 15 s after
+  the Cancel, with the garbage collection forced and without it, judged against the bound
+  `base + max(60, 0.2 x (peak - base))`. The reading is judged on the 15 s one.
+- **If it fails once, it is run again** (the owner's rule, Stage 10 decision 192) and **both runs
+  are written down**. The bound is never raised and the check is never skipped.
+- The check needs no `npm run build`; it builds its own harness page.
+
+## 8. The owner's phone test
+
+**The owner's, Part E** (Stage 11's sheet, `docs/STAGE11_PLAN.md` section 2.3): the owner's two
+Android phones (a Motorola Edge 50 Pro and an older Moto G60), each item **timed twice on each
+phone**, with each phone's browser and version written down. The items are a 12 MP photo pair, a
+switch re-compare on a 300-page Word file, a 1 MB Markdown file and the reading of a scan.
+
+**The phone figures are never promised on the site** before they are measured.
+
+---
+
+**What a release is:** steps 1 to 8, on the day, with the results written down. The baseline of
+the day Part A ran every line of this list is `review-shots/s11-a.md`; the launch runs the whole
+list again on the day (Stage 11 Part I).

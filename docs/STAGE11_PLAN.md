@@ -1,5 +1,21 @@
 # Stage 11 plan: test it, polish it, launch it
 
+**State (2026-11-21: Part A is built: the baseline and the release checklist.** Branch
+`claude/s11-a` from master (`358aa95`). The **release checklist** (`docs/RELEASE_CHECKLIST.md`)
+exists and **every line of it has been run once**, with the load written next to every number;
+the **release check** (`scripts/check-release.mjs`) **fails** when the report's font, the reading
+model or either licence is missing, and says so with the four paths it looked for; the **hang
+rate of the exports check on `md-03-bold-added` is 0 hung in 20 runs** (10 on master, 10 on the
+branch), for Part D's brief. **No `expected.json` changed, no line of the site's code changed,
+and the 163 scored pairs are at 0 / 0.** **Four checks of the baseline failed and are written
+down in `review-shots/s11-a.md` (FOR THE OWNER):** `filters.mjs`, `word-pictures.mjs` and
+`word-layout.mjs` expect the tabs of Stage 8 Part E and the site shows the Text View tab as
+well; `text-view-search.mjs` crashed with a `TimeoutError` at its line 145; and the
+**after-Cancel memory reading** was over the bound in two of six runs (twice, the owner's rule),
+184 to 189 MB against 161 to 162 MB, and 155 to 159 MB with the forced collection. **No bound was
+raised, no check was skipped, and nothing was fixed in this part.** SPEC decision 196 holds it
+all, and the report is `review-shots/s11-a.md`. **Part B is next.**)
+
 **State (2026-11-20: the plan is written, and the owner has answered it. No part is built.** Branch
 `claude/s11-plan` from master (`62a9264`). **PLAN ONLY: no code, no answer-key change.** **The
 owner's answers to the nine questions of section 9 are in section 10, word for word, with their
