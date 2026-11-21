@@ -283,11 +283,13 @@ button.dropzone:disabled { cursor: progress; }
 
 .tagline { margin-top: 40px; color: var(--subtle); font-size: 0.95rem; }
 
-/* The About page: what DiffDoc does not compare yet (Stage 7 Part F). Stage 11 Part B (decision 198):
-   the lines are under four headings, each one a native <details>, closed by default. */
+/* The About and Privacy sections (Stage 11 Part C, decision 199). Stage 11 Part B (decision 198):
+   the Known limits are under four headings, each one a native <details>, closed by default. */
 
 .about { margin-top: 36px; text-align: left; }
 .about h2 { font-size: 0.9rem; font-weight: 500; color: var(--muted); }
+.about h3 { margin-top: 20px; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.about p { margin-top: 6px; max-width: 72ch; font-size: 0.85rem; color: var(--muted); }
 .about__group {
   margin-top: 8px;
   background: var(--surface);
@@ -313,6 +315,38 @@ button.dropzone:disabled { cursor: progress; }
   font-size: 0.85rem;
   color: var(--muted);
 }
+
+.privacy { margin-top: 36px; text-align: left; }
+.privacy h2 { font-size: 0.9rem; font-weight: 500; color: var(--muted); }
+.privacy h3 { margin-top: 20px; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.privacy p { margin-top: 6px; max-width: 72ch; font-size: 0.85rem; color: var(--muted); }
+.privacy__lead { color: var(--text); font-size: 0.95rem; }
+.privacy__check {
+  margin-top: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+}
+.privacy__tools {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.privacy__tools li {
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.privacy__tools p { margin-top: 0; }
+.privacy__tool { margin-bottom: 2px; }
+.privacy__tool strong { color: var(--text); }
+.privacy__tools .privacy__licences { margin-top: 6px; font-size: 0.8rem; color: var(--subtle); }
+.privacy__licences a { color: var(--primary); }
 
 /* Results screen */
 

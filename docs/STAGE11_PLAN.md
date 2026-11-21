@@ -1,5 +1,27 @@
 # Stage 11 plan: test it, polish it, launch it
 
+**State (2026-11-21: Part C is built: the About section and the Privacy section.)** Branch
+`claude/s11-c` from master (`4bf9e5d`). The **Privacy section exists** (`#privacy`): the top bar's
+Privacy link went nowhere before this part, and now it goes to a section that is there. It says
+the promise in plain words, shows **`MESSAGES.howToCheckYourself` word for word** (its first
+showing on screen), lists the **four tools the site loads from its own site** with **nine licence
+links**, and says **one line about the internet**: "DiffDoc needs the internet to load its tools,
+and your files are still never sent anywhere." **There is no promise about working offline**
+(there is no offline cache in V1). **Every licence link opens a real file on the built site** (all
+nine answer 200 with their content), and every link opens in a new tab, so the chosen files are
+not lost. The **About section** (`#about`) says **what DiffDoc does** (an old file, a new file,
+Compare Files, exactly what changed), **the eight formats**, **what it costs** (nothing, no
+account) and then the **Known limits**, **drawn from `MESSAGES.knownLimitGroups`** and not
+copied: 22 lines in the 4 groups of Part B, every line in exactly one place on the page and none
+written twice. **The one developer sentence is gone**: the Scanned pages line now says "Only one
+scanned page is read at a time." where it said "the page workers take turns with it"; **every
+other Known limits line stays as it is**. The **About** section is 501 px on a desktop of 1400 px
+and 582 px on a phone of 390 px (closed), and the **Privacy** section is 745 px and 989 px. The
+screenshots are in `review-shots/s11-c/`. **`npm run eval`: 163 pairs, 0 missed changes, 0 false
+alarms**; the privacy check: **130 checks, all passed**; the security header check: **35 checks,
+0 failed**. **No `expected.json` changed, no result screen changed, and no served file changed.**
+SPEC decision 199 holds it all, and the report is `review-shots/s11-c.md`. **Part E is next.**)
+
 **State (2026-11-21: Part B is built: the Known limits grouped, the one limits line, and the 120
 megapixel message.)** Branch `claude/s11-b` from master (`33f0603`). The **Known limits are four groups** under
 four short headings, each one a native `<details>`/`<summary>`, **closed by default** (**Scanned
@@ -20,8 +42,7 @@ owner pre-approved (2026-11-21) changing the message of the three answer-key pai
 the unsafe message** (`unsafe-08-pixel-bomb`, `unsafe-29-jpg-pixel-bomb`,
 `unsafe-32-webp-pixel-bomb`) **and only the message in them**, and the generator
 (`tools/answer-key/generate.py`) writes the same message. **No other `expected.json` changed, and
-the 163 scored pairs are at 0 / 0.** SPEC decision 198 holds it all, and the report is `review-shots/s11-b.md`.
-**Part C is next.**)
+the 163 scored pairs are at 0 / 0.** SPEC decision 198 holds it all, and the report is `review-shots/s11-b.md`.)
 
 **State (2026-11-21: Part D is built: the checks that failed (the scope changed by the owner), and
 the owner's answers of the same day are in it.** Branch `claude/s11-d` from master (`0bcd084`). The
@@ -381,6 +402,12 @@ message, and the phone shows the section in the chosen form with the height writ
 section 3.3).
 
 ### Part C: the About page and the Privacy page
+
+**Built (2026-11-21): SPEC decision 199; the report is `review-shots/s11-c.md`.** The two
+sections are sections of the home screen, as this part proposed. The Privacy section exists and
+shows the "How to check this yourself" text word for word; the About section says what DiffDoc
+does, the eight formats and what it costs, and holds the Known limits of Part B. The one
+developer sentence is gone.
 
 **Goal:** the site tells a user what DiffDoc is, what it does not do, and what happens to their
 files, in plain words, on pages that exist.

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { MESSAGES, formatSize } from '@diffdoc/engine';
+import { App } from './App.tsx';
 import { Home, readChosen, type Chosen, type ChosenFiles } from './Home.tsx';
 
 type Outcome =
@@ -12,7 +13,11 @@ type Outcome =
   | { kind: 'failed'; error: string; load?: true }
   | { kind: 'refused'; file: 'old' | 'new' | 'both'; message: string };
 const compare = vi.fn(async (..._args: unknown[]): Promise<Outcome> => ({ kind: 'cancelled' }));
-vi.mock('./comparer.ts', () => ({ formatSize, comparer: { compare: (...args: unknown[]) => compare(...args) } }));
+vi.mock('./comparer.ts', () => ({ formatSize, comparer: {
+  compare: (...args: unknown[]) => compare(...args),
+  cancel: () => {},
+  release: () => {},
+} }));
 
 afterEach(() => { cleanup(); compare.mockClear(); });
 
@@ -422,7 +427,93 @@ describe('Home: the About page (Stage 7 Part F)', () => {
 
   it('the top bar\'s About link points at the section with the limits', () => {
     const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
-    expect(container.querySelector('#about h2')?.textContent).toBe('Known limits');
+    expect(container.querySelector('#about h2')?.textContent).toBe(MESSAGES.aboutTitle);
+  });
+});
+
+describe('the About and Privacy sections (Stage 11 Part C, decision 199)', () => {
+  /** The home screen with the two sections, and no files chosen. */
+  function sections() {
+    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
+    const about = container.querySelector('#about');
+    const privacy = container.querySelector('#privacy');
+    expect(about).toBeTruthy();
+    expect(privacy).toBeTruthy();
+    return { container, about: about!, privacy: privacy! };
+  }
+
+  it('the top bar\'s About and Privacy links both go to a section that exists', () => {
+    render(<App />);
+    for (const href of ['#about', '#privacy']) {
+      const link = document.querySelector(`a[href="${href}"]`);
+      expect(link).toBeTruthy();
+      // The link goes to a section that is on the page.
+      expect(document.getElementById(href.slice(1))).toBeTruthy();
+    }
+  });
+
+  it('the Privacy section shows the "How to check this yourself" text word for word', () => {
+    const { privacy } = sections();
+    // Word for word: it is a paragraph of its own, with nothing added to it.
+    const paragraphs = Array.from(privacy.querySelectorAll('p')).map((p) => p.textContent);
+    expect(paragraphs).toContain(MESSAGES.howToCheckYourself);
+  });
+
+  it('no line of the Known limits is written twice on the page', () => {
+    const { container } = sections();
+    const items = Array.from(container.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '');
+    // Every line is there, once.
+    for (const line of MESSAGES.knownLimits) {
+      expect(items.filter((item) => item === line).length).toBe(1);
+    }
+    expect(items.filter((item) => MESSAGES.knownLimits.includes(item)).length).toBe(MESSAGES.knownLimits.length);
+  });
+
+  it('the page promises nothing about working offline', () => {
+    const { container } = sections();
+    const text = container.textContent ?? '';
+    // A sentence that promises the site works offline, or without a connection.
+    const promise = /works?\s+(offline|without\s+(the\s+)?internet)|without\s+(the\s+)?internet|no\s+internet|not\s+need\s+(the\s+)?internet|offline\s+(mode|copy|version)|use\s+(it|diffdoc)\s+offline/i;
+    expect(promise.test(text)).toBe(false);
+    // Every sentence that mentions "offline" says nothing of the sort.
+    for (const sentence of text.split(/(?<=[.!?])\s+/)) {
+      if (!/offline/i.test(sentence)) continue;
+      expect(promise.test(sentence)).toBe(false);
+    }
+    // What it does say: it needs the internet to load its tools, and the files are never sent.
+    expect(text).toContain(MESSAGES.privacyInternet);
+  });
+
+  it('the About section says what DiffDoc does, the eight formats and what it costs', () => {
+    const { about } = sections();
+    const text = about.textContent ?? '';
+    expect(text).toContain(MESSAGES.aboutWhat);
+    expect(text).toContain(MESSAGES.aboutFormats);
+    expect(text).toContain(MESSAGES.aboutCost);
+    // The eight formats, by name.
+    for (const format of ['PDF', 'DOCX', 'TXT', 'MD', 'PNG', 'JPG', 'WEBP', 'SVG']) {
+      expect(MESSAGES.aboutFormats).toContain(format);
+    }
+    // The button the user presses is named.
+    expect(MESSAGES.aboutWhat).toContain('Compare Files');
+  });
+
+  it('every licence link is a file of our own site, and opens in a new tab', () => {
+    const { privacy } = sections();
+    const links = Array.from(privacy.querySelectorAll('a'));
+    const licences = MESSAGES.loadedTools.flatMap((tool) => tool.licences);
+    expect(links.length).toBe(licences.length);
+    expect(Array.from(links).map((link) => link.getAttribute('href'))).toEqual(
+      licences.map((licence) => `${import.meta.env.BASE_URL}${licence.path}`),
+    );
+    for (const link of links) {
+      const href = link.getAttribute('href') ?? '';
+      // Our own site, and never another one.
+      expect(href.startsWith('/')).toBe(true);
+      expect(href).not.toMatch(/^[a-z]+:/i);
+      // The licence opens beside the page, so the chosen files are not lost.
+      expect(link.getAttribute('target')).toBe('_blank');
+    }
   });
 });
 

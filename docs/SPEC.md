@@ -1523,3 +1523,80 @@ decisions here are written as the parts are built: Part A's is 196.
     **239 px** on a phone of 390 px (it was **1,417 px** and **2,151 px** before this decision);
     with **Scanned pages** open it is **753 px** on the desktop and **1,242 px** on the phone. The
     screenshots are in `review-shots/s11-b/`, and the report is `review-shots/s11-b.md`.
+
+- **199. The About and Privacy sections (Stage 11 Part C, 2026-11-21).**
+  - (a) **The two sections are sections of the home screen** (the plan's Part C: **no router and no
+    new page**, they are sections like the current `#about`). The top bar's **About** link goes to
+    `#about` and its **Privacy** link to `#privacy`, and **both sections exist**: before this
+    decision the Privacy link went nowhere (`apps/web/src/App.tsx:102`).
+  - (b) **The About section** says, in the site's own words: **what DiffDoc does** (an old file, a
+    new file, **Compare Files**, and exactly what changed), **the eight formats** (PDF, Word
+    (DOCX), plain text (TXT), Markdown (MD), PNG, JPG, WEBP and SVG), **what it costs** (nothing,
+    no account), and then the **Known limits** of decision 198. The Known limits are **drawn from
+    `MESSAGES.knownLimitGroups`**, not copied: the four headings and the **22 lines** are the ones
+    of decision 198, every line is in exactly one place on the page, and **no line is written
+    twice**. The heading of the section is now **"About DiffDoc"** (it was "Known limits"), and the
+    Known limits are under it.
+  - (c) **The Privacy section**, in this order: **the promise in plain words** ("Your files are
+    not uploaded. The comparison happens in your own browser, on your own device. There is no
+    account, and nothing about what you compare is tracked."), **`MESSAGES.howToCheckYourself`
+    word for word** (its first showing on screen; the text of decision 186 (e) is unchanged), **the
+    tools DiffDoc loads from its own site and what each is for**, each with **the licence served
+    beside it**, and **one line about the internet**.
+  - (d) **The tools and their licences.** Four tools and **nine licence links**, and every link is
+    a real file on the built site (all nine answer **200** with their content):
+
+    | The tool | What it is for | The licences served beside it |
+    | --- | --- | --- |
+    | The PDF reader | To read a PDF's pages and words. | `/pdfjs/wasm/LICENSE_PDFJS_JBIG2` (the reader's own Apache 2.0 notice), `/pdfjs/wasm/LICENSE_OPENJPEG`, `/pdfjs/wasm/LICENSE_JBIG2` |
+    | The standard fonts for the PDF reader | So a PDF that has no fonts of its own looks the same everywhere. | `/pdfjs/standard_fonts/LICENSE_FOXIT`, `/pdfjs/standard_fonts/LICENSE_LIBERATION` |
+    | The reading engine and its English model | To read the words on a scanned page. | `/tesseract/LICENSE.tesseract.js.md`, `/tesseract/LICENSE.tesseract.js-core`, `/tesseract/LICENSE.tessdata` |
+    | The font for the PDF report | So the PDF report reads the same everywhere. | `/fonts/OFL-NotoSans.txt` |
+
+    The files are the ones the build already served (decisions 131, 159 and 183): the PDF reader's
+    files under `/pdfjs/`, the reading engine's files under `/tesseract/` and the report's font
+    under `/fonts/`. **Nothing was added to the build and no served file changed.** Every link
+    opens in a new tab, so the two chosen files are not lost.
+  - (e) **No promise about working offline** (the owner's decision of 2026-11-17: there is no
+    offline cache in V1). The section says: **"DiffDoc needs the internet to load its tools, and
+    your files are still never sent anywhere."** The test says that no sentence of the page
+    promises that DiffDoc works offline, or works without a connection.
+  - (f) **The one developer sentence is gone.** The **Scanned pages** line of decision 163 said
+    "the page workers take turns with it", which is a thing a user cannot act on. It says the same
+    thing in plain words now. Before:
+    > The reading runs one page at a time, so it is slower than a reading on a server would be.
+    > Only one reading engine runs at a time, so the page workers take turns with it.
+
+    After:
+    > The reading runs one page at a time, so it is slower than a reading on a server would be.
+    > Only one scanned page is read at a time.
+
+    **Every other Known limits line stays as it is** (22 lines in 4 groups, decision 198).
+  - (g) **The answer key is untouched**: no `expected.json` changed, the plain-text golden file is
+    untouched, the ten accepted golden JSON files are unchanged, and the **163 scored pairs are at
+    0 missed changes and 0 false alarms** (`npm run eval`). **No result screen changed** (decision
+    164: the Known limits are information, never a change, never counted and never on a result
+    screen).
+  - (h) **The tests.** `apps/web/src/Home.test.tsx`: the top bar's About and Privacy links both go
+    to a section that exists; the "How to check this yourself" text is shown word for word (a
+    paragraph of its own); every line of `MESSAGES.knownLimits` is on the page exactly once; no
+    sentence of the page promises that DiffDoc works offline; the About section says what DiffDoc
+    does, the eight formats and what it costs; every licence link is a file of our own site and
+    opens in a new tab. `packages/engine/src/model/messages.test.ts`: no Known limits line is in
+    developer words.
+  - (i) **The checks.** `npm run eval`: **163 pairs, 0 missed changes, 0 false alarms**. The
+    privacy check (`tools/browser-checks/privacy.mjs`): **130 checks, all passed** (every format
+    compared and exported, every request from our own origin, the self-test, and the cold offline
+    proof with 45 of 45 steps ending in the clear message). The security header check
+    (`tools/browser-checks/csp-header.mjs`): **35 checks, 0 failed**.
+  - (j) **The sections on the page.** The **About** section is **501 px** on a desktop of 1400 px
+    and **582 px** on a phone of 390 px, closed (539 px and 1,029 px with **Scanned pages** open);
+    the **Privacy** section is **745 px** and **989 px**. The screenshots are in
+    `review-shots/s11-c/`, and the report is `review-shots/s11-c.md`.
+  - (k) **What this part did**: `packages/engine/src/model/messages.ts` (the one changed Known
+    limits line, and the words of the two sections, with `LoadedTool`), 
+    `packages/engine/src/model/messages.test.ts`, `apps/web/src/Home.tsx` (the two sections),
+    `apps/web/src/Home.test.tsx`, `apps/web/src/styles.css`, the SPEC (this decision), the
+    ROADMAP, the plan, CLAUDE.md and the report. **No file of the answer key, of the golden files,
+    of the policy (`apps/web/csp.ts`, `apps/web/public/_headers`), of the build
+    (`apps/web/vite.config.ts`) and no result screen changed.**

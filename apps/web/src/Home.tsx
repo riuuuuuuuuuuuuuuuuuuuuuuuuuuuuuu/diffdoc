@@ -411,11 +411,18 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
 
       <p className="tagline">Fast. Private. Works with documents, images and SVG.</p>
 
-      {/* The About page (Stage 7 Part F): the known limits, in plain words. Stage 11 Part B
-          (decision 198): the lines are under four headings, each one a native <details>, closed
-          by default, so the phone shows four short lines and every limit is one click away. */}
+      {/* The About section (Stage 11 Part C, decision 199): what DiffDoc does, what it costs,
+          and the Known limits in plain words. Stage 11 Part B (decision 198): the lines are
+          under four headings, each one a native <details>, closed by default, so the phone shows
+          four short lines and every limit is one click away. */}
       <section className="about" id="about" aria-labelledby="about-title">
-        <h2 id="about-title">Known limits</h2>
+        <h2 id="about-title">{MESSAGES.aboutTitle}</h2>
+        <h3>{MESSAGES.aboutWhatHeading}</h3>
+        <p>{MESSAGES.aboutWhat}</p>
+        <p>{MESSAGES.aboutFormats}</p>
+        <h3>{MESSAGES.aboutCostHeading}</h3>
+        <p>{MESSAGES.aboutCost}</p>
+        <h3>{MESSAGES.knownLimitsHeading}</h3>
         {MESSAGES.knownLimitGroups.map((group) => (
           <details key={group.heading} className="about__group">
             <summary className="about__heading">{group.heading}</summary>
@@ -424,6 +431,36 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
             </ul>
           </details>
         ))}
+      </section>
+
+      {/* The Privacy section (Stage 11 Part C, decision 199): the promise in plain words, the
+          "How to check this yourself" text word for word, the tools the site loads from its own
+          site with the licences served beside them, and the one line about the internet. There
+          is no promise here about working offline: there is no offline cache in V1. */}
+      <section className="privacy" id="privacy" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">{MESSAGES.privacyTitle}</h2>
+        <p className="privacy__lead">{MESSAGES.privacyPromise}</p>
+        <p className="privacy__check">{MESSAGES.howToCheckYourself}</p>
+        <h3>{MESSAGES.privacyToolsHeading}</h3>
+        <p>{MESSAGES.privacyToolsLead}</p>
+        <ul className="privacy__tools">
+          {MESSAGES.loadedTools.map((tool) => (
+            <li key={tool.name}>
+              <p className="privacy__tool"><strong>{tool.name}</strong></p>
+              <p>{tool.why}</p>
+              <p className="privacy__licences">
+                {MESSAGES.privacyLicences}{' '}
+                {tool.licences.map((licence, i) => (
+                  <span key={licence.path}>
+                    {i > 0 && ', '}
+                    <a href={`${import.meta.env.BASE_URL}${licence.path}`} target="_blank" rel="noreferrer">{licence.label}</a>
+                  </span>
+                ))}
+              </p>
+            </li>
+          ))}
+        </ul>
+        <p className="privacy__internet">{MESSAGES.privacyInternet}</p>
       </section>
     </main>
   );

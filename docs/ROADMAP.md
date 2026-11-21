@@ -507,7 +507,7 @@ A switch on a 300-page Word file re-compares in about the time of the first comp
 
 **Polish, wording on the site (found 2026-11-14).**
 - **File sizes:** the site shows file sizes with 1 KB = 1,000 bytes, while Windows Explorer and macOS's Finder use 1,024, so the same file shows 710 KB on the site and 694 KB in Windows Explorer.
-- **The last About line** says "the page workers take turns", which is developer language. Stage 11 rewrites the About page.
+- **The last About line** said "the page workers take turns", which is developer language. **Done (2026-11-21, SPEC decision 199 (f)):** it now says "Only one scanned page is read at a time." The About section was rewritten in the same part.
 
 **Slow web test (flaky-test risk, found 2026-11-05).** The web test "picture views ..." (the older picture-view test in `apps/web`) ran 23 to 29 s against its 60 s limit and timed out once under load (84 s on a slow machine). It is a flaky-test risk like the 5 s timing test before it (`compare/pages.property.test.ts`). The limit is not changed yet.
 
@@ -542,12 +542,18 @@ line, C the About and Privacy pages, D the exports check that hangs, E the brows
 phones, F the keyboard, the screen reader and the colours, G the polish, H the preview link, the
 deploy and the CI, I the launch) and nine questions for the owner.
 
-**Parts A, B and D are built** (SPEC decisions 196, 198 and 197). **Part B (2026-11-21):** the Known
+**Parts A, B, C and D are built** (SPEC decisions 196, 198, 199 and 197). **Part B (2026-11-21):** the Known
 limits are **four openable groups** (**Scanned pages**, **Pictures**, **Files and sizes**,
 **Word**), each one a native `<details>`, closed by default, and the limits are said in **one
 line** that holds every limit. A **picture over the 120 megapixel ceiling** is refused with the
 owner's message ("This picture is X megapixels. DiffDoc opens pictures up to 120 megapixels."), and
-not with the unsafe message (decision 198 (c)).
+not with the unsafe message (decision 198 (c)). **Part C (2026-11-21):** the **Privacy section
+exists** (the top bar's Privacy link went nowhere before), it shows the "How to check this
+yourself" text word for word, lists the four tools the site loads from its own site with the nine
+licences served beside them, and says that DiffDoc needs the internet to load its tools and never
+sends your files; the **About section** says what DiffDoc does, the eight formats and what it
+costs, and holds the Known limits of Part B. The one developer sentence ("the page workers take
+turns") is gone (decision 199).
 
 **What Stage 10 hands to Stage 11** (SPEC decision 195 (h)):
 - **The phone stopwatch test** (the plan's section 8.2, `docs/STAGE10_PLAN.md`): on the owner's

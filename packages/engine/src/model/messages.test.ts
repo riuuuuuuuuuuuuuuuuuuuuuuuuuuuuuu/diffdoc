@@ -136,6 +136,17 @@ test('a page drawn smaller than its full size says so (Stage 10 Part F2, decisio
   assert.equal(MESSAGES.pageDrawnSmaller, 'This page was drawn smaller, so very small changes may not show.');
 });
 
+test('no Known limits line is in developer words (Stage 11 Part C, decision 199)', () => {
+  // The Scanned pages line said "the page workers take turns with it", which a user cannot act
+  // on and does not know. It says the same thing in plain words now.
+  assert.ok(!MESSAGES.knownLimits.some((line) => /page workers|reading engine runs at a time/.test(line)));
+  assert.ok(MESSAGES.knownLimits.some((line) => line.includes('Only one scanned page is read at a time.')));
+  // The line is still one line, and still in the Scanned pages group.
+  const scanned = MESSAGES.knownLimitGroups.find((group) => group.heading === 'Scanned pages');
+  assert.ok(scanned);
+  assert.equal(scanned!.lines.filter((line) => line.includes('Only one scanned page is read at a time.')).length, 1);
+});
+
 test('the Ignore row and the hidden line keep their wording (Stage 8 Part D, decision 171)', () => {
   // The name of every switch, and the words of the line under the row.
   assert.deepEqual(MESSAGES.switchName, {

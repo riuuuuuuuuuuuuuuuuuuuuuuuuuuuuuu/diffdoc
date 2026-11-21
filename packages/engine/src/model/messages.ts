@@ -37,6 +37,16 @@ export interface KnownLimitGroup {
 }
 
 /**
+ * One tool the site loads from its own origin (Stage 11 Part C, SPEC decision 199): what it is
+ * called, what it is for, and the licences served beside it.
+ */
+export interface LoadedTool {
+  readonly name: string;
+  readonly why: string;
+  readonly licences: readonly { readonly label: string; readonly path: string }[];
+}
+
+/**
  * The known limits in four groups (Stage 11 Part B, SPEC decision 198).
  *
  * The lines are the ones of decision 195 (d), none lost and none written twice, in the groups of
@@ -64,7 +74,10 @@ function knownLimitGroups(): readonly KnownLimitGroup[] {
         'A word that one side read and the other did not is a change, marked "Unsure": the reader may simply have missed it.',
         `A file with more than ${LIMITS.scannedPages} scanned pages is refused, not compared.`,
         'The reading engine and the English model (about 15 MB) are downloaded from our own site the first time a scanned page is read, and the browser keeps them for next time.',
-        'The reading runs one page at a time, so it is slower than a reading on a server would be. Only one reading engine runs at a time, so the page workers take turns with it.',
+        // Stage 11 Part C (SPEC decision 199): the second sentence said "the page workers take
+        // turns with it", which is a thing a user cannot act on and does not know. It says the
+        // same thing in plain words: only one scanned page is read at a time.
+        'The reading runs one page at a time, so it is slower than a reading on a server would be. Only one scanned page is read at a time.',
         // Stage 10 Part F2 (SPEC decision 195), (g).
         'Reading a scanned page on a phone is slow, and a scan of many pages can take a long time.',
       ],
@@ -434,6 +447,66 @@ export const MESSAGES = {
    * file couldn't be opened safely, so DiffDoc stopped.") was false: the file is fine.
    */
   partNotLoaded: "DiffDoc couldn't load a part it needs. Check your internet connection and try again. Your files were not sent anywhere." as const,
+  /**
+   * The words of the About and Privacy sections (Stage 11 Part C, SPEC decision 199).
+   *
+   * They are the site's own words, in the shared language, so the page and the SPEC cannot
+   * disagree. The Privacy section says only what the privacy proof of decision 186 proves.
+   */
+  aboutTitle: 'About DiffDoc' as const,
+  aboutWhatHeading: 'What DiffDoc does' as const,
+  aboutWhat: 'DiffDoc compares two versions of a file. You choose an old file and a new file, press Compare Files, and DiffDoc shows you exactly what changed: the words that were added, removed or changed, the pictures that are different, and where each change is.' as const,
+  aboutFormats: 'It compares PDF, Word (DOCX), plain text (TXT), Markdown (MD), PNG, JPG, WEBP and SVG files.' as const,
+  aboutCostHeading: 'What it costs' as const,
+  aboutCost: 'Nothing. DiffDoc is free, there is no account, and there is nothing to sign up for.' as const,
+  knownLimitsHeading: 'Known limits' as const,
+  privacyTitle: 'Privacy' as const,
+  privacyPromise: 'Your files are not uploaded. The comparison happens in your own browser, on your own device. There is no account, and nothing about what you compare is tracked.' as const,
+  privacyToolsHeading: 'What DiffDoc loads from its own site' as const,
+  privacyToolsLead: 'DiffDoc loads the tools it needs from its own site, and from nowhere else. None of them carries any of your files.' as const,
+  privacyLicences: 'Licences:' as const,
+  privacyInternet: 'DiffDoc needs the internet to load its tools, and your files are still never sent anywhere.' as const,
+  /**
+   * The tools the site loads from its own origin, and the licence served beside each of them
+   * (Stage 11 Part C, SPEC decision 199; decisions 131, 159 and 183). The paths are the ones the
+   * build serves: the PDF reader's files under /pdfjs/, the reading engine's files under
+   * /tesseract/ and the report's font under /fonts/.
+   */
+  get loadedTools(): readonly LoadedTool[] {
+    return [
+      {
+        name: 'The PDF reader',
+        why: 'To read a PDF\'s pages and words.',
+        licences: [
+          { label: 'The reader\'s licence (Apache 2.0)', path: 'pdfjs/wasm/LICENSE_PDFJS_JBIG2' },
+          { label: 'The JPEG 2000 reader\'s licence', path: 'pdfjs/wasm/LICENSE_OPENJPEG' },
+          { label: 'The JBIG2 reader\'s licence', path: 'pdfjs/wasm/LICENSE_JBIG2' },
+        ],
+      },
+      {
+        name: 'The standard fonts for the PDF reader',
+        why: 'So a PDF that has no fonts of its own looks the same everywhere.',
+        licences: [
+          { label: 'The Foxit fonts\' licence', path: 'pdfjs/standard_fonts/LICENSE_FOXIT' },
+          { label: 'The Liberation fonts\' licence', path: 'pdfjs/standard_fonts/LICENSE_LIBERATION' },
+        ],
+      },
+      {
+        name: 'The reading engine and its English model',
+        why: 'To read the words on a scanned page.',
+        licences: [
+          { label: 'The reading engine\'s licence', path: 'tesseract/LICENSE.tesseract.js.md' },
+          { label: 'The reading engine\'s core licence', path: 'tesseract/LICENSE.tesseract.js-core' },
+          { label: 'The English model\'s licence', path: 'tesseract/LICENSE.tessdata' },
+        ],
+      },
+      {
+        name: 'The font for the PDF report',
+        why: 'So the PDF report reads the same everywhere.',
+        licences: [{ label: 'The SIL Open Font License', path: 'fonts/OFL-NotoSans.txt' }],
+      },
+    ];
+  },
   /**
    * The known limits in four groups (Stage 11 Part B, SPEC decision 198): the headings the user
    * opens, and the lines under them. `knownLimits` is derived from this list, so the two can
