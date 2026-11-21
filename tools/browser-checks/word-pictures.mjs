@@ -179,7 +179,9 @@ try {
     check(cards.length === 3, `three cards (${cards.length})`);
     check(!(await page.getByText(/Pictures inside Word files/).count()), 'no picture notice');
     const tabs = await page.getByRole('tab').allTextContents();
-    check(tabs.map((t) => t.trim()).join(',') === 'Side by Side,Redline', `tabs: ${tabs.map((t) => t.trim()).join(', ')} (VIEW-14)`);
+    // The tab row of a Word result (SPEC decision 176 (a)): "TXT, MD and Word: Side by Side,
+    // Redline, Text View, Raw Changes". The picture views are for pictures only (VIEW-14).
+    check(tabs.map((t) => t.trim()).join(',') === 'Side by Side,Redline,Text View,Raw Changes', `tabs: ${tabs.map((t) => t.trim()).join(', ')} (VIEW-14)`);
     const rows = await page.locator('.para--picture').allTextContents();
     console.log(`picture rows (Side by Side): ${rows.join(' | ')}`);
     check(rows.length === 4, `four picture rows in Side by Side: old and new of the change, the added, the removed (${rows.length})`);

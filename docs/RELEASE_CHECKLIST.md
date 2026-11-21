@@ -109,11 +109,18 @@ it.** They are not part of `npm run check`, so a release runs them by hand.
 | 5.17 | `node tools/browser-checks/svg-drawing.mjs` | `SVG drawing check passed`; the browser's drawing and Node's agree on the areas of every SVG pair |
 | 5.18 | `node tools/browser-checks/decoders.mjs` | no `FAIL` line; the JPEG and WebP decoders agree with Node's, and the cut-off files give the damaged message |
 
-**The exports check hangs on `md-03-bold-added` on some runs** (Stage 10 Part F2, and Stage 11
-Part D). **A run that does not finish is a failure**, and it is written down as one. The check is
-never weakened and no wait is raised (the owner's rule, Stage 11 Part D). **The whole check takes
-about an hour** (measured: 7,046 checks in 53 minutes on 2026-11-21), so it is given a longer
-command limit than the others.
+**One open item (2026-11-21, `review-shots/s11-d.md` section 3).** The **search check (5.8)** ends
+in a `TimeoutError` at its line 145 today, and the site is right: the check clicks a card inside a
+group it had itself closed a moment earlier (the group opens by itself when the current change is
+one of its places, SPEC decision 174 (b)). **The check was not changed** and the owner decides. It
+is written down here so that a release does not read this list as a list of commands that all pass.
+
+**The exports check hangs on `md-03-bold-added` on some runs** (Stage 10 Part F2). **The hang did
+not come back in the 20 runs of 2026-11-21** (0 hung in 20 runs, `review-shots/s11-a.md` section 4:
+10 on master and 10 on the branch), so the run of the day is **not expected** to hang; **a run that
+does not finish is still a failure**, and it is written down as one. The check is never weakened
+and no wait is raised (the owner's rule). **The whole check takes about an hour** (measured:
+7,046 checks in 53 minutes on 2026-11-21), so it is given a longer command limit than the others.
 
 ## 6. The stress suite
 
@@ -125,6 +132,9 @@ command limit than the others.
 - The Node mode runs the 168 fixed cases and the browser mode a sample of them through the built
   site (measured on 2026-11-21: **5 min 27 s** and **1 min 57 s**; the suite's own README says
   about 20 minutes for the longer `--minutes 20` run).
+- **The browser mode needs `PLAYWRIGHT`** (step 0). Without it the run fails at once with
+  `Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'playwright' imported from tools/stress/run.mjs`
+  (measured on 2026-11-21). The Node mode does not.
 - **The stress suite is not part of `npm run check` and not part of the answer key**: it is the
   wider net, and a release runs it by hand.
 
@@ -132,9 +142,11 @@ command limit than the others.
 
     node tools/browser-checks/pdf-pages.mjs
 
-- **What it must say:** the memory of the renderer before the read, at the peak, 3 s and 15 s after
-  the Cancel, with the garbage collection forced and without it, judged against the bound
-  `base + max(60, 0.2 x (peak - base))`. The reading is judged on the 15 s one.
+- **What it must say:** the memory of the renderer before the read, at the peak, 3 s, 15 s and 30 s
+  after the Cancel, with the garbage collection forced and without it, judged against the bound
+  `base + max(60, 0.2 x (peak - base))`. **The reading is judged on the 30 s one** (the owner's
+  decision of 2026-11-21): the renderer gives the memory back by itself at about 30 s (SPEC
+  decision 192), and the 3 s and 15 s readings are printed as well.
 - **If it fails once, it is run again** (the owner's rule, Stage 10 decision 192) and **both runs
   are written down**. The bound is never raised and the check is never skipped.
 - The check needs no `npm run build`; it builds its own harness page.

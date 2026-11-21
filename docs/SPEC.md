@@ -1367,9 +1367,12 @@ decisions here are written as the parts are built: Part A's is 196.
     `TimeoutError` at its line 145, clicking a change in the list that it found but that was
     **not visible**. `pdf-pages.mjs`, **twice**
     (the owner's rule: run again when it fails once): the renderer's memory at 15 s after a Cancel
-    was **184 to 189 MB** against the bound of **161 to 162 MB**, and **two of the six runs** were
-    over it; **with the forced collection it was 155 to 159 MB**, inside the bound in every run.
-    **No bound was raised, no check was skipped and no code was changed.**
+    was **184 to 189 MB** against the bound of **161 to 162 MB**, and **three of the six readings**
+    were over it (in the two runs of the check); **with the forced collection it was 155 to 171
+    MB**, and the same three readings were over it (166, 164 and 171 MB). **No bound was raised,
+    no check was skipped and no code was changed.** (Corrected 2026-11-21: this line said before
+    that the forced numbers were "155 to 159 MB, inside the bound in every run", which the
+    readings in `review-shots/s11-a.md` section 5.5 do not say.)
   - (e) **The exports check's hang rate on `md-03-bold-added`**, measured for Part D's brief: **0
     hung in 20 runs** (10 on master, 10 on this branch; the same code both times), each run
     **746 to 760 s** and **452 checks, all passed**. The measurement's own outer limit was 1,200 s
@@ -1383,3 +1386,70 @@ decisions here are written as the parts are built: Part A's is 196.
     line of the site's code changed** (`apps/web/src`, `packages/engine/src`, `apps/web/csp.ts`,
     `apps/web/public/_headers`, `apps/web/vite.config.ts` and `apps/web/src/export/golden` are
     as they were on master). The report is `review-shots/s11-a.md`.
+- **197. The repaired checks, and the reading at 30 s (Stage 11 Part D, 2026-11-21).**
+  - (a) **The scope of the part, changed by the owner (2026-11-21).** The exports check **did not
+    come back**: **0 hung in 20 runs** (decision 196 (e)), so Part D is **not** the exports check
+    that hangs any more. It is **the four checks of the baseline that failed** (decision 196 (d)),
+    with the owner's rule for each: a stale expectation is brought up to date with the SPEC, a
+    fault in the site is fixed in the site, and a fault in a check is **written down and left for
+    the owner**.
+  - (b) **The three stale tab expectations, brought up to date with decision 176 (a).** The tab
+    row of a document result is decided by decision 176 (a): "TXT, MD and Word: **Side by Side,
+    Redline, Text View, Raw Changes**. PDF: **Side by Side, Redline, Text View, Raw Changes,
+    Pages, Overlay, Slider, Fade, Flicker**, five to a row (three on a phone)". The three checks
+    expected the tabs     of Stage 8 Part E, before the Text View (decision 175 (a) and decision 176):
+    `tools/browser-checks/filters.mjs:209` (the PDF of `pdf-33`),
+    `tools/browser-checks/word-pictures.mjs:184` and
+    `tools/browser-checks/word-layout.mjs:84` (the Word result). **Only the expected tab list was
+    changed**; **no assertion was removed, no wait was lengthened and no check was skipped**, and
+    the number of checks each runs is the same. The three checks, run whole: **`filters.mjs` 194
+    ok and 0 failed, `word-layout.mjs` 16 ok and 0 failed, `word-pictures.mjs` 31 ok and 0
+    failed**. The decision is quoted in a comment next to each expectation.
+  - (c) **VIEW-14 itself is not changed, and its wording is still the old one.** The row reads:
+    "VIEW-14 | The picture views are offered only where a picture of the content exists: images,
+    SVG and PDF pages. Word, text and Markdown get the document views only", and decision 121 says
+    "A picture result offers the Side by Side tab only. Documents keep Side by Side and Redline",
+    and decision 148 (a) says "Word, TXT and Markdown keep Side by Side and Redline only
+    (VIEW-14)". **Those sentences name the tabs of Stage 6 and were not reworded here**: the
+    meaning of VIEW-14 (the picture views are for pictures only) is unchanged and the tab row of a
+    document result is decided by decisions 175 (a) and 176 (a), which are later. **Whether the
+    older sentences are reworded is the owner's decision.**
+  - (d) **The search check (`tools/browser-checks/text-view-search.mjs`): the site is right and
+    the check was not changed.** The check crashed with a `TimeoutError` at its line 145, clicking
+    the second change of `text-08` in the change list. **The element is not visible because it is
+    inside the group's own list, and the check had closed that group a moment earlier**: the
+    group's row opens by itself when the current change is one of its places (decision 174 (b):
+    "Previous, Next, N and P walk every place in the group, and the row opens when they reach
+    one"), so the row was already open when the check clicked it, and a click on an open row
+    closes it (decision 174 (b)). The card the check then wanted to click is inside the closed
+    row (`<ol hidden>`), so it has no box and cannot be clicked. **A user can see and click that
+    change**: the row shows it as one of the group's twelve places, and clicking the row opens the
+    group and jumps to the first place. **The check was not changed and the site was not
+    changed**; the finding, the screenshot and the readings are in `review-shots/s11-d.md`
+    section 3.
+  - (e) **The after-Cancel reading is judged at 30 s** (the owner's decision of 2026-11-21), and
+    **the bound is not changed**: `base + max(60, 0.2 x (peak - base))`. The check
+    (`tools/browser-checks/pdf-pages.mjs`) now **also takes a reading at 30 s after the Cancel**,
+    with the forced collection; **the 3 s and the 15 s readings are still printed**, so the way
+    the memory comes back is written down. **The reason**: the renderer gives the memory back by
+    itself at about 30 s (decision 192: "the renderer's memory comes back by itself (181 MB at
+    15 s, 121 MB at 30 s)"). Three runs, nine readings: the **30 s readings are 120 to 122 MB**
+    against bounds of **161 to 162 MB** (all nine inside the bound), while the **15 s readings
+    were 185 to 191 MB** without the forced collection and **120 to 171 MB** with it, and **three
+    of the nine were over the bound** (165, 171 and 163 MB). All three runs of the whole check
+    ended with **75 ok and 0 failed**.
+  - (f) **The false sentence of decision 196 (d) is corrected.** It said that with the forced
+    collection the reading was "155 to 159 MB, inside the bound in every run". **The lines of the
+    baseline say 157, 166, 155, 159, 164 and 171 MB**, so **three of the six readings were over
+    the bound** (166, 164 and 171 MB). The sentence is corrected in decision 196 (d), in
+    `review-shots/s11-a.md` section 5.5, in the plan's state line and in CLAUDE.md.
+  - (g) **The release checklist** (`docs/RELEASE_CHECKLIST.md`): the after-Cancel reading is
+    **judged at 30 s** and **is run again if it fails once**; **the exports check takes about an
+    hour** (7,046 checks in 53 minutes on 2026-11-21) and is given a longer command limit; **the
+    stress suite's browser mode needs `PLAYWRIGHT`** (step 0) and fails at once without it; and
+    the **one open item** (the search check of (d)) is named, so the list is not read as a list of
+    commands that all pass.
+  - (h) **What this part did not touch**: **no `expected.json` changed**, the plain-text golden
+    file and the ten accepted golden JSON files are unchanged, the **163 scored pairs are at 0 /
+    0**, and **no line of the site's code changed** (`apps/web/src` and `packages/engine/src` are
+    as they were on master). The report is `review-shots/s11-d.md`.

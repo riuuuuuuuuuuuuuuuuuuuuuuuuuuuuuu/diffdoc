@@ -204,7 +204,9 @@ try {
       const run = await open(browser, join(pairs, 'pdf-33-repeated-swap'), ['old.pdf', 'new.pdf'], mode);
       const { page } = run;
       const tabs = (await page.locator('[role="tab"]').allInnerTexts()).map((t) => t.trim());
-      check(same(tabs, ['Side by Side', 'Redline', 'Raw Changes', 'Pages', 'Overlay', 'Slider', 'Fade', 'Flicker']), `${name}, pdf-33: the tabs are ${JSON.stringify(tabs)}`);
+      // The tab row of a PDF (SPEC decision 176 (a)): "PDF: Side by Side, Redline, Text View, Raw
+      // Changes, Pages, Overlay, Slider, Fade, Flicker, five to a row (three on a phone)".
+      check(same(tabs, ['Side by Side', 'Redline', 'Text View', 'Raw Changes', 'Pages', 'Overlay', 'Slider', 'Fade', 'Flicker']), `${name}, pdf-33: the tabs are ${JSON.stringify(tabs)}`);
       const closed = await headText(page);
       check(same(closed, { label: 'Text changed · 3 places', swap: '“Q4” → “Q1”', where: 'Page 1', expanded: 'false' }), `${name}, pdf-33: the closed row is ${JSON.stringify(closed)}`);
       await head(page).click();

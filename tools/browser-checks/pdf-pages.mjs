@@ -10,8 +10,9 @@
 // 3. no console error, no policy violation, no request outside our origin; every worker script carries the
 //    header; inside the comparison worker and a page worker, WebAssembly compiles (the reading engine is
 //    WebAssembly, and the policy allows it: SPEC decision 159) while eval stays blocked;
-// 4. Cancel during a long read: the read stops, and the renderer's memory comes back (measured 3 s and 15 s
-//    after the cancel; the bound is judged on the 15 s reading); a file changed on disk
+// 4. Cancel during a long read: the read stops, and the renderer's memory comes back (measured 3 s,
+//    15 s and 30 s after the cancel; the bound is judged on the 30 s reading, because the renderer
+//    gives the memory back by itself at about 30 s: SPEC decision 192); a file changed on disk
 //    after it was chosen ends the run with MESSAGES.fileUnreadable;
 // 5. if the big scratch PDFs exist (/home/kawai/scratch-realworld/), 3 timed runs each of the 300-page text
 //    pair, and the refusal of the A300 and C300 scan pairs of Part C0: they are over the limit of 50 scanned
@@ -275,22 +276,27 @@ try {
       await s.page.waitForTimeout(12000);
       const { base, peak } = mem.stop();
       const at15 = await read(s);
+      // The renderer gives the memory back by itself at about 30 s after the Cancel (SPEC decision
+      // 192), so the bound is judged on the reading 30 s after the Cancel. The 3 s and the 15 s
+      // readings are printed as well, so the way the memory comes back is written down.
+      await s.page.waitForTimeout(15000);
+      const at30 = await read(s);
       const progressLater = await s.page.evaluate(() => window.longProgress);
       const live = s.workers.filter((w) => /pages\.worker|compare\.worker/.test(w.url())).length;
       const heap = await jsHeap(s);
-      // The bound is judged on the reading 15 s after the cancel: the memory comes back with time.
+      // The bound is judged on the reading 30 s after the cancel: the memory comes back with time.
       const bound = base + Math.max(60, 0.2 * (peak - base));
       // The number the bound is judged on: the forced one when the collection is forced, the plain
       // one when it is not (--no-gc). Both are written down.
-      const judged = GC ? at15.forced : at15.raw;
-      const run = { base, during, peak, at3, at15, bound, judged, cancelMs, outcome, progressAtCancel, progressLater, live, heap };
+      const judged = GC ? at30.forced : at30.raw;
+      const run = { base, during, peak, at3, at15, at30, bound, judged, cancelMs, outcome, progressAtCancel, progressLater, live, heap };
       runs.push(run);
       report.cancel = report.cancel ?? { pair: name, runs: [] };
       report.cancel.runs.push(run);
-      console.log(`     cancel run ${k + 1}: base ${base} MB, peak ${peak} MB, 3 s after ${at3.raw} MB (${at3.forced} MB after the forced collection), 15 s after ${at15.raw} MB (${at15.forced} MB after the forced collection), bound ${Math.round(bound)} MB, page JS heap ${heap ? `${heap.used} MB used of ${heap.total} MB` : 'not readable'}`);
+      console.log(`     cancel run ${k + 1}: base ${base} MB, peak ${peak} MB, 3 s after ${at3.raw} MB (${at3.forced} MB after the forced collection), 15 s after ${at15.raw} MB (${at15.forced} MB after the forced collection), 30 s after ${at30.raw} MB (${at30.forced} MB after the forced collection), bound ${Math.round(bound)} MB, page JS heap ${heap ? `${heap.used} MB used of ${heap.total} MB` : 'not readable'}`);
       check(probe?.wasm === 'compiled' && probe?.eval.startsWith('EvalError'), `cancel (${name}): page worker: WebAssembly ${probe?.wasm}; eval ${probe?.eval}`);
       check(outcome === 'cancelled' && progressLater === progressAtCancel, `cancel (${name}) run ${k + 1}: outcome ${outcome} in ${cancelMs} ms at page ${progressAtCancel}; no progress after it`);
-      check(judged <= bound, `cancel (${name}) run ${k + 1}: renderer memory ${base} MB before, ${peak} MB peak, ${at3.raw} MB 3 s after cancel (${at3.forced} MB with the forced collection), ${at15.raw} MB 15 s after cancel (${at15.forced} MB with the forced collection) (bound ${Math.round(bound)} MB; ${live} workers seen in total)`);
+      check(judged <= bound, `cancel (${name}) run ${k + 1}: renderer memory ${base} MB before, ${peak} MB peak, ${at3.raw} MB 3 s after cancel (${at3.forced} MB with the forced collection), ${at15.raw} MB 15 s after cancel (${at15.forced} MB with the forced collection), ${at30.raw} MB 30 s after cancel (${at30.forced} MB with the forced collection) (bound ${Math.round(bound)} MB; ${live} workers seen in total)`);
       check(!s.errors.length, `cancel run ${k + 1}: console errors: ${s.errors.length ? s.errors.join(' | ') : 'none'}`);
       await s.browser.close();
     }

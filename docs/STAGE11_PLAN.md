@@ -1,5 +1,23 @@
 # Stage 11 plan: test it, polish it, launch it
 
+**State (2026-11-21: Part D is built: the checks that failed (the scope changed by the owner).**
+Branch `claude/s11-d` from master (`0bcd084`). The **exports check did not come back** (0 hung in
+20 runs, Part A), so Part D is **the four checks of the baseline that failed**. **The report is
+corrected**: the forced-collection readings were 157, 166, 155, 159, 164 and 171 MB, so **three of
+the six were over the bound**, not none (decision 197 (f)). **The three stale tab expectations**
+(`filters.mjs`, `word-pictures.mjs`, `word-layout.mjs`) are brought up to date with decision
+176 (a) and the three checks run whole: **194 ok and 0 failed**, **16 ok and 0 failed**, **31 ok
+and 0 failed**. **The search check's crash is the check's own doing and the check was not
+changed** (the site is right: the check closed the group it wanted to click in), with the
+screenshot and the readings in `review-shots/s11-d.md` section 3, and the owner decides. **The
+after-Cancel reading is judged at 30 s** against **the same bound** (the owner's decision of
+2026-11-21), the check takes that reading too, and **three runs gave nine readings of 120 to
+122 MB against bounds of 161 to 162 MB** (75 ok and 0 failed each). The **release checklist**
+says the hour of the exports check, the `PLAYWRIGHT` of the stress suite's browser mode and the
+30 s judgement. **No `expected.json` changed, no line of the site's code changed, and the 163
+scored pairs are at 0 / 0.** SPEC decision 197 holds it all, and the report is
+`review-shots/s11-d.md`. **Part B is next.**)
+
 **State (2026-11-21: Part A is built: the baseline and the release checklist.** Branch
 `claude/s11-a` from master (`358aa95`). The **release checklist** (`docs/RELEASE_CHECKLIST.md`)
 exists and **every line of it has been run once**, with the load written next to every number;
@@ -11,8 +29,9 @@ and the 163 scored pairs are at 0 / 0.** **Four checks of the baseline failed an
 down in `review-shots/s11-a.md` (FOR THE OWNER):** `filters.mjs`, `word-pictures.mjs` and
 `word-layout.mjs` expect the tabs of Stage 8 Part E and the site shows the Text View tab as
 well; `text-view-search.mjs` crashed with a `TimeoutError` at its line 145; and the
-**after-Cancel memory reading** was over the bound in two of six runs (twice, the owner's rule),
-184 to 189 MB against 161 to 162 MB, and 155 to 159 MB with the forced collection. **No bound was
+**after-Cancel memory reading** was over the bound in three of the six readings (the check was run
+twice, the owner's rule), 184 to 189 MB against 161 to 162 MB, and 155 to 171 MB with the forced
+collection (166, 164 and 171 MB in the three readings that were over the bound). **No bound was
 raised, no check was skipped, and nothing was fixed in this part.** SPEC decision 196 holds it
 all, and the report is `review-shots/s11-a.md`. **Part B is next.**)
 
@@ -252,8 +271,9 @@ written down, and a measured picture of the site today.
     `decoders.mjs`;
   - the **stress suite**: `node tools/stress/run.mjs --mode node` and `--mode browser` (the seed is
     printed with every run);
-  - the **after-Cancel memory reading**: `node tools/browser-checks/pdf-pages.mjs` (**if it fails
-    once, it is run again**; the bound is never raised and the check is never skipped);
+  - the **after-Cancel memory reading**: `node tools/browser-checks/pdf-pages.mjs` (**judged at
+    30 s after the Cancel, the owner's decision of 2026-11-21**; **if it fails once, it is run
+    again**; the bound is never raised and the check is never skipped);
   - the owner's phone test (section 2.3).
 - **The baseline**: every command is run once, on an idle machine, with the **load written next to
   every number** (the lesson of Stage 10, decision 191 (e)), and the result is written in the
@@ -374,38 +394,62 @@ working offline; the About page says what DiffDoc does not compare yet (the grou
 no line lost and none twice) and no developer sentence is left in the user's words; both pages are
 readable in the dark mode and on a phone; no result screen changed.
 
-### Part D: the exports check that hangs
+### Part D: the checks that failed (the scope changed by the owner, 2026-11-21)
 
-**Goal:** the exports check finishes on `md-03-bold-added` **every** time, and the cause is known.
+**Goal:** the four checks of the baseline that failed are either brought up to date with the SPEC
+or written down, and the release checklist says what a release really needs.
 
-- **What is known** (section 8): the check hangs in its own step after the PNG export, where it
-  clicks the **Side by Side** tab and waits for a **picture pane**; a document result has none, so
-  the wait can only end in its timeout. On some runs the page stops answering and the wait never
-  ends. **It is intermittent**: the same check passed all **7,046** checks in Part F1
-  (`review-shots/s10-f1.md` section 6) and hung on this pair in Part F2
-  (`review-shots/s10-f2.md` section 7.3 and 8.1), on master as well.
+**The scope changed (2026-11-21).** The part was **the exports check that hangs**. Part A measured
+its hang rate on `md-03-bold-added`: **0 hung in 20 runs** (10 on master, 10 on the branch,
+`review-shots/s11-a.md` section 4), so **the hang did not come back** and the part is **the four
+checks of the baseline that failed** (decision 196 (d)) instead. The exports check is not touched
+by this part.
+
 - **What the part does:**
-  1. **Measure the rate**: Part A's ten runs each (master and the branch) say how often it hangs.
-  2. **Find the cause**: the check's step is `tools/browser-checks/exports.mjs:482-491` (the
-     `screenBoxes` fallback that opens the `pages` or `side` tab and waits for
-     `.pv__panes .pv__pane`). The part writes down **which** of the two it is: the site not
-     answering after the tab click, or the check waiting for something a document result cannot
-     have. A copy of the check may be made to find it, **and the copy is deleted** (as Part F2 did).
-  3. **Fix it**, in the place the cause is: in the **site** if the page stops answering; in the
-     **check** if it waits for a picture pane that a document result never has, in which case the
-     check waits for the thing that **is** there (the document's own Side by Side view) and says so.
-- **The rules (the owner's):** **the check is never weakened** (no assertion is removed, no check
-  is dropped, the number of checks the pair runs does not go down) and **no wait is raised** (no
-  timeout is lengthened to make it pass). If the cause cannot be found, **the part stops and tells
-  the owner what was tried**, and the check stays as it is.
+  1. **The report is corrected** (2026-11-21): `review-shots/s11-a.md` section 5.5 said that the
+     readings with the forced collection were "155 to 159 MB with it, inside the bound in every
+     run". **That was false**: the failing runs read 166, 164 and 171 MB **with** the forced
+     collection. The sentence is corrected in the report, in SPEC decision 196 (d), in this plan's
+     state line and in CLAUDE.md.
+  2. **The three stale tab expectations** are brought up to date with **decision 176 (a)** (the
+     tab row of a document result), and the decision is quoted in a comment next to each:
+     `tools/browser-checks/filters.mjs` (the PDF of `pdf-33`), `tools/browser-checks/word-pictures.mjs`
+     and `tools/browser-checks/word-layout.mjs` (the Word result). **Only the expected tab list
+     changes**; every other line of the three checks stays. **VIEW-14 itself is not changed**: its
+     row and the sentences of decisions 121 and 148 still name the tabs of Stage 6, the owner
+     decides whether they are reworded.
+  3. **The search check's crash** (`tools/browser-checks/text-view-search.mjs`, line 145) is
+     settled with the facts: a screenshot at that moment, and why the element is not visible. **If
+     the site is wrong** (a user could not see or click that change), the site is fixed, a test is
+     added and the check runs whole. **If the check is wrong**, **the check is not changed**: what
+     the screen shows and why is written down, and the owner decides.
+  4. **The after-Cancel reading** (`tools/browser-checks/pdf-pages.mjs`) is **judged at 30 s**
+     (the owner's decision of 2026-11-21) against **the same bound**
+     (`base + max(60, 0.2 x (peak - base))`, never raised): the check also takes a reading at 30 s
+     after the Cancel with the forced collection, **the 3 s and 15 s readings are still printed**,
+     and the reason is written in a comment (the renderer gives the memory back by itself at about
+     30 s, decision 192). **The check is run three times and every cancel line is written down.**
+     If a run is still over the bound at 30 s, **nothing more is changed** and it is written down.
+  5. **The release checklist** (`docs/RELEASE_CHECKLIST.md`) says what a release needs: the
+     after-Cancel reading is judged at 30 s and is run again if it fails once; **the exports check
+     takes about an hour**; **the stress suite's browser mode needs `PLAYWRIGHT`**; and the open
+     item is named.
+- **The rules (the owner's):** **no assertion is removed**, **no wait is raised**, **no bound is
+  raised**, **no check is skipped**, and **the number of checks a check runs does not go down**. A
+  check's expectation may be brought up to date with the SPEC **only where the owner says so**.
 
-**Files touched:** `tools/browser-checks/exports.mjs` (only if the cause is in the check),
-`apps/web/src/` (only if the cause is in the site), the plan, the SPEC and the report.
+**Files touched:** `tools/browser-checks/filters.mjs`, `tools/browser-checks/word-pictures.mjs`,
+`tools/browser-checks/word-layout.mjs`, `tools/browser-checks/pdf-pages.mjs` (the 30 s reading),
+`docs/RELEASE_CHECKLIST.md`, `docs/SPEC.md`, `docs/STAGE11_PLAN.md`, `CLAUDE.md`, the report and
+the baseline's report.
 
-**Done when:** the exports check finishes on `md-03-bold-added` in **ten runs in a row**, with the
-load written down; every other pair still passes (the whole check, all the pairs, 0 failed); the
-cause is written down in the report in one sentence, with the file and the line it is in; the check
-has no assertion fewer than before and no wait longer than before.
+**Done when:** the three stale tab expectations match decision 176 (a) and the three checks run
+whole with **0 failed**; the search check's crash is settled with a screenshot and the facts, and
+either the site is fixed or the check is left as it is for the owner; the after-Cancel reading is
+judged at 30 s against the same bound, the check has run three times and every cancel line is
+written down; the release checklist says the hour of the exports check, the `PLAYWRIGHT` of the
+stress suite's browser mode and the 30 s judgement; **no `expected.json` changed and no line of
+the site's code changed**.
 
 ### Part E: the browsers and the phones
 
@@ -627,7 +671,7 @@ none, unless a part's fix would change a result, and then the part stops and tel
 | The release check for the fetched files | `scripts/check-release.mjs` | A |
 | The Known limits groups and the one limits line | `packages/engine/src/model/messages.ts`, `apps/web/src/Home.tsx` | B |
 | The About and Privacy sections | `apps/web/src/Home.tsx`, `apps/web/src/App.tsx` | C |
-| The exports check on `md-03-bold-added`, ten times | `tools/browser-checks/exports.mjs` | A (the rate), D (the fix) |
+| The exports check on `md-03-bold-added`, ten times | `tools/browser-checks/exports.mjs` | A (the rate: 0 hung in 20 runs) |
 | The browser runs (Firefox, **WebKit (not real Safari)**) and the phone runs on the two Android phones | `tools/browser-checks/*.mjs` | E |
 | The CI workflow and the Netlify deploy configuration | `.github/workflows/`, `netlify.toml` | H |
 
@@ -635,7 +679,7 @@ none, unless a part's fix would change a result, and then the part stops and tel
 
 | # | What | Where it is written down | What Stage 11 does |
 | --- | --- | --- | --- |
-| 1 | **The exports check hangs on `md-03-bold-added`** after the PNG export, when it clicks Side by Side and waits for a picture pane a document result never has. **Intermittent**: 7,046 checks all passed in Part F1; the pair hangs in Part F2, on master too | `review-shots/s10-f2.md` section 7.3 and 8.1 | **Part D**: the rate is measured (Part A), the cause is found, the fix is in the site or in the check. **The check is never weakened and no wait is raised** |
+| 1 | **The exports check hangs on `md-03-bold-added`** after the PNG export, when it clicks Side by Side and waits for a picture pane a document result never has. **Intermittent**: 7,046 checks all passed in Part F1; the pair hangs in Part F2, on master too | `review-shots/s10-f2.md` section 7.3 and 8.1 | **Part A measured the rate: 0 hung in 20 runs** (10 on master, 10 on the branch). **The owner's change of 2026-11-21: the hang did not come back, so Part D is the four checks that failed, and the exports check is not touched.** It stays a Known limit: a run that does not finish is a failure, and the check is never weakened and no wait is raised |
 | 2 | **The stress suite's browser run had one FAIL** (552 cases; the Node run's 515 cases had none). The cause was pdf.js's first load (about 75 MiB), not the file | `review-shots/s10-c4.md` section 1 and section 4 item 1; fixed by decision 190 (g) | **Part A**: the stress suite runs in both modes again, with the seed printed, and the result is in the baseline. A FAIL is written down as a FAIL, with the case kept |
 | 3 | **The after-Cancel memory reading varies**: 152, 148 and 162 MB against the 161 to 162 MB bound, and 175 MB on one run of an earlier series (exit 1) | `review-shots/s10-e2.md` section 9 item 3; `review-shots/s10-e1.md` section 8 item 2 | **Part A**: the reading is run, with the forced collection's number and the unforced one both written down. **If it fails once, it is run again.** The bound is never raised and the check is never skipped |
 | 4 | **The SVG site check's screenshot step failed on master** in Part D2 (the picture area's box is "not enabled" when it is clicked) | `review-shots/s10-d2.md` section 6 and section 7 item 3 | **Part A**: the check runs and its result is in the baseline. Part E2's own run says the whole check is **151 ok, 0 failed**, so this is **PROPOSED as closed**; Part A confirms it |
@@ -823,11 +867,14 @@ chosen** (section 10 item 8); the chosen line keeps the owner's sentence.
   small and good (1,600 x 393 px, 48 KB), so the hang is not in the export.
 - **Nothing was changed** in the check (the copy used to pin it down was deleted).
 
-**What Part D does:** the rate (Part A's ten runs each), the cause (the site or the check), and the
-fix, with the rules: **the check is never weakened and no wait is raised**. If the cause is in the
-site, the site is fixed. If the cause is that the check waits for something a document result
-cannot have, the check waits for the thing that **is** there (the document's own Side by Side
-view) and the check's assertions stay exactly as many as they are.
+**What Part D does:** **the scope changed on 2026-11-21.** Part A measured the rate: **0 hung in
+20 runs** (10 on master, 10 on the branch, `review-shots/s11-a.md` section 4), so **the hang did
+not come back** and **Part D is the four checks of the baseline that failed** (decision 196 (d)):
+the three stale tab expectations, the search check's crash, the after-Cancel reading and the
+report's false sentence (decision 197). **The exports check is not touched by Part D**, and the
+hang stays a Known limit: the check's own wait for the picture pane is 60 s and it goes on after
+it (`tools/browser-checks/exports.mjs:487`), and a run that does not finish is written down as a
+failure.
 
 ---
 

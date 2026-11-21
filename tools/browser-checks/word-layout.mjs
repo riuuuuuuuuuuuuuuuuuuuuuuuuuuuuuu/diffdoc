@@ -79,7 +79,9 @@ try {
   check(main.cards.some((c) => c.includes('Page layout changed') && c.includes('Section 1') && c.includes('Portrait') && c.includes('Landscape')),
     'the Page layout changed card at Section 1 with "Portrait / Landscape" is shown');
   check(main.cards.length === 1, `exactly one card (${main.cards.length})`);
-  check(JSON.stringify(main.tabs) === JSON.stringify(['Side by Side', 'Redline']), 'Word keeps the document views only (VIEW-14)');
+  // The tab row of a Word result (SPEC decision 176 (a)): "TXT, MD and Word: Side by Side,
+  // Redline, Text View, Raw Changes". The picture views are for pictures only (VIEW-14).
+  check(JSON.stringify(main.tabs) === JSON.stringify(['Side by Side', 'Redline', 'Text View', 'Raw Changes']), 'Word keeps the document views only (VIEW-14)');
   check(main.errors.length === 0, `console and page errors: ${main.errors.length ? main.errors.join(' | ') : 'none'}`);
   check(main.violations.length === 0, `policy violations: ${main.violations.length ? main.violations.join(' | ') : 'none'}`);
   check(main.outside.length === 0, `requests outside our origin: ${main.outside.length ? main.outside.join(' | ') : 'none'}`);
