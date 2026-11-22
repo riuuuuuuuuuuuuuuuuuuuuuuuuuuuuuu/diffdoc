@@ -11,7 +11,9 @@
 //
 // Usage:
 //   npm run build && node tools/browser-checks/slider-focus.mjs [--out review-shots/s8b]
+//   npm run build && node tools/browser-checks/slider-focus.mjs --browser firefox --out review-shots/s11-e
 // Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md).
+// --browser takes chromium (the default), firefox or webkit.
 // Exits 1 when a check fails.
 import { createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -23,8 +25,11 @@ const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const [v] = args.splice(i, 2).slice(1); return v; };
 const dist = resolve(option('--dist', 'apps/web/dist'));
 const out = resolve(option('--out', 'review-shots/s8b'));
+const BROWSER = option('--browser', 'chromium');
 if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
-const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const { chromium, firefox, webkit } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const browserType = BROWSER === 'firefox' ? firefox : BROWSER === 'webkit' ? webkit : chromium;
+console.log(`the browser: ${BROWSER}`);
 const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
 const pair = fileURLToPath(new URL('../../answer-key/pairs/img-04-resaved-jpg/', import.meta.url));
 mkdirSync(out, { recursive: true });
@@ -47,7 +52,7 @@ const STEPS = [
   { keys: ['Home'], value: '0', cards: 0, what: 'Home' },
 ];
 
-const browser = await chromium.launch();
+const browser = await browserType.launch();
 try {
   for (const phone of [false, true]) {
     const name = phone ? 'phone 390 px' : 'desktop 1400 px';

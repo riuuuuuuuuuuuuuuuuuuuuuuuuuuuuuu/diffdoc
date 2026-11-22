@@ -3,7 +3,7 @@
 // selection; a later drag that began inside it became the browser's own drag of the selected picture (dragstart,
 // then pointercancel), so the picture stopped after its first step while a faded copy followed the pointer.
 //
-// Usage: node tools/browser-checks/picture-drag.mjs [--dist <dir>] [<dir::pair> ...]
+// Usage: node tools/browser-checks/picture-drag.mjs [--dist <dir>] [--browser chromium|firefox|webkit] [<dir::pair> ...]
 //   default pairs: answer-key/pairs::img-26-upscaled-soft (different sizes) and answer-key/pairs::img-02-several-areas-edited
 // Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs, or have "playwright" resolvable
 // from here. See README.md. Exits with code 1 when a check fails.
@@ -15,9 +15,12 @@ import { pathToFileURL } from 'node:url';
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const [v] = args.splice(i, 2).slice(1); return v; };
 const dist = resolve(option('--dist', 'apps/web/dist'));
+const BROWSER = option('--browser', 'chromium');
 const jobs = args.length ? args : ['answer-key/pairs::img-26-upscaled-soft', 'answer-key/pairs::img-02-several-areas-edited'];
 if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
-const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const { chromium, firefox, webkit } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const browserType = BROWSER === 'firefox' ? firefox : BROWSER === 'webkit' ? webkit : chromium;
+console.log(`the browser: ${BROWSER}`);
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const server = createServer((req, res) => {
@@ -27,7 +30,7 @@ const server = createServer((req, res) => {
 }).listen(0, '127.0.0.1');
 await new Promise((r) => server.once('listening', r));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch();
+const browser = await browserType.launch();
 
 // Small and large drags in four directions, then the same again: the second round is where the fault showed.
 const DRAGS = [[20, 0], [300, 0], [-20, 0], [-300, 0], [0, 20], [0, 150], [0, -20], [0, -150]];

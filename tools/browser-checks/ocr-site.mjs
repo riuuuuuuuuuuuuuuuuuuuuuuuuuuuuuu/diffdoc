@@ -20,7 +20,9 @@
 //
 // Usage:
 //   npm run build && node tools/browser-checks/ocr-site.mjs
+//   npm run build && node tools/browser-checks/ocr-site.mjs --browser firefox --out review-shots/s11-e
 // Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md).
+// --browser takes chromium (the default), firefox or webkit.
 // Exits 1 when a check fails.
 import { createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
@@ -33,8 +35,11 @@ const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) re
 const dist = resolve(option('--dist', 'apps/web/dist'));
 const out = resolve(option('--out', 'review-shots/s7e'));
 const only = option('--only', undefined);
+const BROWSER = option('--browser', 'chromium');
 if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
-const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const { chromium, firefox, webkit } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const browserType = BROWSER === 'firefox' ? firefox : BROWSER === 'webkit' ? webkit : chromium;
+console.log(`the browser: ${BROWSER}`);
 const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
 const pairs = fileURLToPath(new URL('../../answer-key/pairs/', import.meta.url));
 mkdirSync(out, { recursive: true });
@@ -192,7 +197,7 @@ async function readResult(page) {
   return { summary, verdict, messages, notes };
 }
 
-const browser = await chromium.launch();
+const browser = await browserType.launch();
 try {
   for (const id of (only ? [only] : [...SCANNED, DIGITAL])) {
     const exp = expected(id);

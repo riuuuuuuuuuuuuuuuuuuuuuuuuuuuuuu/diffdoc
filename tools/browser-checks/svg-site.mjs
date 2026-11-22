@@ -26,7 +26,9 @@
 // Usage:
 //   npm run build && node tools/browser-checks/svg-site.mjs --out review-shots/s6k2
 //   node tools/browser-checks/svg-site.mjs --big <dir with old.svg and new.svg>
+//   npm run build && node tools/browser-checks/svg-site.mjs --browser firefox --out review-shots/s11-e
 // Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md).
+// --browser takes chromium (the default), firefox or webkit.
 // Exits 1 when a check fails.
 import { createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
@@ -43,8 +45,11 @@ const out = resolve(option('--out', 'review-shots/s6k2'));
 /** The screenshots of the polished source view (ROADMAP Stage 10). */
 const polishOut = resolve(option('--polish-out', 'review-shots/polish'));
 const bigDir = option('--big', undefined);
+const BROWSER = option('--browser', 'chromium');
 if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
-const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const { chromium, firefox, webkit } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const browserType = BROWSER === 'firefox' ? firefox : BROWSER === 'webkit' ? webkit : chromium;
+console.log(`the browser: ${BROWSER}`);
 const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
 const pairs = fileURLToPath(new URL('../../answer-key/pairs/', import.meta.url));
 mkdirSync(out, { recursive: true });
@@ -185,7 +190,7 @@ async function openPictures(page, tab = 'Side by Side') {
   }, undefined, { timeout: 120000 });
 }
 
-const browser = await chromium.launch();
+const browser = await browserType.launch();
 try {
   if (bigDir) {
     // The big pair: drawn at the cap (4,000 x 4,000), so 16 megapixels.

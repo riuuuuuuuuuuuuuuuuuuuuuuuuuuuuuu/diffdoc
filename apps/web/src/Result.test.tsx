@@ -1063,6 +1063,14 @@ describe('the picture result on a phone (Stage 5 Part F1 fix)', () => {
     expect(doc.container.querySelector('.changes__list')!.classList.contains('changes__list--pictures')).toBe(false);
   });
 
+  it('the change list is part of the page on a phone, so the page has one scroll and not a scroll box inside it (styles)', () => {
+    const css = readFileSync('src/styles.css', 'utf8');
+    // Under 1024 px the list is not a box with its own scroll: the page scrolls, and the list goes with it.
+    const phone = /@media \(max-width: 1023px\)\s*\{([\s\S]*?)\n\}/.exec(css);
+    expect(phone).not.toBeNull();
+    expect(phone![1]).toMatch(/\.changes__list\s*\{[^}]*max-height:\s*none;[^}]*overflow-y:\s*visible;/);
+  });
+
   it('a card tapped in one column brings the pictures and the Previous and Next bar into view when they are above the screen', () => {
     const asked = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
     const narrow = vi.spyOn(window, 'matchMedia').mockImplementation(((query: string) => ({ matches: query.includes('max-width: 1023px'), media: query })) as unknown as typeof window.matchMedia);

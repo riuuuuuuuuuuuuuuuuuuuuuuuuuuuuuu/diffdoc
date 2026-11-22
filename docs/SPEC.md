@@ -1600,3 +1600,77 @@ decisions here are written as the parts are built: Part A's is 196.
     ROADMAP, the plan, CLAUDE.md and the report. **No file of the answer key, of the golden files,
     of the policy (`apps/web/csp.ts`, `apps/web/public/_headers`), of the build
     (`apps/web/vite.config.ts`) and no result screen changed.**
+
+- **200. The browsers (Firefox and WebKit (not real Safari)) and the phone fixes (Stage 11 Part E,
+  2026-11-21).**
+  - (a) **The browsers the site is tried in.** The owner's answer of 2026-11-20 (the plan's section
+    10, item 5): the owner has **no Mac and no iPhone**, so **Safari is checked only through
+    Playwright's WebKit**, and **every report, every document and every table of this part calls it
+    "WebKit (not real Safari)"**. **No line of the site, of the plan, of the SPEC or of a report
+    says "Safari" on its own.** The phones are the owner's **two Android phones**: a **Motorola Edge
+    50 Pro** (the fast one) and an older **Moto G60** (the slow one), **both timed**.
+  - (b) **The `--browser` option of the browser checks.** Seven checks take
+    `--browser chromium|firefox|webkit` (**chromium** is the default), the way
+    `tools/browser-checks/ocr-spike.mjs` already took one: `walk.mjs`, `exports.mjs`, `switches.mjs`,
+    `svg-site.mjs`, `ocr-site.mjs`, `picture-drag.mjs` and `slider-focus.mjs`. **Nothing else in
+    those seven checks changed**, and the full `exports.mjs` run stays Chromium; Firefox and WebKit
+    run it with `--only` and a few pairs per format.
+  - (c) **The picture pane's drag starts no text selection in any browser** (the first real bug
+    this part found). In **WebKit** a drag in a picture pane started a text selection that ran on
+    into the text outside the pane, so dragging a picture left the change list highlighted (393
+    characters selected in the measured case; the pane's own `user-select: none` was not enough,
+    and WebKit honours `-webkit-user-select` but still starts the selection). The **default of the
+    pointer down is prevented** in the pane (`apps/web/src/PictureView.tsx`, `ZoomPane`), and the
+    pane is **focused by hand** (`focus({ preventScroll: true })`), because the default that would
+    focus it is prevented too. The picture still moves by the whole distance, the pane still takes
+    the focus, and the text elsewhere on the page can still be selected. **Chromium and Firefox
+    are unchanged by the fix** (they never started that selection), and all three are checked
+    again.
+  - (c2) **The export is off while the picture on screen is from an older comparison** (the second
+    real bug this part found). With an **SVG result**, the files are compared again (a switch is
+    turned on). The drawing is made in a `useEffect`, so the render that comes with the new result
+    still holds the **old** picture, and the export's off-state (decision 2: "an export made before
+    the drawings are ready would hold no picture, so the button is off until they are") was off for
+    that one render only. An export made in that moment would have named the **areas of the old
+    comparison** over the **drawings of the new one**. The picture on screen and the draw it was
+    made from are now **kept together** (`apps/web/src/svgViews.ts`, `useSvgPicture`), and **while
+    they do not match the picture counts as being drawn**, so the export stays off until the new
+    drawings are ready.
+  - (d) **The iOS long-press callout** is off on the picture panes and on the pictures in them
+    (`-webkit-touch-callout: none` in `apps/web/src/styles.css`), so a long press on a picture does
+    not open the system callout. **This is not tested on a real iPhone**: the owner has none, and no
+    Mac, so **no real Safari and no real iPhone is ever run**.
+  - (e) **A phone's result page has ONE scroll** (the page's own), not a scroll box inside the
+    scrolling page. Before this part, the change list on a phone was a box with its own scroll
+    (`max-height: 40vh` and `overflow-y: auto`), so a **TXT result** on a phone had two scrolls.
+    Under 1024 px the list is now part of the page (`max-height: none; overflow-y: visible`), as it
+    already was for a picture result (decision 125 (d)). **The desktop is unchanged**: the list
+    keeps its own scroll box there (decision 21). The check line is in `walk.mjs`:
+    **"the page has one scroll, not a scroll box inside it"**, and it runs on the phone of every
+    pair the walk visits.
+  - (f) **The owner's phone test is written down** (`docs/PHONE_TEST.md`): which page to open (the
+    built site on the owner's own computer, reached from the phone on the same Wi-Fi, with the exact
+    command and how to find the computer's address; **or Part H's preview link** when the phone
+    cannot reach the computer), which files to use (each named, and how to build the two that are
+    made on demand), what to tap, **what to time with a stopwatch** (the 12 MP photo pair, the 1 MB
+    Markdown file, the scanned PDF page and the export), **each item twice on each phone**, and a
+    **blank table to fill in** for each phone, with the browser and its version written down.
+    **Nothing is measured on the phones by the developers.**
+  - (g) **What the runs in Firefox and WebKit showed, and what was written down.** Every difference
+    is in `review-shots/s11-e.md`, line for line. **Two differences are the check's own doing, not
+    the site's**, and both are written down as such: (i) **Playwright's own screenshot helper**
+    inserts an inline `<style>` element into the page before a screenshot, and **WebKit** reports it
+    against the site's policy (`style-src-elem inline`) while **Chromium and Firefox do not**;
+    the site's own code never inserts a style element, and the page has **no policy violation and
+    no console error** before any screenshot (measured). (ii) **Firefox asks every page for a
+    favicon**, and the **HTML export's own strict policy** (`img-src data:`) blocks it, so the
+    export's check line reports a policy violation and a console error in Firefox; the exported file
+    itself makes **no request** and runs nothing (the request is Firefox's, and it is refused
+    before it leaves). **Neither is a site bug**, and neither is hidden.
+  - (h) **The site is unchanged where it did not have to change**: the answer key, the golden
+    files, the policy (`apps/web/csp.ts`, `apps/web/public/_headers`), the build
+    (`apps/web/vite.config.ts`) and the **result screens** are as they were. The site's changes are
+    the picture pane's pointer down (`apps/web/src/PictureView.tsx`), the SVG drawing's own draw
+    (`apps/web/src/svgViews.ts`), the two CSS rules (`apps/web/src/styles.css`), and the checks'
+    `--browser` option.
+

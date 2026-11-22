@@ -18,7 +18,9 @@
 //
 // Usage:
 //   npm run build && node tools/browser-checks/switches.mjs --out review-shots/s8d2
+//   npm run build && node tools/browser-checks/switches.mjs --browser firefox --out review-shots/s11-e
 // Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md).
+// --browser takes chromium (the default), firefox or webkit.
 // Exits 1 when a check fails.
 import { createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -31,8 +33,11 @@ const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const [v] = args.splice(i, 2).slice(1); return v; };
 const dist = resolve(option('--dist', 'apps/web/dist'));
 const out = resolve(option('--out', 'review-shots/s8d2'));
+const BROWSER = option('--browser', 'chromium');
 if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
-const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const { chromium, firefox, webkit } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const browserType = BROWSER === 'firefox' ? firefox : BROWSER === 'webkit' ? webkit : chromium;
+console.log(`the browser: ${BROWSER}`);
 const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
 const pairs = fileURLToPath(new URL('../../answer-key/pairs/', import.meta.url));
 mkdirSync(out, { recursive: true });
@@ -117,7 +122,7 @@ function slowPair() {
   return dir;
 }
 
-const browser = await chromium.launch();
+const browser = await browserType.launch();
 try {
   for (const mode of MODES) {
     const name = mode.name;
@@ -275,8 +280,21 @@ try {
     // The comparison again runs: the line names what was asked, and Cancel stops it.
     await page.getByRole('checkbox', { name: 'Ignore spacing' }).click();
     await page.waitForSelector('.ignore__pending', { timeout: 30000 });
-    await page.screenshot({ path: join(out, 'comparing-again-desktop.png') });
-    await page.locator('.ignore__pending button').click({ timeout: 30000 });
+    // The screenshot and the click happen together, and the click is a mouse click at the button's
+    // place. The progress line is on screen for about half a second (it ends when the comparison
+    // again ends), and a whole-page screenshot in Firefox takes longer than that on its own, so a
+    // screenshot first and a click after it would find the button gone. The button's place is read
+    // with one evaluation, not with Playwright's own wait for the element to be stable, because
+    // the progress line is redrawn while the comparison runs and the button is never still.
+    // Nothing is weakened: the same button is clicked, at the same place, while the line is up.
+    const place = await page.evaluate(() => {
+      const r = document.querySelector('.ignore__pending button').getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
+    await Promise.all([
+      page.screenshot({ path: join(out, 'comparing-again-desktop.png') }),
+      page.mouse.click(place.x + place.width / 2, place.y + place.height / 2),
+    ]);
     await page.waitForFunction(() => document.querySelector('.ignore__pending') === null, undefined, { timeout: 30000 });
     check(await summary(page) === first, `cancel: the result on screen is the old one ("${await summary(page)}")`);
     check(await page.getByRole('checkbox', { name: 'Ignore spacing' }).isChecked() === false,

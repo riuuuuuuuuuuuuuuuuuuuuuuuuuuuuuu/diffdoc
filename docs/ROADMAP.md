@@ -542,18 +542,33 @@ line, C the About and Privacy pages, D the exports check that hangs, E the brows
 phones, F the keyboard, the screen reader and the colours, G the polish, H the preview link, the
 deploy and the CI, I the launch) and nine questions for the owner.
 
-**Parts A, B, C and D are built** (SPEC decisions 196, 198, 199 and 197). **Part B (2026-11-21):** the Known
+**Parts A, B, C, D and E are built** (SPEC decisions 196, 198, 199, 197 and 200). **Part B (2026-11-21):** the Known
 limits are **four openable groups** (**Scanned pages**, **Pictures**, **Files and sizes**,
 **Word**), each one a native `<details>`, closed by default, and the limits are said in **one
-line** that holds every limit. A **picture over the 120 megapixel ceiling** is refused with the
+line** that holds every number. **A picture over the 120 megapixel ceiling** is refused with the
 owner's message ("This picture is X megapixels. DiffDoc opens pictures up to 120 megapixels."), and
 not with the unsafe message (decision 198 (c)). **Part C (2026-11-21):** the **Privacy section
-exists** (the top bar's Privacy link went nowhere before), it shows the "How to check this
-yourself" text word for word, lists the four tools the site loads from its own site with the nine
+exists** (the top bar's Privacy link went nowhere before), it shows the **"How to check this
+yourself"** text word for word, lists the four tools the site loads from its own site with the nine
 licences served beside them, and says that DiffDoc needs the internet to load its tools and never
 sends your files; the **About section** says what DiffDoc does, the eight formats and what it
 costs, and holds the Known limits of Part B. The one developer sentence ("the page workers take
-turns") is gone (decision 199).
+turns") is gone (decision 199). **Part E (2026-11-21):** **seven browser checks take `--browser
+chromium|firefox|webkit`** and every difference is written down (`review-shots/s11-e.md`), line for
+line. **The two real bugs are fixed**: in **WebKit** a drag in a picture pane started a text selection
+that ran on into the text outside the pane, so the default of the pointer down is prevented there
+and the pane is focused by hand (decision 200 (c)); and with an **SVG result** the **Export Report
+button was briefly on while the picture on screen was still the old drawing**, so the picture and
+the draw it came from are now kept together and the export stays off until the new drawings are
+ready (decision 200 (c2)). **Two differences are the tools' or the
+browser's doing, not the site's**: Playwright's own screenshot helper inserts an inline `<style>`
+element and WebKit reports it against our policy while Chromium and Firefox do not, and Firefox
+asks every page for a favicon, which the HTML export's own strict policy refuses. **The two phone
+fixes are in**: `-webkit-touch-callout: none` on the picture panes (**not tested on a real
+iPhone**: the owner has none and no Mac, so no real Safari and no real iPhone is ever run), and
+**a phone's result page has ONE scroll** (the change list is part of the page under 1024 px), with
+a check line that runs in all three browsers. **The owner's phone test is written down**
+(`docs/PHONE_TEST.md`); the stopwatch figures are the owner's and are not measured here.
 
 **What Stage 10 hands to Stage 11** (SPEC decision 195 (h)):
 - **The phone stopwatch test** (the plan's section 8.2, `docs/STAGE10_PLAN.md`): on the owner's
@@ -590,7 +605,7 @@ turns") is gone (decision 199).
 - **The security header (SPEC decision 140):** the host must send the Content-Security-Policy as an HTTP header on every response, from `apps/web/public/_headers` (copied into `dist/`). A meta tag alone does not reach the comparison worker. A host that cannot send the header is not allowed.
 - **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture), 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened), 111 (after a move, a few tiny extra changed areas may appear; a very sparse picture can be read as a turn), 117 (an edit over a smooth area, such as clear sky, may be shown as Area added or Area removed instead of Area changed), 124 (on pictures of different sizes, a blur or sharpening of one region is not reported, and a sharper picture that was also moved can still show many tiny areas), 123(c) (an animated WebP shows one still frame), 129 (on pictures of different sizes, an edit lying wholly within 4 pixels of the edge is not reported) and 149(k) (in Word: only the PNG copy of an SVG picture is compared, so a change to the SVG part alone is not seen; crop and recolour settings are not compared; charts, SmartArt, drawn shapes, and pictures in text boxes, footnotes, endnotes and comments are not compared)). No new result-screen notices.
 
-**Known issues, pictures (Stage 5 Parts F and G).** (a) At some fractional ratios between the two pictures' sizes, 1 to 2 stray tiles appear; not traced. (b) iOS long-press on a picture pane may open the system callout (`-webkit-touch-callout`); check on a real phone. (c) Phone polish: a TXT result on a phone has a scroll box inside the scrolling page (nested scroll).
+**Known issues, pictures (Stage 5 Parts F and G).** (a) At some fractional ratios between the two pictures' sizes, 1 to 2 stray tiles appear; not traced. (b) iOS long-press on a picture pane may open the system callout (`-webkit-touch-callout`); check on a real phone. **Fixed in Stage 11 Part E** (decision 200 (d): `-webkit-touch-callout: none` on the picture panes and on the pictures in them; **not tested on a real iPhone**, the owner has none). (c) Phone polish: a TXT result on a phone has a scroll box inside the scrolling page (nested scroll). **Fixed in Stage 11 Part E** (decision 200 (e): under 1024 px the change list is part of the page, so a phone's result page has one scroll).
 
 **Wording, pictures (Stage 5 Part G2).** (a) A crop shows only "Dimensions changed" (decision 92), so a user who cut part of the picture away sees no word about the cut. (b) A warm colour grade under the cut-off shows "No differences found.", although a user may expect "colours changed".
 

@@ -186,6 +186,14 @@ function ZoomPane({ name, shared, paneRef, single, children }: {
     // A box that can be picked (an SVG's picture area, decision 154) is a button: picking it must not
     // start a drag, or the pane would take the pointer and the button would never be clicked.
     if ((e.target as HTMLElement).closest('.pic-box--pickable')) return;
+    // Stage 11 Part E (SPEC decision 200): a drag in a pane must not select the text around it.
+    // `user-select: none` on the pane is enough in Chromium and in Firefox, but in WebKit the
+    // selection still started there and ran on into the text outside the pane, so a drag of the
+    // picture left the change list highlighted. The default of the pointer down is what starts
+    // that selection, so it is prevented here. The pane is focused by hand, because the default
+    // that would focus it is prevented too.
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).focus({ preventScroll: true });
     e.currentTarget.setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, at(e));
   };

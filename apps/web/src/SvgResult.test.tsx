@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MESSAGES, compareFiles, type AreaCard, type Raster } from '@diffdoc/engine';
 import { Result, type Shown } from './Result.tsx';
+import { useSvgPicture, type SvgPicture } from './svgViews.ts';
 
 // comparer.ts starts the comparison worker, which has no place in a DOM test.
 vi.mock('./comparer.ts', () => ({ formatSize: (n: number) => `${n} B` }));
@@ -24,17 +25,22 @@ const AREA: AreaCard = {
 };
 
 let note = '1 area looks different.';
+/** The gate the drawing waits at, so a test can hold the drawing and see the page while it is drawn. */
+let drawingGate: Promise<void> | undefined;
 vi.mock('./svgPair.ts', () => ({
-  drawSvgPair: async () => ({
-    old: { width: 512, height: 384, data: new Uint8ClampedArray(512 * 384 * 4) },
-    new: { width: 512, height: 384, data: new Uint8ClampedArray(512 * 384 * 4) },
-    areas: [{
-      type: 'Modified', label: 'Area changed', contentType: 'Image', significance: 'Major',
-      location: { kind: 'area', area: 1, position: 'top left' },
-      detail: { box: { x: 10, y: 20, width: 30, height: 40 }, crops: { old: { width: 1, height: 1, data: new Uint8ClampedArray(4) }, new: { width: 1, height: 1, data: new Uint8ClampedArray(4) } } },
-    }],
-    note,
-  }),
+  drawSvgPair: async () => {
+    if (drawingGate) await drawingGate;
+    return {
+      old: { width: 512, height: 384, data: new Uint8ClampedArray(512 * 384 * 4) },
+      new: { width: 512, height: 384, data: new Uint8ClampedArray(512 * 384 * 4) },
+      areas: [{
+        type: 'Modified', label: 'Area changed', contentType: 'Image', significance: 'Major',
+        location: { kind: 'area', area: 1, position: 'top left' },
+        detail: { box: { x: 10, y: 20, width: 30, height: 40 }, crops: { old: { width: 1, height: 1, data: new Uint8ClampedArray(4) }, new: { width: 1, height: 1, data: new Uint8ClampedArray(4) } } },
+      }],
+      note,
+    };
+  },
 }));
 
 window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
@@ -58,6 +64,7 @@ const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent?.trim
 
 beforeEach(() => {
   note = '1 area looks different.';
+  drawingGate = undefined;
   URL.createObjectURL = () => 'blob:1';
   URL.revokeObjectURL = () => {};
 });
@@ -200,6 +207,52 @@ describe('the picture views (SVG-3)', () => {
     // The drawing is stood in for, so it works here; the message is the engine's.
     expect(MESSAGES.svgNotDrawn).toBe("This picture couldn't be drawn.");
     expect(container.querySelector('.changes__list')).toBeTruthy();
+  });
+
+  it('the picture on screen is never the old one when the drawings are new (Stage 11 Part E, decision 200)', async () => {
+    // The export is off while the drawings are not ready: it would name the areas of the old
+    // comparison over the drawings of the new one (decision 2). So the picture on screen must
+    // never be the old one while the new drawings are being made.
+    const seen: (SvgPicture | undefined)[] = [];
+    const Probe = ({ shown }: { shown: Shown }) => { seen.push(useSvgPicture(shown)); return null; };
+    const first = await pair(BADGE, BADGE_RED);
+    const { rerender } = render(<Probe shown={first} />);
+    // The first drawings are ready.
+    await waitFor(() => expect(seen[seen.length - 1]?.kind).toBe('drawn'));
+    // The files are compared again: the new result has a new drawing, and the next drawing waits.
+    let release = () => {};
+    drawingGate = new Promise<void>((resolve) => { release = resolve; });
+    const again = await pair(BADGE, BADGE_RED);
+    const redrawn = { ...again, pictureDraw: { ...again.pictureDraw!, new: 'changed' } };
+    const before = seen.length;
+    rerender(<Probe shown={redrawn as Shown} />);
+    // Every render from the new drawing on says "drawing": the old picture is never shown with the
+    // new drawing.
+    expect(seen.slice(before).every((p) => p?.kind === 'drawing')).toBe(true);
+    // The new drawings are ready: the picture is there.
+    release();
+    await waitFor(() => expect(seen[seen.length - 1]?.kind).toBe('drawn'));
+  });
+
+  it('the export is off while the drawings on screen are from an older comparison (Stage 11 Part E, decision 200)', async () => {
+    const shown = await pair(BADGE, BADGE_RED);
+    const { container, rerender } = show(shown);
+    const button = () => container.querySelector<HTMLButtonElement>('.export__button')!;
+    // The drawing is stood in for, so it is ready: the export is on.
+    await waitFor(() => expect(button().disabled).toBe(false));
+    // The files are compared again: the new result has a new drawing, and the picture on screen is
+    // the old one until the new one is ready. The export must be off, or it would name the areas
+    // of the old comparison over the drawings of the new one.
+    let release = () => {};
+    drawingGate = new Promise<void>((resolve) => { release = resolve; });
+    const again = await pair(BADGE, BADGE_RED);
+    const redrawn = { ...again, pictureDraw: { ...again.pictureDraw!, new: 'changed' } };
+    rerender(<Result shown={redrawn as Shown} onBack={() => {}} />);
+    await waitFor(() => expect(button().disabled).toBe(true));
+    expect(container.querySelector('#export-off')!.textContent).toBe(MESSAGES.exportOffDrawing);
+    // The new drawings are ready: the export is on again.
+    release();
+    await waitFor(() => expect(button().disabled).toBe(false));
   });
 });
 

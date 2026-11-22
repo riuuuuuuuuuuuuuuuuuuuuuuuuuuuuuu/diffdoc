@@ -1,5 +1,40 @@
 # Stage 11 plan: test it, polish it, launch it
 
+**State (2026-11-21: Part E is built: the browsers (Firefox and WebKit (not real Safari)) and the
+phone fixes.)** Branch `claude/s11-e` from master (`2a1fc18`). **Seven browser checks take
+`--browser chromium|firefox|webkit`** (chromium is the default), the way `ocr-spike.mjs` already
+took one: `walk.mjs`, `exports.mjs`, `switches.mjs`, `svg-site.mjs`, `ocr-site.mjs`,
+`picture-drag.mjs` and `slider-focus.mjs`. **Every difference is written down** in
+`review-shots/s11-e.md`, line for line. **The two real bugs are fixed**: in **WebKit** a drag in a
+picture pane started a text selection that ran on into the text outside the pane (393 characters
+selected in the measured case), so **the default of the pointer down is prevented** in the pane and
+the pane is focused by hand; and with an **SVG result** the **Export Report button was briefly on
+while the picture on screen was still the old drawing**, so the picture on screen and the draw it
+was made from are now **kept together** and the export stays off until the new drawings are ready.
+Chromium and Firefox are unchanged by the first fix and all three are checked again. **Two differences are the tools' or the browser's doing, not the site's**, and both
+are written down as such: **Playwright's own screenshot helper** inserts an inline `<style>`
+element and **WebKit** reports it against the site's policy while Chromium and Firefox do not (the
+site's own page has no violation and no console error before any screenshot), and **Firefox asks
+every page for a favicon**, which the **HTML export's own strict policy** blocks (the exported
+file itself makes no request; opened from the disk there is no request and no error at all). **The
+two phone fixes are in**: `-webkit-touch-callout: none` on the picture panes and on the pictures
+in them (**not tested on a real iPhone**: the owner has none, and no Mac, so no real Safari and no
+real iPhone is ever run), and **a phone's result page has ONE scroll** (the change list is part of
+the page under 1024 px, as it already was for a picture result; the desktop keeps its own scroll
+box), with a **check line** in `walk.mjs` ("the page has one scroll, not a scroll box inside it")
+that runs on the phone of every pair in all three browsers. **The owner's phone test is written
+down** (`docs/PHONE_TEST.md`): which page to open (the built site on the owner's own computer over
+the same Wi-Fi, with the exact command, **or Part H's preview link**), which files to use (each
+named, and how to build the two made on demand), what to tap, what to time with a stopwatch (the
+12 MP photo pair, the 1 MB Markdown file which **must read well under 60 s**, the scanned PDF page
+and the export), **each item twice on each phone**, and a blank table for each phone. **Nothing is
+measured on the phones by the developers.** One step of `switches.mjs` was repaired (its own
+screenshot raced the Cancel button in Firefox; the site is right and a real click cancels in all
+three browsers). **No `expected.json` changed, no golden file changed, no policy changed, no build
+changed and no result screen changed**; `npm run eval` is **163 pairs, 0 missed changes, 0 false
+alarms**. SPEC decision 200 holds it all, and the report is `review-shots/s11-e.md`. **Part F is
+next.**
+
 **State (2026-11-21: Part C is built: the About section and the Privacy section.)** Branch
 `claude/s11-c` from master (`4bf9e5d`). The **Privacy section exists** (`#privacy`): the top bar's
 Privacy link went nowhere before this part, and now it goes to a section that is there. It says
@@ -511,6 +546,13 @@ browser mode and the 30 s judgement; **no `expected.json` changed and no line of
 changed**.
 
 ### Part E: the browsers and the phones
+
+**Built (2026-11-21): SPEC decision 200; the report is `review-shots/s11-e.md`.** The seven
+browser checks take `--browser chromium|firefox|webkit`; every difference is written down in the
+report, line for line. The two real bugs (WebKit's picture-pane drag selecting the text outside the
+pane, and the export button being briefly on while an SVG's picture on screen was still the old
+drawing) are fixed; the two phone fixes are in; the owner's phone test is written down
+(`docs/PHONE_TEST.md`). The phone's stopwatch figures are the owner's and are not measured here.
 
 **Goal:** the site is tried in Firefox and in WebKit, and on the owner's two Android phones, and
 the phone times are measured by the owner with a stopwatch.

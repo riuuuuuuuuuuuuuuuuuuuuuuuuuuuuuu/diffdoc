@@ -142,6 +142,27 @@ describe('Overlay (VIEW-6)', () => {
   });
 });
 
+describe('a drag in a picture pane (Stage 11 Part E, SPEC decision 200)', () => {
+  const pane = (c: HTMLElement) => c.querySelector('.pv__pane')!;
+
+  it('starts no text selection: the default of the pointer down is prevented, and the pane is focused by hand', () => {
+    const { container } = render(viewer('overlay'));
+    const el = pane(container);
+    const down = new Event('pointerdown', { bubbles: true, cancelable: true });
+    el.dispatchEvent(down);
+    // The default is what starts the selection in WebKit, so it must be prevented.
+    expect(down.defaultPrevented).toBe(true);
+    // The pane takes the focus, because the default that would do it is prevented too.
+    expect(document.activeElement).toBe(el);
+  });
+
+  it('says no to the long-press callout on the pane and on the pictures in it (styles)', () => {
+    const css = readFileSync('src/styles.css', 'utf8');
+    expect(css).toMatch(/\.pv__pane\s*\{[^}]*-webkit-touch-callout:\s*none/);
+    expect(css).toMatch(/\.pv__stage img, \.pv__stage canvas\s*\{[^}]*-webkit-touch-callout:\s*none/);
+  });
+});
+
 describe('Slider (VIEW-7)', () => {
   const divider = () => screen.getByRole('slider', { name: /Divider/ });
   const clip = (c: HTMLElement) => layer(c, 'new').style.clipPath;

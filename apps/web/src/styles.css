@@ -548,11 +548,12 @@ button.dropzone:disabled { cursor: progress; }
    the labels of rows scrolled out of the list still counted toward the page's height: 200 area cards made a 25,000 px page. */
 .changes__list { position: relative; margin: 0; padding: 0; list-style: none; overflow-y: auto; max-height: 40vh; }
 @media (min-width: 1024px) { .changes__list { max-height: none; } }
-/* One column (under 1024 px), picture results: the pictures and the Previous and Next bar come first, so they are on screen when
-   the result opens; the list under them is part of the page, not a box with its own scroll, so no card is ever cut in half. */
+/* One column (under 1024 px): the pictures and the Previous and Next bar come first, so they are on screen when
+   the result opens. The list under them is part of the page, not a box with its own scroll, so no card is ever
+   cut in half and the page has one scroll, not two (Stage 11 Part E, SPEC decision 200). */
 @media (max-width: 1023px) {
   .results__body--pictures .viewer { order: -1; }
-  .changes__list--pictures { max-height: none; overflow-y: visible; }
+  .changes__list { max-height: none; overflow-y: visible; }
 }
 
 .change {
@@ -840,12 +841,14 @@ kbd {
 .pv__zoom { min-width: 3.5em; text-align: center; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .pv__bar .pill:last-child { margin-left: auto; }
 /* No text selection in a pane (Part G1, SPEC decision 127): a mouse drag there used to select the stage, and a later drag
-   that began inside the selection became the browser's own drag of the selected picture, which stopped the pan. */
-.pv__pane { position: relative; overflow: hidden; min-width: 0; background: var(--bg); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+   that began inside the selection became the browser's own drag of the selected picture, which stopped the pan.
+   Stage 11 Part E (SPEC decision 200): the long press on a picture in a browser that shows the system callout (iOS)
+   must not open it, so the pane and the pictures in it say so too. Not tested on a real iPhone: the owner has none. */
+.pv__pane { position: relative; overflow: hidden; min-width: 0; background: var(--bg); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .pv__pane:first-child { border-right: 1px solid var(--border); }
 .pv__pane:focus-visible { outline: none; box-shadow: inset var(--focus); }
 .pv__stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.pv__stage img, .pv__stage canvas { display: block; max-width: none; user-select: none; -webkit-user-drag: none; }
+.pv__stage img, .pv__stage canvas { display: block; max-width: none; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
 .pic-box { position: absolute; box-sizing: border-box; border: calc(2px * var(--inv, 1)) solid; pointer-events: none; }
 .pic-box--added { border-color: var(--green); }
 .pic-box--removed { border-color: var(--red); }

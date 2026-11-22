@@ -88,6 +88,11 @@ Every one of them serves the built site (`vite preview`, which sends the Content
 an HTTP header) and drives a real Chromium. **Each one exits 0 and prints no line with `FAIL` in
 it.** They are not part of `npm run check`, so a release runs them by hand.
 
+**Seven of them also run in Firefox and in WebKit (not real Safari)** (Stage 11 Part E, SPEC
+decision 200): `walk.mjs`, `exports.mjs`, `switches.mjs`, `svg-site.mjs`, `ocr-site.mjs`,
+`picture-drag.mjs` and `slider-focus.mjs` take **`--browser chromium|firefox|webkit`** (chromium is
+the default), the way `ocr-spike.mjs` already took one.
+
 | # | Command | What it must say |
 | --- | --- | --- |
 | 5.1 | `node tools/browser-checks/safety.mjs` | `SAFETY CHECK PASSED`, and one line per pair ending in `OK` (the 40 hostile pairs and `pdf-28`) |
@@ -108,6 +113,40 @@ it.** They are not part of `npm run check`, so a release runs them by hand.
 | 5.16 | `node tools/browser-checks/markdown-limit.mjs` | `MARKDOWN LIMIT CHECK PASSED`; the 1 MB Markdown file is compared and the worst one ends in our own message |
 | 5.17 | `node tools/browser-checks/svg-drawing.mjs` | `SVG drawing check passed`; the browser's drawing and Node's agree on the areas of every SVG pair |
 | 5.18 | `node tools/browser-checks/decoders.mjs` | no `FAIL` line; the JPEG and WebP decoders agree with Node's, and the cut-off files give the damaged message |
+
+### 5.19 The same checks in Firefox and in WebKit (not real Safari)
+
+    node tools/browser-checks/walk.mjs --browser firefox --out review-shots/<name>
+    node tools/browser-checks/walk.mjs --browser webkit --out review-shots/<name>
+    node tools/browser-checks/switches.mjs --browser firefox --out review-shots/<name>
+    node tools/browser-checks/switches.mjs --browser webkit --out review-shots/<name>
+    node tools/browser-checks/svg-site.mjs --browser firefox --out review-shots/<name>
+    node tools/browser-checks/svg-site.mjs --browser webkit --out review-shots/<name>
+    node tools/browser-checks/ocr-site.mjs --browser firefox --out review-shots/<name>
+    node tools/browser-checks/ocr-site.mjs --browser webkit --out review-shots/<name>
+    node tools/browser-checks/picture-drag.mjs --browser firefox
+    node tools/browser-checks/picture-drag.mjs --browser webkit
+    node tools/browser-checks/slider-focus.mjs --browser firefox --out review-shots/<name>
+    node tools/browser-checks/slider-focus.mjs --browser webkit --out review-shots/<name>
+    node tools/browser-checks/exports.mjs --browser firefox --only <pair> --out review-shots/<name>
+    node tools/browser-checks/exports.mjs --browser webkit --only <pair> --out review-shots/<name>
+
+- **What it must say:** the same as in Chromium, **except for the two differences that are written
+  down** in `review-shots/s11-e.md` and are **not site bugs**:
+  - **WebKit:** Playwright's own screenshot helper puts an inline `<style>` element into the page
+    before a screenshot, and WebKit reports it against our policy (`style-src-elem inline`) while
+    Chromium and Firefox do not. Every run that takes a screenshot reports it, line for line.
+  - **Firefox:** the browser asks every page for a favicon, and the **HTML export's own strict
+    policy** refuses it, so the export's check line reports a policy violation and a console error
+    in Firefox. The exported file itself makes no request.
+  - **These two are written down, not hidden, and they are never "fixed" by weakening a check.**
+- **The full `exports.mjs` run stays Chromium** (about an hour). Firefox and WebKit run it with
+  `--only` and a few pairs per format.
+- **WebKit needs system libraries** this machine does not have. On a machine with them
+  (`sudo npx playwright install-deps webkit`), nothing extra is needed; `review-shots/s11-e.md`
+  section 1 says what was done here without root.
+- **Firefox and WebKit are browsers to try, not a gate for the release**: the release gate is
+  Chromium, and the two other browsers are the coverage the ROADMAP asks for.
 
 **The search check (5.8) was repaired on 2026-11-21** (`review-shots/s11-d.md` section 3, SPEC
 decision 197 (d)): the check clicked a card inside a group it had itself closed a moment earlier
@@ -153,10 +192,15 @@ and no wait is raised (the owner's rule). **The whole check takes about an hour*
 
 ## 8. The owner's phone test
 
-**The owner's, Part E** (Stage 11's sheet, `docs/STAGE11_PLAN.md` section 2.3): the owner's two
-Android phones (a Motorola Edge 50 Pro and an older Moto G60), each item **timed twice on each
-phone**, with each phone's browser and version written down. The items are a 12 MP photo pair, a
-switch re-compare on a 300-page Word file, a 1 MB Markdown file and the reading of a scan.
+**The owner's, Stage 11 Part E** (the plan's section 2.3): the owner's two Android phones (a
+**Motorola Edge 50 Pro** and an older **Moto G60**), each item **timed twice on each phone**, with
+each phone's browser and version written down. The items are a 12 MP photo pair, a switch
+re-compare on a 300-page Word file, a 1 MB Markdown file and the reading of a scan.
+
+**The sheet is `docs/PHONE_TEST.md`**, and it is the sheet the owner follows: which page to open
+(the built site on the owner's own computer over the same Wi-Fi, with the exact command, **or Part
+H's preview link**), which files to use (each named, and how to build the two made on demand), what
+to tap, what to time with a stopwatch, and a blank table for each phone.
 
 **The phone figures are never promised on the site** before they are measured.
 

@@ -40,29 +40,39 @@ export type SvgPicture =
  */
 export function useSvgPicture(shown: Shown): SvgPicture | undefined {
   const draw = shown.pictureDraw;
-  const [picture, setPicture] = useState<SvgPicture | undefined>(undefined);
+  /**
+   * The picture on screen, and the draw it was made from. They go together: when the files are
+   * compared again the draw changes, and the picture on screen is the old one until the new one
+   * is ready (Stage 11 Part E, SPEC decision 200). **While they do not match, the picture counts
+   * as being drawn**, so the export stays off: it would otherwise name the areas of the old
+   * comparison over the drawings of the new one.
+   */
+  const [drawn, setDrawn] = useState<{ readonly draw: PictureDraw; readonly picture: SvgPicture } | undefined>(undefined);
   /**
    * The URLs of the picture on screen. They are let go when that picture is off the screen, and
    * not before: an image that is still loading its URL fails when the URL goes (Stage 9 Part F).
    */
   const urls = useRef<readonly string[]>([]);
   useEffect(() => {
-    if (!draw) { setPicture(undefined); return; }
+    if (!draw) { setDrawn(undefined); return; }
     let live = true;
     const source = (text: string, name: string): PictureSource => {
       const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
       return { name, size: draw.size, url };
     };
-    setPicture({ kind: 'drawing' });
+    setDrawn({ draw, picture: { kind: 'drawing' } });
     void drawSvgPair(draw).then((outcome) => {
       if (!live) return;
-      if ('failed' in outcome) { setPicture({ kind: 'error', message: outcome.failed }); return; }
-      setPicture({
-        kind: 'drawn',
-        old: source(draw.old, shown.fileDetails.old.name),
-        new: source(draw.new, shown.fileDetails.new.name),
-        areas: outcome.areas,
-        note: outcome.note,
+      if ('failed' in outcome) { setDrawn({ draw, picture: { kind: 'error', message: outcome.failed } }); return; }
+      setDrawn({
+        draw,
+        picture: {
+          kind: 'drawn',
+          old: source(draw.old, shown.fileDetails.old.name),
+          new: source(draw.new, shown.fileDetails.new.name),
+          areas: outcome.areas,
+          note: outcome.note,
+        },
       });
     });
     // The picture on screen is not let go here: it is still on the screen, and its images may
@@ -76,10 +86,14 @@ export function useSvgPicture(shown: Shown): SvgPicture | undefined {
    */
   useEffect(() => {
     const previous = urls.current;
+    const picture = drawn?.picture;
     urls.current = picture?.kind === 'drawn' ? [picture.old.url, picture.new.url].filter((url): url is string => url !== undefined) : [];
     return () => { for (const url of previous) URL.revokeObjectURL(url); };
-  }, [picture]);
-  return picture;
+  }, [drawn]);
+  if (!draw) return undefined;
+  // The picture on screen is from an older comparison: the new one is being drawn.
+  if (!drawn || drawn.draw !== draw) return { kind: 'drawing' };
+  return drawn.picture;
 }
 
 /** A box in the file's own units, in the drawn picture's pixels (decision 153 (f)). */

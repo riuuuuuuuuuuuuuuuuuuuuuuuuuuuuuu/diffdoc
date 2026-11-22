@@ -15,7 +15,9 @@
 //
 // Usage:
 //   npm run build && node tools/browser-checks/walk.mjs --out review-shots/s8g
+//   npm run build && node tools/browser-checks/walk.mjs --browser firefox --out review-shots/s11-e
 // Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md).
+// --browser takes chromium (the default), firefox or webkit.
 // Exits 1 when a check fails.
 import { createServer as createNetServer } from 'node:net';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -28,8 +30,11 @@ const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) re
 const dist = resolve(option('--dist', 'apps/web/dist'));
 const out = resolve(option('--out', 'review-shots/s8g'));
 const only = option('--only', '');
+const BROWSER = option('--browser', 'chromium');
 if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
-const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const { chromium, firefox, webkit } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const browserType = BROWSER === 'firefox' ? firefox : BROWSER === 'webkit' ? webkit : chromium;
+console.log(`the browser: ${BROWSER}`);
 const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
 const pairs = fileURLToPath(new URL('../../answer-key/pairs/', import.meta.url));
 mkdirSync(out, { recursive: true });
@@ -68,11 +73,20 @@ async function open(browser, dir, files, mode) {
   return { context, page, errors, outside, policy: () => policy };
 }
 
-async function end(run, label) {
+async function end(run, label, mode) {
   const { page } = run;
   check(run.policy() !== null && run.policy().includes("default-src 'self'"), `${label}: the page came with the Content-Security-Policy header`);
   const width = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   check(width[0] <= width[1], `${label}: no sideways page scroll (${width[0]} <= ${width[1]})`);
+  // A phone's result page has one scroll: the page's own. A box inside it that scrolls by itself
+  // (the change list did, before Stage 11 Part E) is a second scroll, and a drag on it moves the
+  // box instead of the page (SPEC decision 200).
+  if (mode?.name === 'phone') {
+    const boxes = await page.evaluate(() => Array.from(document.querySelectorAll('*'))
+      .filter((el) => { const s = getComputedStyle(el); return (s.overflowY === 'auto' || s.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1; })
+      .map((el) => `${el.tagName}.${el.className}`));
+    check(!boxes.length, `${label}: the page has one scroll, not a scroll box inside it${boxes.length ? `: ${boxes.join(', ')}` : ''}`);
+  }
   const violations = await page.evaluate(() => window.__violations ?? []);
   check(!violations.length, `${label}: no policy violation${violations.length ? `: ${violations.join('; ')}` : ''}`);
   check(!run.errors.length && !run.outside.length, `${label}: no console or page error, no request outside our origin${run.errors.length ? `: ${run.errors.join(' | ')}` : ''}${run.outside.length ? `: ${run.outside.join(', ')}` : ''}`);
@@ -175,7 +189,7 @@ const PER_FORMAT = [
   { label: 'scanned PDF pdf-29', dir: 'pdf-29-scanned-page-turned', files: ['old.pdf', 'new.pdf'], tabs: ['side', 'redline', 'text', 'raw'], pages: ['pages', ...PICTURE] },
 ];
 
-const browser = await chromium.launch();
+const browser = await browserType.launch();
 try {
   for (const mode of MODES) {
     const name = mode.name;
@@ -209,7 +223,7 @@ try {
       for (const view of ['side', 'redline', 'text', 'raw']) report(`${name}, text-07, Ignore spacing on, ${view}`, await walkView(page, view, switched), switched, true);
       await page.screenshot({ path: join(out, `walk-text-07-switch-${name}.png`) });
       check(await page.locator('.summary').first().textContent() !== null && before !== null, `${name}, text-07: the summary is on screen ("${(await page.locator('.summary').first().textContent())}")`);
-      await end(run, `${name}, text-07`);
+      await end(run, `${name}, text-07`, mode);
     }
 
     // ---- One pair of each format, end to end in every tab ----
@@ -245,7 +259,7 @@ try {
       // The picture of a PDF page is drawn after a tab change: the screenshot waits for it.
       await page.waitForFunction(() => !document.querySelector('.page-wait'), undefined, { timeout: 60000 }).catch(() => {});
       await page.screenshot({ path: join(out, `walk-${short(p.dir)}-${name}.png`) });
-      await end(run, `${name}, ${p.label}`);
+      await end(run, `${name}, ${p.label}`, mode);
     }
 
     // ---- The ROADMAP "done when": no switch hides a real change by accident ----
@@ -268,7 +282,7 @@ try {
       check(line?.startsWith(`${hidden} change${hidden === 1 ? '' : 's'} hidden by ${label}`), `${name}, ${short(dir)}: the hidden line says "${line}"`);
       await page.locator('.ignore').scrollIntoViewIfNeeded();
       await page.screenshot({ path: join(out, `done-${short(dir)}-${name}.png`) });
-      await end(run, `${name}, ${short(dir)}`);
+      await end(run, `${name}, ${short(dir)}`, mode);
     }
     if (!only || 'img-35'.startsWith(only)) {
       const run = await open(browser, 'img-35-noise-and-small-edit', ['old.jpg', 'new.jpg'], mode);
@@ -287,7 +301,7 @@ try {
         `${name}, img-35, slider at Low: the hidden line says "${line}" and the list is empty`);
       await page.locator('.sensitivity__hidden').scrollIntoViewIfNeeded();
       await page.screenshot({ path: join(out, `done-img-35-low-${name}.png`) });
-      await end(run, `${name}, img-35`);
+      await end(run, `${name}, img-35`, mode);
     }
   }
 } finally {
