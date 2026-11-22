@@ -77,7 +77,9 @@ function knownLimitGroups(): readonly KnownLimitGroup[] {
         // Stage 11 Part C (SPEC decision 199): the second sentence said "the page workers take
         // turns with it", which is a thing a user cannot act on and does not know. It says the
         // same thing in plain words: only one scanned page is read at a time.
-        'The reading runs one page at a time, so it is slower than a reading on a server would be. Only one scanned page is read at a time.',
+        // Stage 11 Part G1 (SPEC decision 202): the owner's review of Part C: the line said the
+        // same thing twice, so it is ONE sentence now.
+        'Scanned pages are read one at a time, so reading is slower than it would be on a server.',
         // Stage 10 Part F2 (SPEC decision 195), (g).
         'Reading a scanned page on a phone is slow, and a scan of many pages can take a long time.',
       ],

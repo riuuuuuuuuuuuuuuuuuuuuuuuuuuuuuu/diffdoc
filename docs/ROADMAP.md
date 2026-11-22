@@ -605,11 +605,11 @@ a check line that runs in all three browsers. **The owner's phone test is writte
 - **The security header (SPEC decision 140):** the host must send the Content-Security-Policy as an HTTP header on every response, from `apps/web/public/_headers` (copied into `dist/`). A meta tag alone does not reach the comparison worker. A host that cannot send the header is not allowed.
 - **About page:** lists what DiffDoc does not compare yet (the known limits in decisions 43, 54-56, 70, 72, 74, 79, 80, 88, 97, 102 (an edit thinner than 3 pixels is not found in a resized picture), 106 (in a JPEG pair, a colour-only change smaller than 2 × 2 pixels is weakened), 111 (after a move, a few tiny extra changed areas may appear; a very sparse picture can be read as a turn), 117 (an edit over a smooth area, such as clear sky, may be shown as Area added or Area removed instead of Area changed), 124 (on pictures of different sizes, a blur or sharpening of one region is not reported, and a sharper picture that was also moved can still show many tiny areas), 123(c) (an animated WebP shows one still frame), 129 (on pictures of different sizes, an edit lying wholly within 4 pixels of the edge is not reported) and 149(k) (in Word: only the PNG copy of an SVG picture is compared, so a change to the SVG part alone is not seen; crop and recolour settings are not compared; charts, SmartArt, drawn shapes, and pictures in text boxes, footnotes, endnotes and comments are not compared)). No new result-screen notices.
 
-**Known issues, pictures (Stage 5 Parts F and G).** (a) At some fractional ratios between the two pictures' sizes, 1 to 2 stray tiles appear; not traced. (b) iOS long-press on a picture pane may open the system callout (`-webkit-touch-callout`); check on a real phone. **Fixed in Stage 11 Part E** (decision 200 (d): `-webkit-touch-callout: none` on the picture panes and on the pictures in them; **not tested on a real iPhone**, the owner has none). (c) Phone polish: a TXT result on a phone has a scroll box inside the scrolling page (nested scroll). **Fixed in Stage 11 Part E** (decision 200 (e): under 1024 px the change list is part of the page, so a phone's result page has one scroll).
+**Known issues, pictures (Stage 5 Parts F and G).** (a) At some fractional ratios between the two pictures' sizes, 1 to 2 stray tiles appear; not traced. (b) **The iOS long-press callout: fixed, not tested on a real iPhone.** The fix is in Stage 11 Part E (decision 200 (d): `-webkit-touch-callout: none` on the picture panes and on the pictures in them). The owner has no iPhone and no Mac, so **no real Safari and no real iPhone is ever run**, and the fix is not tested on a real iPhone. (c) **The nested scroll on a phone: fixed (Part E).** A TXT result on a phone had a scroll box inside the scrolling page; under 1024 px the change list is now part of the page, so a phone's result page has one scroll (decision 200 (e)).
 
-**Wording, pictures (Stage 5 Part G2).** (a) A crop shows only "Dimensions changed" (decision 92), so a user who cut part of the picture away sees no word about the cut. (b) A warm colour grade under the cut-off shows "No differences found.", although a user may expect "colours changed".
+**Wording, pictures (Stage 5 Part G2).** (a) A crop shows only "Dimensions changed" (decision 92), so a user who cut part of the picture away sees no word about the cut. **Not in V1** (the owner's answer of 2026-11-20): it is in **the "Later" list below**, with the reason. (b) A warm colour grade under the cut-off shows "No differences found.", although a user may expect "colours changed". **Not in V1** (the owner's answer of 2026-11-20): it is in **the "Later" list below**, with the reason.
 
-**Known issue, forced-colours mode (Stage 5 Part F2 review).** Focus rings are drawn with `box-shadow`, which Windows forced-colours (high contrast) mode removes; check every control there.
+**Known issue, forced-colours mode (Stage 5 Part F2 review).** Focus rings are drawn with `box-shadow`, which Windows forced-colours (high contrast) mode removes. **Fixed in Stage 11 Part G** (decision 202): in that mode every focused control draws its ring with an `outline` in the system's own highlight colour, and the check `tools/browser-checks/forced-colours.mjs` fails when a control has no ring.
 
 **Known gap, browsers and touch (Stage 5 Part F2 review).** Firefox, Safari and real phone touch for the five picture views (slider drag, pinch) were never run.
 
@@ -682,6 +682,19 @@ Simple outside. Powerful inside.
 - The extra formats shown in the mockup.
 - More OCR languages (the OCR step is already built for this).
 - Comparing a Word file with a PDF.
+- **A crop that shows only "Dimensions changed"** (decision 92, the ROADMAP's "Wording, pictures" (a)):
+  a user who cut part of a picture away sees no word about the cut, and the picture's own size is
+  all that is reported. **Why it is not in V1** (the owner's answer of 2026-11-20, the plan's section 10
+  item 6): the cut is a change of the picture's own metadata and not of its pixels, so the engine has
+  nothing to compare; saying more would need a new change label and a new card, and V1 has one label
+  per kind of change. It comes after V1, with the label and the card.
+- **A warm colour grade under the cut-off that shows "No differences found."**: a picture whose
+  colours are all a little warmer reads as unchanged, although a user may expect "colours changed".
+  **Why it is not in V1** (the owner's answer of 2026-11-20, the plan's section 10 item 6): the
+  slider's cut-off is the user's own setting, and a colour change under it is a change the user has
+  asked not to see. Saying "colours changed" for it would be a new verdict beside "No differences
+  found.", and the verdict must stay the one the accuracy promise is about. It comes after V1, with
+  the wording.
 
 ---
 

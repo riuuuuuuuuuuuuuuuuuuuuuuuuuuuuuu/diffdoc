@@ -234,6 +234,14 @@ async function open(browser, dir, files, mode, menu) {
     await page.waitForFunction(() => !document.querySelector('.pending'), undefined, { timeout: 900000 });
     // The picture views draw their boxes once the pictures are on the screen.
     await page.waitForTimeout(500);
+    // The Export Report button is off while the pictures are drawn (an SVG's drawings, decision 200
+    // (c2)): the walk starts when the button is on, so that every control of the screen is in the
+    // list the walk compares the stops with. (In Firefox and WebKit the drawings were sometimes
+    // still being made when the list was read, and the button came on during the walk.)
+    await page.waitForFunction(() => {
+      const button = document.querySelector('.export__button');
+      return !button || !button.disabled;
+    }, undefined, { timeout: 600000 });
     if (menu) {
       // The export menu, open: its four exports are controls of the result screen.
       await page.getByRole('button', { name: 'Export Report' }).click();

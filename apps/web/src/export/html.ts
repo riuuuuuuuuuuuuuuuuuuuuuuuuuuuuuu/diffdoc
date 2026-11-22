@@ -293,6 +293,24 @@ function svgSource(source: SvgSourceView, details: { readonly old: FileDetails; 
 
 const pct = (n: number) => `${(Math.round(n * 10000) / 100).toFixed(2)}%`;
 
+/**
+ * The size of the symbol's badge inside a box, as a percentage of the picture's width (Stage 11 Part F,
+ * decision 201). The badge is a fraction of the picture and not a fixed number of pixels, so it is the
+ * same size against its box in every window, and the box's own border is never covered by it.
+ */
+const SYMBOL_PERCENT = 1.4;
+
+/**
+ * Whether a box is big enough to hold the symbol's badge: the badge is `SYMBOL_PERCENT` of the
+ * picture's width, and the box must be bigger than that in both directions (with room for the box's
+ * own 2 px border). A box that is too small gets no badge inside it: a badge that hangs over the box
+ * would cover more of the picture than the box marks, and the change's list says the type anyway.
+ */
+export function symbolFits(box: { readonly width: number; readonly height: number }, pictureWidth: number): boolean {
+  const needed = SYMBOL_PERCENT + 1.6;
+  return (box.width / pictureWidth) * 100 >= needed && (box.height / pictureWidth) * 100 >= needed;
+}
+
 function pictureSide(picture: ExportPicture | undefined, side: 'old' | 'new', title: string, boxes: readonly ExportBox[], numbers: Numbers, placed: Set<number>): string {
   const src = picture && pngSrc(picture.src);
   const label = `${side === 'old' ? 'Old' : 'New'} version: ${title}`;
@@ -301,7 +319,10 @@ function pictureSide(picture: ExportPicture | undefined, side: 'old' | 'new', ti
   const marks = boxes.filter((b) => b.side === side).map((b) => {
     const number = numbers.get(b.index);
     const id = number !== undefined && !placed.has(number) ? (placed.add(number), ` id="v-${number}"`) : '';
-    return `<span class="box box--${b.type.toLowerCase()}"${id} style="left: ${pct(b.box.x / width)}; top: ${pct(b.box.y / height)}; width: ${pct(b.box.width / width)}; height: ${pct(b.box.height / height)}" title="${esc(b.label)}"><span class="box__symbol box__symbol--${b.type.toLowerCase()}" aria-hidden="true">${esc(SYMBOL[b.type])}</span><span class="box__number">${b.number}</span></span>`;
+    const symbol = symbolFits(b.box, width)
+      ? `<span class="box__symbol box__symbol--${b.type.toLowerCase()}" aria-hidden="true">${esc(SYMBOL[b.type])}</span>`
+      : '';
+    return `<span class="box box--${b.type.toLowerCase()}"${id} style="left: ${pct(b.box.x / width)}; top: ${pct(b.box.y / height)}; width: ${pct(b.box.width / width)}; height: ${pct(b.box.height / height)}" title="${esc(b.label)}">${symbol}<span class="box__number">${b.number}</span></span>`;
   }).join('');
   return `<figure class="pic"><figcaption>${esc(side === 'old' ? 'Old' : 'New')}</figcaption><div class="pic__stage"><img src="${src}" alt="${esc(label)}">${marks}</div></figure>`;
 }
@@ -445,13 +466,16 @@ a.change:hover,a.change:focus-visible{background:var(--bg);border-color:var(--pr
 .pics{margin-top:12px}.pics h3{font-size:.9rem;margin-bottom:6px}.pics__note{color:var(--muted);font-size:.85rem;margin-bottom:6px}
 .pics__pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .pic{margin:0;min-width:0}.pic figcaption{font-weight:600;font-size:.85rem;margin-bottom:4px}
-.pic__stage{position:relative;line-height:0}.pic__stage img{display:block;width:100%;height:auto;border:1px solid var(--border)}
+/* The stage is a container, so the symbol's badge can be a fraction of the picture (a container query
+   unit) and not a fixed number of pixels: the badge is then the same size against its box in every
+   window, and a small box never has a badge hanging over it. */
+.pic__stage{position:relative;line-height:0;container-type:inline-size}.pic__stage img{display:block;width:100%;height:auto;border:1px solid var(--border)}
 .pic__none{color:var(--muted);font-size:.85rem}
 .box{position:absolute;border:2px solid var(--yellow);box-shadow:0 0 0 1px #fff}
 .box--added{border-color:var(--green)}.box--removed{border-color:var(--red);border-style:dashed}
 .box:target{outline:3px solid var(--primary)}
 .box__number{position:absolute;top:-2px;left:-2px;transform:translateY(-100%);padding:0 4px;background:var(--text);color:var(--surface);font-size:11px;line-height:16px;font-weight:700}
-.box__symbol{position:absolute;top:0;left:0;min-width:14px;height:14px;padding:0 3px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;line-height:14px;font-weight:700;border-radius:2px}
+.box__symbol{position:absolute;top:0;left:0;width:14px;width:1.4cqw;height:14px;height:1.4cqw;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-size:1.1cqw;line-height:1;font-weight:700;border-radius:2px}
 .box__symbol--added{background:var(--green-bg);color:var(--green-text)}.box__symbol--removed{background:var(--red-bg);color:var(--red-text)}.box__symbol--modified{background:var(--yellow-bg);color:var(--yellow-text)}
 .file-details{color:var(--muted);font-size:.85rem}.file-details table{width:100%;border-collapse:collapse;table-layout:fixed}
 .file-details th,.file-details td{padding:2px 6px 2px 0;text-align:left;vertical-align:top;overflow-wrap:anywhere}

@@ -118,7 +118,8 @@ and `a11y.mjs`** take the same option in Part F. (`box-symbols.mjs` is Chromium'
 | 5.19 | `node tools/browser-checks/keyboard.mjs` | `Every control is reached with Tab, every stop shows a ring, and nothing traps the focus.` and `N checks passed.`; every stop's role, name and measured ring is printed |
 | 5.20 | `node tools/browser-checks/a11y.mjs` | `Every control has a name, every label is there, and every colour passes the contrast rule.` and `N checks passed.`; axe-core finds no violation |
 | 5.21 | `node tools/browser-checks/box-symbols.mjs` | `Every change box carries its symbol, in the type's own colours, inside the box.` and `N checks passed.` |
-| 5.22 | `node tools/browser-checks/forced-colours.mjs` | `Every control that loses its ring or its border is listed above (Part G fixes the rings).` and `N checks passed.` (the list is printed; the check does not fail on it) |
+| 5.22 | `node tools/browser-checks/forced-colours.mjs` | `Every control keeps its focus ring in the forced-colours mode.` and `N checks passed.` (Stage 11 Part G1, decision 202: the check **fails** when a control has no ring; the controls without a border of their own are listed and are not a fault) |
+| 5.22b | `node tools/browser-checks/dark-mode.mjs` | `Every text colour of every screen passes the contrast rule in the dark mode.` and `N checks passed.` (Stage 11 Part G1: every screen in the dark colour scheme, on a desktop and on a phone, with a screenshot of each) |
 
 ### 5.23 The same checks in Firefox and in WebKit (not real Safari)
 
@@ -140,6 +141,8 @@ and `a11y.mjs`** take the same option in Part F. (`box-symbols.mjs` is Chromium'
     node tools/browser-checks/keyboard.mjs --browser webkit --out review-shots/<name>
     node tools/browser-checks/a11y.mjs --browser firefox --out review-shots/<name>
     node tools/browser-checks/a11y.mjs --browser webkit --out review-shots/<name>
+    node tools/browser-checks/dark-mode.mjs --browser firefox --out review-shots/<name>
+    node tools/browser-checks/dark-mode.mjs --browser webkit --out review-shots/<name>
 
 - **What it must say:** the same as in Chromium, **except for the two differences that are written
   down** in `review-shots/s11-e.md` and are **not site bugs**:

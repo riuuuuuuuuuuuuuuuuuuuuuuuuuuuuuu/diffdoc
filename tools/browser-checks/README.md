@@ -642,9 +642,31 @@ demand by `make-box-pair.mjs` (the answer key has no pair with all three).
 
 ### `forced-colours.mjs`: Chromium's high contrast mode
 
-With `page.emulateMedia({ forcedColors: 'active' })`, every control that loses its focus
-ring or its border is listed, with a screenshot of each screen. **Nothing is fixed here:**
-the ROADMAP's Stage 11 gives the forced-colours mode's rings to Part G.
+With `page.emulateMedia({ forcedColors: 'active' })`, every control is given the focus and
+what the mode does to its ring is measured. **The check now fails when a control has no
+ring** (Stage 11 Part G1, decision 202: the site draws its rings with an `outline` in the
+system's own `Highlight` colour in that mode). The controls **without a border of their
+own** are still listed: a link has no border by design, and the mode paints it in the
+system's own colours.
 
     npm run build
-    node tools/browser-checks/forced-colours.mjs --out review-shots/s11-f
+    node tools/browser-checks/forced-colours.mjs --out review-shots/s11-g1
+
+## The dark mode walk (Stage 11 Part G1)
+
+### `dark-mode.mjs`: every screen, in the dark colour scheme
+
+Every screen of the site in the dark colour scheme, on a desktop (1400 px) and on a phone
+(390 px): the home screen (with each Known limits heading open once), the About and Privacy
+sections, a document result (Side by Side, Redline, Text View, Raw Changes), the filters, the
+export menu open, a picture result (all five picture tabs), the SVG source view, a PDF's page
+views, a refusal and the progress line. Each screen is screenshotted, and **the contrast of
+every text colour is measured by the check itself**: the colours are blended through the alpha
+of the backgrounds, and a text drawn over a picture is measured against the **worst pixel** of
+that picture in the screenshot. The rule is **4.5:1 for text and 3:1 for large text**.
+
+    npm run build
+    node tools/browser-checks/dark-mode.mjs --out review-shots/s11-g1
+    node tools/browser-checks/dark-mode.mjs --browser firefox --out review-shots/s11-g1
+    node tools/browser-checks/dark-mode.mjs --browser webkit --out review-shots/s11-g1
+    node tools/browser-checks/dark-mode.mjs --colour light --out review-shots/s11-g1

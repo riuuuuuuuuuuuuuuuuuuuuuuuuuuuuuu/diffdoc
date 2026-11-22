@@ -1,17 +1,18 @@
-// The forced-colours mode (Stage 11 Part F, SPEC decision 201): Chromium's own high contrast mode,
-// with page.emulateMedia({ forcedColors: 'active' }). The site draws its focus rings with box-shadow,
-// and Windows' forced-colours mode is known to take them away (the ROADMAP's Stage 11, "Known issue,
-// forced-colours mode").
+// The forced-colours mode (Stage 11 Part F, SPEC decision 201; Stage 11 Part G, decision 202):
+// Chromium's own high contrast mode, with page.emulateMedia({ forcedColors: 'active' }). The site
+// draws its focus rings with box-shadow, and Windows' forced-colours mode takes them away (the
+// ROADMAP's Stage 11, "Known issue, forced-colours mode").
 //
-// This check does NOT fix anything: Part G fixes the rings. It lists every control that loses its
-// focus ring or its border in that mode, with a screenshot of each screen, so the owner knows what
-// the site looks like for a user who needs it.
+// Part F only listed the controls that lose their ring. Part G fixes them: every control draws its
+// ring with an outline in that mode, and this check now says so: it FAILS when a control has no
+// ring. The controls without a border of their own (the links, the headings of the Known limits) are
+// still listed: a link has no border by design, and the mode paints it in the system's own colours.
 //
 // The mode is Chromium's own (Firefox and WebKit have no such emulation), so this check runs in
 // Chromium only.
 //
 // Usage:
-//   npm run build && node tools/browser-checks/forced-colours.mjs --out review-shots/s11-f
+//   npm run build && node tools/browser-checks/forced-colours.mjs --out review-shots/s11-g1
 // Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md).
 // Exits 1 when a check fails.
 import { createServer as createNetServer } from 'node:net';
@@ -57,6 +58,11 @@ async function open(browser, dir, files) {
     await page.waitForFunction(() => !document.querySelector('.pending'), undefined, { timeout: 900000 });
     await page.waitForTimeout(500);
   }
+  // The menus are opened, so the controls inside them are measured as a user would meet them.
+  for (const summary of await page.locator('details > summary').all()) {
+    await summary.click().catch(() => {});
+  }
+  await page.waitForTimeout(200);
   await page.waitForTimeout(300);
   return { context, page };
 }
@@ -66,6 +72,9 @@ const MEASURE = () => {
   const shown = (el) => {
     const s = getComputedStyle(el);
     if (s.display === 'none' || s.visibility === 'hidden') return false;
+    // The content of a closed <details> is not shown, and it cannot be focused either: the check
+    // opens the menus before it measures, and what is left is really not on the screen.
+    if (el.checkVisibility && !el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true, opacityProperty: false })) return false;
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   };
@@ -101,11 +110,14 @@ const MEASURE = () => {
   };
   return list.map((el) => {
     const ring = ringOf(el), border = borderOf(el);
+    // The ring the focus brings: the styles of the element while it has the focus. The focus is put
+    // on the element itself, so the ring measured is the ring of the control that is listed (before
+    // this part, the control was measured by its place in a longer list, and the two could differ).
+    el.focus();
+    const focused = ringOf(el);
     return {
       tag: el.tagName.toLowerCase(), name: name(el), cls: el.className,
-      ring, border,
-      // The ring the focus brings: the styles of the element while it has the focus.
-      focusRing: null,
+      ring, border, focusRing: focused,
     };
   });
 };
@@ -130,23 +142,20 @@ try {
     console.log(`\n--- ${screen.name}: ${controls.length} controls, in Chromium's forced-colours mode ---`);
     // Every control, one at a time, with the focus on it: what does the mode do to its ring?
     const withoutRing = [], withoutBorder = [];
-    for (const [k, control] of controls.entries()) {
-      const ring = await page.evaluate((index) => {
-        const el = document.querySelectorAll('a[href], area[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable=""], [contenteditable="true"]')[index];
-        if (!el) return null;
-        el.focus();
-        const s = getComputedStyle(el);
-        const outline = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0;
-        const shadow = s.boxShadow && s.boxShadow !== 'none';
-        return { outline, shadow, outlineWidth: s.outlineWidth, outlineStyle: s.outlineStyle, outlineColour: s.outlineColor, boxShadow: s.boxShadow };
-      }, k);
+    for (const control of controls) {
+      const ring = control.focusRing;
       if (!ring) continue;
       if (!ring.outline && !ring.shadow) withoutRing.push({ ...control, ring });
       if (!control.border.drawn) withoutBorder.push(control);
     }
     for (const c of withoutRing) console.log(`  NO RING   ${c.tag} "${c.name}" (${c.cls})`);
     for (const c of withoutBorder) console.log(`  NO BORDER ${c.tag} "${c.name}" (${c.cls})`);
-    check(true, `${screen.name}: ${withoutRing.length} of ${controls.length} controls lose their focus ring, ${withoutBorder.length} lose their border (listed above)`);
+    // The fix of Stage 11 Part G (decision 202): every control keeps a ring in this mode.
+    check(withoutRing.length === 0,
+      `${screen.name}: every one of the ${controls.length} controls keeps its focus ring in Chromium's forced-colours mode`
+      + `${withoutRing.length ? ` (${withoutRing.length} without one, listed above)` : ''}`);
+    // The controls without a border of their own are listed, not failed: a link has no border by
+    // design, and the mode paints the text of a link in the system's own colours.
     // A screenshot of the screen with a control focused, so the owner can see it.
     await page.evaluate(() => { const el = document.querySelector('main button, main a, main input'); if (el) el.focus(); });
     await page.screenshot({ path: join(out, `forced-colours-${screen.name}.png`) });
@@ -157,5 +166,5 @@ try {
   await new Promise((r) => server.httpServer.close(r));
 }
 console.log(`\n${passed} checks passed.`);
-console.log(failed ? 'THE FORCED-COLOURS CHECK FAILED' : 'Every control that loses its ring or its border is listed above (Part G fixes the rings).');
+console.log(failed ? 'THE FORCED-COLOURS CHECK FAILED' : 'Every control keeps its focus ring in the forced-colours mode.');
 process.exit(failed ? 1 : 0);

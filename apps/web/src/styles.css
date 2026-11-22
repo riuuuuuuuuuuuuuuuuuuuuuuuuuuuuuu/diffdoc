@@ -32,6 +32,9 @@
   --link: #1463ff;
   --primary-on-tint: #1d4ed8;
   --code: #1e40af;
+  /* The blue of a solid button, with white words on it (Stage 11 Part G, decision 202): the white
+     words need 4.5:1, and the blue above is 4.9:1 with white in this colour scheme. */
+  --primary-solid: #1463ff;
   --shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 16px rgb(16 24 40 / 0.06);
   --focus: 0 0 0 3px rgb(20 99 255 / 0.45);
   /* The ring's own colour, for the controls that draw it with an outline (see below). */
@@ -66,6 +69,9 @@
   --link: #7aa5ff;
   --primary-on-tint: #93b4ff;
   --code: #7aa5ff;
+  /* The dark mode's own blue for a solid button: the white words on the blue of --primary are only
+     3.8:1 there, so a button with white words uses this one (6.4:1). */
+  --primary-solid: #1d4ed8;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
   color-scheme: dark;
 }
@@ -83,8 +89,22 @@ body {
 h1, h2, h3, p { margin: 0; }
 
 a { color: inherit; }
-
 :focus-visible { outline: none; box-shadow: var(--focus); }
+
+/* Windows' forced-colours mode (the high contrast mode; the ROADMAP's Stage 11 known issue, fixed in
+   Stage 11 Part G, decision 202): the mode takes away the box-shadow the site's rings are drawn with,
+   so a user who needs the high contrast mode would see no ring at all. In that mode every focused
+   control draws its ring with an outline, in the system's own highlight colour. The rule is
+   !important because the site's own rules set `outline: none` on the controls whose ring is a
+   box-shadow, and those rules are more specific. */
+@media (forced-colors: active) {
+  :focus, :focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 0 !important;
+    box-shadow: none !important;
+  }
+}
+
 
 .topbar {
   display: flex;
@@ -272,7 +292,7 @@ button.dropzone:disabled { cursor: progress; }
   padding: 14px 56px;
   border: 0;
   border-radius: 999px;
-  background: var(--primary);
+  background: var(--primary-solid);
   color: var(--primary-text);
   font: inherit;
   font-size: 1.05rem;
@@ -1085,6 +1105,6 @@ kbd {
 .search__status:empty { display: none; }
 .search__none { margin: 0; }
 mark.hit { background: var(--blue-bg); color: inherit; outline: 1px solid var(--primary); border-radius: 2px; }
-mark.hit--current { background: var(--primary); color: var(--primary-text); }
+mark.hit--current { background: var(--primary-solid); color: var(--primary-text); }
 .search__field input:focus, .search__field input:focus-visible { outline: none; box-shadow: none; }
 @media (max-width: 480px) { .text-view__line { grid-template-columns: 3.6em minmax(0, 1fr); } .text-view__gutter { white-space: nowrap; } }

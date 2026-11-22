@@ -1,5 +1,35 @@
 # Stage 11 plan: test it, polish it, launch it
 
+**State (2026-11-22: Part G1 is built: the forced-colours rings, the dark mode, the one Known limits
+line, and the ROADMAP's "Later" list.)** Branch `claude/s11-g1` from master (`7655e15`). **The
+exports after Part F** were run in Chromium on **every picture pair** (2404 checks), **every SVG
+pair** (484) and **the scanned PDF pair** (456), all passed, and the run found **one real fault**:
+**the symbol's badge in the PNG export could be bigger than a small box and hid the box's own
+stroke** (Part F had brought it in). The badge is now never bigger than the box and never over its
+stroke, and the HTML export's badge is a fraction of the picture and is written only when the box
+can hold it. **The forced-colours mode's rings are fixed**: every focused control draws its ring with
+an `outline` in the system's own `Highlight` colour, and the check **fails** when a control has no
+ring (**3 checks, all passed**). Two faults of that check are fixed too (it measured the ring of the
+wrong control, and it counted the controls inside a closed menu). **The keyboard walk: 70 checks in
+each of the three browsers, all passed** (the walk now waits for the Export Report button to be on).
+**The names and the colours: 32 checks in each of the three browsers, all passed, 0 violations.**
+**The dark mode walk is new** (`tools/browser-checks/dark-mode.mjs`): **21 screens in each of the
+two sizes** (the home screen with each Known limits heading open, the About and Privacy sections, a
+document result in four views, the filters, the export menu, a picture result in all five tabs, the
+SVG source view, a PDF's page views, a refusal and the progress line), **126 checks in Chromium, in
+Firefox and in WebKit (not real Safari), all passed**, and the light colour scheme as well. It
+measures **every text colour itself** (the colours blended through the alpha of the backgrounds, and
+a text over a picture against the worst pixel of that picture) and it found **one real fault**: the
+**Compare Files button in the dark mode had white words on the dark mode's blue (3.84:1)**; the
+button now has a blue of its own (`--primary-solid`, 4.89:1 in the light scheme and 6.41:1 in the
+dark one), and **no colour outside the site's own palette was used**. **The one Known limits line**
+(the owner's review of Part C) is **one sentence** now: "Scanned pages are read one at a time, so
+reading is slower than it would be on a server." **The ROADMAP's "Later" list** holds the two items
+that are not in V1, each with its reason, and the iOS long-press callout and the nested phone scroll
+are marked fixed. **No `expected.json` changed, no golden file changed, no policy changed and no
+build changed**; `npm run eval` is **163 pairs, 0 missed changes, 0 false alarms**. SPEC decision
+202 holds it all, and the report is `review-shots/s11-g1.md`. **Part G2 is next.**
+
 **State (2026-11-22: Part F is built: the keyboard, the names a screen reader reads, and the
 colours.)** Branch `claude/s11-f` from master (`65e2aa6`). **Four checks are new**, and two of them
 take **`--browser chromium|firefox|webkit`** (chromium is the default), the way Part E's seven do:

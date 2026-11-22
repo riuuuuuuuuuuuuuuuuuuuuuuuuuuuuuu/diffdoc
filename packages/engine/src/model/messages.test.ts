@@ -140,11 +140,14 @@ test('no Known limits line is in developer words (Stage 11 Part C, decision 199)
   // The Scanned pages line said "the page workers take turns with it", which a user cannot act
   // on and does not know. It says the same thing in plain words now.
   assert.ok(!MESSAGES.knownLimits.some((line) => /page workers|reading engine runs at a time/.test(line)));
-  assert.ok(MESSAGES.knownLimits.some((line) => line.includes('Only one scanned page is read at a time.')));
+  // Stage 11 Part G1 (decision 202): the line said the same thing twice, so it is ONE sentence.
+  assert.ok(MESSAGES.knownLimits.some((line) => line === 'Scanned pages are read one at a time, so reading is slower than it would be on a server.'));
   // The line is still one line, and still in the Scanned pages group.
   const scanned = MESSAGES.knownLimitGroups.find((group) => group.heading === 'Scanned pages');
   assert.ok(scanned);
-  assert.equal(scanned!.lines.filter((line) => line.includes('Only one scanned page is read at a time.')).length, 1);
+  assert.equal(scanned!.lines.filter((line) => line.includes('Scanned pages are read one at a time')).length, 1);
+  // Nothing says it twice any more.
+  assert.ok(!MESSAGES.knownLimits.some((line) => /one scanned page is read at a time|The reading runs one page at a time/.test(line)));
 });
 
 test('the Ignore row and the hidden line keep their wording (Stage 8 Part D, decision 171)', () => {

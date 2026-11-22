@@ -40,6 +40,23 @@ export function pngFontSize(font: string): number {
 const BADGE_FONT = 'bold 12px sans-serif';
 const BADGE_HEIGHT = 18;
 
+/**
+ * The width of a box's own stroke (the box is drawn with a stroke of this width, centred on its
+ * path). The symbol inside the box is drawn inside the stroke, never over it.
+ */
+const BOX_STROKE = 4;
+
+/**
+ * The side of the symbol's badge inside a box of the given size, in the PNG's own pixels, or 0 when
+ * the box is too small to hold one (Stage 11 Part F, decision 201; Stage 11 Part G1, decision 202).
+ * The badge is never bigger than the box and never over the box's own stroke.
+ */
+export function pngSymbolSide(width: number, height: number): number {
+  const inner = Math.min(width, height) - BOX_STROKE;
+  if (inner < 4) return 0;
+  return Math.min(20, inner, Math.max(4, Math.min(width, height) * 0.5));
+}
+
 /** Draws the layout: the picture with everything on it. */
 export function drawPng(ctx: PngContext, layout: PngLayout, pictures: ReadonlyMap<string, CanvasImageSource>): void {
   ctx.save();
@@ -86,16 +103,21 @@ export function drawPng(ctx: PngContext, layout: PngLayout, pictures: ReadonlyMa
       ctx.fillStyle = PNG_COLOURS.surface;
       ctx.fillText(`${op.number}`, badge.x + 4, badge.y + 2);
       // The symbol inside the box, as on screen (Stage 11 Part F, decision 201): the type of a change is
-      // never told by colour alone. The badge is at most a quarter of the box and never bigger than it.
-      const symbol = pngSymbol(op.type);
-      const colours = pngSymbolColours(op.type);
-      const side = Math.max(8, Math.min(20, Math.min(op.width, op.height) * 0.5));
-      ctx.fillStyle = colours.bg;
-      ctx.fillRect(op.x + 2, op.y + 2, side, side);
-      ctx.fillStyle = colours.fg;
-      ctx.font = `bold ${Math.round(side * 0.78)}px sans-serif`;
-      const mark = ctx.measureText(symbol).width;
-      ctx.fillText(symbol, op.x + 2 + (side - mark) / 2, op.y + 2 + side * 0.16);
+      // never told by colour alone. The badge is never bigger than the box and never over the box's own
+      // stroke: a box that is only a few pixels wide has no room for one, and the key under the pictures
+      // says the type of every change anyway.
+      const side = pngSymbolSide(op.width, op.height);
+      if (side >= 4) {
+        const symbol = pngSymbol(op.type);
+        const colours = pngSymbolColours(op.type);
+        const at = BOX_STROKE / 2;
+        ctx.fillStyle = colours.bg;
+        ctx.fillRect(op.x + at, op.y + at, side, side);
+        ctx.fillStyle = colours.fg;
+        ctx.font = `bold ${Math.round(side * 0.78)}px sans-serif`;
+        const mark = ctx.measureText(symbol).width;
+        ctx.fillText(symbol, op.x + at + (side - mark) / 2, op.y + at + side * 0.16);
+      }
       continue;
     }
     if (op.fill) {

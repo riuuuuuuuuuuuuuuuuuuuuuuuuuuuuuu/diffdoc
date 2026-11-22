@@ -1757,3 +1757,85 @@ decisions here are written as the parts are built: Part A's is 196.
     file and the ten accepted golden JSON files are **unchanged**, the **policy**
     (`apps/web/csp.ts`, `apps/web/public/_headers`), the **build** (`apps/web/vite.config.ts`) and
     the **answer key** are as they were, and the **163 scored pairs are at 0 / 0**.
+
+- **202. The polish: the forced-colours rings, the dark mode, the one Known limits line, and the
+  ROADMAP's "Later" list (Stage 11 Part G1, 2026-11-22).**
+  - (a) **The exports after Part F.** The PNG and the HTML exports carry the symbol of a change
+    inside its box (decision 201 (d)), and the check `tools/browser-checks/exports.mjs` was run in
+    Chromium on **every picture pair** (`img-02`, `img-09`, `img-12`, `img-34`, `img-35`),
+    **every SVG pair** (`svg-08`) and **the scanned PDF pair** (`pdf-09`): **2404**, **484** and
+    **456** checks, **all passed**. The run found **one real fault**, which Part F had brought in:
+    the badge of the symbol in the **PNG export** was at least 8 px wide, so in a box that is only a
+    few pixels wide (a small edit in a big photograph) it was **bigger than the box** and it **hid
+    the box's own stroke**; the box was then not a box in the export, and the check said so. The
+    badge is now **never bigger than the box and never over its stroke**
+    (`apps/web/src/export/pngDraw.ts`: `pngSymbolSide`), and a box too small to hold one gets **no
+    badge** (the key under the pictures says the type of every change anyway). The **HTML export**
+    had the same fault in the making: its badge was a fixed 14 px, so it hung over a small box; it
+    is now **1.4% of the picture's width** (a container query unit, so it is the same size against
+    its box in every window) and it is **written only when the box can hold it**
+    (`apps/web/src/export/html.ts`: `symbolFits`). **The rule of decision 201 (d) holds in the
+    exports too: the badge covers no more of the picture than the box already marks.**
+  - (b) **The forced-colours mode's rings.** In Chromium's own high contrast mode
+    (`page.emulateMedia({ forcedColors: 'active' })`), **every control of the site now keeps its
+    focus ring**: the site draws it with an `outline` of 3 px in the system's own `Highlight`
+    colour, in a `@media (forced-colors: active)` rule (`apps/web/src/styles.css`). The rule is
+    `!important`, because the site's own rules set `outline: none` on the controls whose ring is a
+    box-shadow. The check `tools/browser-checks/forced-colours.mjs` **now fails when a control has
+    no ring** (it only listed them before), and it says so: **3 checks, all passed** (the home
+    screen 19 controls, a document result 19, a picture result 23). The controls **without a border
+    of their own** are still listed and are not a fault: a link has no border by design, and the
+    mode paints it in the system's own colours.
+  - (c) **Two faults of the check itself, found and fixed** (the check is strengthened, never
+    weakened): it measured the ring of the control **by its place in a longer list**, so the control
+    it measured was not always the control it named; and it counted the controls **inside a closed
+    `<details>`** (the content menu), which are on no screen and cannot be focused. The menus are
+    now opened before the walk, and the ring is measured on the element that is listed.
+  - (d) **The keyboard walk** (`tools/browser-checks/keyboard.mjs`): **70 checks in each of the three
+    browsers, all passed**. The walk now **waits for the Export Report button to be on** before it
+    starts: the button is off while an SVG's drawings are made, and in Firefox and WebKit the button
+    came on **during** the walk, so the walk reached a control that was not in the list it compares
+    the stops with. The wait is a wait for a state, not a longer wait for anything else.
+  - (e) **The names and the colours** (`tools/browser-checks/a11y.mjs`, axe-core 4.14.1):
+    **32 checks in each of the three browsers, all passed, 0 violations**, in the light colour
+    scheme and in the dark one.
+  - (f) **The dark mode walk** (`tools/browser-checks/dark-mode.mjs`, new): **every screen of the
+    site in the dark colour scheme, on a desktop (1400 px) and on a phone (390 px)**: the home
+    screen (with each Known limits heading open once), the About and Privacy sections, a document
+    result (Side by Side, Redline, Text View and Raw Changes), the filters, the export menu open, a
+    picture result (all five picture tabs), the SVG source view and the SVG's drawings, a PDF's page
+    views, a refusal and the progress line: **21 screens in each of the two sizes, 126 checks, all
+    passed**, in **Chromium, Firefox and WebKit (not real Safari)**, and the same walk in the light
+    colour scheme (84 checks, all passed).
+  - (g) **The contrast of every text colour is measured by the check itself**, not only by axe-core:
+    the colours are blended through the alpha of the backgrounds, the background of a text is the
+    colour of the nearest ancestor that has one, and a text that is drawn over a picture is measured
+    against the **worst pixel** of that picture in the screenshot. The rule is **4.5:1 for text and
+    3:1 for large text** (24 px, or 18.7 px and bold). The walk found **one real fault**: the
+    **Compare Files button** in the dark mode had **white words on the dark mode's blue**
+    (#3b7bff), which is **3.84:1**. The button now uses a blue of its own (**`--primary-solid`**:
+    #1463ff in the light colour scheme, **4.89:1** with white, and **#1d4ed8 in the dark one**,
+    **6.41:1** with white), and the same blue is used for the **current search hit**. The dark
+    mode's own `--primary` (#3b7bff) stays the blue of the site's marks and icons, where it passes
+    the 3:1 rule of a border. **No other colour was under the rule**, and **no colour outside the
+    site's own palette was used**.
+  - (h) **The one Known limits line** (the owner's review of Part C): the Scanned pages line said
+    the same thing twice ("The reading runs one page at a time, so it is slower than a reading on a
+    server would be. Only one scanned page is read at a time."). It is **one sentence** now:
+    > **Scanned pages are read one at a time, so reading is slower than it would be on a server.**
+    **Every other Known limits line stays as it is** (22 lines in 4 groups, decision 198), and the
+    test says that the line is there once and that nothing says it twice any more.
+  - (i) **The ROADMAP's "Later" list.** The two items of the ROADMAP's "Wording, pictures" are **not
+    in V1** (the owner's answer of 2026-11-20, the plan's section 10 item 6) and are now in **the
+    ROADMAP's list of what comes after V1**, each with the reason: **(a)** a crop that shows only
+    "Dimensions changed" (the cut is a change of the picture's metadata and not of its pixels, so
+    the engine has nothing to compare, and saying more would need a new label and a new card), and
+    **(b)** a warm colour grade under the cut-off that shows "No differences found." (the cut-off is
+    the user's own setting, and the verdict must stay the one the accuracy promise is about). The
+    ROADMAP's **iOS long-press callout** is marked **fixed, not tested on a real iPhone**, and the
+    **nested scroll on a phone** is marked **fixed (Part E)**.
+  - (j) **What this part did not touch**: **no `expected.json` changed**, the plain-text golden file
+    and the ten accepted golden JSON files are **unchanged**, the **policy**
+    (`apps/web/csp.ts`, `apps/web/public/_headers`) and the **build** (`apps/web/vite.config.ts`)
+    are **unchanged**, **no result screen was redesigned**, and the **163 scored pairs are at 0 / 0**
+    (`npm run eval`).
