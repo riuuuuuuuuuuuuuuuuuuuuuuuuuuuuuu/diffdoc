@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { LIMITS } from './limits.ts';
 import { MESSAGES } from './messages.ts';
 
@@ -236,4 +238,14 @@ test('the PNG export keeps its wording (Stage 9 Part D, plan decision 6)', () =>
   assert.equal(MESSAGES.exportPng, 'PNG');
   assert.equal(MESSAGES.pngMoreChanges(37), 'and 37 more changes: see the PDF or HTML export');
   assert.equal(MESSAGES.pngMoreChanges(1), 'and 1 more change: see the PDF or HTML export');
+});
+
+test('the warning for a heavy job on a phone is gone (Stage 11 Part G3, decision 204)', () => {
+  // The owner removed it on 2026-11-22: it was in the shared language and nothing ever showed it.
+  assert.ok(!('heavyOnPhone' in MESSAGES));
+  assert.ok(!Object.values(MESSAGES).some((m) => typeof m === 'string' && m.includes('big comparison for a phone')));
+  // The spec's section 8 has no row for it any more, and the note says when it went.
+  const spec = readFileSync(resolve(import.meta.dirname, '../../../../docs/SPEC.md'), 'utf8');
+  assert.ok(!spec.includes('big comparison for a phone'));
+  assert.ok(spec.includes('Removed on 2026-11-22 (Stage 11 Part G3, decision 204)'));
 });

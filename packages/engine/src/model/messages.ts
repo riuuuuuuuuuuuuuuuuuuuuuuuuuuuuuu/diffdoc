@@ -166,7 +166,6 @@ export const MESSAGES = {
   /** Stage 5 decision 89: the worker-start self-test found the browser's JPEG or WebP decoding altered. */
   browserAltersPictures: "This browser changes picture data, so these images can't be compared reliably here. Try another browser.",
   scanned: 'This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors.',
-  heavyOnPhone: 'This is a big comparison for a phone and may take a few minutes.',
   cancelled: 'Comparison cancelled. Nothing was uploaded.',
   /**
    * Stage 6 Part C2: a chosen file could not be read from the device while it was compared (it was changed or

@@ -19,8 +19,21 @@ function useTheme(): [Theme, () => void] {
   return [theme, toggle];
 }
 
-function Topbar({ children, onHome, wide = false }: { children: ReactNode; onHome: () => void; wide?: boolean }) {
+/**
+ * The top bar. `themeFirst` puts the theme button before the other controls, as the mockup draws
+ * it on the home screen (the moon, then About). The order on screen is the order in the page, so it
+ * is also the order the keyboard walks (Stage 11 Part G3, SPEC decision 204).
+ */
+function Topbar({ children, onHome, wide = false, themeFirst = false }: {
+  children: ReactNode; onHome: () => void; wide?: boolean; themeFirst?: boolean;
+}) {
   const [theme, toggleTheme] = useTheme();
+  const themeButton = (
+    <button type="button" className="icon-button" onClick={toggleTheme}
+      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
+      {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+    </button>
+  );
   return (
     <header className={`topbar${wide ? ' topbar--wide' : ''}`}>
       <a className="brand" href="/" aria-label="DiffDoc home" onClick={(e) => { e.preventDefault(); onHome(); }}>
@@ -28,11 +41,9 @@ function Topbar({ children, onHome, wide = false }: { children: ReactNode; onHom
         <span className="brand__name">Diff<span>Doc</span></span>
       </a>
       <nav className="topbar__actions" aria-label="Site">
+        {themeFirst && themeButton}
         {children}
-        <button type="button" className="icon-button" onClick={toggleTheme}
-          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
-          {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
-        </button>
+        {!themeFirst && themeButton}
       </nav>
     </header>
   );
@@ -97,7 +108,7 @@ export function App() {
   if (!result) {
     return (
       <>
-        <Topbar onHome={newComparison}>
+        <Topbar onHome={newComparison} themeFirst>
           <a className="pill" href="#about">About</a>
           <a className="pill" href="#privacy">Privacy</a>
         </Topbar>

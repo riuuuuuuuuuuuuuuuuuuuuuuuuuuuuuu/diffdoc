@@ -15,6 +15,13 @@
   --red: #dc2626;
   --green-bg: #e3f6ea;
   --green: #16a34a;
+  /* The tints of the two badges (Stage 11 Part G3, SPEC decision 204): the mockup's own tints,
+     #ffc9c8 and #a6e5c8 (docs/mockup.jpg). They belong to the badges only: the tints of the
+     changed words, of the marks and of the filters stay as they are. The ink on them is the type's
+     own colour as text on a tint (--red-text and --green-text), so it passes the contrast rule in
+     this colour scheme (5.7:1 and 5.0:1) and in the dark one (4.8:1 and 6.1:1). */
+  --red-badge: #ffc9c8;
+  --green-badge: #a6e5c8;
   --blue-bg: #e7efff;
   --blue: #1463ff;
   --yellow-bg: #fef3c7;
@@ -56,6 +63,11 @@
   --red: #f87171;
   --green-bg: #15322a;
   --green: #4ade80;
+  /* The dark mode's own tints for the two badges (decision 204): the mockup's tints are stronger
+     than the light ones, and these are the dark mode's own. The ink on them is the dark mode's own
+     --red-text and --green-text (4.8:1 and 6.1:1). */
+  --red-badge: #4d222a;
+  --green-badge: #1d4636;
   --blue-bg: #1b2a4a;
   --blue: #7aa5ff;
   --yellow-bg: #3a3014;
@@ -146,7 +158,18 @@ a { color: inherit; }
   text-align: center;
 }
 
-.home h1 { font-size: clamp(2rem, 5vw, 2.8rem); font-weight: 800; letter-spacing: -0.02em; }
+/* The headline (Stage 11 Part G3, SPEC decision 204): the mockup's own weight and size. The site
+   uses the system font (PRV-2), whose letters are wider than the mockup's design font, so the
+   headline is a little wider than the mockup's whatever is done to it. What the measurement showed
+   was that the strokes were the mockup's 7 px at the mockup's own weight of 0.21 of the ascender:
+   a stroke of 0.015em in the text's own colour keeps that ratio (0.211) and makes the ink 8 px.
+   The size is one step up from the old one (2.8rem to 3rem at the top). One line at 390 px. */
+.home h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  -webkit-text-stroke: 0.015em currentColor;
+}
 .lead { margin-top: 8px; color: var(--muted); font-size: 1.05rem; }
 
 .uploads {
@@ -202,8 +225,8 @@ a { color: inherit; }
   height: 38px;
   border-radius: 10px;
 }
-.badge--red { background: var(--red-bg); color: var(--red); }
-.badge--green { background: var(--green-bg); color: var(--green); }
+.badge--red { background: var(--red-badge); color: var(--red-text); }
+.badge--green { background: var(--green-badge); color: var(--green-text); }
 .badge--blue { background: var(--blue-bg); color: var(--blue); }
 
 .dropzone {
@@ -300,7 +323,11 @@ button.dropzone:disabled { cursor: progress; }
   box-shadow: 0 8px 20px rgb(20 99 255 / 0.3);
   cursor: pointer;
 }
-.compare-button:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+/* IN-7: the button does nothing until both files are chosen, so it is a real disabled button
+   (the disabled attribute is what a screen reader hears, and what stops a click and an Enter).
+   Its look is the mockup's: solid blue, with the white words on it (4.93:1 in this colour scheme
+   and 6.70:1 in the dark one), whether or not the files are chosen (Stage 11 Part G3, decision 204). */
+.compare-button:disabled { cursor: not-allowed; }
 
 .formats { margin-top: 36px; text-align: left; }
 .formats h2 { font-size: 0.9rem; font-weight: 500; color: var(--muted); }

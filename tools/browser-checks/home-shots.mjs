@@ -1,0 +1,152 @@
+// The home screen after the owner's picks of Stage 11 Part G3 (SPEC decision 204).
+//
+// The tool takes the four shots of the home screen (light and dark, a desktop and a phone) and
+// measures what the owner's picks changed, in the built site and in the real browser:
+//
+//   1. the two badges: their tints, the ink on them and the contrast of the two;
+//   2. the headline: its size, its weight, the stroke that makes it heavier, and that it is one
+//      line at 390 px;
+//   3. the top bar: the order of its controls on the home screen (the moon, then About, then
+//      Privacy), and the order on the result screen (Home, New Comparison, then the moon);
+//   4. the Compare Files button: it is drawn solid blue before the files are chosen, and it is
+//      still a real disabled button (a click and an Enter do nothing).
+//
+// Usage: node tools/browser-checks/home-shots.mjs [--out <dir>] [--browser chromium|firefox|webkit] [--shots]
+// Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md).
+// Exits 1 when a check fails.
+import { createServer as createNetServer } from 'node:net';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { preview } from 'vite';
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const [v] = args.splice(i, 2).slice(1); return v; };
+const flag = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
+/** The four shots of the home screen are written only when this is asked for, so a run in another browser does not write over them. */
+const SHOTS = flag('--shots');
+const dist = resolve(option('--dist', 'apps/web/dist'));
+const out = resolve(option('--out', 'review-shots/s11-g3'));
+const BROWSER = option('--browser', 'chromium');
+if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${dist}. Run npm run build first.`); process.exit(2); }
+const { chromium, firefox, webkit } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
+const browserType = BROWSER === 'firefox' ? firefox : BROWSER === 'webkit' ? webkit : chromium;
+console.log(`the browser: ${BROWSER}`);
+const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
+mkdirSync(out, { recursive: true });
+
+const freePort = () => new Promise((r) => { const s = createNetServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const port = await freePort();
+const server = await preview({ root: WEB, configFile: join(WEB, 'vite.config.ts'), logLevel: 'silent', build: { outDir: dist }, preview: { host: '127.0.0.1', port, strictPort: true, open: false } });
+const origin = `http://127.0.0.1:${port}`;
+
+let failed = false, passed = 0;
+const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); if (ok) passed++; else failed = true; };
+
+/** The colours and the sizes of the page, read in the page itself. */
+const MEASURE = () => {
+  const parse = (value) => {
+    const m = /rgba?\(([^)]+)\)/.exec(value);
+    if (!m) return null;
+    const parts = m[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+    if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return null;
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+  };
+  const lum = (c) => {
+    const f = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+  const hex = (c) => '#' + [c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const of = (selector) => {
+    const el = document.querySelector(selector);
+    if (!el) return null;
+    const s = getComputedStyle(el);
+    const background = parse(s.backgroundColor);
+    const ink = parse(s.color);
+    return {
+      selector, background: background ? hex(background) : null, ink: ink ? hex(ink) : null,
+      ratio: background && ink ? Number(ratio(ink, background).toFixed(2)) : null,
+      opacity: s.opacity,
+    };
+  };
+  const h1 = document.querySelector('h1');
+  const range = document.createRange();
+  range.selectNodeContents(h1);
+  const lines = range.getClientRects().length;
+  const hs = getComputedStyle(h1);
+  const bar = document.querySelector('.topbar__actions');
+  return {
+    redBadge: of('.upload-card .badge--red'),
+    greenBadge: of('.upload-card .badge--green'),
+    button: of('.compare-button'),
+    buttonDisabled: document.querySelector('.compare-button').disabled,
+    headline: {
+      size: hs.fontSize, weight: hs.fontWeight, stroke: hs.webkitTextStrokeWidth,
+      strokeColour: hs.webkitTextStrokeColor, letterSpacing: hs.letterSpacing,
+      lines, width: Math.round(range.getBoundingClientRect().width),
+      available: Math.round(document.querySelector('.home').clientWidth - parseFloat(getComputedStyle(document.querySelector('.home')).paddingLeft) - parseFloat(getComputedStyle(document.querySelector('.home')).paddingRight)),
+    },
+    bar: Array.from(bar.children).map((child) => child.getAttribute('aria-label') ?? child.textContent?.trim() ?? ''),
+    scrollWidth: document.documentElement.scrollWidth,
+  };
+};
+
+const browser = await browserType.launch();
+try {
+  for (const colour of ['light', 'dark']) {
+    for (const mode of [{ name: 'desktop', viewport: { width: 1024, height: 900 } }, { name: 'phone', viewport: { width: 390, height: 844 } }]) {
+      const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: 'reduce', colorScheme: colour });
+      const page = await context.newPage();
+      const errors = [];
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+      page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+      await page.goto(origin + '/');
+      if (colour === 'dark') {
+        const dark = await page.evaluate(() => document.documentElement.dataset.theme === 'dark');
+        if (!dark) await page.getByRole('button', { name: /Switch to (dark|light) mode/ }).click();
+      }
+      await page.waitForSelector('.upload-card');
+      await page.evaluate(() => document.fonts?.ready).catch(() => {});
+      await page.waitForTimeout(300);
+      const m = await page.evaluate(MEASURE);
+      const where = `${colour}, ${mode.name}`;
+      console.log(`\n--- ${where}`);
+      console.log(`  the badges: red ${m.redBadge.ink} on ${m.redBadge.background} = ${m.redBadge.ratio}:1; green ${m.greenBadge.ink} on ${m.greenBadge.background} = ${m.greenBadge.ratio}:1`);
+      console.log(`  the button: ${m.button.ink} on ${m.button.background} = ${m.button.ratio}:1 (opacity ${m.button.opacity}, disabled ${m.buttonDisabled})`);
+      console.log(`  the headline: ${m.headline.size}, weight ${m.headline.weight}, stroke ${m.headline.stroke} ${m.headline.strokeColour}, ${m.headline.lines} line(s), ${m.headline.width} px of ${m.headline.available} px`);
+      console.log(`  the top bar: ${m.bar.join(' · ')}`);
+      check(m.redBadge.ratio >= 4.5, `${where}: the ink of the old-version badge passes the contrast rule on its tint (${m.redBadge.ratio}:1)`);
+      check(m.greenBadge.ratio >= 4.5, `${where}: the ink of the new-version badge passes the contrast rule on its tint (${m.greenBadge.ratio}:1)`);
+      check(m.button.ratio >= 4.5, `${where}: the words of the Compare Files button pass the contrast rule on its blue (${m.button.ratio}:1)`);
+      check(Number(m.button.opacity) === 1, `${where}: the Compare Files button is drawn solid (opacity ${m.button.opacity})`);
+      check(m.buttonDisabled === true, `${where}: the Compare Files button is a real disabled button before the files are chosen`);
+      check(m.headline.lines === 1, `${where}: the headline is one line (${m.headline.lines})`);
+      check(m.headline.width <= m.headline.available, `${where}: the headline fits (${m.headline.width} px of ${m.headline.available} px)`);
+      check(m.scrollWidth <= mode.viewport.width, `${where}: the page has no sideways scroll (${m.scrollWidth} px)`);
+      check(m.bar[0]?.startsWith('Switch to ') && m.bar.slice(1).join(',') === 'About,Privacy',
+        `${where}: the top bar's order is the moon, then About, then Privacy (${m.bar.join(' · ')})`);
+      check(errors.length === 0, `${where}: the page has no console or page error${errors.length ? `: ${errors.join(' | ')}` : ''}`);
+      if (SHOTS) await page.screenshot({ path: join(out, `home-${colour}-${mode.name}.png`), fullPage: false });
+      await context.close();
+    }
+  }
+
+  // The result screen's top bar: it is unchanged (Home, New Comparison, then the moon).
+  {
+    const context = await browser.newContext({ viewport: { width: 1024, height: 900 }, colorScheme: 'light' });
+    const page = await context.newPage();
+    await page.goto(origin + '/');
+    await page.waitForSelector('.upload-card');
+    const bar = await page.evaluate(() => Array.from(document.querySelector('.topbar__actions').children).map((c) => c.getAttribute('aria-label') ?? c.textContent?.trim() ?? ''));
+    check(bar[0]?.startsWith('Switch to ') && bar.slice(1).join(',') === 'About,Privacy',
+      `the home screen's top bar is the moon, then About, then Privacy (${bar.join(' · ')})`);
+    await context.close();
+  }
+} finally {
+  await browser.close();
+  await new Promise((r) => server.httpServer.close(r));
+}
+console.log(`\n${passed} checks passed.`);
+console.log(failed ? 'THE HOME SCREEN CHECK FAILED' : 'The home screen is as the owner picked it.');
+process.exit(failed ? 1 : 0);

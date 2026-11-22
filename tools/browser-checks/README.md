@@ -700,7 +700,25 @@ state (the slow ones on their own), `--list` lists them.
     node tools/browser-checks/states.mjs --out review-shots/s11-g2/states
     node tools/browser-checks/states.mjs --only 24- --out review-shots/s11-g2/states
 
-### The stray tiles (the ROADMAP's Stage 11 known issue)
+#### `home-shots.mjs`: the home screen after the owner's picks (Stage 11 Part G3)
+
+The four shots of the home screen (light and dark, a desktop of 1024 px and a phone of 390 px) and
+the measurement of what the owner's picks of Part G3 changed, in the built site and in the real
+browser: the two badges (their tints, their ink and the contrast of the two, the rule is 4.5:1),
+the Compare Files button (its words on its blue, its opacity, so that it is drawn solid, and its
+`disabled` attribute, so that it is still a real disabled button), the headline (its size, its
+weight, its stroke, that it is one line and that it fits), and the top bar (the order of its
+controls: the moon, then About, then Privacy).
+
+    npm run build
+    node tools/browser-checks/home-shots.mjs --shots --out review-shots/s11-g3
+    node tools/browser-checks/home-shots.mjs --browser firefox --out review-shots/s11-g3
+    node tools/browser-checks/home-shots.mjs --browser webkit --out review-shots/s11-g3
+
+`--shots` writes the four screenshots; a run without it only measures, so a run in another browser
+does not write over them. It exits with code 1 when a check fails.
+
+## The stray tiles (the ROADMAP's Stage 11 known issue)
 
 `stray-tiles.mjs` builds the pairs: a **real photograph** at a few sizes, and each resized
 copy compared with the photograph itself. Nothing in the photo is changed, so every area the

@@ -469,10 +469,16 @@ Plain, specific, and never blaming the user. Each message says what happened and
 | Notice: an animated image | "Only the first frame of an animated image is compared." Information, not an error (Stage 5 decision 91) |
 | The browser changes picture data | "This browser changes picture data, so these images can't be compared reliably here. Try another browser." (Stage 5 decision 89) |
 | Scanned file | "This file is a scan. DiffDoc read the text from the pages, so a few changes may be reading errors." |
-| Heavy job on a phone | "This is a big comparison for a phone and may take a few minutes." — Continue / Cancel |
 | Cancelled | "Comparison cancelled. Nothing was uploaded." |
 | A PDF page can't be drawn for the page views | "This page couldn’t be drawn." Shown in the page pane; a file that can't be read any more shows "DiffDoc couldn't read a file. It may have been changed or moved. Please choose it again." instead (Stage 6 decision 148) |
 | A PDF page drawn smaller than its full size (the 4,000 px cap) | "This page was drawn smaller, so very small changes may not show." A quiet line under the page, only on a page the cap made smaller (Stage 10 decision 195) |
+
+**Removed on 2026-11-22 (Stage 11 Part G3, decision 204): the row of a heavy job on a phone.** The
+warning for a big comparison on a phone was in the shared language and **was never shown**: nothing
+in the site used it (0 uses outside the message file), so the owner removed it from the shared
+language and from this section. The phone's slowness is already told in the Known limits of the
+About section ("Reading a scanned page on a phone is slow, and a scan of many pages can take a long
+time.").
 
 ---
 
@@ -1858,12 +1864,12 @@ decisions here are written as the parts are built: Part A's is 196.
     on purpose are written down too: **"This browser changes picture data…"** (the browser's own
     decoder changes the picture data; Chromium, Firefox and WebKit all pass the self-test here) and
     **"This page couldn't be drawn."** (no file in the answer key brings it about).
-  - (c) **One state of section 8 is missing from the site.** **"This is a big comparison for a
-    phone and may take a few minutes." — Continue / Cancel** is in the shared language
+  - (c) **One state of section 8 is missing from the site.** The row of section 8 for a heavy job
+    on a phone (a warning and a Continue / Cancel) was in the shared language
     (`MESSAGES.heavyOnPhone`) and **nothing in the site shows it** (0 uses outside the message
     file). The ROADMAP's locked decision 5 has the phone warning (above about 100 pages or 25
     megapixels) among the limits. **Nothing was built for it in this part**: it is written down for
-    the owner.
+    the owner. **The owner removed it in decision 204**, because it was never shown.
   - (d) **The stray tiles are traced (the ROADMAP's Stage 11 known issue: "1 to 2 stray tiles at
     some fractional ratios between two pictures' sizes").** The cause is **the sharpness fit's
     search** (decision 124): the fit's score is the **median over the voting tiles**, and when the
@@ -1896,3 +1902,69 @@ decisions here are written as the parts are built: Part A's is 196.
     (`apps/web/csp.ts`, `apps/web/public/_headers`) and the **build** (`apps/web/vite.config.ts`)
     are **unchanged**, **no screen was redesigned**, **no state was added to the site**, and the
     **163 scored pairs are at 0 / 0**.
+- **204. The owner's picks from the mockup list (Stage 11 Part G3, 2026-11-22).**
+  - (a) **The two badges have the mockup's own tints again** (the owner's item 7 of
+    `review-shots/s11-g2.md` section 1.2). The mockup's OLD VERSION badge is `#ffc9c8` and its
+    NEW VERSION badge `#a6e5c8`; the site had `#fde8e8` and `#e3f6ea`. **The badges have their own
+    tints now** (`--red-badge` and `--green-badge` in `apps/web/src/styles.css`): the tints of the
+    changed words, of the marks and of the filters are **not** touched. **The ink on them is the
+    type's own colour as text on a tint** (`--red-text` and `--green-text`), so the measured
+    contrasts are:
+
+    | The badge | Before (light) | After (light) | Before (dark) | After (dark) |
+    | --- | --- | --- | --- | --- |
+    | OLD VERSION | `#dc2626` on `#fde8e8` = **4.11:1** | `#991b1b` on `#ffc9c8` = **5.71:1** | `#f87171` on `#3a1d24` = 5.50:1 | `#f87171` on `#4d222a` = **4.81:1** |
+    | NEW VERSION | `#16a34a` on `#e3f6ea` = **2.92:1** | `#166534` on `#a6e5c8` = **4.98:1** | `#4ade80` on `#15322a` = 7.92:1 | `#4ade80` on `#1d4636` = **6.08:1** |
+
+    **The two tints of the light scheme were under the 4.5:1 rule before this change** (4.11:1 and
+    2.92:1); they pass it now, in the light scheme and in the dark one. The dark mode has its own
+    tints (`#4d222a` and `#1d4636`), the mockup being a light design.
+  - (b) **The headline is heavier and a little bigger** (the owner's item 8). The mockup's headline
+    and the site's own were **measured** at 1024 px, the same way, from the screenshots
+    (`tools/browser-checks/mockup.mjs`):
+
+    | | The mockup | The site before | The site after |
+    | --- | --- | --- | --- |
+    | The height of the ascender | 33 px | 34 px | 38 px |
+    | The x-height | 23 px | 24 px | 28 px |
+    | The width of a stroke | 7 px | 7 px | **8 px** |
+    | The stroke against the ascender | 0.212 | 0.206 | **0.211** |
+    | The width of the line | 369 px | 457 px | 491 px |
+
+    **The site's headline was already a little taller than the mockup's before this change**, and
+    its strokes were the mockup's own 7 px; what the measurement shows is that the site uses the
+    **system font** (PRV-2), whose letters are wider than the mockup's design font, so the width
+    cannot be matched (369 px against 491 px). **The weight is what could be matched, and it is**:
+    the ink is now 8 px, and the stroke is 0.211 of the ascender, the mockup's own 0.212. The
+    heavier ink is a **stroke of 0.015em in the text's own colour** (`-webkit-text-stroke`), which
+    needs no font of its own; the size is one step up (`clamp(2rem, 5vw, 2.8rem)` to
+    `clamp(2rem, 5vw, 3rem)`, 44.8 px to 48 px at 1024 px). **The headline is one line at 390 px**
+    (32 px, 330 px of the 350 px the page gives it) and the page has no sideways scroll.
+  - (c) **The top bar of the home screen is the mockup's order** (the owner's item 1): the **moon
+    button first, then About, then Privacy**. The order on screen is the order in the page, so it
+    is also the order the keyboard walks (Tab reaches the moon, then About, then Privacy). **The
+    result screen's top bar is unchanged** (Home, New Comparison, then the moon), as the owner
+    asked.
+  - (d) **The Compare Files button is drawn solid blue before the files are chosen** (the owner's
+    item 3), as the mockup draws it. **It is still a real disabled button**: the `disabled`
+    attribute is there, so a click and an Enter do nothing and a screen reader still hears that it
+    is unavailable (IN-7). **Only the look changed**: the 55% opacity is gone
+    (`.compare-button:disabled { cursor: not-allowed; }`). The words are white on the button's own
+    blue, `--primary-solid`: **4.93:1 in the light scheme and 6.70:1 in the dark one**.
+  - (e) **The warning for a heavy job on a phone is gone** (the owner's fifth pick). It was in the
+    shared language (`MESSAGES.heavyOnPhone`) and **nothing in the site ever showed it** (0 uses
+    outside the message file), so it is **removed from the shared language and from section 8**,
+    with a note under the table saying when it went. The phone's slowness is already told in the
+    Known limits of the About section.
+  - (f) **The tests**: the badges' contrast in both colour schemes, the Compare Files button's
+    contrast and its solid look, the headline's rule (`apps/web/src/styles.test.ts`); the button
+    off until both files are chosen and the top bar's order (`apps/web/src/Home.test.tsx`); the
+    message gone from the shared language and from the spec
+    (`packages/engine/src/model/messages.test.ts`). A new browser check
+    (`tools/browser-checks/home-shots.mjs`) measures the same things in the built site, in a real
+    browser, and takes the four shots of the home screen: **41 checks in each of the three
+    browsers**.
+  - (g) **What this part did not touch**: **no `expected.json` changed**, the plain-text golden
+    file and the ten accepted golden JSON files are **unchanged**, the **policy**
+    (`apps/web/csp.ts`, `apps/web/public/_headers`) and the **build** (`apps/web/vite.config.ts`)
+    are **unchanged**, **no result screen was changed**, and the **163 scored pairs are at 0 / 0**.

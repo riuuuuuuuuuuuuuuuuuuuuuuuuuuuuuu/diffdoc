@@ -11,7 +11,17 @@ type Outcome =
   | { kind: 'cancelled' }
   /** `load`: a file of ours could not be loaded, so the network is the problem (Stage 10 Part B, decision 186). */
   | { kind: 'failed'; error: string; load?: true }
-  | { kind: 'refused'; file: 'old' | 'new' | 'both'; message: string };
+  | { kind: 'refused'; file: 'old' | 'new' | 'both'; message: string }
+  /** A result the screen shows (the result screen's own top bar, Stage 11 Part G3, decision 204). */
+  | {
+    kind: 'result';
+    changes: readonly never[];
+    notices: readonly never[];
+    fileDetails: {
+      old: { name: string; sizeBytes: number; format: string };
+      new: { name: string; sizeBytes: number; format: string };
+    };
+  };
 const compare = vi.fn(async (..._args: unknown[]): Promise<Outcome> => ({ kind: 'cancelled' }));
 vi.mock('./comparer.ts', () => ({ formatSize, comparer: {
   compare: (...args: unknown[]) => compare(...args),
@@ -37,6 +47,70 @@ async function run(oldBody: string, newBody: string) {
   await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
   return compare.mock.calls[0]!;
 }
+
+describe('Home: the Compare Files button (Stage 11 Part G3, decision 204)', () => {
+  it('it is off until both files are chosen, and a click on it does nothing', async () => {
+    /** A home screen that keeps the two files, as the site does. */
+    function Harness() {
+      const [state, setState] = useState<ChosenFiles>({ old: undefined, new: undefined });
+      return <Home files={state} setFiles={(update) => setState(update)} onResult={() => {}} />;
+    }
+    const { container } = render(<Harness />);
+    const button = screen.getByRole('button', { name: /Compare Files/ }) as HTMLButtonElement;
+    // Nothing is chosen: the button is off (IN-7), and clicking it does nothing at all.
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(compare).not.toHaveBeenCalled();
+    // One file is chosen: still off.
+    const inputs = container.querySelectorAll('input[type="file"]');
+    Object.defineProperty(inputs[0]!, 'files', { value: [new File([pdfBytes('1 0 obj << >> endobj')], 'old.pdf', { type: 'application/pdf' })] });
+    fireEvent.change(inputs[0]!);
+    await waitFor(() => expect(screen.getByRole('button', { name: /New version: Click to upload/ })).toBeTruthy());
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(compare).not.toHaveBeenCalled();
+    // Both files are chosen: the button is on, and the comparison runs.
+    const both = container.querySelectorAll('input[type="file"]');
+    Object.defineProperty(both[1]!, 'files', { value: [new File([pdfBytes('2 0 obj << >> endobj')], 'new.pdf', { type: 'application/pdf' })] });
+    fireEvent.change(both[1]!);
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('the top bar (Stage 11 Part G3, decision 204)', () => {
+  /** The names of the controls of the top bar, in the order they are in the page. */
+  const bar = (container: HTMLElement) =>
+    Array.from(container.querySelector('.topbar__actions')!.children).map((child) =>
+      child.getAttribute('aria-label') ?? child.textContent?.trim() ?? '');
+
+  it('the home screen shows the moon first, then About, then Privacy (the mockup\'s order)', () => {
+    const { container } = render(<App />);
+    expect(bar(container)).toEqual(['Switch to dark mode', 'About', 'Privacy']);
+  });
+
+  it('the result screen\'s top bar is unchanged: Home, New Comparison, then the moon', async () => {
+    compare.mockResolvedValueOnce({
+      kind: 'result', changes: [], notices: [],
+      fileDetails: {
+        old: { name: 'old.pdf', sizeBytes: 1000, format: 'pdf' },
+        new: { name: 'new.pdf', sizeBytes: 1000, format: 'pdf' },
+      },
+    });
+    const { container } = render(<App />);
+    const chosenFiles = [['1 0 obj << >> endobj', 'old.pdf'], ['2 0 obj << >> endobj', 'new.pdf']] as const;
+    for (const [index, [body, name]] of chosenFiles.entries()) {
+      const input = container.querySelectorAll('input[type="file"]')[index] as HTMLInputElement;
+      Object.defineProperty(input, 'files', { value: [new File([pdfBytes(body)], name, { type: 'application/pdf' })] });
+      fireEvent.change(input);
+    }
+    await waitFor(() => expect((screen.getByRole('button', { name: /Compare Files/ }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
+    await waitFor(() => expect(container.querySelector('main.results')).toBeTruthy());
+    expect(bar(container)).toEqual(['Home', 'New Comparison', 'Switch to dark mode']);
+  });
+});
 
 describe('Home: the name of the upload buttons (Stage 11 Part F, decision 201)', () => {
   it('the name a screen reader reads starts with the words that are on the button (WCAG 2.5.3)', () => {
