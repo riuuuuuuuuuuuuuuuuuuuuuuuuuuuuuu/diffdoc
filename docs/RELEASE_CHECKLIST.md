@@ -88,10 +88,12 @@ Every one of them serves the built site (`vite preview`, which sends the Content
 an HTTP header) and drives a real Chromium. **Each one exits 0 and prints no line with `FAIL` in
 it.** They are not part of `npm run check`, so a release runs them by hand.
 
-**Seven of them also run in Firefox and in WebKit (not real Safari)** (Stage 11 Part E, SPEC
-decision 200): `walk.mjs`, `exports.mjs`, `switches.mjs`, `svg-site.mjs`, `ocr-site.mjs`,
-`picture-drag.mjs` and `slider-focus.mjs` take **`--browser chromium|firefox|webkit`** (chromium is
-the default), the way `ocr-spike.mjs` already took one.
+**Nine of them also run in Firefox and in WebKit (not real Safari)** (Stage 11 Part E, SPEC
+decision 200, and Stage 11 Part F, decision 201): `walk.mjs`, `exports.mjs`, `switches.mjs`,
+`svg-site.mjs`, `ocr-site.mjs`, `picture-drag.mjs` and `slider-focus.mjs` took
+**`--browser chromium|firefox|webkit`** (chromium is the default) in Part E, and **`keyboard.mjs`
+and `a11y.mjs`** take the same option in Part F. (`box-symbols.mjs` is Chromium's, and
+`forced-colours.mjs` is Chromium's own high contrast mode.)
 
 | # | Command | What it must say |
 | --- | --- | --- |
@@ -113,8 +115,12 @@ the default), the way `ocr-spike.mjs` already took one.
 | 5.16 | `node tools/browser-checks/markdown-limit.mjs` | `MARKDOWN LIMIT CHECK PASSED`; the 1 MB Markdown file is compared and the worst one ends in our own message |
 | 5.17 | `node tools/browser-checks/svg-drawing.mjs` | `SVG drawing check passed`; the browser's drawing and Node's agree on the areas of every SVG pair |
 | 5.18 | `node tools/browser-checks/decoders.mjs` | no `FAIL` line; the JPEG and WebP decoders agree with Node's, and the cut-off files give the damaged message |
+| 5.19 | `node tools/browser-checks/keyboard.mjs` | `Every control is reached with Tab, every stop shows a ring, and nothing traps the focus.` and `N checks passed.`; every stop's role, name and measured ring is printed |
+| 5.20 | `node tools/browser-checks/a11y.mjs` | `Every control has a name, every label is there, and every colour passes the contrast rule.` and `N checks passed.`; axe-core finds no violation |
+| 5.21 | `node tools/browser-checks/box-symbols.mjs` | `Every change box carries its symbol, in the type's own colours, inside the box.` and `N checks passed.` |
+| 5.22 | `node tools/browser-checks/forced-colours.mjs` | `Every control that loses its ring or its border is listed above (Part G fixes the rings).` and `N checks passed.` (the list is printed; the check does not fail on it) |
 
-### 5.19 The same checks in Firefox and in WebKit (not real Safari)
+### 5.23 The same checks in Firefox and in WebKit (not real Safari)
 
     node tools/browser-checks/walk.mjs --browser firefox --out review-shots/<name>
     node tools/browser-checks/walk.mjs --browser webkit --out review-shots/<name>
@@ -130,6 +136,10 @@ the default), the way `ocr-spike.mjs` already took one.
     node tools/browser-checks/slider-focus.mjs --browser webkit --out review-shots/<name>
     node tools/browser-checks/exports.mjs --browser firefox --only <pair> --out review-shots/<name>
     node tools/browser-checks/exports.mjs --browser webkit --only <pair> --out review-shots/<name>
+    node tools/browser-checks/keyboard.mjs --browser firefox --out review-shots/<name>
+    node tools/browser-checks/keyboard.mjs --browser webkit --out review-shots/<name>
+    node tools/browser-checks/a11y.mjs --browser firefox --out review-shots/<name>
+    node tools/browser-checks/a11y.mjs --browser webkit --out review-shots/<name>
 
 - **What it must say:** the same as in Chromium, **except for the two differences that are written
   down** in `review-shots/s11-e.md` and are **not site bugs**:

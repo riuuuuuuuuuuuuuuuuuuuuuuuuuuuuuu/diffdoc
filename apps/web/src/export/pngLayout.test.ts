@@ -26,7 +26,7 @@ import { cardMatches } from '../search.ts';
 import { isAreaCard, pictureBoxes } from '../pictureBoxes.ts';
 import type { Shown } from '../Result.tsx';
 import { exportModel, type ExportInput } from './model.ts';
-import { layoutPng, PNG_COLUMN, PNG_MAX_PIXELS, pngPictureSize, type PngLayout, type PngMeasure } from './pngLayout.ts';
+import { layoutPng, PNG_COLOURS, PNG_COLUMN, PNG_MAX_PIXELS, pngPictureSize, pngSymbol, pngSymbolColours, type PngLayout, type PngMeasure } from './pngLayout.ts';
 import { pngViews, type PictureSources, type PngViews } from './pngViews.ts';
 
 // JPEG and WebP are decoded by the browser on the site; in Node, sharp stands in, as in the answer key (decision 89).
@@ -230,6 +230,18 @@ describe('the layout of the PNG export (Stage 9 Part D, decision 6)', () => {
     // The key under the pictures names every change of the export.
     expect(layout.facts.leftOut).toContain(MESSAGES.everyChangeIncluded);
     expect(layout.ops.filter((op) => op.kind === 'box').length).toBe(3);
+  });
+
+  it('img-02: every box carries the type of its change, so the symbol can be drawn inside it (decision 201)', async () => {
+    const { layout } = await layoutFor(CASES[6]!);
+    const boxes = layout.ops.filter((op) => op.kind === 'box');
+    expect(boxes.map((op) => op.type)).toEqual(['Modified', 'Modified', 'Modified']);
+    // The symbol of each type is the one the summary counts use.
+    expect(boxes.map((op) => pngSymbol(op.type))).toEqual(['~', '~', '~']);
+    // The symbol's own colours: the type's tint, and the type's colour dark enough to read on it.
+    expect(pngSymbolColours('Added')).toEqual({ bg: PNG_COLOURS.greenBg, fg: PNG_COLOURS.greenText });
+    expect(pngSymbolColours('Removed')).toEqual({ bg: PNG_COLOURS.redBg, fg: PNG_COLOURS.redText });
+    expect(pngSymbolColours('Modified')).toEqual({ bg: PNG_COLOURS.yellowBg, fg: PNG_COLOURS.yellowText });
   });
 
   it('a picture is drawn at most 4,000 px on its longer side (decision 6)', () => {

@@ -299,13 +299,15 @@ describe('a PDF result so far, while its pages are drawn (Stage 6 Part E, decisi
     const pending = { ...base, pending: { done: 1, pairs: 4 } };
     const { container, rerender } = render(<Result shown={pending} onBack={() => {}} />);
     expect(screen.getByText('1 change detected')).toBeTruthy();
-    expect(screen.getByText(MESSAGES.checkingPictures(1, 4))).toBeTruthy();
+    // The line on the screen has the exact count; the live region beside it moves in steps (decision 201).
+    expect(container.querySelector('.pending__label')?.textContent).toBe(MESSAGES.checkingPictures(1, 4));
+    expect(container.querySelector('.pending [role=status]')?.textContent).toBe(MESSAGES.checkingPictures(1, 4));
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('25');
     // Select the card, then the whole result arrives with a card before it.
     fireEvent.click(container.querySelector('[data-change="0"]')!);
     const layout = { type: 'Modified', label: 'Page layout changed', contentType: 'Page', significance: 'Major', location: { kind: 'page', page: 1 } } as ChangeCard;
     rerender(<Result shown={{ ...base, changes: [layout, ...base.changes] }} onBack={() => {}} />);
-    expect(screen.queryByText(MESSAGES.checkingPictures(1, 4))).toBeNull();
+    expect(container.querySelector('.pending')).toBeNull();
     expect(screen.getByText('2 changes detected')).toBeTruthy();
     expect(container.querySelector('.change--current')?.getAttribute('data-change')).toBe('1');
   });
@@ -322,7 +324,7 @@ describe('a PDF result so far, while its pages are drawn (Stage 6 Part E, decisi
   it('with no card so far: no tick, no "No differences found", the progress line instead', async () => {
     const base = await asFormat('pdf', [], [2, 2]);
     const { container } = show({ ...base, changes: [], notices: [], pending: { done: 0, pairs: 3 } });
-    expect(screen.getByText(MESSAGES.checkingPictures(0, 3))).toBeTruthy();
+    expect(container.querySelector('.pending__label')?.textContent).toBe(MESSAGES.checkingPictures(0, 3));
     expect(screen.queryByText(MESSAGES.noDifferences)).toBeNull();
     expect(container.querySelector('.nothing__icon')).toBeNull();
     expect(MESSAGES.checkingPictures(1, 1)).toBe('Checking pictures and page layout: 1 of 1 page done');
@@ -428,10 +430,14 @@ describe('area cards (Stage 5 Part C)', () => {
     expect([oldImg!.getAttribute('src'), newImg!.getAttribute('src')]).toEqual(['blob:old', 'blob:new']);
     expect([oldImg!.alt, newImg!.alt]).toEqual(['Old version: old.png', 'New version: new.jpg']);
     const [oldStage, newStage] = Array.from(container.querySelectorAll<HTMLElement>('.pv__stage'));
-    // Area removed on the old picture, Area changed on the new one, each with its number and symbol (colour is never the only signal).
+    // Area removed on the old picture, Area changed on the new one. The number is beside the box and the
+    // symbol is drawn inside it (colour is never the only signal, Stage 11 Part F decision 201).
     const labels = (side: 0 | 1) => Array.from(container.querySelectorAll('.pv__pane')[side]!.querySelectorAll('.pic-label')).map((l) => l.textContent);
-    expect(labels(0)).toEqual(['2 −']);
-    expect(labels(1)).toEqual(['1 ~']);
+    expect(labels(0)).toEqual(['2']);
+    expect(labels(1)).toEqual(['1']);
+    const symbols = (side: 0 | 1) => Array.from(container.querySelectorAll('.pv__pane')[side]!.querySelectorAll('.pic-box .pic-box__symbol')).map((s) => s.textContent);
+    expect(symbols(0)).toEqual(['−']);
+    expect(symbols(1)).toEqual(['~']);
     expect(within(newStage!).getByLabelText('Area 1, modified').style.left).toBe('560px');
     expect(within(newStage!).queryByLabelText('Area 2, removed')).toBeNull();
   });
@@ -630,7 +636,7 @@ describe('selecting a change in the picture view (NAV-1 to NAV-3, Stage 5 Part F
     expect(onNew.className).toContain('pic-box--current');
     expect(onNew.className).not.toContain('pic-box--ghost');
     expect(onOld.className).toContain('pic-box--ghost');
-    expect(Array.from(container.querySelectorAll('.pv__pane')[0]!.querySelectorAll('.pic-label--ghost')).map((l) => l.textContent)).toEqual(['1 ~']);
+    expect(Array.from(container.querySelectorAll('.pv__pane')[0]!.querySelectorAll('.pic-label--ghost')).map((l) => l.textContent)).toEqual(['1']);
     expect(within(stage(container, 0)).getByLabelText('Area 2, removed').className).not.toContain('pic-box--current');
     // The card shows as selected.
     const card = screen.getAllByText('Area changed')[0]!.closest('button')!;
@@ -984,7 +990,7 @@ describe('the number labels of the picture view (Stage 5 Part F1 fix)', () => {
   it('at the fit the selected change has its number on both sides, and the labels stay clear at every zoom', () => {
     const { container } = render(<Result shown={manyAreas(60)} onBack={() => {}} pictures={bigSources()} />);
     fireEvent.click(screen.getAllByText('Area changed')[0]!);
-    for (const side of [0, 1] as const) expect(labelRects(container, side).map((r) => r.text)).toContain('1 ~');
+    for (const side of [0, 1] as const) expect(labelRects(container, side).map((r) => r.text)).toContain('1');
     // Every zoom is looked at, and every one of them only once: eight steps in (1.25 to 1.25^8), then
     // the fit again (the same view as eight steps out: a step out undoes the step in), then four steps
     // out (0.8, 0.64, 0.512 and 0.5, the smallest the view goes). The old twelve steps out looked at
@@ -1061,6 +1067,18 @@ describe('the picture result on a phone (Stage 5 Part F1 fix)', () => {
     const doc = render(<Result shown={await txt()} onBack={() => {}} />);
     expect(doc.container.querySelector('.results__body')!.classList.contains('results__body--pictures')).toBe(false);
     expect(doc.container.querySelector('.changes__list')!.classList.contains('changes__list--pictures')).toBe(false);
+  });
+
+  it('the focus ring of the native controls is drawn with an outline, which WebKit paints on them (Stage 11 Part F, decision 201, styles)', () => {
+    const css = readFileSync('src/styles.css', 'utf8');
+    // WebKit does not paint a box-shadow on a form control with the browser's own look, so the Ignore
+    // switches, the content checkboxes and the sensitivity slider draw their ring with an outline.
+    const ring = /\.ignore__switch input:focus-visible,[\s\S]*?\.sensitivity input\[type='range'\]:focus-visible\s*\{([^}]*)\}/.exec(css);
+    expect(ring).not.toBeNull();
+    expect(ring![1]).toMatch(/outline:\s*3px solid var\(--focus-colour\)/);
+    expect(ring![1]).toMatch(/box-shadow:\s*none/);
+    // The colour is the ring's own colour.
+    expect(css).toMatch(/--focus-colour:\s*rgb\(20 99 255 \/ 0\.45\)/);
   });
 
   it('the change list is part of the page on a phone, so the page has one scroll and not a scroll box inside it (styles)', () => {

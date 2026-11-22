@@ -39,7 +39,7 @@ export interface PictureBox {
 }
 
 /** SPEC section 2: the type as a symbol as well as a colour. */
-const SYMBOL = { Added: '+', Removed: '−', Modified: '~' } as const;
+export const SYMBOL = { Added: '+', Removed: '−', Modified: '~' } as const;
 
 /** The pane size is measured, so fit to pane follows the window. jsdom has no layout: it gets a fixed size. */
 function usePaneSize(ref: { current: HTMLElement | null }, key: string): Pane {
@@ -89,6 +89,20 @@ function Stage({ size, side, view, move, boxes = [], current, ghost, onBox, chil
     width: size.width, height: size.height, transform: sideMatrix(view, side, move),
     '--inv': 1 / sideScale(view, side, move),
   } as CSSProperties;
+  /**
+   * The symbol of the change, drawn inside the box (Stage 11 Part F, SPEC decision 201): the type of a
+   * change is never told by colour alone. The badge is at most 14 screen pixels and never bigger than
+   * the box itself, so it covers no more of the picture than the box already marks.
+   */
+  const symbolOf = (b: PictureBox) => {
+    const scale = sideScale(view, side, move);
+    const smallest = Math.min(b.box.width * scale, b.box.height * scale);
+    // At most 14 screen pixels, and never bigger than the box itself: it covers no more of the picture
+    // than the box already marks.
+    const size = Math.min(14, Math.max(smallest * 0.55, Math.min(smallest, 8)));
+    return <span className={`pic-box__symbol pic-box__symbol--${b.type.toLowerCase()}`} aria-hidden="true"
+      style={{ '--symbol': `${size}px` } as CSSProperties}>{SYMBOL[b.type]}</span>;
+  };
   return (
     <div className="pv__stage" style={style}>
       {children}
@@ -96,11 +110,14 @@ function Stage({ size, side, view, move, boxes = [], current, ghost, onBox, chil
         const style = { left: b.box.x, top: b.box.y, width: b.box.width, height: b.box.height };
         const className = `pic-box pic-box--${b.type.toLowerCase()}${current === b.id ? ' pic-box--current' : ''}${b === ghost ? ' pic-box--ghost' : ''}`;
         const label = b.name ?? `Area ${b.number}, ${b.type.toLowerCase()}`;
+        // The ghost is the selected change's place on the other side: it is not a change of its own, so it has no symbol.
+        const symbol = b === ghost ? null : symbolOf(b);
         // A box that can be picked is a button, so it can be reached with the keyboard too.
         return onBox
           ? <button key={b === ghost ? `ghost-${b.id}` : `${k}-${b.id}`} type="button" className={`${className} pic-box--pickable`}
-            style={style} aria-label={label} aria-pressed={current === b.id} onClick={() => onBox(b.id)} />
-          : <div key={b === ghost ? `ghost-${b.id}` : `${k}-${b.id}`} className={className} style={style} aria-label={label} />;
+            style={style} aria-label={label} aria-pressed={current === b.id} onClick={() => onBox(b.id)}>{symbol}</button>
+          : <div key={b === ghost ? `ghost-${b.id}` : `${k}-${b.id}`} className={className} style={style}
+            role="img" aria-label={label}>{symbol}</div>;
       })}
     </div>
   );
@@ -120,7 +137,8 @@ function Labels({ side, view, move, boxes, current, ghost, size }: {
   side: Side; view: View; move: PictureMove; boxes: readonly PictureBox[]; current: number | undefined; ghost: PictureBox | undefined; size: Pane;
 }) {
   const all = [...boxes, ...(ghost ? [ghost] : [])];
-  const text = (b: PictureBox) => `${b.number} ${SYMBOL[b.type]}`;
+  // The number only: the change's symbol is drawn inside the box itself (Stage 11 Part F, decision 201).
+  const text = (b: PictureBox) => `${b.number}`;
   const key = (b: PictureBox, k: number) => (b === ghost ? `ghost-${b.id}` : `${k}-${b.id}`);
   const places = placeLabels(all.map((b, k) => ({ id: key(b, k), rect: paneRect(view, side, move, b.box), text: text(b), selected: current === b.id })), size);
   return (

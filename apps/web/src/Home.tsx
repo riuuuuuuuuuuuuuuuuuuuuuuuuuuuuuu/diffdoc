@@ -111,6 +111,18 @@ function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
     setOver(false);
     if (!disabled) take(event.dataTransfer.files);
   };
+  /**
+   * The words on the button, and the name a screen reader reads. The name starts with the words that
+   * are on the button, so the visible text is part of it (WCAG 2.5.3, label in name): a user who sees
+   * "Click to upload or drag and drop" hears the same words.
+   */
+  const main = chosen ? chosen.input.name : 'Click to upload or drag and drop';
+  const hint = chosen
+    ? `${formatSize(chosen.file.size)}${chosen.type ? ` · ${chosen.type}` : ''}`
+    : isOld ? 'Old file (previous version)' : 'New file (current version)';
+  const name = chosen
+    ? `${title}: ${main} ${hint}. Click to choose a different file or drag and drop.`
+    : `${title}: ${main} ${hint}`;
   return (
     <section className={`upload-card${flagged ? ' upload-card--flagged' : ''}`} aria-labelledby={`${side}-title`}>
       <header className="upload-card__head">
@@ -123,22 +135,18 @@ function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
         disabled={disabled} onClick={() => input.current?.click()}
         onDragOver={(e) => { e.preventDefault(); if (!disabled) setOver(true); }}
         onDragLeave={() => setOver(false)} onDrop={onDrop}
-        aria-label={chosen
-          ? `${title}: ${chosen.input.name}, ${formatSize(chosen.file.size)}. Click to choose a different file or drag and drop`
-          : `${title}: click to upload or drag and drop`}>
+        aria-label={name}>
         {chosen ? (
           <>
             <FileIcon size={26} />
-            <span className="dropzone__main dropzone__name">{chosen.input.name}</span>
-            <span className="dropzone__hint">
-              {formatSize(chosen.file.size)}{chosen.type ? ` · ${chosen.type}` : ''}
-            </span>
+            <span className="dropzone__main dropzone__name">{main}</span>
+            <span className="dropzone__hint"> {hint}</span>
           </>
         ) : (
           <>
             <UploadIcon />
-            <span className="dropzone__main">Click to upload or drag and drop</span>
-            <span className="dropzone__hint">{isOld ? 'Old file (previous version)' : 'New file (current version)'}</span>
+            <span className="dropzone__main">{main}</span>
+            <span className="dropzone__hint"> {hint}</span>
           </>
         )}
       </button>

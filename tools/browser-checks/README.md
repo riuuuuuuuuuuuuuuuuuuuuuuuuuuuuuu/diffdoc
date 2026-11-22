@@ -593,3 +593,58 @@ line per case: `pair | outcome | message or cards | time ms | peak MB (base) | l
 
     npm run build
     node tools/browser-checks/markdown-limit.mjs
+
+## The keyboard, the names and the colours (Stage 11 Part F)
+
+Four checks, made in Stage 11 Part F (SPEC decision 201). Two of them take
+`--browser chromium|firefox|webkit` (chromium is the default), the way the seven of
+Part E do.
+
+### `keyboard.mjs`: the walk with Tab and Shift+Tab only
+
+The home screen, three result screens (a document, a picture and an SVG pair) and the
+export menu open, on a desktop (1400 px) and on a phone (390 px). For every stop it
+prints the element's role, its name and whether its focus ring is visible. The ring is
+**measured**: the outline and the box-shadow of the element, of its ancestors, of its
+children and of its siblings are read before the walk and again at the stop, and only a
+ring the focus itself brought counts.
+
+It fails on a control that Tab never reaches, a focus that goes to something hidden, a
+stop with no visible ring and a focus trap.
+
+    npm run build
+    node tools/browser-checks/keyboard.mjs --out review-shots/s11-f
+    node tools/browser-checks/keyboard.mjs --browser firefox --out review-shots/s11-f
+    node tools/browser-checks/keyboard.mjs --browser webkit --out review-shots/s11-f
+
+### `a11y.mjs`: axe-core on the same screens
+
+**axe-core** is a development dependency of the repository and is never part of the
+built site: the check reads its file and gives it to the page before the page's own code
+runs. Every violation is printed (the rule, how serious it is, and which elements break
+it), in the light colour scheme and in the dark one. No rule is turned off.
+
+    npm run build
+    node tools/browser-checks/a11y.mjs --out review-shots/s11-f
+    node tools/browser-checks/a11y.mjs --browser firefox --out review-shots/s11-f
+    node tools/browser-checks/a11y.mjs --browser webkit --out review-shots/s11-f
+
+### `box-symbols.mjs`: the symbol in a picture's change boxes
+
+Every change box carries the symbol of its type ("+", "−", "~"), drawn inside the box,
+at most 14 screen pixels and never bigger than the box. The check measures the symbol's
+contrast (4.5:1 or more), that it is the symbol of its type and that it is inside its box,
+and saves a screenshot of the result. The pair with all three kinds of change is made on
+demand by `make-box-pair.mjs` (the answer key has no pair with all three).
+
+    npm run build
+    node tools/browser-checks/box-symbols.mjs --out review-shots/s11-f
+
+### `forced-colours.mjs`: Chromium's high contrast mode
+
+With `page.emulateMedia({ forcedColors: 'active' })`, every control that loses its focus
+ring or its border is listed, with a screenshot of each screen. **Nothing is fixed here:**
+the ROADMAP's Stage 11 gives the forced-colours mode's rings to Part G.
+
+    npm run build
+    node tools/browser-checks/forced-colours.mjs --out review-shots/s11-f

@@ -45,10 +45,13 @@ export const PNG_COLOURS = {
   surface: '#ffffff',
   green: '#16a34a',
   greenBg: '#e3f6ea',
+  greenText: '#166534',
   red: '#dc2626',
   redBg: '#fde8e8',
+  redText: '#991b1b',
   yellow: '#a16207',
   yellowBg: '#fef3c7',
+  yellowText: '#854d0e',
   dotYellow: '#f5b50a',
 } as const;
 
@@ -59,6 +62,19 @@ export const pngTypeColour = (type: 'Added' | 'Removed' | 'Modified'): string =>
 /** The colour of a change's box on a picture: the screen's own box colour. */
 export const pngBoxColour = (type: 'Added' | 'Removed' | 'Modified'): string =>
   type === 'Added' ? PNG_COLOURS.green : type === 'Removed' ? PNG_COLOURS.red : PNG_COLOURS.dotYellow;
+
+/**
+ * The symbol of a change's type, drawn inside its box (Stage 11 Part F, SPEC decision 201): the same
+ * "+", "−" and "~" the summary counts use, so no change is told by colour alone.
+ */
+export const pngSymbol = (type: 'Added' | 'Removed' | 'Modified'): string =>
+  type === 'Added' ? '+' : type === 'Removed' ? '−' : '~';
+
+/** The colours of the symbol inside a box: its own tint, and the type's colour dark enough to read on it. */
+export const pngSymbolColours = (type: 'Added' | 'Removed' | 'Modified'): { readonly bg: string; readonly fg: string } =>
+  type === 'Added' ? { bg: PNG_COLOURS.greenBg, fg: PNG_COLOURS.greenText }
+    : type === 'Removed' ? { bg: PNG_COLOURS.redBg, fg: PNG_COLOURS.redText }
+      : { bg: PNG_COLOURS.yellowBg, fg: PNG_COLOURS.yellowText };
 
 /** The sans-serif the picture is drawn in. */
 const SANS = "'Helvetica Neue', Arial, sans-serif";
@@ -169,7 +185,7 @@ export type PngOp =
   | { readonly kind: 'rect'; readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly fill?: string; readonly stroke?: string; readonly lineWidth?: number }
   | { readonly kind: 'text'; readonly x: number; readonly y: number; readonly text: string; readonly font: string; readonly fill: string; readonly strike?: string; readonly background?: string }
   | { readonly kind: 'image'; readonly id: string; readonly x: number; readonly y: number; readonly width: number; readonly height: number }
-  | { readonly kind: 'box'; readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly colour: string; readonly number: number };
+  | { readonly kind: 'box'; readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly colour: string; readonly number: number; readonly type: 'Added' | 'Removed' | 'Modified' };
 
 /** What the layout says about itself: what the picture holds and what it leaves out. */
 export interface PngFacts {
@@ -337,7 +353,7 @@ export function layoutPng(input: PngLayoutInput): PngLayout {
       for (const box of picture.boxes) {
         const bx = x + box.box.x * scaleX, by = py + box.box.y * scaleY;
         const bw = box.box.width * scaleX, bh = box.box.height * scaleY;
-        ops.push({ kind: 'box', x: bx, y: by, width: bw, height: bh, colour: pngBoxColour(box.type), number: box.number });
+        ops.push({ kind: 'box', x: bx, y: by, width: bw, height: bh, colour: pngBoxColour(box.type), number: box.number, type: box.type });
         boxes.push({ number: box.number, picture: picture.id, x: bx, y: by, width: bw, height: bh, colour: pngBoxColour(box.type) });
       }
     });

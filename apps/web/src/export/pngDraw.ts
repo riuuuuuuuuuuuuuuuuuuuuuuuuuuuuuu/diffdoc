@@ -5,7 +5,7 @@
 // The colour rule of SPEC section 2: the old words are struck through in red on the old side, the
 // new words are highlighted in green on the new side, and yellow is never painted over body text.
 // The symbol of a change carries its type as well as its colour.
-import { PNG_COLOURS, type PngLayout } from './pngLayout.ts';
+import { PNG_COLOURS, pngSymbol, pngSymbolColours, type PngLayout } from './pngLayout.ts';
 
 /** The canvas the drawing needs: the one of a worker and the one of the page are the same here. */
 export interface PngContext {
@@ -85,6 +85,17 @@ export function drawPng(ctx: PngContext, layout: PngLayout, pictures: ReadonlyMa
       ctx.fillRect(badge.x, badge.y, badge.width, badge.height);
       ctx.fillStyle = PNG_COLOURS.surface;
       ctx.fillText(`${op.number}`, badge.x + 4, badge.y + 2);
+      // The symbol inside the box, as on screen (Stage 11 Part F, decision 201): the type of a change is
+      // never told by colour alone. The badge is at most a quarter of the box and never bigger than it.
+      const symbol = pngSymbol(op.type);
+      const colours = pngSymbolColours(op.type);
+      const side = Math.max(8, Math.min(20, Math.min(op.width, op.height) * 0.5));
+      ctx.fillStyle = colours.bg;
+      ctx.fillRect(op.x + 2, op.y + 2, side, side);
+      ctx.fillStyle = colours.fg;
+      ctx.font = `bold ${Math.round(side * 0.78)}px sans-serif`;
+      const mark = ctx.measureText(symbol).width;
+      ctx.fillText(symbol, op.x + 2 + (side - mark) / 2, op.y + 2 + side * 0.16);
       continue;
     }
     if (op.fill) {

@@ -1674,3 +1674,86 @@ decisions here are written as the parts are built: Part A's is 196.
     (`apps/web/src/svgViews.ts`), the two CSS rules (`apps/web/src/styles.css`), and the checks'
     `--browser` option.
 
+- **201. The keyboard, the screen reader and the colours (Stage 11 Part F, 2026-11-22).**
+  - (a) **The keyboard walk** (`tools/browser-checks/keyboard.mjs`, with
+    `--browser chromium|firefox|webkit`): the built site is walked with **Tab and Shift+Tab only**,
+    on the **home screen** and on **three result screens** (a document, a picture and an SVG pair),
+    **plus the export menu open**, on a **desktop (1400 px)** and on a **phone (390 px)**. For
+    **every stop** the walk prints the element's **role** and its **name**, and whether its **focus
+    ring is visible**. The ring is **measured, not assumed**: the outline and the box-shadow of the
+    element, of its ancestors, of its children and of its siblings are read before the walk and
+    again at the stop, and only a ring **the focus itself brought** counts (a card's own shadow is
+    not a focus ring). It fails on **a control that Tab never reaches**, **a focus that goes to
+    something hidden**, **a stop with no visible ring** and **a focus trap**. The run is
+    **70 checks in each of the three browsers, all passed**. The three browsers end the walk in
+    different ways, and both are written down: **Chromium** takes the focus out of the page when
+    it runs past the last control, and **Firefox** keeps it on the last control; **Firefox also
+    makes a scrollable box focusable** (a stop the site's own list does not hold, and it is allowed
+    for, because the browser does it, not the site).
+  - (b) **The names and the colours** (`tools/browser-checks/a11y.mjs`, with
+    `--browser chromium|firefox|webkit`): **axe-core 4.14.1** (a **development dependency** of the
+    repository, **never part of the built site**) runs on the same screens, in the **light colour
+    scheme and in the dark one**, and **every violation is printed**: the rule, how serious it is,
+    and which elements break it. **No rule is turned off.** The result: **0 violations** in all
+    three browsers, on all four screens, in both colours. **Four real faults were found and fixed**:
+    1. **The upload buttons' names did not hold the words on the buttons** (`label-content-name-
+       mismatch`, serious). The name was "Old version: click to upload or drag and drop" and the
+       words on the button were "Click to upload or drag and drop" and "Old file (previous
+       version)". The name now **starts with the words that are on the button** (WCAG 2.5.3, label
+       in name), and the two lines of the button are separated by a space in the text, so a screen
+       reader reads "Click to upload or drag and drop Old file (previous version)" and not
+       "dropOld".
+    2. **A change box had a name but no role** (`aria-prohibited-attr`, serious): the box in a
+       picture view is a `div` with an `aria-label`, which ARIA does not allow. The box now has
+       **`role="img"`**, so a screen reader calls it "Area 1, modified".
+    3. **Seven colours were under the contrast rule of 4.5:1** (`color-contrast`, serious): the
+       change list's symbols, the filter buttons' symbols, the picture labels, the "New Version"
+       and "Old Version" titles, the "Processed on your device" line, the licence links, the active
+       tab and the SVG source view's code. The type's colour is now used for **borders, underlines
+       and marks** (where a colour is the signal), and **a darker colour of the same hue** is used
+       for **text on the type's tint** (`--green-text`, `--red-text`, `--yellow-text`, and the
+       blues `--link`, `--primary-on-tint` and `--code`). Every pair is written down with its ratio
+       in `review-shots/s11-f.md`.
+    4. **WebKit (not real Safari) paints no box-shadow on a form control that has the browser's own
+       look**, so the **Ignore switches, the content checkboxes and the sensitivity slider had no
+       focus ring at all** there (the walk found it: 3 of 18 controls on the document screen, 1 of 22
+       on the picture screen). Those controls now draw their ring with an **`outline`**, which every
+       browser paints, in the same colour and width as the ring everywhere else.
+  - (c) **The live regions.** Every `aria-live`, `role="status"` and `role="alert"` element of the
+    site is listed in `review-shots/s11-f.md`, with **what it announces and when**. **Two of them
+    fired too often, and both are fixed**: the **search's status line** changed on **every
+    keypress** (the line on the screen is at once, as before, and a **live region beside it says
+    the count once the typing has stopped**, after 700 ms), and the **PDF's picture progress** fired
+    on **every tick** (the line on the screen keeps its exact count, and the live region beside it
+    moves in **steps of about a tenth of the work**). **The other live regions fire on a user
+    action** (a change is made current, a filter is turned on, an area is picked, an export is
+    made, a notice appears) and are left as they are.
+  - (d) **The symbol of a change in a picture** (the owner's answer of 2026-11-20, the plan's
+    section 10, item 4). **Every change box now carries the symbol of its type** — "**+**" (added),
+    "**−**" (removed), "**~**" (modified), the ones the summary counts use — **drawn inside the
+    box**, in the box's own colour on the type's tint, in a badge that is **at most 14 screen
+    pixels** and **never bigger than the box**, so it covers **no more of the picture than the box
+    already marks**. The **number** of the change stays beside the box, as it was. The badge's
+    contrast is **measured** (6.3:1, 7.1:1 and 6.1:1 in the light colour scheme; 7.9:1, 5.5:1 and
+    8.5:1 in the dark one, every one of them over 4.5:1). The **exports carry the same symbol**:
+    the **PNG export** draws it inside its box and the **HTML export** writes it into it, so the
+    four exports still match the screen. The **ghost** box (the selected change's place on the
+    other side) is not a change of its own and has no symbol.
+  - (e) **The forced-colours mode.** With Chromium's own high contrast mode
+    (`page.emulateMedia({ forcedColors: 'active' })`), **every control of the site loses its focus
+    ring**: the site draws its rings with `box-shadow`, which that mode takes away. The list of
+    every control that loses its ring or its border, with a screenshot of each screen, is in
+    `review-shots/s11-f.md` and in `tools/browser-checks/forced-colours.mjs`. **Nothing is fixed
+    here**: the ROADMAP's Stage 11 gives the forced-colours mode's rings to **Part G**, and this
+    part only writes them down.
+  - (f) **The owner's NVDA test** is written down (`docs/NVDA_TEST.md`): how to install **NVDA**
+    (free, from **nvaccess.org**), how to start and stop it (the keys), and what to listen for on
+    the **home screen**, a **result screen**, the **change list**, the **filters**, the **export
+    menu**, a **scanned PDF** (the "Unsure" marks) and the **progress line**, each with "what you
+    should hear" in plain words and a **box to tick**. **Nothing in it is tested by the
+    developers**: the reader is **NVDA on the owner's own Windows PC**, and there is **no Mac and no
+    iPhone** here, so **no other reader is used or mentioned anywhere**.
+  - (g) **What this part did not touch**: **no `expected.json` changed**, the plain-text golden
+    file and the ten accepted golden JSON files are **unchanged**, the **policy**
+    (`apps/web/csp.ts`, `apps/web/public/_headers`), the **build** (`apps/web/vite.config.ts`) and
+    the **answer key** are as they were, and the **163 scored pairs are at 0 / 0**.

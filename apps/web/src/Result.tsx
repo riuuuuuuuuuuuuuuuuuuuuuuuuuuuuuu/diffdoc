@@ -146,12 +146,18 @@ function Markers({ markers }: { markers: readonly Marker[] }) {
 /**
  * The progress line while a PDF's pages are drawn and compared as pictures (Stage 6 Part E, decision 145): the cards
  * so far are shown, and the image and Page layout changed cards join when this is done.
+ *
+ * The live region moves in steps of about a tenth of the work (Stage 11 Part F, decision 201): a line that
+ * changed on every tick would interrupt what is being read. The exact count is on the screen.
  */
 function PicturesPending({ progress }: { progress: PicturesProgress }) {
   const percent = progress.pairs ? Math.round((100 * progress.done) / progress.pairs) : 0;
+  const step = Math.max(1, Math.round(progress.pairs / 10));
+  const said = Math.floor(progress.done / step) * step;
   return (
-    <div className="pending" role="status">
+    <div className="pending">
       <span id="pending-label" className="pending__label">{MESSAGES.checkingPictures(progress.done, progress.pairs)}</span>
+      <span className="visually-hidden" role="status">{MESSAGES.checkingPictures(said, progress.pairs)}</span>
       <div className="progress__track" role="progressbar" aria-labelledby="pending-label" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
         <div className="progress__fill" style={{ width: `${percent}%` }} />
       </div>
@@ -764,6 +770,17 @@ function SearchBox({ query, onChange, onStep, onClear, status, inputRef }: {
   query: string; onChange: (query: string) => void; onStep: (step: number) => void; onClear: () => void; status: string | undefined;
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
+  /**
+   * The live region says the result once the typing has stopped (Stage 11 Part F, decision 201): a
+   * status that changed on every keypress would interrupt what is being read. The line on the screen
+   * always has the current count.
+   */
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    if (!status) { setSaid(''); return; }
+    const timer = setTimeout(() => setSaid(status), 700);
+    return () => clearTimeout(timer);
+  }, [status]);
   return (
     <div className="search" role="search">
       <label className="search__field">
@@ -776,7 +793,8 @@ function SearchBox({ query, onChange, onStep, onClear, status, inputRef }: {
             else if (e.key === 'Escape') { e.preventDefault(); onClear(); e.currentTarget.blur(); }
           }} />
       </label>
-      <p id="search-status" className="search__status" role="status">{status ?? ''}</p>
+      <p id="search-status" className="search__status">{status ?? ''}</p>
+      <span className="visually-hidden" role="status">{said}</span>
     </div>
   );
 }

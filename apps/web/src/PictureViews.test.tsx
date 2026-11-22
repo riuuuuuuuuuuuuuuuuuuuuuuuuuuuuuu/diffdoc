@@ -340,3 +340,63 @@ describe('Flicker (VIEW-9)', () => {
     expect(drawn.length).toBe(drawnBefore);
   });
 });
+
+/**
+ * The symbol of a change in a picture (Stage 11 Part F, SPEC decision 201): the type of a change is
+ * never told by colour alone. The symbol is drawn inside the box, in the type's own colours, and it
+ * never covers more of the picture than the box already marks.
+ */
+describe('the symbol inside a change box (Stage 11 Part F, decision 201)', () => {
+  const three: PictureBox[] = [
+    { id: 0, number: 1, type: 'Added', side: 'new', box: { x: 100, y: 100, width: 80, height: 60 } },
+    { id: 1, number: 2, type: 'Removed', side: 'old', box: { x: 200, y: 100, width: 80, height: 60 } },
+    { id: 2, number: 3, type: 'Modified', side: 'new', box: { x: 300, y: 100, width: 80, height: 60 } },
+  ];
+  const threeBoxes = (selected?: number) => (
+    <PictureViewer old={urls().old} current={urls().new} move={move} boxes={three} details={{ old: details('old.png'), new: details('new.png') }}
+      selected={selected} mode="side" />
+  );
+
+  it('every change box carries the symbol of its type', () => {
+    const { container } = render(threeBoxes());
+    const marks = Array.from(container.querySelectorAll('.pic-box')).map((box) => [
+      box.className.match(/pic-box--(\w+)/)?.[1],
+      box.querySelector('.pic-box__symbol')?.textContent,
+    ]);
+    // The old pane is drawn first, so the removed area comes before the two of the new picture.
+    expect(marks).toEqual([['removed', '−'], ['added', '+'], ['modified', '~']]);
+  });
+
+  it('the symbol is inside the box and never bigger than it', () => {
+    const { container } = render(threeBoxes());
+    // The pane is 400 x 300 in jsdom and the picture is 800 x 600, so the fit is a half scale.
+    for (const box of container.querySelectorAll<HTMLElement>('.pic-box')) {
+      const symbol = box.querySelector<HTMLElement>('.pic-box__symbol')!;
+      const size = Number(/([\d.]+)px/.exec(symbol.style.getPropertyValue('--symbol'))![1]);
+      const side = Math.min(parseFloat(box.style.width), parseFloat(box.style.height)) * 0.5;
+      expect(size).toBeLessThanOrEqual(14);
+      expect(size).toBeLessThanOrEqual(side);
+      // The badge sits at the box's own top left corner, so it is inside the box (styles).
+      const css = readFileSync('src/styles.css', 'utf8');
+      expect(css).toMatch(/\.pic-box__symbol\s*\{[^}]*left:\s*0[^}]*top:\s*0/);
+    }
+  });
+
+  it('the selected change\'s place on the other side (the ghost) is not a change of its own, so it has no symbol', () => {
+    const { container } = render(threeBoxes(0));
+    expect(container.querySelectorAll('.pic-box--ghost')).toHaveLength(1);
+    expect(container.querySelector('.pic-box--ghost')!.querySelector('.pic-box__symbol')).toBeNull();
+    expect(container.querySelectorAll('.pic-box:not(.pic-box--ghost) .pic-box__symbol')).toHaveLength(3);
+  });
+
+  it('the symbol is drawn in the type\'s own colours, and the label beside the box carries the number', () => {
+    const { container } = render(threeBoxes());
+    const symbols = Array.from(container.querySelectorAll('.pic-box__symbol'));
+    expect(symbols.map((s) => s.className)).toEqual([
+      'pic-box__symbol pic-box__symbol--removed',
+      'pic-box__symbol pic-box__symbol--added',
+      'pic-box__symbol pic-box__symbol--modified',
+    ]);
+    expect(Array.from(container.querySelectorAll('.pic-label')).map((l) => l.textContent)).toEqual(['2', '1', '3']);
+  });
+});

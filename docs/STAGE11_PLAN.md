@@ -1,5 +1,41 @@
 # Stage 11 plan: test it, polish it, launch it
 
+**State (2026-11-22: Part F is built: the keyboard, the names a screen reader reads, and the
+colours.)** Branch `claude/s11-f` from master (`65e2aa6`). **Four checks are new**, and two of them
+take **`--browser chromium|firefox|webkit`** (chromium is the default), the way Part E's seven do:
+**`tools/browser-checks/keyboard.mjs`** (the keyboard walk), **`tools/browser-checks/a11y.mjs`**
+(**axe-core 4.14.1**, a **development dependency** and never part of the built site),
+**`tools/browser-checks/box-symbols.mjs`** (the symbol in a picture's change boxes) and
+**`tools/browser-checks/forced-colours.mjs`** (Chromium's high contrast mode; it only lists, Part G
+fixes). **The keyboard walk** goes through the home screen, three result screens and the export
+menu, on a desktop and a phone, with **Tab and Shift+Tab only**, and prints **every stop's role,
+name and measured focus ring**: **70 checks in each of the three browsers, all passed**. **The names
+check** finds **no violation at all** in the three browsers, on every screen, in the light colour
+scheme and in the dark one, and **four real faults were found and fixed**: the **upload buttons'
+names did not hold the words on the buttons** (the name now starts with them), **a change box had a
+name but no role** (it has `role="img"` now), **seven colours were under the 4.5:1 contrast rule**
+(the type's colour stays for the borders and the marks, and a darker colour of the same hue is used
+for text on the tint), and **WebKit paints no box-shadow on a form control with the browser's own
+look**, so the **Ignore switches, the content checkboxes and the sensitivity slider had no focus
+ring there at all** (they draw it with an outline now). **The live regions** are all listed, with
+what each announces and when; **two fired too often and both are fixed**: the **search's status
+line** fired on **every keypress** (the line on the screen is at once, and a live region beside it
+says the count once the typing has stopped) and the **PDF's picture progress** fired on **every
+tick** (the live region moves in steps of about a tenth of the work). **Every change box in a
+picture now carries its symbol** ("+", "−", "~", the ones the summary counts use), **drawn inside
+the box**, at most 14 screen pixels and never bigger than the box, with the contrast measured
+(6.3:1, 7.1:1 and 6.1:1 in the light colour scheme, 7.9:1, 5.5:1 and 8.5:1 in the dark one), and
+the **PNG and HTML exports carry the same symbol**, so the exports still match the screen. **The
+forced-colours mode** is listed, not fixed: **every control of the site loses its focus ring**
+there, because the rings are drawn with `box-shadow`; **Part G fixes them**. **The owner's NVDA
+test is written down** (`docs/NVDA_TEST.md`): how to install **NVDA** (free, from nvaccess.org),
+how to start and stop it, and what to listen for on the home screen, a result screen, the change
+list, the filters, the export menu, a scanned PDF (the "Unsure" marks) and the progress line, each
+with "what you should hear" and a **box to tick**. **Nothing in it is tested by the developers.**
+**No `expected.json` changed, no golden file changed, no policy changed and no build changed**;
+`npm run eval` is **163 pairs, 0 missed changes, 0 false alarms**. SPEC decision 201 holds it all,
+and the report is `review-shots/s11-f.md`. **Part G is next.**
+
 **State (2026-11-21: Part E is built: the browsers (Firefox and WebKit (not real Safari)) and the
 phone fixes.)** Branch `claude/s11-e` from master (`2a1fc18`). **Seven browser checks take
 `--browser chromium|firefox|webkit`** (chromium is the default), the way `ocr-spike.mjs` already

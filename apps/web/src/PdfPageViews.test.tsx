@@ -248,7 +248,7 @@ describe('an Image moved card has a box on each page (decision 148 (d))', () => 
     expect(place(panes[1]!.querySelector('.pic-box--current:not(.pic-box--ghost)'))).toEqual(['150px', '1083px', '625px', '390px']);
     expect(place(panes[0]!.querySelector('.pic-box--ghost'))).toEqual(['150px', '875px', '625px', '390px']);
     expect(panes[0]!.querySelectorAll('.pic-box').length).toBe(1);
-    expect(panes[0]!.querySelector('.pic-label--ghost')?.textContent).toBe('1 ~');
+    expect(panes[0]!.querySelector('.pic-label--ghost')?.textContent).toBe('1');
   });
 
   it('in a one-pane view both places are on the one page: the new one thick, the old one dashed', async () => {

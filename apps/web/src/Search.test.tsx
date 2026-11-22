@@ -9,7 +9,7 @@
 // would build for it.
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { MESSAGES, buildDocumentView, compareFiles, type CompareOptions, type DocumentModel, type HiddenCounts, type InputFile, type RecompareRun } from '@diffdoc/engine';
 import { hiddenCounts, type Recompare } from '../../../packages/engine/src/compare.ts';
 import { buildWordView } from '../../../packages/engine/src/view/word.ts';
@@ -28,7 +28,7 @@ vi.mock('./svgPair.ts', () => ({
 window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
 Element.prototype.scrollIntoView ??= () => {};
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const dirOf = (dir: string) => `../../answer-key/pairs/${dir}`;
 const pair = (dir: string, ext: string): [InputFile, InputFile] => [
@@ -78,6 +78,29 @@ const inFiles = (dir: string, ext: string, text: string) => ['old', 'new']
   .reduce((a, b) => a + b, 0);
 
 describe('the search (NAV-4, Stage 8 Part F, decision 177)', () => {
+  it('the line on the screen has the count at once, and the live region says it once the typing has stopped (Stage 11 Part F, decision 201)', async () => {
+    const { shown } = await load('text-08-repeated-swap', 'txt');
+    vi.useFakeTimers();
+    render(<Result shown={shown} onBack={() => {}} />);
+    const said = () => document.querySelector('.search [role=status]')!.textContent;
+    expect(status()).toBe('');
+    expect(said()).toBe('');
+    search('q1');
+    // The line on the screen is at once; the live region has not said anything yet.
+    expect(status()).not.toBe('');
+    expect(said()).toBe('');
+    // A second keypress does not make the live region say anything either.
+    search('q');
+    expect(said()).toBe('');
+    search('q1');
+    expect(said()).toBe('');
+    // After the typing has stopped, the live region says the count once.
+    await act(async () => { vi.advanceTimersByTime(800); });
+    expect(said()).toBe(status());
+    expect(said()).not.toBe('');
+    vi.useRealTimers();
+  });
+
   it('is one labelled box above the filters, the Ignore row and the list', async () => {
     const { shown, recompare } = await load('text-08-repeated-swap', 'txt');
     render(<Result shown={shown} onBack={() => {}} recompare={recompare} />);

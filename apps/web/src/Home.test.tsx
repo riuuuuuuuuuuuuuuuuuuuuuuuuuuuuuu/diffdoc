@@ -38,6 +38,19 @@ async function run(oldBody: string, newBody: string) {
   return compare.mock.calls[0]!;
 }
 
+describe('Home: the name of the upload buttons (Stage 11 Part F, decision 201)', () => {
+  it('the name a screen reader reads starts with the words that are on the button (WCAG 2.5.3)', () => {
+    render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
+    for (const [title, hint] of [['Old version', 'Old file (previous version)'], ['New version', 'New file (current version)']]) {
+      const button = screen.getByRole('button', { name: `${title}: Click to upload or drag and drop ${hint}` });
+      // The words on the button are the words in the name.
+      const shown = button.textContent!.replace(/\s+/g, ' ').trim();
+      expect(shown).toBe('Click to upload or drag and drop ' + hint);
+      expect(button.getAttribute('aria-label')!.replace(/^[^:]+: /, '')).toContain(shown);
+    }
+  });
+});
+
 describe('Home: which path a PDF pair takes', () => {
   it('byte-identical PDFs take the normal path: their bytes, no page workers', async () => {
     const [oldFile, newFile, , , pdf] = await run('1 0 obj << >> endobj', '1 0 obj << >> endobj');
@@ -208,7 +221,7 @@ describe('Home: the page lets go of a PDF pair\'s bytes (Stage 10 Part E)', () =
     let now: ChosenFiles = files;
     render(<Harness files={files} onFiles={(next) => { now = next; }} />);
     // The size on screen is the file's own size.
-    expect(screen.getByRole('button', { name: `Old version: old.pdf, ${size}. Click to choose a different file or drag and drop` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: `Old version: old.pdf ${size} · PDF. Click to choose a different file or drag and drop.` })).toBeTruthy();
     fireEvent.click(button());
     await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
     // The comparison is the PDF one: the Files go to the page workers.
@@ -217,7 +230,7 @@ describe('Home: the page lets go of a PDF pair\'s bytes (Stage 10 Part E)', () =
     await waitFor(() => expect(now.old!.input.bytes.length).toBe(0));
     expect(now.new!.input.bytes.length).toBe(0);
     expect(now.old!.file.name).toBe('old.pdf');
-    expect(screen.getByRole('button', { name: `Old version: old.pdf, ${size}. Click to choose a different file or drag and drop` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: `Old version: old.pdf ${size} · PDF. Click to choose a different file or drag and drop.` })).toBeTruthy();
   });
 
   it('the bytes are read again when the same pair is compared again', async () => {
