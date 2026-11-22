@@ -13,9 +13,11 @@
 //   least SHARPEN_TILE_DETAIL of detail, whether or not it differs: a flat sky cannot show softness, and a
 //   textured tile that already matches must count against a blur. So an edit, even one that is itself a
 //   blur or a sharpening, moves the median only when it covers about half the voting tiles.
-// - Search: sigma from SHARPEN_SIGMA_MIN, times SHARPEN_SIGMA_STEP each step, to the cap
-//   (SHARPEN_SIGMA_CAP_FACTOR × max(1, frame pixels per new pixel)), stopping after two steps without a
-//   gain, then one refinement either side. The blur is used only when the median falls by SHARPEN_GAIN.
+// - Search: sigma from SHARPEN_SIGMA_MIN, times SHARPEN_SIGMA_STEP each step, over the whole range to the cap
+//   (SHARPEN_SIGMA_CAP_FACTOR × max(1, frame pixels per new pixel)), then one refinement either side of the
+//   best. The best score of the whole range wins (Stage 11 Part G2, decision 203: the search used to stop
+//   after two steps without a gain, and then it stopped before the sigma that helps when the median sits
+//   at 1 for a while). The blur is used only when the median falls by SHARPEN_GAIN.
 // - Blur: brightness only. Y is blurred and the change added to R, G and B alike, which leaves I and Q as
 //   they were (their weights sum to 0). A Gaussian up to sigma 2, three running boxes above. The fit and
 //   the final blur use the same filter code.
@@ -290,10 +292,14 @@ export function fitSharpness(oldPicture: Raster, newPicture: Raster, frame: Fram
     const ratios = voters.map((t, i) => { const b = blurredTile(t, sigma, side); return (changedCount(b.o, b.n, b) + 1) / (base[i]! + 1); }).sort((a, b) => a - b);
     return ratios[ratios.length >> 1]!;
   };
-  let best = { sigma: 0, score: 1 }, local = 1, worse = 0;
-  for (let s = SHARPEN_SIGMA_MIN; worse < 2; s = Math.min(s * SHARPEN_SIGMA_STEP, cap)) {
+  let best = { sigma: 0, score: 1 };
+  // The whole range is searched, not the first steps of it (Stage 11 Part G2, decision 203): the median
+  // over the voting tiles sits at 1 for a while when the softening shows in only some of them, and the
+  // search then used to stop before the sigma that helps (the ROADMAP's "1 to 2 stray tiles at some
+  // fractional ratios between two pictures' sizes"). The best score of the whole range wins.
+  for (let s = SHARPEN_SIGMA_MIN; s <= cap; s = Math.min(s * SHARPEN_SIGMA_STEP, cap)) {
     const score = median(s);
-    if (score < local) { local = score; worse = 0; best = { sigma: s, score }; } else worse++;
+    if (score < best.score) best = { sigma: s, score };
     checkCancel();
     if (s >= cap) break;
   }

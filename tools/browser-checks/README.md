@@ -670,3 +670,50 @@ that picture in the screenshot. The rule is **4.5:1 for text and 3:1 for large t
     node tools/browser-checks/dark-mode.mjs --browser firefox --out review-shots/s11-g1
     node tools/browser-checks/dark-mode.mjs --browser webkit --out review-shots/s11-g1
     node tools/browser-checks/dark-mode.mjs --colour light --out review-shots/s11-g1
+
+## The polish (Stage 11 Part G2)
+
+### `mockup.mjs`: the site and the mockup, side by side
+
+The built site at the mockup's own size (1024 px wide), in the light colour scheme, in the
+state the mockup shows: the home screen, and a Word result in Side by Side. Each screen is
+put beside the mockup's own crop (`docs/mockup.jpg` is 1024 x 1536: the home screen on top,
+the result screen below). **The mockup's own document was built for the comparison** by
+`make-mockup-pair.py` (the title, the headings, the paragraph, the three bullets, the date
+and a real photograph at the foot); the files land in `tools/browser-checks/pairs/mockup-word/`.
+
+    python3 tools/browser-checks/make-mockup-pair.py
+    npm run build
+    node tools/browser-checks/mockup.mjs --out review-shots/s11-g2
+
+### `states.mjs`: every state the SPEC's section 8 names
+
+Each refusal, each "couldn't", the progress line, the Cancel, "No differences found.",
+"No changes shown with these switches on.", "Nothing matches", "No changes match the
+filters", the 60 s Markdown stop, the 120 megapixel message, the second press's "couldn't
+read a file", the "drawn smaller" line and the "part it needs" message are produced on the
+built site, and the check prints **the exact text on screen** for each. The screenshots go
+to `review-shots/s11-g2/states/` and the readings to `states.json`. `--only <id>` runs one
+state (the slow ones on their own), `--list` lists them.
+
+    npm run build
+    node tools/browser-checks/states.mjs --out review-shots/s11-g2/states
+    node tools/browser-checks/states.mjs --only 24- --out review-shots/s11-g2/states
+
+### The stray tiles (the ROADMAP's Stage 11 known issue)
+
+`stray-tiles.mjs` builds the pairs: a **real photograph** at a few sizes, and each resized
+copy compared with the photograph itself. Nothing in the photo is changed, so every area the
+comparison reports is a tile of the resampling. The ratios that show it are in the report.
+
+`stray-tiles-site.mjs` shows the pair on the built site (the picture result, with the tiles
+marked). `stray-tiles-cause.mjs` runs the three ways the two pictures can be compared (the
+canvas ratio, the sharpness matching, and through a move) and says which one leaves the
+tiles. `stray-tiles-look.mjs` prints the pixels around one of them. `area-average-check.mjs`
+checks the area average itself against a hand-computed answer (a step edge, a flat picture,
+the energy).
+
+    node tools/browser-checks/stray-tiles.mjs --width 960 --ratios 1.5 --out review-shots/s11-g2/stray-tiles-960
+    npm run build
+    node tools/browser-checks/stray-tiles-site.mjs --out review-shots/s11-g2/stray-tiles-site-after.png
+    node tools/browser-checks/stray-tiles-cause.mjs review-shots/s11-g2/stray-tiles-960/original.png review-shots/s11-g2/stray-tiles-960/ratio-1.5-1440x1080.png

@@ -2,6 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import type { Box, Raster } from '../../model/file.ts';
 import { compareFiles } from '../../compare.ts';
@@ -184,4 +185,27 @@ test('the matching is deterministic: the same pair twice gives the same sigma, m
   assert.equal(a.frame.matched!.sigma, b.frame.matched!.sigma);
   assert.deepEqual(a.differenceMap, b.differenceMap);
   assert.deepEqual(a.findings, b.findings);
+});
+
+/**
+ * A real photograph (the answer key's market photo), the part of it with its sharp lines, and the same
+ * picture at 1.5 times its size. The resampling softens the lines, and the softening shows in only some
+ * of the fit's tiles, so the median sits at 1 for the first steps of the search: the search must go on
+ * to the sigma that clears them (the ROADMAP's Stage 11 known issue: "1 to 2 stray tiles at some
+ * fractional ratios between two pictures' sizes").
+ */
+test('the fit finds the blur that clears the stray tiles of a fractional ratio (Stage 11 Part G2)', async () => {
+  const photo = await sharp(readFileSync(new URL('../../../../../answer-key/pairs/img-34-real-market/old.jpg', import.meta.url)))
+    .removeAlpha().extract({ left: 1200, top: 400, width: 320, height: 240 }).ensureAlpha()
+    .raw().toBuffer({ resolveWithObject: true });
+  const old: Raster = { width: 320, height: 240, data: new Uint8ClampedArray(photo.data.buffer, photo.data.byteOffset, photo.data.length) };
+  const bigger = await sharp(photo.data, { raw: { width: 320, height: 240, channels: 4 } })
+    .resize(480, 360, { fit: 'fill', kernel: 'lanczos3' }).ensureAlpha()
+    .raw().toBuffer({ resolveWithObject: true });
+  const newer: Raster = { width: 480, height: 360, data: new Uint8ClampedArray(bigger.data.buffer, bigger.data.byteOffset, bigger.data.length) };
+  // Without the matching the resampling alone leaves tiles.
+  assert.ok(beforeMatching(old, newer) > 0, 'the resampling alone leaves tiles');
+  const fit = fitSharpness(old, newer, frameFor(old, newer));
+  assert.ok(fit.sigma > 0 && fit.side === 'old', `the fit found a blur on the sharper side: ${fit.sigma} (${fit.side})`);
+  assert.equal(comparePictures(old, newer).findings.length, 0, 'no stray tiles');
 });

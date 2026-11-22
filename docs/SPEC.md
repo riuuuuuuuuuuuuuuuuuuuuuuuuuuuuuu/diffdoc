@@ -1839,3 +1839,60 @@ decisions here are written as the parts are built: Part A's is 196.
     (`apps/web/csp.ts`, `apps/web/public/_headers`) and the **build** (`apps/web/vite.config.ts`)
     are **unchanged**, **no result screen was redesigned**, and the **163 scored pairs are at 0 / 0**
     (`npm run eval`).
+
+- **203. The mockup side by side, every state of section 8, and the stray tiles (Stage 11 Part G2,
+  2026-11-22).**
+  - (a) **The mockup comparison writes the differences down and changes nothing.** The built site
+    was taken at the mockup's own size (1024 px), in the light colour scheme, in the state the
+    mockup shows (the home screen, and a Word result in Side by Side), and each screen was put
+    beside the mockup's own crop (`docs/mockup.jpg` is 1024 × 1536: the home screen on top, the
+    result screen below). The mockup's own document was built for the comparison
+    (`tools/browser-checks/make-mockup-pair.py`), with a real photograph inside it. **Twenty
+    differences are written down, numbered, with the decision quoted for each one that was a
+    decision on purpose** (`review-shots/s11-g2.md` section 1.2). **No screen was redesigned** and
+    **no difference was fixed**: the owner names the ones to fix.
+  - (b) **Every state the SPEC's section 8 names has its screen written down.**
+    `tools/browser-checks/states.mjs` produces each one on the built site and says the exact text
+    on the screen: **thirty states, all OK** (the table is `review-shots/s11-g2.md` section 2, with
+    a screenshot of each in `review-shots/s11-g2/states/`). The states that could not be produced
+    on purpose are written down too: **"This browser changes picture data…"** (the browser's own
+    decoder changes the picture data; Chromium, Firefox and WebKit all pass the self-test here) and
+    **"This page couldn't be drawn."** (no file in the answer key brings it about).
+  - (c) **One state of section 8 is missing from the site.** **"This is a big comparison for a
+    phone and may take a few minutes." — Continue / Cancel** is in the shared language
+    (`MESSAGES.heavyOnPhone`) and **nothing in the site shows it** (0 uses outside the message
+    file). The ROADMAP's locked decision 5 has the phone warning (above about 100 pages or 25
+    megapixels) among the limits. **Nothing was built for it in this part**: it is written down for
+    the owner.
+  - (d) **The stray tiles are traced (the ROADMAP's Stage 11 known issue: "1 to 2 stray tiles at
+    some fractional ratios between two pictures' sizes").** The cause is **the sharpness fit's
+    search** (decision 124): the fit's score is the **median over the voting tiles**, and when the
+    softening shows in only some of them the median sits at exactly 1, so the search stopped after
+    two steps without a gain — **before the sigma that clears the tiles** (measured: sigma 0.3 and
+    0.36 gave a median of 1; sigma 0.98 clears them). The picture was then compared without any
+    matching, and the softening of the resampling showed up as the tiles. **The area average is not
+    the fault** (measured: a step edge lands where the box filter puts it, a flat picture stays
+    flat, the energy is kept).
+  - (e) **The fix: the search goes over the whole range and the best score wins**
+    (`packages/engine/src/compare/pictures/match.ts`). The cap, the median, the gain and the
+    refinement either side of the best sigma are all as they were; **only the stopping rule
+    changes**. **The measured pair (a real photograph at 960 × 720 and the same photograph at 1.5
+    times its size): 13 tiles before, 0 after** (the screenshots are
+    `review-shots/s11-g2/stray-tiles-site-before.png` and `...-after.png`; on the site: "14 changes
+    detected" before, "1 change detected" after). **No scored pair changes**: `npm run eval` is
+    **163 pairs, 0 missed changes, 0 false alarms**, and `node scripts/check-picture-identical.mjs`
+    is **55 pairs, 22 positions each, 1084 comparisons, 0 differences**. The new test
+    (`packages/engine/src/compare/pictures/match.test.ts`) **fails on master's code** and passes on
+    this branch.
+  - (f) **What is still open.** At small sizes **two tiles are still reported** (16 before the fix,
+    2 after). Their cause is **not the softness**: a **sharp line lands between two frame pixels**,
+    so the resampling moved it by half a pixel, and **no blur removes that**. Removing it would
+    mean changing the picture comparison's core (decision 102's tolerance and decision 95's
+    frame), **which is the owner's call**; **nothing was changed for it in this part**. The
+    answer key's own pairs were never affected: every different-size pair of the answer key uses a
+    whole-number ratio (0.5, 0.25, 4), which is why the fault was never seen there.
+  - (g) **What this part did not touch**: **no `expected.json` changed**, the plain-text golden file
+    and the ten accepted golden JSON files are **unchanged**, the **policy**
+    (`apps/web/csp.ts`, `apps/web/public/_headers`) and the **build** (`apps/web/vite.config.ts`)
+    are **unchanged**, **no screen was redesigned**, **no state was added to the site**, and the
+    **163 scored pairs are at 0 / 0**.
