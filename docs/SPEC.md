@@ -1968,3 +1968,56 @@ decisions here are written as the parts are built: Part A's is 196.
     file and the ten accepted golden JSON files are **unchanged**, the **policy**
     (`apps/web/csp.ts`, `apps/web/public/_headers`) and the **build** (`apps/web/vite.config.ts`)
     are **unchanged**, **no result screen was changed**, and the **163 scored pairs are at 0 / 0**.
+- **205. The deploy build, the check in CI and the guide for the owner (Stage 11 Part H1,
+  2026-11-22).**
+  - (a) **The deploy build** (`netlify.toml`, new, at the root of the repository). The host is
+    **Netlify** (the owner's answer of 2026-11-20, the plan's section 10 item 1). The build
+    command does, **in this order**: `npm ci --include=dev`, `node scripts/fetch-pdf-font.mjs`,
+    `node scripts/fetch-ocr-model.mjs`, `npm run build`, and **`node scripts/check-release.mjs`**.
+    The folder to publish is **`apps/web/dist`**; the Node version is **pinned**
+    (`NODE_VERSION = "22.23.2"`, the version the repo uses: `package.json` asks for `>=22.18`
+    and the development machine runs v22.23.2). The last command is the gate the owner asked
+    for: **the deploy build FAILS (exit 1) when the report's font, the reading model or either
+    licence is missing, so a site without them is never deployed**. A developer's local build
+    may still only warn.
+  - (b) **The proof that the deploy build works** (done on 2026-11-22, in a clean copy of the
+    repository made with `git worktree`, which was removed afterwards): the **exact build
+    command of `netlify.toml`** ran there and **ended with exit 0**, printing the four fetched
+    files with their sizes. It was then run again **with the font's fetch made to fail** (a
+    wrong path in the temporary copy, **not committed**): the build **ended with exit 1**, and
+    the release check named the missing files (`fonts/NotoSans-Regular.ttf is missing (the font
+    of the PDF report (Noto Sans Regular))` and the licence beside it) and printed the four
+    paths it looked for. **The built site holds `_headers` at its root** (Vite copies
+    `apps/web/public/_headers` into the build), so the host sends the policy as an HTTP header
+    from it. **The header file is used AS IT IS**: the policy is not written a second time
+    anywhere.
+  - (c) **The check in CI** (`.github/workflows/`, new). **`check.yml`**: on **every push and
+    every pull request**, `npm ci --include=dev` and **`npm run check`** (the typecheck, the
+    engine and web tests, and the answer key), with the same Node version as the deploy build.
+    **`nightly.yml`**: on a **schedule (once a night, 02:00 IST)** and by hand
+    (`workflow_dispatch`), the site is built, **Playwright's Chromium** is installed, the two
+    files the checks need are made on demand, and the **stress suite in Node mode** and **the
+    browser checks of the release checklist in Chromium** are run, one after another. **Neither
+    workflow needs a secret and neither uses one.**
+  - (d) **What the nightly run does not run, and why**, is written down plainly: **not**
+    `pdf-pages.mjs` (its bound is about the memory of the machine that runs it, and the owner's
+    rule is that it is judged on the release machine and run again if it fails once), **not** the
+    Firefox and WebKit (not real Safari) runs (the release gate is Chromium; the other two
+    browsers are the coverage the ROADMAP asks for and are run by hand), **not** the stress
+    suite's browser mode (the Node mode is every case), **not** `npm run eval:slow` (not a
+    browser check; one of its three pairs is over 50 megapixels) and **not** the owner's phone
+    test (it is the owner's, on his own two Android phones).
+  - (e) **The guide for the owner** (`docs/NETLIFY_SETUP.md`, new): the steps in plain words,
+    with **what he will see on each screen**: making the free Netlify account by signing in with
+    GitHub, **Add new site** and **Import an existing project**, choosing the `diffdoc`
+    repository, **checking that Netlify read `netlify.toml`** (what to type if it did not), the
+    deploy and **where the site's address is**, **where the deploy previews are** (one per
+    branch and per pull request), and **sending the site's address back** so the live checks of
+    Part H2 can be run against the real site. It also says how to see in GitHub that the check
+    workflow ran (the **Actions** tab, the green tick). **No step asks him for a password, a
+    token or a key, and nothing in this repository holds one.**
+  - (f) **What this part did not touch**: **no `expected.json` changed**, the plain-text golden
+    file and the ten accepted golden JSON files are **unchanged**, **the policy**
+    (`apps/web/csp.ts`, `apps/web/public/_headers`) and **the build** (`apps/web/vite.config.ts`)
+    are **unchanged**, **no result screen was changed**, **no site's code was changed at all**
+    (the part adds files and documentation only), and the **163 scored pairs are at 0 / 0**.

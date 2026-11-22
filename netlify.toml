@@ -1,0 +1,51 @@
+# Netlify's build settings for DiffDoc (Stage 11 Part H1, SPEC decision 205).
+#
+# The host is Netlify (the owner's answer of 2026-11-20, the plan's section 10 item 1).
+# The site's own header file, apps/web/public/_headers, is already in Netlify's format
+# and is used AS IT IS: the Content-Security-Policy is sent as an HTTP header on every
+# response (a meta tag alone does not reach the comparison worker, SPEC decision 140).
+# Vite copies that file into the build, so the published site holds it at its root and
+# Netlify sends the policy from it.
+#
+# The build command does, in order:
+#   1. npm ci --include=dev        the exact dependencies of package-lock.json
+#   2. node scripts/fetch-pdf-font.mjs    the PDF report's font, with its licence
+#   3. node scripts/fetch-ocr-model.mjs   the reading model of the scanned pages, with its licence
+#   4. npm run build                the site, and the build's own check
+#   5. node scripts/check-release.mjs     the gate: it FAILS when one of the four
+#                                         fetched files is missing from the built site
+#
+# Step 5 is the owner's answer of 2026-11-20 (the plan's section 10 item 2): the deploy
+# build FAILS (exit 1) when the report's font, the reading model or either licence is
+# missing, so a site whose PDF report or whose reading of scanned pages would not work is
+# never deployed. A developer's local build may still only warn.
+#
+# The two fetch scripts check the SHA-256 of what they download against the hash in the
+# script itself, so a wrong or truncated download is never used. Both files are
+# gitignored and are fetched on every build.
+#
+# There is NO secret here: nothing in this file reads an environment variable, no key is
+# written in it, and no key is needed to build the site. The account, the GitHub
+# connection and any secret of the owner's own are the owner's own business
+# (docs/NETLIFY_SETUP.md); he puts anything of that kind into GitHub's Secrets or into
+# Netlify's own settings himself, and nobody reads it, copies it or asks for it.
+
+[build]
+  # The repository is built from its root; the site is published from the app's own
+  # build folder (Vite's outDir, apps/web/vite.config.ts).
+  base = "."
+  publish = "apps/web/dist"
+  command = "npm ci --include=dev && node scripts/fetch-pdf-font.mjs && node scripts/fetch-ocr-model.mjs && npm run build && node scripts/check-release.mjs"
+
+[build.environment]
+  # The Node version the repo uses: package.json asks for ">=22.18" (its "engines"),
+  # and the development machine runs v22.23.2, which is what is pinned here. Netlify
+  # installs this exact version, so the deploy build runs the same Node as the checks
+  # (the CI workflow uses the same number). If Netlify cannot install this exact
+  # version, change this line to "22" and the deploy build still runs a Node 22.
+  NODE_VERSION = "22.23.2"
+
+# The deploy previews (one per branch and per pull request) and the branch deploys use
+# the same build command as the production deploy: Netlify's [build] settings are the
+# ones every context starts from, and the previews are therefore built with the same
+# gate (the font, the model and their licences must all be there).

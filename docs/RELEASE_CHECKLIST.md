@@ -81,12 +81,21 @@ it cannot be compared with a number from another day.
   it prints the four paths it looked for.
 - The build itself only **warns** when a fetched file is missing, so this check is the gate: a site
   without the four files is never deployed.
+- **The deploy build runs exactly this**: `netlify.toml` (Stage 11 Part H1, SPEC decision 205)
+  holds the build command of the host, and it ends with `node scripts/check-release.mjs`, so a
+  deploy **fails** when one of the four files is missing. Section 9 has the whole command.
 
 ## 5. The browser checks
 
 Every one of them serves the built site (`vite preview`, which sends the Content-Security-Policy as
 an HTTP header) and drives a real Chromium. **Each one exits 0 and prints no line with `FAIL` in
 it.** They are not part of `npm run check`, so a release runs them by hand.
+
+**They also run in CI every night** (`.github/workflows/nightly.yml`, Stage 11 Part H1): the ones of
+this section in Chromium, one after another, with the stress suite in Node mode. **The nightly run
+is not the release gate**: the release gate is this list, run by hand on the day, on the release
+machine. What the nightly does **not** run, and why, is written down in
+`tools/browser-checks/README.md` ("The nightly run") and in section 5.24 below.
 
 **Nine of them also run in Firefox and in WebKit (not real Safari)** (Stage 11 Part E, SPEC
 decision 200, and Stage 11 Part F, decision 201): `walk.mjs`, `exports.mjs`, `switches.mjs`,
@@ -161,6 +170,20 @@ and `a11y.mjs`** take the same option in Part F. (`box-symbols.mjs` is Chromium'
 - **Firefox and WebKit are browsers to try, not a gate for the release**: the release gate is
   Chromium, and the two other browsers are the coverage the ROADMAP asks for.
 
+### 5.24 What the nightly run in CI does not run, and why
+
+The nightly run (`.github/workflows/nightly.yml`) runs **the browser checks of this section in
+Chromium** (5.1 to 5.22b) and **the stress suite in Node mode**. These are the ones it does
+**not** run:
+
+| What | Why |
+| --- | --- |
+| **5.23: the same checks in Firefox and in WebKit (not real Safari)** | The release gate is Chromium. The two other browsers need two more browser installations (WebKit's system libraries are missing on the development machine, and they are not on the CI runner either), and they are the coverage the ROADMAP asks for, run by hand. A nightly signal about them would cost two more browser installs for a check that is not a gate. |
+| **Section 7: the after-Cancel memory reading (`pdf-pages.mjs`)** | Its bound is about **the renderer's memory on the machine that runs it**, and the owner's rule is that it is judged on the release machine and **run again if it fails once**. A number about a CI runner says nothing about the release machine, so it stays a hand-run check. |
+| **The stress suite's browser mode** (`--mode browser`) | The Node mode is the nightly's: it is every case, and it needs no browser. The browser mode is a sample through the built site and is run by hand before a release. |
+| **Step 2: `npm run eval:slow`** (the three slow pairs) | It is not a browser check. One of the three pairs is over 50 megapixels, and it is run by hand before a release. |
+| **Step 8: the owner's phone test** | It is run by the owner, on his own two Android phones, with a stopwatch. Nothing can run it for him. |
+
 **The search check (5.8) was repaired on 2026-11-21** (`review-shots/s11-d.md` section 3, SPEC
 decision 197 (d)): the check clicked a card inside a group it had itself closed a moment earlier
 (the group's row opens by itself when the current change is one of its places, SPEC decision
@@ -217,8 +240,46 @@ to tap, what to time with a stopwatch, and a blank table for each phone.
 
 **The phone figures are never promised on the site** before they are measured.
 
+## 9. The deploy build and the check in CI
+
+**The deploy build (Netlify).** The host's build settings are in `netlify.toml` (Stage 11 Part H1,
+SPEC decision 205), and the build command is, in this order:
+
+    npm ci --include=dev
+    node scripts/fetch-pdf-font.mjs
+    node scripts/fetch-ocr-model.mjs
+    npm run build
+    node scripts/check-release.mjs
+
+- **What it must say:** the four fetched files with their sizes (step 4), and then the built site
+  must hold all four of them. **The last command FAILS (exit 1)** when the font, the reading model
+  or either licence is missing, so **a site without them is never deployed**. This is the owner's
+  answer of 2026-11-20 (the plan's section 10 item 2).
+- The folder to publish is **`apps/web/dist`**, and the built site holds **`_headers`** at its root
+  (Vite copies `apps/web/public/_headers` into the build), so the host sends the
+  Content-Security-Policy as an HTTP header on every response. The header file is used **as it
+  is**; nothing of the policy is written twice.
+- The Node version is pinned in `netlify.toml` (`NODE_VERSION`), the same version the CI workflows
+  use.
+- **The owner's own steps** (making the account, connecting the repository, the first deploy, the
+  previews) are in **`docs/NETLIFY_SETUP.md`**, in plain words, with what he will see on each
+  screen. **No step asks him for a password, a token or a key**, and nothing in this repository
+  holds one.
+
+**The check in CI.**
+
+| Workflow | When | What it runs | Secret |
+| --- | --- | --- | --- |
+| `.github/workflows/check.yml` | **every push and every pull request** | `npm ci --include=dev` and `npm run check` (the typecheck, the engine and web tests, and the answer key) | none |
+| `.github/workflows/nightly.yml` | **once a night (02:00 IST)** and by hand from the Actions tab | the build, the release check, Playwright's Chromium, **the stress suite in Node mode** and **the browser checks of section 5 in Chromium** | none |
+
+- **What the nightly does not run, and why, is written down in section 5.24.**
+- The nightly run can be started by hand from the Actions tab ("Run workflow"), which is how the
+  slow checks are run on the day of a release.
+
 ---
 
-**What a release is:** steps 1 to 8, on the day, with the results written down. The baseline of
-the day Part A ran every line of this list is `review-shots/s11-a.md`; the launch runs the whole
-list again on the day (Stage 11 Part I).
+**What a release is:** steps 1 to 8, on the day, with the results written down, and the deploy build
+of section 9 green (the site's own gate: the font, the model and their licences are all there). The
+baseline of the day Part A ran every line of this list is `review-shots/s11-a.md`; the launch runs
+the whole list again on the day (Stage 11 Part I).

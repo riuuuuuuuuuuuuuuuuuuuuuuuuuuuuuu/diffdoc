@@ -10,6 +10,12 @@ command a release needs, in the order it needs them, with what each one must
 say to pass. Every check of this folder is a line of it, and so are the stress
 suite, the slow pairs and the two fetched files.
 
+**The nightly run** (Stage 11 Part H1, SPEC decision 205) is
+`.github/workflows/nightly.yml`: once a night, and by hand from the Actions
+tab. It builds the site, installs Playwright's Chromium, runs **the stress
+suite in Node mode** and then **the browser checks of the release checklist in
+Chromium**, one after another. **No secret is needed** for it.
+
 For each pair the run prints the summary line, the change cards, the quiet
 notices and the File details panel, and saves a screenshot of the result
 (and of Redline when the pair has one). It also checks that nothing was
@@ -735,3 +741,63 @@ the energy).
     npm run build
     node tools/browser-checks/stray-tiles-site.mjs --out review-shots/s11-g2/stray-tiles-site-after.png
     node tools/browser-checks/stray-tiles-cause.mjs review-shots/s11-g2/stray-tiles-960/original.png review-shots/s11-g2/stray-tiles-960/ratio-1.5-1440x1080.png
+
+## The nightly run (Stage 11 Part H1)
+
+`.github/workflows/nightly.yml` runs once a night (02:00 IST) and by hand from the
+Actions tab. It builds the site, checks the four fetched files, installs Playwright's
+Chromium, makes the two files the checks need on demand, and then runs **the stress
+suite in Node mode** and **the browser checks below, in Chromium, one after another**:
+
+| The check | The file |
+| --- | --- |
+| The security policy as a header | `csp-header.mjs` |
+| The hostile pairs | `safety.mjs` |
+| The Markdown limit | `markdown-limit.mjs` |
+| The SVG drawing | `svg-drawing.mjs` |
+| The picture decoders | `decoders.mjs` |
+| The keyboard | `keyboard.mjs` |
+| The names and the colours | `a11y.mjs` |
+| The symbols in the change boxes | `box-symbols.mjs` |
+| The forced-colours mode | `forced-colours.mjs` |
+| The dark mode | `dark-mode.mjs` |
+| The home screen after the owner's picks | `home-shots.mjs` |
+| The filters, the swap rows and Raw Changes | `filters.mjs` |
+| Text View and the search | `text-view-search.mjs` |
+| The switches on the screen | `switches.mjs` |
+| The PDF page views | `page-views.mjs` |
+| Dragging the pictures | `picture-drag.mjs` |
+| The slider keeps focus | `slider-focus.mjs` |
+| The walk | `walk.mjs` |
+| The SVG result on the site | `svg-site.mjs` |
+| The scanned pages read in the browser | `ocr-site.mjs` |
+| The Word layout | `word-layout.mjs` |
+| The Word pictures | `word-pictures.mjs` |
+| The exports | `exports.mjs` |
+| The privacy proof | `privacy.mjs` |
+| Every state the specification's section 8 names | `states.mjs` |
+
+### What the nightly run does NOT run, and why
+
+- **`pdf-pages.mjs` (the after-Cancel memory reading).** Its bound is about **the
+  renderer's memory on the machine that runs it**, and the owner's rule is that it is
+  judged on the release machine and **run again if it fails once**. A number about a CI
+  runner says nothing about the release machine.
+- **The Firefox and WebKit (not real Safari) runs** of the nine checks that take
+  `--browser`. The release gate is Chromium; the other two browsers are the coverage the
+  ROADMAP asks for and are run by hand (WebKit's system libraries are missing on the
+  development machine, and the CI runner has no better).
+- **The stress suite's browser mode** (`--mode browser`). The Node mode is the nightly's:
+  it is every case and needs no browser. The browser mode is a sample and is run by hand
+  before a release.
+- **`npm run eval:slow`** (the three slow pairs). It is not a browser check, and one of
+  the three pairs is over 50 megapixels; it is run by hand before a release.
+- **The owner's phone test.** It is the owner's, on his own two Android phones.
+- **The measuring tools** (`export-measure.mjs`, `export-cancel-appears.mjs`,
+  `memory-probe.mjs`, `measure-pdf-bytes.mjs`, `speed-measure.mjs`, `pdf-samples.mjs`,
+  `ocr-spike.mjs`, `mockup.mjs`, `stray-tiles*.mjs`, `area-average-check.mjs`,
+  `run.mjs`, `make-box-pair.mjs`). They measure or make things; they are not pass-or-fail
+  checks of the site, so there is nothing for a nightly run to fail on.
+
+**The nightly run is not the release gate.** The release gate is
+`docs/RELEASE_CHECKLIST.md`, run by hand, on the day, on the release machine.

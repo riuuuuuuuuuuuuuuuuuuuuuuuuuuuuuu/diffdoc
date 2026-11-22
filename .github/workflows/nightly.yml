@@ -1,0 +1,181 @@
+# The nightly run (Stage 11 Part H1, SPEC decision 205).
+#
+# The owner's answer of 2026-11-20 (the plan's section 10 item 2, question 9.2, option 1):
+# the fast check (`npm run check`) runs on every push and every pull request
+# (.github/workflows/check.yml), and **the browser checks and the stress suite run on a
+# nightly schedule**, because they take about 20 minutes each and need Playwright's
+# browser.
+#
+# What runs here: the site is built, Playwright's Chromium is installed, the **stress
+# suite in Node mode** runs, and then **the browser checks of the release checklist that
+# can run in CI** (Chromium, one after another). Every one of them must exit 0 and print
+# no line with `FAIL` in it.
+#
+# The checks that are NOT in this run, and why, are in tools/browser-checks/README.md
+# ("The nightly run") and in docs/RELEASE_CHECKLIST.md.
+#
+# NO SECRET IS NEEDED and none is used: the workflow reads the repository, installs the
+# dependencies, fetches the two files the release needs (the report's font and the reading
+# model, both with a SHA-256 check) and runs the checks. It asks for no token and no key.
+#
+# The run can also be started by hand from the Actions tab ("Run workflow"), which is how
+# a check is run on the day of a release.
+
+name: Nightly
+
+on:
+  schedule:
+    # Once a night, in the night in India. The schedule is written in UTC, as GitHub
+    # writes it: 20:30 UTC is 02:00 IST (UTC+5:30) the next day.
+    - cron: '30 20 * * *'
+  # By hand, from the Actions tab.
+  workflow_dispatch:
+
+# The workflow only reads the repository.
+permissions:
+  contents: read
+
+jobs:
+  nightly:
+    name: The browser checks and the stress suite
+    runs-on: ubuntu-latest
+    # The whole run: the build, the stress suite and the browser checks. The exports
+    # check alone takes about an hour (7,046 checks, measured on 2026-11-21).
+    timeout-minutes: 300
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # The Node version the repo uses (the same number as in netlify.toml).
+          node-version: '22.23.2'
+          cache: npm
+
+      - name: Install the dependencies
+        run: npm ci --include=dev
+
+      - name: Fetch the report's font and the reading model
+        # The two files a release needs that are not in the repository. Both scripts
+        # check the SHA-256 of what they download.
+        run: |
+          node scripts/fetch-pdf-font.mjs
+          node scripts/fetch-ocr-model.mjs
+
+      - name: Build the site
+        run: npm run build
+
+      - name: Check the built site holds the four fetched files
+        run: node scripts/check-release.mjs
+
+      - name: Install Playwright and its Chromium
+        # Playwright is not a dependency of the repository, so it is installed in its own
+        # folder and the checks are pointed at it with PLAYWRIGHT (the way
+        # tools/browser-checks/README.md says). Nothing in the repository is changed.
+        run: |
+          mkdir -p /tmp/pw
+          cd /tmp/pw
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund playwright@1.62.1
+          npx playwright install --with-deps chromium
+          echo "PLAYWRIGHT=/tmp/pw/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+
+      - name: Make the files the checks need on demand
+        # The hostile files and the 1 MB Markdown files (the Markdown limit check needs
+        # them), and the picture pair with all three kinds of change (the symbols check
+        # needs it). Both are made on demand and are gitignored.
+        run: |
+          node scripts/build-hostile-files.mjs
+          node tools/browser-checks/make-box-pair.mjs
+
+      - name: Make a folder for the screenshots
+        run: mkdir -p /tmp/dd-nightly
+
+      - name: The stress suite, in Node mode
+        # Every case must end in one of our messages or in a correct result, inside
+        # 120 s and 1 GB. The seed is printed with the summary.
+        run: node tools/stress/run.mjs --mode node
+
+      - name: The security policy as a header
+        run: node tools/browser-checks/csp-header.mjs
+
+      - name: The hostile pairs
+        run: node tools/browser-checks/safety.mjs
+
+      - name: The Markdown limit
+        run: node tools/browser-checks/markdown-limit.mjs
+
+      - name: The SVG drawing
+        run: node tools/browser-checks/svg-drawing.mjs
+
+      - name: The picture decoders
+        run: node tools/browser-checks/decoders.mjs
+
+      - name: The keyboard
+        run: node tools/browser-checks/keyboard.mjs --out /tmp/dd-nightly/keyboard
+
+      - name: The names and the colours
+        run: node tools/browser-checks/a11y.mjs --out /tmp/dd-nightly/a11y
+
+      - name: The symbols in the change boxes
+        run: node tools/browser-checks/box-symbols.mjs --out /tmp/dd-nightly/box-symbols
+
+      - name: The forced-colours mode
+        run: node tools/browser-checks/forced-colours.mjs --out /tmp/dd-nightly/forced-colours
+
+      - name: The dark mode
+        run: node tools/browser-checks/dark-mode.mjs --out /tmp/dd-nightly/dark-mode
+
+      - name: The home screen after the owner's picks
+        run: node tools/browser-checks/home-shots.mjs --shots --out /tmp/dd-nightly/home-shots
+
+      - name: The filters, the swap rows and Raw Changes
+        run: node tools/browser-checks/filters.mjs --out /tmp/dd-nightly/filters
+
+      - name: Text View and the search
+        run: node tools/browser-checks/text-view-search.mjs --out /tmp/dd-nightly/text-view-search
+
+      - name: The switches on the screen
+        run: node tools/browser-checks/switches.mjs --out /tmp/dd-nightly/switches
+
+      - name: The picture views and the page views
+        run: |
+          node tools/browser-checks/page-views.mjs --out /tmp/dd-nightly/page-views
+          node tools/browser-checks/picture-drag.mjs
+          node tools/browser-checks/slider-focus.mjs --out /tmp/dd-nightly/slider-focus
+
+      - name: The walk
+        run: node tools/browser-checks/walk.mjs --out /tmp/dd-nightly/walk
+
+      - name: The SVG result on the site
+        run: node tools/browser-checks/svg-site.mjs --out /tmp/dd-nightly/svg-site
+
+      - name: The scanned pages read in the browser
+        run: node tools/browser-checks/ocr-site.mjs --out /tmp/dd-nightly/ocr-site
+
+      - name: The Word result
+        run: |
+          node tools/browser-checks/word-layout.mjs --out /tmp/dd-nightly/word-layout
+          node tools/browser-checks/word-pictures.mjs --out /tmp/dd-nightly/word-pictures
+
+      - name: The exports
+        # The longest check of the night: about an hour (7,046 checks on 2026-11-21).
+        run: node tools/browser-checks/exports.mjs --out /tmp/dd-nightly/exports
+
+      - name: The privacy proof
+        # The last one: the request check, the self-test and the cold offline proof.
+        run: node tools/browser-checks/privacy.mjs --out /tmp/dd-nightly/privacy
+
+      - name: Every state the specification's section 8 names
+        run: node tools/browser-checks/states.mjs --out /tmp/dd-nightly/states
+
+      - name: Keep the screenshots of the night
+        # The run is a signal, not a gallery, but the screenshots are kept as an
+        # artefact of the run (they are small).
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-screenshots
+          path: /tmp/dd-nightly
+          retention-days: 7
+          if-no-files-found: ignore

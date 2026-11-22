@@ -1,5 +1,7 @@
 # Stage 11 plan: test it, polish it, launch it
 
+**State (2026-11-22: Part H1 is built: the deploy build, the check in CI, and the guide for the owner.)** Branch `claude/s11-h1` from master (`86dc38d`). **Everything in this part can be done from the repository, and it is done**: the **deploy configuration** (`netlify.toml`, new, at the root) holds the build command, which does, **in order**, `npm ci --include=dev`, the two fetches (the report's font, the reading model), `npm run build` and **`node scripts/check-release.mjs`**, so **the deploy FAILS when the font, the model or a licence is missing** (the owner's answer of 2026-11-20); the folder to publish is `apps/web/dist` and the Node version is pinned (`22.23.2`, the version the repo uses). **The deploy build is proved twice in a clean copy of the repository** (a `git worktree`, removed afterwards): the exact command **ended with exit 0**, and it was then run again **with the font's fetch made to fail** (a wrong path in the temporary copy, not committed), so the build **ended with exit 1** and named the missing file (`fonts/NotoSans-Regular.ttf is missing (the font of the PDF report (Noto Sans Regular))`) and printed the four paths it looked for. **The built site holds `_headers` at its root**, so the host sends the policy as an HTTP header from it, and **the header file is used AS IT IS**. **The check in CI** is two workflows (`.github/workflows/`): **`check.yml`** runs `npm run check` on **every push and every pull request**, and **`nightly.yml`** runs once a night (02:00 IST) and by hand: the build, Playwright's Chromium, the **stress suite in Node mode** and **the browser checks of the release checklist in Chromium**; **what the nightly does not run, and why, is written down** in the checklist (5.24) and in `tools/browser-checks/README.md`. **Neither workflow needs a secret.** **The guide for the owner** (`docs/NETLIFY_SETUP.md`, new) is his own steps in plain words, with what he will see on each screen; **it asks him for nothing but the site's address at the end, and no step asks him for a password, a token or a key.** **No site's code changed, no `expected.json` changed, the policy and the build are unchanged, and the 163 scored pairs are at 0 / 0.** SPEC decision 205 holds it all, and the report is `review-shots/s11-h1.md`. **Part H2 (the live checks, after the owner has connected Netlify) is next; Part I is not started.**
+
 **State (2026-11-22: Part G3 is built: the owner's picks from the mockup list, and the one unused message removed.)** Branch `claude/s11-g3` from master (`49d8626`). **The owner named the differences of the mockup list to fix** (`review-shots/s11-g2.md` section 1.2), and **four of them are fixed**: **the two badges have the mockup's own tints again** (`#ffc9c8` and `#a6e5c8`, the badges' own tints; the tints of the changed words and of the marks are not touched), and **the ink on them passes the contrast rule in the light scheme and in the dark one** (5.71:1 and 4.98:1 in the light one, 4.81:1 and 6.08:1 in the dark one; before, the light ones were 4.11:1 and 2.92:1 and were under the rule); **the headline is heavier and a little bigger** (the mockup's and the site's own were measured the same way at 1024 px: the ink is now 8 px, and the stroke is 0.211 of the ascender, the mockup's own 0.212; the size is one step up, 44.8 px to 48 px, and it is one line at 390 px); **the top bar of the home screen is the mockup's order** (the moon, then About, then Privacy; the result screen's bar is unchanged); and **the Compare Files button is drawn solid blue before the files are chosen**, and **it is still a real disabled button** (the `disabled` attribute, so a click and an Enter do nothing and a screen reader hears that it is unavailable; IN-7; the words are 4.93:1 on its blue in the light scheme and 6.70:1 in the dark one). **The warning for a heavy job on a phone is gone**: it was in the shared language and nothing ever showed it, so it is removed from the shared language and from the SPEC's section 8, with a note. **The tests**: the badges' contrast, the button's solid look and its contrast, the headline's rule (`apps/web/src/styles.test.ts`); the button off until both files are chosen and the top bar's order (`apps/web/src/Home.test.tsx`); the message gone from the shared language and from the SPEC (`packages/engine/src/model/messages.test.ts`). **The new browser check** (`tools/browser-checks/home-shots.mjs`) measures the same in the built site and takes the four shots of the home screen: **41 checks in each of the three browsers**. **The three checks of Part F and Part G1 in all three browsers**: the keyboard walk **70 checks in each**, the names **32 checks in each**, the dark mode **126 checks in each** (and the light scheme too), and **every state of the SPEC's section 8 (30 states, all OK)** in Chromium. **No `expected.json` changed, no golden file changed, no policy changed, no build changed and no result screen was changed**; SPEC decision 204 holds it all, and the report is `review-shots/s11-g3.md`. **Part H is next.**
 
 **State (2026-11-22: Part G1 is built: the forced-colours rings, the dark mode, the one Known limits
@@ -752,6 +754,46 @@ after V1**; every state of the SPEC's section 8 has its screen written down.
 **Goal:** every change is checked automatically and can be seen online, and the site is deployed
 where the security header is really sent.
 
+**The part is in two parts.** **H1 is everything that can be done from the repository** and it is
+**built** (2026-11-22, SPEC decision 205, branch `claude/s11-h1`): the deploy configuration, the two
+CI workflows, and the guide the owner follows himself. **H2 is the live checks**, and it needs the
+site to be online, so it **starts only after the owner has connected Netlify** and sent the site's
+address back (the guide's last step). **H1 does not wait for the owner and does not need him.**
+
+#### Part H1: the repository's side (built, 2026-11-22)
+
+- **The deploy configuration** (`netlify.toml`, new, at the root of the repository): the build
+  command that does, in order, `npm ci --include=dev`, the two fetches, `npm run build` and
+  **`node scripts/check-release.mjs`** (the gate: the deploy build **fails** when the font, the
+  model or a licence is missing); the folder to publish (`apps/web/dist`); the pinned Node
+  version. **The proof**: the exact command ran in a clean copy of the repository (a
+  `git worktree`, removed afterwards) and ended with exit 0; it was then run again with the
+  font's fetch made to fail in the temporary copy, and the build **ended with exit 1**, naming
+  the missing file.
+- **The check in CI** (`.github/workflows/check.yml` and `.github/workflows/nightly.yml`, new):
+  `npm run check` on every push and every pull request, and the browser checks and the stress
+  suite (Node mode) once a night. **No secret is needed by either.**
+- **The guide for the owner** (`docs/NETLIFY_SETUP.md`, new): his own steps, in plain words, with
+  what he will see on each screen. **It asks him for nothing but the site's address at the end.**
+- **The release checklist** (`docs/RELEASE_CHECKLIST.md`) and **`tools/browser-checks/README.md`**
+  say what the nightly run covers and what it does not, and why.
+
+#### Part H2: the live checks (after the owner has connected Netlify)
+
+- **The site's address comes back** from the owner (the guide's last step). **No password, no
+  token and no key are ever asked for, sent or written down.**
+- **The security header is proved on the live site**: the Content-Security-Policy is sent as an
+  HTTP header on every response, because a meta tag alone does not reach the comparison worker
+  (decision 140). **A host that cannot send the header is not allowed.** The check
+  `tools/browser-checks/csp-header.mjs` is run against the live site, not only against
+  `vite preview`.
+- **The deployed site works**: a pair is compared there, all four exports are made there, and the
+  reading of a scanned page works there.
+- **The preview link** is confirmed: every change (or every pull request) gets a link where the
+  change can be seen: **Netlify's deploy preview** for the branch.
+
+#### The part as it was planned (the whole of it)
+
 - **The host: Netlify** (the owner's answer of 2026-11-20, section 10 item 1). The site's
   `apps/web/public/_headers` is already in Netlify's format, and Netlify sends deploy previews,
   so the preview link of this part comes with it.
@@ -791,6 +833,8 @@ where the security header is really sent.
 **Files touched:** `.github/workflows/` (new), the deploy configuration for Netlify (new, the
 `netlify.toml` with the build command and the folder to publish), `docs/RELEASE_CHECKLIST.md`,
 `tools/browser-checks/README.md`, the plan, the SPEC and the report.
+**H1 adds** `netlify.toml`, `.github/workflows/check.yml`, `.github/workflows/nightly.yml` and
+`docs/NETLIFY_SETUP.md` (all new).
 
 **Done when:** every push runs `npm run check` in CI and the run is green on the branch, and the
 browser checks and the stress suite run nightly; every change has a Netlify preview link where it
@@ -798,6 +842,11 @@ can be seen; the site is deployed and **the live site's header is the policy** (
 check against the live site); **the deploy build fails when the font or the model is missing**, and
 the deployed site compares a pair and makes all four exports, and the reading of a scanned page
 works there.
+**H1 is done when** the deploy build is proved twice in a clean copy of the repository (once green,
+once failing with the missing file named), the two workflows are in the repository, the owner's
+guide is written, and the checklist and the browser-checks README say what the nightly run covers
+and what it does not. **H2 is done when** the live site's header is the policy, the deployed site
+compares a pair and makes all four exports and reads a scanned page, and the preview link works.
 
 ### Part I: the launch
 
