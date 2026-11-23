@@ -45,6 +45,23 @@ jobs:
         # need them).
         run: npm ci --include=dev
 
+      - name: Fetch the report's font and the reading model
+        # The two files a release needs that are not in the repository, fetched with the
+        # same two scripts as the deploy build (netlify.toml). Both scripts check the
+        # SHA-256 of what they download.
+        #
+        # They are NOT optional here: without the reading model, the three tests that
+        # read a scanned page fail (measured on 2026-11-23 in a clean copy of the
+        # repository: "not ok 208 pdf-30: the comparison again reads no scanned page
+        # again" in packages/engine/src/compare/recompare.test.ts, and two more in
+        # packages/engine/src/readers/pdf/ocr-rules.test.ts, each ending in "This file
+        # couldn't be opened safely, so DiffDoc stopped."). The font's own tests are
+        # skipped when the font is missing (apps/web/src/export/pdfFont.test.ts), so
+        # fetching it here makes them run instead of being skipped.
+        run: |
+          node scripts/fetch-pdf-font.mjs
+          node scripts/fetch-ocr-model.mjs
+
       - name: Run the check
         # The typecheck, the engine and web tests, and the answer key. It must end with
         # "Missed changes: 0   False alarms: 0   (163 pairs scored)".

@@ -58,7 +58,11 @@ jobs:
 
       - name: Fetch the report's font and the reading model
         # The two files a release needs that are not in the repository. Both scripts
-        # check the SHA-256 of what they download.
+        # check the SHA-256 of what they download. **The reading model is needed here
+        # twice over**: the build needs it in the built site (the reading of the scanned
+        # pages), and the browser checks read scanned pages with it (ocr-site.mjs).
+        # The same two steps are in check.yml, where the reading model is needed by the
+        # engine's own tests.
         run: |
           node scripts/fetch-pdf-font.mjs
           node scripts/fetch-ocr-model.mjs

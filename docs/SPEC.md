@@ -1992,13 +1992,45 @@ decisions here are written as the parts are built: Part A's is 196.
     from it. **The header file is used AS IT IS**: the policy is not written a second time
     anywhere.
   - (c) **The check in CI** (`.github/workflows/`, new). **`check.yml`**: on **every push and
-    every pull request**, `npm ci --include=dev` and **`npm run check`** (the typecheck, the
-    engine and web tests, and the answer key), with the same Node version as the deploy build.
-    **`nightly.yml`**: on a **schedule (once a night, 02:00 IST)** and by hand
+    every pull request**, `npm ci --include=dev`, **the two fetches**, and **`npm run check`**
+    (the typecheck, the engine and web tests, and the answer key), with the same Node version as
+    the deploy build. **`nightly.yml`**: on a **schedule (once a night, 02:00 IST)** and by hand
     (`workflow_dispatch`), the site is built, **Playwright's Chromium** is installed, the two
     files the checks need are made on demand, and the **stress suite in Node mode** and **the
     browser checks of the release checklist in Chromium** are run, one after another. **Neither
     workflow needs a secret and neither uses one.**
+  - (c2) **What GitHub's machine sees, proved** (2026-11-23, in a clean copy of the repository
+    made with `git worktree`, which was removed afterwards). **The exact steps of `check.yml`
+    were run there, and the check FAILED without the two fetches**: three of the engine's tests
+    cannot read a scanned page without the reading model, and each of them ended in "This file
+    couldn't be opened safely, so DiffDoc stopped." — `packages/engine/src/compare/recompare.test.ts:80`
+    ("pdf-30: the comparison again reads no scanned page again"), and two more in
+    `packages/engine/src/readers/pdf/ocr-rules.test.ts` ("the real engine reads a page that was
+    turned in the orientation that reads best", and "the real engine reads the scanned page:
+    Tuesday on the old side, Thursday on the new side, every box inside the page"). The file it
+    needed is **`answer-key/.cache/ocr/eng.traineddata.gz`**, the reading model, and the engine
+    says so itself: `packages/engine/src/readers/pdf/ocr.node.ts:28` throws "The English OCR
+    model is missing (...): run "node scripts/fetch-ocr-model.mjs" first." **The two fetch
+    steps were therefore added to `check.yml`, before `npm run check`** (the nightly had them
+    already, before the build), and **the same run then passed**: **843 tests, 843 pass, 0
+    fail**, the three that had failed now passing, and the answer key ending with "Missed
+    changes: 0   False alarms: 0   (163 pairs scored)".
+  - (c3) **The only places a check reaches outside the machine** are the two fetched files' own
+    sources, and nothing else. `scripts/fetch-ocr-model.mjs:70` fetches the model and its
+    licence (`https://tessdata.projectnaptha.com/4.0.0/eng.traineddata.gz` and
+    `https://raw.githubusercontent.com/tesseract-ocr/tessdata/4.0.0/COPYING`), and
+    `scripts/fetch-pdf-font.mjs:115` fetches the Noto Sans release
+    (`https://github.com/notofonts/latin-greek-cyrillic/releases/download/NotoSans-v2.015/NotoSans-v2.015.zip`).
+    Those two fetches are also made **by the check itself** when the files are not cached:
+    `scripts/eval.mjs:78` and `scripts/export-golden-scan.test.mjs:23` both call
+    `ensureOcrModel()`, the fetch script's own function, so they reach **the same two URLs and no
+    other**. **The engine never downloads a model from a CDN**: in Node it reads the model from
+    the cache folder with `langPath` pointing at it and `cacheMethod: 'none'`
+    (`packages/engine/src/readers/pdf/ocr.node.ts:32`), and pdf.js's own fonts are read from
+    `node_modules` as a local path (`packages/engine/src/readers/pdf/pdfjs-assets.node.ts:11`).
+    The browser's own fetches (`packages/engine/src/readers/pdf/ocr.browser.ts:109`,
+    `apps/web/src/export/pdfFont.ts:183`) ask for **our own site's** files, and they are not run
+    by `npm run check` at all. `npm ci` reaches the npm registry, which is the install itself.
   - (d) **What the nightly run does not run, and why**, is written down plainly: **not**
     `pdf-pages.mjs` (its bound is about the memory of the machine that runs it, and the owner's
     rule is that it is judged on the release machine and run again if it fails once), **not** the

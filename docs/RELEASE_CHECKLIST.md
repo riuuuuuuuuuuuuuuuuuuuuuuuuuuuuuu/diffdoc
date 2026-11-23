@@ -270,10 +270,17 @@ SPEC decision 205), and the build command is, in this order:
 
 | Workflow | When | What it runs | Secret |
 | --- | --- | --- | --- |
-| `.github/workflows/check.yml` | **every push and every pull request** | `npm ci --include=dev` and `npm run check` (the typecheck, the engine and web tests, and the answer key) | none |
+| `.github/workflows/check.yml` | **every push and every pull request** | `npm ci --include=dev`, **the two fetches** (`node scripts/fetch-pdf-font.mjs` and `node scripts/fetch-ocr-model.mjs`), and `npm run check` (the typecheck, the engine and web tests, and the answer key) | none |
 | `.github/workflows/nightly.yml` | **once a night (02:00 IST)** and by hand from the Actions tab | the build, the release check, Playwright's Chromium, **the stress suite in Node mode** and **the browser checks of section 5 in Chromium** | none |
 
 - **What the nightly does not run, and why, is written down in section 5.24.**
+- **The two fetches are in `check.yml` on purpose** (measured on 2026-11-23 in a clean copy of the
+  repository, the way GitHub's machine sees it): **without the reading model the check FAILS**, because
+  three of the engine's tests read a scanned page (`packages/engine/src/compare/recompare.test.ts:80`
+  and two in `packages/engine/src/readers/pdf/ocr-rules.test.ts`). The file they need is
+  `answer-key/.cache/ocr/eng.traineddata.gz`, and the engine says so at
+  `packages/engine/src/readers/pdf/ocr.node.ts:28`. With the two fetches the same run passes (843
+  tests, 843 pass, 0 fail; the answer key at 0 / 0).
 - The nightly run can be started by hand from the Actions tab ("Run workflow"), which is how the
   slow checks are run on the day of a release.
 
