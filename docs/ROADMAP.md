@@ -647,7 +647,8 @@ ONLY: no product code, no test change, no answer-key change.** The plan has twel
 plan, **B the red GitHub check first and then the measurement**, C the recognition rules, D the
 line reader, E the views and the syntax colours, F Paste text, G the homepage, H the limits and
 the wording, I the answer key, J the safety, K the exports and the checks, L the SPEC and the
-ROADMAP) and twelve questions for the owner.
+ROADMAP) and **seven questions for the owner, all answered on 2026-11-24** (the answers are in
+the plan's section 1a).
 
 **What it is.** The Text & Code family: plain text and writing, Markdown and prompts and
 instructions, programming, web and markup, data and settings and API, and shell and project
@@ -667,10 +668,24 @@ paragraph. A code file read as text gives **one card for the whole paragraph**, 
 builds **a line reader**: one block per line, so a change names its line.
 
 **The catalogue** (every ending and every name, each exactly once, in the plan's section 4): the
-prose group keeps the reader it has; the programming, shell, web, data and project-file groups
-get the line reader; Markdown keeps the CommonMark reader; `mdx` is read as plain text; HTML is
-read as plain text and is **never parsed and never drawn**; the JSON path engine and the XML
-element engine are **not** in Stage 12 (they are in "Later").
+**prose** endings (`txt`, `text`, `rst`, `adoc`, `asciidoc`, `org`, `tex`, `bib`) keep the reader
+they have; **everything else that is not Markdown gets the line reader**, so `log`, `out`, `err`,
+`diff` and `patch` get it too (a log has no blank lines, so the paragraph rule would make one
+paragraph of the whole file); Markdown keeps the CommonMark reader; `mdx` is read as plain text;
+**HTML is read line by line** and is **never parsed and never drawn**; the JSON path engine and
+the XML element engine are **not** in Stage 12 (they are in "Later").
+
+**The owner's answers of 2026-11-24** (word for word in the plan's section 1a): **any two Text &
+Code files may be compared** (`.txt` with `.py`, `.md` with `.js`); when both files use the same
+reader that reader is used, and when they would use **different** readers **both** are read by
+the **line reader**. The changed **words** inside a line are marked, as they are today. The code
+family gets **three new labels: "Line added", "Line removed", "Line changed"**. JSON and XML
+stay as **lines** for now. The owner **wants** the syntax colours but must **see** them first:
+**there is no new "Code" tab**, the colours go inside the existing views, and **Part E
+takes the real screenshots first** (a real `.js` file of at least 40 lines and a real `.py` file,
+with and without the colours, light and dark, 1400 px and 390 px) and **stops there until the
+owner picks**. **"Paste text instead"** is a small disclosure under the two upload boxes: **10
+MB, read as plain text through the TXT reader**.
 
 ---
 
