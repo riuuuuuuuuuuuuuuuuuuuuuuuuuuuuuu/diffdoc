@@ -12,8 +12,15 @@ You upload the **old** file, upload the **new** file, click **Compare Files**, a
 
 **V1 supports 8 formats:**
 - Documents: PDF, DOCX, TXT, MD
-- Images: PNG, JPG/JPEG, WEBP
+- Images: PNG/JPG/JPEG, WEBP
 - Vector: SVG
+
+**More formats come before the launch (the owner's decision of 2026-11-24).** Stage 12 adds
+**Text & Code** (plain text and writing, Markdown and prompts, programming, web and markup, data
+and settings, shell and project files, and "Paste text"); Stage 13 adds **ODT, RTF and DOC**;
+Stage 14 adds **XLSX, XLS, ODS, CSV and TSV**; Stage 15 adds **PPTX and ODP**. The site's four
+cards are **Documents, Text & Code, Images and Vector**. **Images and Vector stay exactly as they
+are.** Only formats DiffDoc really compares are ever shown: nothing is marked "coming soon".
 
 **Our principle:** simple outside, powerful inside. The website stays clean and easy. The hard work happens out of sight, in the comparison engine.
 
@@ -536,6 +543,24 @@ A switch on a 300-page Word file re-compares in about the time of the first comp
 
 ## Stage 11. Test, polish and launch
 
+**The order changed on 2026-11-24 (the owner's decision).** **Part H2 (the live checks) and Part
+I (the launch) move to after Stage 15**, and so do **the owner's phone test and the owner's NVDA
+test**. **Netlify IS connected** (diffdocs.netlify.app, built from master, set to **Private**): it
+stays private until the launch and is **never made public before then**. The new formats are
+built **before** the launch. **Part H1 is built** (the deploy build, the check in CI and the
+guide for the owner; SPEC decision 205), but **the "Check" workflow failed on its first run**
+(commit `7bad643`, after 1 min 38 s, an early step and not a test timeout): **Stage 12 Part B
+reads that log, finds the cause, fixes it and shows the run green before anything else in Stage
+12 starts.**
+
+**Three open items for Stage 11's Part H2 (which now comes after Stage 15):**
+- **Netlify serves `netlify.toml` as a public file.** It is a file of the repository and the host
+  publishes it; the owner decides what happens with it.
+- **Netlify's dashboard showed errors on 3 of 18 requests.** Which three, and why, is read when
+  Part H2 runs the live checks.
+- **The GitHub token expires on 23 December 2026** (the owner renews it). **No token is ever asked
+  for, written down or pasted into a chat by the agent.**
+
 **The plan is written** (2026-11-20, branch `claude/s11-plan`): `docs/STAGE11_PLAN.md`. The plan
 has nine parts (A the baseline and the release checklist, B the Known limits and the one limits
 line, C the About and Privacy pages, D the exports check that hangs, E the browsers and the
@@ -615,6 +640,64 @@ a check line that runs in all three browsers. **The owner's phone test is writte
 
 ---
 
+## Stage 12. Text & Code
+
+**The plan is written** (2026-11-24, branch `claude/s12-plan`): `docs/STAGE12_PLAN.md`. **PLAN
+ONLY: no product code, no test change, no answer-key change.** The plan has twelve parts (A the
+plan, **B the red GitHub check first and then the measurement**, C the recognition rules, D the
+line reader, E the views and the syntax colours, F Paste text, G the homepage, H the limits and
+the wording, I the answer key, J the safety, K the exports and the checks, L the SPEC and the
+ROADMAP) and twelve questions for the owner.
+
+**What it is.** The Text & Code family: plain text and writing, Markdown and prompts and
+instructions, programming, web and markup, data and settings and API, and shell and project
+files. **Prompts are not a file format:** a prompt is compared as the file type it is in. The
+family is read as text and **nothing in it is ever run** (no `eval`, no `new Function`, no
+`innerHTML` anywhere in the engine or the site; the security policy forbids them in the browser
+too). **"Paste text" is part of Stage 12:** two boxes on the home screen, the old text and the
+new text, compared without any file.
+
+**What today's text engine does (measured on 2026-11-24, the probes are in the plan).** The
+plain-text reader drops the blank lines (a paragraph is a run of non-blank lines), keeps the
+leading spaces, the tabs and the trailing spaces, and makes CRLF and LF and a missing final
+newline the same file. A change of indentation, of a tab or of the trailing spaces **is** a
+change card (Minor, and the Ignore spacing switch hides it). A change of **one blank line** is
+**two** cards (a Paragraph added and a Text changed), because the blank line splits the
+paragraph. A code file read as text gives **one card for the whole paragraph**, so Stage 12
+builds **a line reader**: one block per line, so a change names its line.
+
+**The catalogue** (every ending and every name, each exactly once, in the plan's section 4): the
+prose group keeps the reader it has; the programming, shell, web, data and project-file groups
+get the line reader; Markdown keeps the CommonMark reader; `mdx` is read as plain text; HTML is
+read as plain text and is **never parsed and never drawn**; the JSON path engine and the XML
+element engine are **not** in Stage 12 (they are in "Later").
+
+---
+
+## Stage 13. More Documents
+
+**ODT and RTF first, then DOC.** The same family as today's Word documents, with the same page
+and size limits (300 pages, 50 MB). The pairing rule stays: a document is compared with the same
+format. This stage is **not planned in detail yet**: the plan is written when the stage starts,
+after Stage 12's own parts are done.
+
+---
+
+## Stage 14. Spreadsheets
+
+**XLSX, XLS, ODS, CSV and TSV, with a cell-by-cell engine.** A spreadsheet is compared cell by
+cell: the cells that changed, where they are, what they held and what they hold now. CSV and TSV
+are **not** in Stage 12 for this reason. The plan is written when the stage starts.
+
+---
+
+## Stage 15. Presentations
+
+**PPTX and ODP.** A slide is compared as a slide: the text that changed, the pictures that
+changed, the slides that came and went. The plan is written when the stage starts.
+
+---
+
 ## What the finished product feels like
 
 A user opens DiffDoc and sees **"Compare your files"** with two boxes. They drop in the old file and the new file and click **Compare Files**. Nothing is uploaded; it all happens on their device. If a file is scanned, DiffDoc notices and reads it automatically.
@@ -682,6 +765,13 @@ Simple outside. Powerful inside.
 - The extra formats shown in the mockup.
 - More OCR languages (the OCR step is already built for this).
 - Comparing a Word file with a PDF.
+- **The formats that come after Stage 15, if they ever come** (the owner's decision of
+  2026-11-24): **EPUB, EML, MSG and XPS**. They are "later, maybe", not planned work.
+- **A JSON reader with one card per value and its path** ("settings.timeout") and **an XML reader
+  with one card per element** (Stage 12, plan question 12.4). Stage 12 reads JSON, YAML, XML,
+  HTML and the settings files as **lines**, which finds every change but does not name the value
+  that changed in a structure. A path engine is more work and needs its own parser that keeps the
+  line of every value.
 - **A crop that shows only "Dimensions changed"** (decision 92, the ROADMAP's "Wording, pictures" (a)):
   a user who cut part of a picture away sees no word about the cut, and the picture's own size is
   all that is reported. **Why it is not in V1** (the owner's answer of 2026-11-20, the plan's section 10
@@ -695,6 +785,10 @@ Simple outside. Powerful inside.
   asked not to see. Saying "colours changed" for it would be a new verdict beside "No differences
   found.", and the verdict must stay the one the accuracy promise is about. It comes after V1, with
   the wording.
+
+**Not planned** (the owner's decision of 2026-11-24): **PST, INDD, PUB, PAGES, KEY, NUMBERS, MOBI
+and AZW3.** These are in no stage, and no stage is planned for them. A format only comes back if
+the owner asks for it.
 
 ---
 

@@ -1,0 +1,994 @@
+# Stage 12 plan: Text & Code
+
+**State (2026-11-24: the plan is written. No part is built.)** Branch `claude/s12-plan` from
+master (`7bad643`). **PLAN ONLY: no product code, no test change, no answer-key change.** The
+probes of section 3 were run on the development machine; the raw output is pasted there.
+
+**Stage 12 is the first of four new-format stages** (the owner's order of 2026-11-24): Stage 12
+Text & Code, Stage 13 more Documents (ODT and RTF first, then DOC), Stage 14 spreadsheets (XLSX,
+XLS, ODS, CSV, TSV) with a cell-by-cell engine, Stage 15 presentations (PPTX, ODP). **Stage 11's
+Part H2 (the live checks), Part I (the launch), the owner's phone test and the owner's NVDA test
+all move to after Stage 15.** The Netlify site is connected and stays **private** until the
+launch.
+
+---
+
+## 1. The owner's decisions of 2026-11-24, word for word
+
+1. **New formats are built BEFORE the launch.** Stage 11's Part H2 (the live checks), Part I (the
+   launch), the owner's phone test and NVDA test move to after the new formats. Netlify **IS**
+   connected (diffdocs.netlify.app, built from master, set to Private): it stays private until the
+   launch and is never made public before then.
+2. **Order:** Stage 12 Text & Code; Stage 13 more Documents (ODT and RTF first, then DOC); Stage
+   14 spreadsheets (XLSX, XLS, ODS, CSV, TSV) with a cell-by-cell engine; Stage 15 presentations
+   (PPTX, ODP). Later and only maybe: EPUB, EML, MSG, XPS. NOT planned: PST, INDD, PUB, PAGES,
+   KEY, NUMBERS, MOBI, AZW3.
+3. **Images and Vector stay exactly as they are.**
+4. The homepage gets **four cards: Documents, Text & Code, Images, Vector**. Documents and Text &
+   Code each show a few formats and **"and more"**; tapping it shows the groups; tapping a group
+   shows all its formats. **ONLY formats DiffDoc really compares are ever shown. Nothing marked
+   "coming soon". PDF is NOT listed under word-processing.**
+5. **"Paste text" is part of Stage 12:** paste old text in one box and new text in the other and
+   compare without files.
+6. **Prompts are not a file format:** a prompt is compared as the file type it is in.
+
+---
+
+## 2. What exists today (checked in the code on 2026-11-24)
+
+| What Stage 12 needs | What exists | Where |
+| --- | --- | --- |
+| The one entry point of a comparison | `compareFiles(oldFile, newFile, options, hooks)` | `packages/engine/src/compare.ts:443` |
+| The plain-text reader | `readTxt`: decode, split on `\n`, a paragraph is a run of non-blank lines | `packages/engine/src/readers/txt/read.ts:16` |
+| The line-ending rule | CRLF and CR become `\n`; a byte order mark is dropped | `packages/engine/src/readers/txt/read.ts:13` |
+| The Markdown reader | CommonMark via `mdast-util-from-markdown`; a nesting limit of 256 | `packages/engine/src/readers/md/read.ts:39`, `:44` |
+| The front desk | the size check first, then the type, then the pairing | `packages/engine/src/intake/intake.ts:70`, `:163` |
+| The type from the bytes | the signature of each binary format, then the ending for text | `packages/engine/src/intake/detect.ts:32` |
+| The text-byte check | a NUL byte in the first 8 KB means "not text" | `packages/engine/src/intake/detect.ts:44` |
+| The endings a name may carry | `EXTENSIONS` (8 formats, 10 endings) | `packages/engine/src/intake/intake.ts:28` |
+| The pairing rule | raster with raster, otherwise the same format | `packages/engine/src/intake/intake.ts:34` |
+| The limits | one file: `LIMITS` | `packages/engine/src/model/limits.ts:4` |
+| The wording | `MESSAGES` (the "it compares" sentence, the limits line, the refusals) | `packages/engine/src/model/messages.ts:11`, `:101`, `:130` |
+| The change labels | `CATALOGUE`: a label's type, its content types and its locations | `packages/engine/src/model/catalogue.ts:37` |
+| The home screen's format cards | three cards (Documents, Images, Vector) | `apps/web/src/Home.tsx:27` |
+| The security policy | one text in the meta tag and in the HTTP header | `apps/web/csp.ts:10`, `apps/web/public/_headers:2` |
+| The CI check | `check.yml`: install, the two fetches, `npm run check` | `.github/workflows/check.yml:24` |
+| The privacy proof | every request of a comparison and of the exports is watched | `tools/browser-checks/privacy.mjs:1` |
+| The answer key | 167 pairs, 163 scored, 0 missed changes and 0 false alarms | `answer-key/scored.json`, `answer-key/README.md` |
+
+---
+
+## 3. (a) What today's text engine does
+
+Every fact below is from the code (file:line) **and** from a real run of the engine on real files
+(probe table at the end of this section). The entry point is the one the engine's own tests use:
+`compareFiles` (`packages/engine/src/compare.ts:443`), called exactly as
+`packages/engine/src/compare/txt-golden.test.ts:94` calls it.
+
+| Question | The answer | The code | The probe |
+| --- | --- | --- | --- |
+| Does it keep blank lines? | **No.** A blank line ends a paragraph and is not kept: `lines.forEach` flushes the paragraph when `line.trim() === ''`. The blank line itself is gone from the model. | `packages/engine/src/readers/txt/read.ts:31` | probe 1 |
+| Does it keep leading spaces? | **Yes.** The line is taken as it is; the spaces are part of the paragraph's text. | `packages/engine/src/readers/txt/read.ts:17`, `:22` | probe 2 |
+| Does it keep tabs? | **Yes.** Same as the spaces: a tab is part of the text. | `packages/engine/src/readers/txt/read.ts:22` | probe 3 |
+| Does it keep trailing spaces? | **Yes.** Same. | `packages/engine/src/readers/txt/read.ts:22` | probe 4 |
+| Are CRLF and LF the same? | **Yes.** `\r\n` and `\r` become `\n` before anything else. Two files that differ only in the line endings give **no changes** and the verdict "No differences found." | `packages/engine/src/readers/txt/read.ts:13` | probe 5 |
+| Does a missing final newline matter? | **No.** The last empty line is a blank line, so it ends the last paragraph and changes nothing. | `packages/engine/src/readers/txt/read.ts:17`, `:31` | probe 6 |
+| Is a change of indentation a change card? | **Yes, one card** ("Text changed", **Minor**), and the word list names the spaces: removed "  ", added "    ". With **Ignore spacing** on, the card is gone (0 cards, "No differences found."). | `packages/engine/src/compare/options.ts:57` (the switch), `packages/engine/src/compare/options.ts:74` (Minor), `packages/engine/src/compare/words.ts:10` (the tokens) | probe 2, probe 3, probe 4 |
+| Is a change of one blank line a change card? | **Yes, and it is two cards**: "Paragraph added" (Major) and "Text changed" (Major). The reason: in a plain text file a paragraph is a run of non-blank lines, so a blank line **splits one paragraph into two**; the first half is new and the second half is the old paragraph with its first half taken away (the two are the same paragraph because they share at least half their words). | `packages/engine/src/readers/txt/read.ts:30`-`:33`, `packages/engine/src/compare/text.ts:57` (the half-words rule), `packages/engine/src/compare/text.ts:550` (the card) | probe 1 |
+| Is a changed word in a code file found? | Yes, **when the file is read as text**. A 15-line JavaScript file with one word changed gives **one "Text changed" card (Major)** at "Line 11" — but the card's old and new values are the **whole paragraph** (two lines), because the reader makes a paragraph of every run of non-blank lines. The same file named `.js` is **refused today**: "DiffDoc doesn't support .js files." | `packages/engine/src/intake/detect.ts:52`-`:57`, `packages/engine/src/readers/txt/read.ts:30` | probe 7 |
+| Is a binary file named `.py` refused? | Yes: "DiffDoc doesn't support .py files." (the ending is not one of the eight, so the file is refused before its bytes are read as text). A binary file named `.txt` is refused as **damaged**: "This file is damaged and couldn't be opened." | `packages/engine/src/intake/intake.ts:57`-`:62`, `packages/engine/src/intake/detect.ts:44` | probes 8 and 8b |
+
+### The probe table
+
+The probes were run on the development machine on 2026-11-24, in `/tmp/s12-probe` (outside the
+repository, deleted at the end). The runner was `/tmp/s12-probe/run.mjs`, which imports the
+engine's own entry point and calls it exactly as the TXT golden test does.
+
+| Probe | The pair | The bytes (od -c) | The raw result | What it proves |
+| --- | --- | --- | --- | --- |
+| 1 | `p1-old.txt` / `p1-new.txt`: one blank line added between two lines | old: `A l p h a   l i n e   o n e . \n B e t a   l i n e   t w o . \n`; new: `A l p h a   l i n e   o n e . \n \n B e t a ...` | `cards: 2` — `[Added] Paragraph added (Major) @ line 1` (new: "Alpha line one."), `[Modified] Text changed (Major) @ line 3` (old: "Alpha line one.\nBeta line two." / new: "Beta line two."); `notices: []`. With Ignore spacing: the same two cards. | A blank line is **not** kept; it splits the paragraph and gives two cards. |
+| 2 | `p2-old.txt` / `p2-new.txt`: 2 spaces of indentation -> 4 spaces | old: `  a l p h a   f i r s t \n`; new: `    a l p h a   f i r s t \n` | `cards: 1` — `[Modified] Text changed (Minor) @ line 1`; words: removed "  ", added "    ", same "alpha first". With Ignore spacing: `cards: 0`, "No differences found." | The indentation **is** kept and **is** a change card (Minor); the switch hides it. |
+| 3 | `p3-old.txt` / `p3-new.txt`: a tab -> four spaces | old: `\t a l p h a   f i r s t \n`; new: `    a l p h a   f i r s t \n` | `cards: 1` — `[Modified] Text changed (Minor) @ line 1`; words: removed "\t", added "    ". With Ignore spacing: `cards: 0`. | A tab is kept and is a change (Minor). |
+| 4 | `p4-old.txt` / `p4-new.txt`: two trailing spaces added | old: `a l p h a   f i r s t \n`; new: `a l p h a   f i r s t     \n` | `cards: 1` — `[Modified] Text changed (Minor) @ line 1`; words: same "alpha first", added "  ". With Ignore spacing: `cards: 0`. | The trailing spaces are kept and are a change (Minor). |
+| 5 | `p5-old.txt` / `p5-new.txt`: LF -> CRLF | old: `... o n e . \n B e t a ...`; new: `... o n e . \r \n B e t a ...` | `cards: 0`, `notices: ["No differences found."]` | The line endings make no change. |
+| 6 | `p6-old.txt` / `p6-new.txt`: the final newline removed | old: `... t w o . \n`; new: `... t w o .` | `cards: 0`, `notices: ["No differences found."]` | The missing final newline makes no change. |
+| 7 | `p7-old.js` / `p7-new.js`: a real 15-line JavaScript file, one word changed (`'Hello'` -> `'Goodbye'`, line 12) | `p7-old.js`: 15 lines, `e x p o r t   c o n s t   g r e e t i n g   =   ' H e l l o ' ;` | Named `.js`: **refused** — "DiffDoc doesn't support .js files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." (file: old). The same bytes named `.txt`: `cards: 1` — `[Modified] Text changed (Major) @ line 11`, old "// The default greeting.\nexport const greeting = 'Hello';" / new "... 'Goodbye';", words: same, removed "Hello", added "Goodbye", same "';". | A code file is refused today; read as text it gives **one card for the whole paragraph** (two lines), not one for the line. |
+| 8 | `fake.py` / `fake.py`: 2,000 random bytes named `.py` | `177 037 304   Y   3   t   5   ! 037 \r 261   r 336 ...` | **refused** — "DiffDoc doesn't support .py files. ..." (file: old) | A binary file with a code ending is refused (today: as an unsupported ending). |
+| 8b | `fake.txt` / `fake.txt`: the same 2,000 bytes named `.txt` | the same bytes | **refused** — "This file is damaged and couldn't be opened." (file: old) | A binary file named `.txt` is refused as damaged (the byte check). |
+| 9 | `code.py` / `code.py`: a real Python file named `.py` | `d e f   a d d ( a ,   b ) : \n     r e t u r n   a   +   b \n` | **refused** — "DiffDoc doesn't support .py files. ..." (file: old) | A real text file with an unknown ending is refused today. |
+
+### What this means for Stage 12
+
+- The **plain-text path keeps its behaviour**. The prose path (the TXT reader) is protected by
+  `packages/engine/src/compare/txt-golden.json` (a protected file): it may not change.
+- The **code path needs its own reader**. Today a paragraph is a run of non-blank lines, so a
+  code file is one paragraph and one change is the whole file. Stage 12's line reader makes **one
+  block per line**, so a change is one line and the location is its line number.
+- The **line endings and the final newline are already handled**; nothing in Stage 12 changes
+  them (SPEC "Stage 3 decisions" 10 and 11).
+- The **indentation, the tabs and the trailing spaces are changes today** (Minor). For code that
+  is right (an indentation change is a real change in a program), and the Ignore spacing switch
+  hides it, as it does everywhere else.
+
+---
+
+## 4. (b) The catalogue
+
+Every ending and every name below is in **exactly one** place: the recognition table in
+`packages/engine/src/intake/` (a new file, `packages/engine/src/intake/codeFormats.ts`), which
+gives each ending its reader and its group. **No ending is written twice.**
+
+The three classes:
+
+- **(1) As it is today.** The ending is already accepted by the front desk and read by an
+  existing reader. **No change to the reader, no change to the cards.**
+- **(2) A small change: recognised by name, read by an existing reader.** The front desk learns
+  the ending or the full name; the file is then read by the reader that already exists (the TXT
+  reader, or the Markdown reader).
+- **(3) Its own reader.** The file needs a reader of its own. **Stage 12 builds one new reader:
+  the line reader** (`packages/engine/src/readers/code/read.ts`), which makes one block per line.
+  A JSON reader (one card per value, with its path) and an XML reader (one card per element) are
+  **not** built in Stage 12; they are in the "later, maybe" list of the ROADMAP (question 12.4).
+
+### Group 1: Plain text and writing (the prose group)
+
+| Ending | Class | Reader | Note |
+| --- | --- | --- | --- |
+| `txt` | (1) | the TXT reader | as it is today; the golden file holds it |
+| `text` | (2) | the TXT reader | the same as `.txt` |
+| `log` | (3) | the line reader | a log has no blank lines, so the paragraph rule would make one paragraph of the whole file |
+| `out` | (3) | the line reader | a program's output |
+| `err` | (3) | the line reader | a program's error output |
+| `rst` | (2) | the TXT reader | reStructuredText's paragraphs are separated by blank lines |
+| `adoc` | (2) | the TXT reader | AsciiDoc |
+| `asciidoc` | (2) | the TXT reader | AsciiDoc, the long ending |
+| `org` | (2) | the TXT reader | Org mode |
+| `tex` | (2) | the TXT reader | LaTeX's paragraphs are separated by blank lines |
+| `bib` | (2) | the TXT reader | BibTeX |
+| `diff` | (3) | the line reader | a patch's context lines and its changed lines are one line each |
+| `patch` | (3) | the line reader | the same |
+
+### Group 2: Markdown, prompts and instructions
+
+| Ending or name | Class | Reader | Note |
+| --- | --- | --- | --- |
+| `md` | (1) | the Markdown reader | as it is today |
+| `markdown` | (1) | the Markdown reader | as it is today |
+| `mdx` | (2) | the TXT reader | **read as plain text, not as Markdown**: an MDX file holds JSX, which the CommonMark parser would take for raw HTML. The task's list says the same. |
+| `CLAUDE.md` | (1) | the Markdown reader | the ending `.md` decides; the full name needs no rule of its own |
+| `AGENTS.md` | (1) | the Markdown reader | the ending decides |
+| `GEMINI.md` | (1) | the Markdown reader | the ending decides |
+| `README.md` | (1) | the Markdown reader | the ending decides |
+| `CONTRIBUTING.md` | (1) | the Markdown reader | the ending decides |
+| `*.prompt.md` | (1) | the Markdown reader | the ending decides (the owner's decision 6: a prompt is compared as the file type it is in) |
+| `*.instructions.md` | (1) | the Markdown reader | the ending decides |
+| `.cursorrules` | (2) | the TXT reader | a whole name with no ending; plain text |
+| `*.rules` | (2) | the TXT reader | a whole name with no ending; plain text |
+
+### Group 3: Programming
+
+All of these are **(3): the line reader**. One block per line, so a change names the line.
+
+| Ending | Note | Ending | Note | Ending | Note |
+| --- | --- | --- | --- | --- | --- |
+| `js` | JavaScript | `ts` | TypeScript | `mts` | TypeScript, ES modules |
+| `mjs` | JavaScript, ES modules | `cts` | TypeScript, CommonJS | `jsx` | JavaScript with JSX |
+| `cjs` | JavaScript, CommonJS | `tsx` | TypeScript with JSX | `py` | Python |
+| `pyw` | Python, Windows | `java` | Java | `c` | C |
+| `h` | C header | `cpp` | C++ | `cc` | C++ |
+| `cxx` | C++ | `hpp` | C++ header | `hh` | C++ header |
+| `hxx` | C++ header | `cs` | C# | `go` | Go |
+| `rs` | Rust | `php` | PHP | `rb` | Ruby |
+| `swift` | Swift | `kt` | Kotlin | `kts` | Kotlin script |
+| `dart` | Dart | `r` | R | `jl` | Julia |
+| `scala` | Scala | `lua` | Lua | `pl` | Perl |
+| `pm` | Perl module | `m` | **Objective-C** (see below) | `mm` | Objective-C++ |
+| `vb` | Visual Basic | `fs` | F# | `fsi` | F# script |
+| `fsx` | F# script | `ex` | Elixir | `exs` | Elixir script |
+| `erl` | Erlang | `hrl` | Erlang header | `hs` | Haskell |
+| `lhs` | Haskell, Literate | `clj` | Clojure | `cljs` | ClojureScript |
+| `cljc` | Clojure, CommonJS | `sol` | Solidity | `move` | Move |
+| `f` | Fortran | `for` | Fortran (fixed form) | `f90` | Fortran |
+| `f95` | Fortran | `wat` | WebAssembly text | `asm` | Assembly |
+| `s` | **assembly** (see below) | `sql` | **SQL** (see below) | | |
+
+**`.m` is called Objective-C in the catalogue**, and the site never says "MATLAB". The ending is
+used by two languages; both are read as text, so nothing is lost by naming one. **`.s` is called
+assembly**: it is used by assembly (the GNU assembler, the ARM assembler) and by a few other
+tools; it is read as text like everything else.
+
+**`R` is `r`**: the endings are matched in lower case (`extensionOf` lowercases the name,
+`packages/engine/src/intake/detect.ts:18`), so `R` is `r`, `PY` is `py`, `M` is `m` and `F` is
+`f`: the endings above are the only ones there are.
+
+**The short endings (`.s`, `.f`, `.m`) depend on the text-byte check.** A file named `foo.s` is
+only read when its bytes really are text: the front desk looks at the first 8 KB and a NUL byte
+means the file is not text (`packages/engine/src/intake/detect.ts:44`). A binary file with one of
+these endings is then refused as **damaged** ("This file is damaged and couldn't be opened."),
+because the ending is one DiffDoc supports but the bytes are not that kind of file (the rule of
+SPEC "Stage 3 decisions" 27, measured by probe 8b).
+
+**SQL and XML each appear once.** `sql` is in **Programming** (it is a language, and it is in
+Programming in the task's list) and **not** in the data group. `xml` is in **Web and markup** (it
+is a markup language) and **not** in the data group. The data group's YAML, TOML, INI and friends
+cover the settings files.
+
+### Group 4: Web and markup
+
+| Ending | Class | Reader | Note |
+| --- | --- | --- | --- |
+| `html` | (2) | the TXT reader | **read as plain text, never parsed and never drawn**: the site must never run or draw HTML (PRV-7, `packages/engine/src/readers/md/read.ts:19`) |
+| `htm` | (2) | the TXT reader | the same |
+| `xhtml` | (3) | the line reader | XML is well-formed, but Stage 12 does not add an XML reader (question 12.4) |
+| `xml` | (3) | the line reader | the same |
+| `xsl` | (3) | the line reader | the same |
+| `xslt` | (3) | the line reader | the same |
+| `xsd` | (3) | the line reader | the same |
+| `css` | (3) | the line reader | a declaration is one line |
+| `scss` | (3) | the line reader | the same |
+| `sass` | (3) | the line reader | the same |
+| `less` | (3) | the line reader | the same |
+| `vue` | (3) | the line reader | |
+| `svelte` | (3) | the line reader | |
+| `astro` | (3) | the line reader | |
+| `hbs` | (3) | the line reader | |
+| `handlebars` | (3) | the line reader | |
+| `ejs` | (3) | the line reader | |
+| `twig` | (3) | the line reader | |
+| `liquid` | (3) | the line reader | |
+| `j2` | (3) | the line reader | Jinja, the short ending |
+| `jinja` | (3) | the line reader | |
+| `jinja2` | (3) | the line reader | |
+
+### Group 5: Data, settings and API
+
+| Ending | Class | Reader | Note |
+| --- | --- | --- | --- |
+| `json` | (3) | the line reader | a JSON reader (one card per value, with its path) is **not** in Stage 12 (question 12.4) |
+| `jsonc` | (3) | the line reader | JSON with comments |
+| `json5` | (3) | the line reader | |
+| `jsonl` | (3) | the line reader | one JSON value a line |
+| `ndjson` | (3) | the line reader | the same |
+| `yaml` | (3) | the line reader | |
+| `yml` | (3) | the line reader | |
+| `toml` | (3) | the line reader | |
+| `ini` | (3) | the line reader | |
+| `cfg` | (3) | the line reader | |
+| `conf` | (3) | the line reader | |
+| `env` | (3) | the line reader | |
+| `properties` | (3) | the line reader | |
+| `graphql` | (3) | the line reader | |
+| `gql` | (3) | the line reader | |
+| `proto` | (3) | the line reader | |
+| `tf` | (3) | the line reader | Terraform |
+| `tfvars` | (3) | the line reader | |
+| `hcl` | (3) | the line reader | |
+| `http` | (3) | the line reader | |
+
+**OpenAPI and JSON Schema files are covered**: an OpenAPI file is `.yaml` or `.yml` (or `.json`)
+and a JSON Schema file is `.json` (or `.yaml`/`.yml`). They are in the table above.
+
+### Group 6: Shell and project files
+
+| Ending or name | Class | Reader | Note |
+| --- | --- | --- | --- |
+| `sh` | (3) | the line reader | |
+| `bash` | (3) | the line reader | |
+| `zsh` | (3) | the line reader | |
+| `fish` | (3) | the line reader | |
+| `ps1` | (3) | the line reader | PowerShell |
+| `psm1` | (3) | the line reader | a PowerShell module |
+| `bat` | (3) | the line reader | a Windows batch file |
+| `cmd` | (3) | the line reader | a Windows batch file |
+| `Dockerfile` | (3) | the line reader | a whole name with no ending |
+| `Makefile` | (3) | the line reader | a whole name with no ending |
+| `CMakeLists.txt` | (1) | the TXT reader | **its ending is `.txt`**, so the TXT reader reads it today; the name only adds it to the catalogue and to the site's list. **The ending wins**: the name never overrides an ending. |
+| `.gitignore` | (3) | the line reader | a whole name with no ending |
+| `.gitattributes` | (3) | the line reader | |
+| `.editorconfig` | (3) | the line reader | |
+| `.dockerignore` | (3) | the line reader | |
+| `.npmrc` | (3) | the line reader | |
+| `.eslintrc` | (3) | the line reader | and its JSON form (`.eslintrc.json`) and its JavaScript form (`.eslintrc.js`) |
+| `.prettierrc` | (3) | the line reader | and its JSON, YAML, JavaScript and TypeScript forms |
+| `.env` | (3) | the line reader | |
+| `.env.example` | (3) | the line reader | |
+| `package.json` | (3) | the line reader | the ending `.json` decides; the name is only in the catalogue |
+| `pyproject.toml` | (3) | the line reader | the ending `.toml` decides |
+| `Cargo.toml` | (3) | the line reader | the ending decides |
+| `go.mod` | (3) | the line reader | |
+| `go.sum` | (3) | the line reader | |
+| `package-lock.json` | (3) | the line reader | the ending decides |
+| `yarn.lock` | (3) | the line reader | |
+| `pnpm-lock.yaml` | (3) | the line reader | the ending decides |
+| `Cargo.lock` | (3) | the line reader | |
+| `Gemfile.lock` | (3) | the line reader | |
+
+**The rule of the name against the ending.** The front desk looks at the **ending first** and at
+the **whole name second**: a file is read by the ending's reader when it has a known ending, and
+by the name's reader when it has no ending (or an ending that is not known). So `CMakeLists.txt`
+is a `.txt` file (the TXT reader) and `package.json` is a `.json` file (the line reader). **A name
+never overrides an ending.** The names in the table are there so that the site's list of formats
+and the catalogue are complete, and so that a whole name with **no** ending (`.gitignore`,
+`Dockerfile`, `Makefile`) is recognised.
+
+**CSV and TSV are not in Stage 12** (they are Stage 14, with the cell-by-cell engine). **SVG stays
+in Vector** and is not touched.
+
+---
+
+## 5. (c) How a file is recognised
+
+### Today
+
+1. The size is checked first: a file over 50 MB is refused before any of its bytes are read
+   (`packages/engine/src/intake/intake.ts:73`).
+2. The type comes from the **bytes**: the signature of PDF, PNG, JPG, WEBP, a zip (Word), and the
+   SVG's own `<svg` (`packages/engine/src/intake/detect.ts:32`-`:51`).
+3. A file that is not one of those is **text** only if its first 8 KB hold no NUL byte
+   (`packages/engine/src/intake/detect.ts:44`), and then **the name decides**: only `.txt`, `.md`
+   and `.markdown` count (`:52`-`:57`). **Every other ending is refused today** — measured by
+   probes 7, 8 and 9: "DiffDoc doesn't support .js files.", "DiffDoc doesn't support .py files."
+4. The two files must pair: raster with raster, otherwise the same format
+   (`packages/engine/src/intake/intake.ts:34`-`:37`). The refusal says: "These two files can't be
+   compared with each other. Choose two documents of the same type, two images, or two SVG
+   files."
+
+### In Stage 12
+
+1. The size check stays first, and the **Text & Code limit** (10 MB) is checked from the head
+   bytes alone, as the text limit is today (`packages/engine/src/intake/intake.ts:76`-`:77`).
+2. The binary signatures stay as they are. **Images and Vector stay exactly as they are** (the
+   owner's decision 3).
+3. The **text-byte check stays**: a NUL byte in the first 8 KB means the file is not text. A file
+   whose ending is one of ours but whose bytes are binary is **damaged**, not "unsupported"
+   (measured by probe 8b: "This file is damaged and couldn't be opened.").
+4. The **ending table** (`packages/engine/src/intake/codeFormats.ts`, new) gives every ending its
+   reader and its group. The **name table** gives the whole names with no ending. Each ending and
+   each name is in **exactly one** place.
+5. **The pairing rule.** Today's rule is "the same format" (locked decision 6). Stage 12 proposes:
+   **any two files of the Text & Code family may be compared with each other**, whatever their
+   endings (`.txt` with `.py`, `.md` with `.ts`, `.log` with `.json`). The reason: they are all
+   read into the same shared language and compared by the same comparer, so refusing them would
+   be arbitrary; and the file's words are what the user is comparing. The alternatives are in
+   question 12.1. **This changes locked decision 6 and needs a SPEC decision** (Part L).
+6. **The "it compares" sentence** (`packages/engine/src/model/messages.ts:11`) is reworded to name
+   the new formats, and so is the About section's sentence (`:460`) and the refusal's wording.
+
+---
+
+## 6. (d) Nothing is ever run
+
+**The rule.** A file of code, a script, a setting or a prompt is **read as text and nothing else**.
+It is never executed, never evaluated, never imported and never drawn as markup.
+
+**The proof from the code (measured on 2026-11-24):**
+
+```
+$ grep -rn "\beval(\|new Function\|innerHTML\|dangerouslySetInnerHTML\|child_process\|execSync" \
+    packages/engine/src apps/web/src --include=*.ts --include=*.tsx | grep -v "\.test\."
+(no matches)
+```
+
+- The plain-text reader is a decoder and a splitter: `new TextDecoder('utf-8').decode(bytes)`
+  and `split('\n')` (`packages/engine/src/readers/txt/read.ts:12`-`:17`). Nothing else.
+- The Markdown reader calls `fromMarkdown`, a parser. **Raw HTML is never run or drawn as HTML**
+  (PRV-7): the file's raw HTML is kept as source text (`packages/engine/src/readers/md/read.ts:19`-`:20`,
+  `:62`).
+- The **security policy forbids it in the browser too**: `script-src 'self' 'wasm-unsafe-eval'`
+  (`apps/web/csp.ts:15`) allows WebAssembly and nothing else; `eval` and `new Function` stay
+  blocked. The policy is sent as an HTTP header by the host (`apps/web/public/_headers:2`) and as
+  a meta tag in the built page (`apps/web/vite.config.ts:14`-`:16`).
+- The **HTML export** carries its own strict policy, `default-src 'none'; img-src data:; style-src
+  'unsafe-inline'` (`apps/web/src/export/html.ts:33`): the exported file runs no script at all.
+- The new line reader will be the same kind of code: decode, split, one block per line.
+
+**How Stage 12 proves it:**
+
+1. A **hostile pair with a script in it**: `unsafe-45-script-file` — a `.sh` file whose content
+   is a command that would do something visible if it were run (for example a file that would
+   delete a directory). The answer key runs it as text; the expected cards are the text changes
+   and the answer key run finishes normally. **If anything ever ran a compared file, that pair
+   would destroy the answer key** — that is the proof.
+2. **A binary file named `.py`** (`unsafe-41-binary-named-py`): refused, never decoded as text.
+3. **A huge single line** (a 5 MB file with no newline in it): the line reader must not hang or
+   blow the memory; the pair is refused or read within a measured time (Part J).
+4. **Deep nesting in JSON and XML**: with the line reader there is no recursion at all, so a
+   10,000-level nested JSON is read like any other file. The pair is in the safety suite.
+5. The **safety check** (`tools/browser-checks/safety.mjs`) and the **stress suite**
+   (`tools/stress/run.mjs`) run the new pairs, and the privacy check watches every request.
+
+---
+
+## 7. (e) The views
+
+### Line numbers
+
+The line numbers are already there: the location of a change is "Line N" (SPEC section 5) and
+every block in the document views shows the line it starts on (SPEC "Stage 3 decisions" 22). With
+the **line reader**, every line of a code file is a block, so the views show **every line with
+its number** — the gutter of the Text View and the Side by Side view.
+
+### The unified view against today's Redline
+
+Today's **Redline** is already the unified view: the new file's text with the changed words
+marked (the old words struck through in red, the new words highlighted in green), one column
+(`apps/web/src/Result.tsx:593`, the `Redline` component; `apps/web/src/Result.tsx:417`, one
+paragraph drawn with every word in place). The **Text View** is the new file's wording in one
+column in a plain monospace face, with the line numbers in the gutter (SPEC decision 176).
+
+For a code file the recommendation is: **the same two views, drawn in a monospace face with the
+line numbers**, and the changed words inside the changed line marked as they are everywhere else
+(the engine already names the exact words, DOC-2). The alternative — a git-style unified diff
+that marks whole lines as added or removed — is question 12.2.
+
+### Syntax colours
+
+**The library: `refractor`** (the Prism highlighter, ESM, one language at a time).
+
+| | measured on 2026-11-24 |
+| --- | --- |
+| `npm view refractor version` | `5.0.0` |
+| `npm view refractor dist.unpackedSize` | `1,095,478` bytes (the whole package; Vite keeps only the languages that are imported) |
+| `npm view refractor license` | `MIT` |
+| the others measured the same way | `lowlight` 3.3.0, 59,626 bytes, MIT (its dependency `highlight.js` is 5,503,982 bytes, BSD-3-Clause); `highlight.js` 11.12.0, 5,503,982 bytes, BSD-3-Clause; `shiki` 4.6.0, 601,994 bytes, MIT; `prismjs` 1.30.0, 2,052,735 bytes, MIT |
+
+**Does it fit the security policy?** The policy is one text, in `apps/web/csp.ts:10`-`:22`, quoted
+line by line:
+
+| The policy line | What it allows | The highlighter |
+| --- | --- | --- |
+| `:11` `default-src 'self'` | only our own origin | the library is **bundled** into our own JavaScript; its theme is **our own stylesheet**. Nothing is fetched from a CDN (PRV-2). A colour may **not** be written as a `style="..."` attribute inside an HTML string: the policy has no `style-src`, so `style-src-attr` falls back to `default-src 'self'` and an inline style attribute in parsed HTML is blocked. The colours are therefore **class names** (`.tok-keyword`), and the theme is in `apps/web/src/styles.css`. |
+| `:15` `script-src 'self' 'wasm-unsafe-eval'` | our own scripts and WebAssembly; **no `eval`, no `new Function`** | Prism (and therefore `refractor`) uses neither. `shiki`'s WebAssembly engine would be allowed by `'wasm-unsafe-eval'`, but its grammar bundle is much bigger; `shiki` is the alternative, not the plan. |
+| `:16` `img-src 'self' data: blob:` | our own images and the data and blob URLs | a highlighter makes no image |
+| `:17` `connect-src 'self'` | only our own origin | the highlighter **fetches nothing**: the grammars are bundled, not downloaded |
+| `:19` `object-src 'none'`, `:20` `base-uri 'self'`, `:21` `form-action 'none'` | | nothing to do with it |
+
+The site's own React style properties are set through the CSSOM, not through an HTML attribute, so
+they do not violate the policy (the browser checks report `violations: []` on the pages that draw
+them: `review-shots/s8c2.md:169`). **NOT MEASURED in this session:** no browser is available here
+(no Playwright package), so the claim that a `style="..."` attribute inside an HTML string is
+blocked by this policy is not measured by me; Part E measures it in the browser.
+
+**The colours never change a result.** The highlighter lives in `apps/web`, never in
+`packages/engine`: the engine sends the cards and the words, and the screen draws them. The
+**exports** may carry the colours later; they do not have to.
+
+**The licence must be served.** The site's practice (SPEC decisions 131, 159, 183) is that every
+tool it ships has its licence beside it in the built site, and the Privacy section lists it
+(`MESSAGES.loadedTools`, `packages/engine/src/model/messages.ts:476`). A bundled library's licence
+file goes into `apps/web/public/` and is served from our own origin, and it is named in the
+Privacy section.
+
+### The views of a Text & Code result
+
+| View | What it shows | Today |
+| --- | --- | --- |
+| Side by Side | the two files, line by line, with the line numbers and the changed words marked | exists; the code result gets the monospace face |
+| Redline | the new file, one column, with the changed words marked (**the unified view**) | exists |
+| Text View | the new file's wording in monospace with the line numbers in the gutter | exists (decision 176) |
+| Raw Changes | the table of the changes | exists (decision 175) |
+| **Code** (new) | the two files side by side in monospace, with the **syntax colours**, the line numbers and the changed words marked | new, Part E |
+
+---
+
+## 8. (f) Paste text
+
+**What it is.** Two boxes on the home screen: the old text and the new text. The user pastes into
+them and compares, **without choosing any file**.
+
+| Question | The answer |
+| --- | --- |
+| Where on the home screen? | Under the two upload boxes, as a small disclosure: **"Paste text instead"**. Opening it shows the two text areas and a **Compare pasted text** button. The home screen stays as simple as it is today; the upload boxes stay the first thing. |
+| How big may the pasted text be? | The **text limit**: 10,000,000 bytes (`LIMITS.textBytes`, `packages/engine/src/model/limits.ts:14`), the same limit a `.txt` file has. The limit is checked **before** the comparison starts (IN-5), and the message is the same one a file over the limit gets (`MESSAGES.fileTooLarge`). **Recommendation: the same 10 MB for both boxes.** |
+| What is it compared as? | **As two plain text files**, through the TXT reader (the prose path): the pasted text becomes an in-memory file named "Pasted old text" and "Pasted new text", and the comparison is the comparison of two `.txt` files. The pasted text is **not** code: a pasted prompt is prose (the owner's decision 6 is about files, and a pasted text has no file type). |
+| Where does it run? | In the comparison worker, on the device, exactly like a file comparison. |
+| Is it ever sent anywhere? | **No.** The text lives in the page's memory; the worker gets it and compares it; nothing is sent. The **privacy proof** (`tools/browser-checks/privacy.mjs`) watches every request of a comparison and of the four exports and fails when a request leaves our origin; **the paste path is added to that check** (a comparison of two pasted texts and their four exports, with every request watched), so the promise is proved and not only stated. The "How to check this yourself" text (`MESSAGES.howToCheckYourself`) stays true. |
+
+---
+
+## 9. (g) The homepage
+
+### The four cards
+
+| Card | What it shows | The groups under it |
+| --- | --- | --- |
+| **Documents** | a few formats and **"and more"** | **PDF** (PDF) and **Word documents** (DOCX today; ODT, RTF and DOC in Stage 13). **PDF is never listed under word-processing** (the owner's decision 4). |
+| **Text & Code** | a few formats and **"and more"** | the six groups of section 4: Plain text and writing; Markdown, prompts and instructions; Programming; Web and markup; Data, settings and API; Shell and project files |
+| **Images** | PNG, JPG, JPEG, WEBP | **no second level**: there is no "and more" |
+| **Vector** | SVG | **no second level** |
+
+**Only formats DiffDoc really compares are ever shown. Nothing is marked "coming soon."** In
+Stage 12 the Text & Code card's groups hold exactly the endings of section 4, because Stage 12
+builds them all. In Stage 13 the Documents card's Word group grows by ODT, RTF and DOC, and in
+Stage 14 and Stage 15 the new groups appear **when they are built**, never before.
+
+### The two-level list
+
+- **Tapping the card** (a real button) opens the **groups** of that card under it.
+- **Tapping a group** (a real button) opens **all its formats** under it.
+- One level is open at a time; tapping an open card closes it. The list is in the page, so it
+  works with the keyboard and with a screen reader, and it needs no JavaScript beyond the two
+  buttons.
+
+### The keyboard and the screen reader
+
+- Each card is a **real button**: Tab reaches it, Enter and Space open it, and it carries
+  `aria-expanded` so the screen reader says whether the list is open. The card's name starts with
+  the words on the card (WCAG 2.5.3, the rule the upload buttons already follow,
+  `apps/web/src/Home.tsx:114`-`:126`).
+- Each group is a real button with its own `aria-expanded`, and the formats are a plain list.
+- The focus never jumps: opening a list does not move the focus; the arrow keys are not needed.
+- The dark mode, the contrast rule (4.5:1) and the forced-colours rings apply to the new buttons
+  as they do to the rest (Stage 11 Parts F and G).
+
+### The sketch, on a phone (390 px)
+
+```
+  Compare your files
+  Upload an old version and a new version to see
+  exactly what changed.
+
+  ┌──────────────────────────┐
+  │ (file) Old version       │
+  │ Click to upload or drag  │
+  └──────────────────────────┘
+        [ Swap ]
+  ┌──────────────────────────┐
+  │ (file) New version       │
+  │ Click to upload or drag  │
+  └──────────────────────────┘
+
+     [ Compare Files ]
+
+  Supported formats:
+  ┌──────────────────────────┐
+  │ (file) Documents      ›  │   ← a button; "and more"
+  └──────────────────────────┘
+  ┌──────────────────────────┐
+  │ (code) Text & Code    ›  │   ← a button; "and more"
+  │   Plain text and writing │   ← the groups, when it is open
+  │   Programming            │
+  │   …                      │
+  └──────────────────────────┘
+  ┌──────────────────────────┐
+  │ (image) Images           │   PNG JPG JPEG WEBP
+  └──────────────────────────┘
+  ┌──────────────────────────┐
+  │ (pen)   Vector           │   SVG
+  └──────────────────────────┘
+```
+
+### The sketch, on a desktop (1400 px)
+
+```
+  Supported formats:
+  ┌────────────────┐ ┌────────────────┐ ┌──────────┐ ┌──────────┐
+  │ (file)         │ │ (code)         │ │ (image)  │ │ (pen)    │
+  │ Documents   ›  │ │ Text & Code ›  │ │ Images   │ │ Vector   │
+  │ PDF  DOCX      │ │ TXT  MD  JS …  │ │ PNG JPG  │ │ SVG      │
+  │ and more       │ │ and more       │ │ JPEG WEBP│ │          │
+  └────────────────┘ └────────────────┘ └──────────┘ └──────────┘
+        │ tap                │ tap
+        ▼                    ▼
+  ┌────────────────┐ ┌────────────────────────────┐
+  │ PDF             │ │ Plain text and writing      │
+  │   PDF           │ │   txt text log out err rst  │
+  │ Word documents  │ │   adoc asciidoc org tex bib │
+  │   DOCX          │ │   diff patch                │
+  │   (ODT, RTF,    │ │ Markdown, prompts …         │
+  │    DOC in S13)  │ │   md markdown mdx …         │
+  └────────────────┘ │ Programming                  │
+                     │   js ts py go rs …           │
+                     │ Web and markup               │
+                     │ Data, settings and API       │
+                     │ Shell and project files      │
+                     └────────────────────────────┘
+```
+
+---
+
+## 10. (h) The limits
+
+| What | The limit | Where it is | Note |
+| --- | --- | --- | --- |
+| Any file | 50,000,000 bytes | `LIMITS.anyFileBytes`, `packages/engine/src/model/limits.ts:5` | unchanged |
+| **Prose (the TXT path)** | 10,000,000 bytes | `LIMITS.textBytes`, `packages/engine/src/model/limits.ts:14` | the Text & Code limit; **the same limit for the line reader** |
+| **Markdown** | 1,000,000 bytes and 60 seconds of reading | `LIMITS.mdBytes` (`packages/engine/src/model/limits.ts:22`) and `LIMITS.mdReadSeconds` (`packages/engine/src/model/limits.ts:30`) | **unchanged** (SPEC decision 188) |
+| **The code family** | 10,000,000 bytes (the text limit) | `LIMITS.textBytes` (`packages/engine/src/model/limits.ts:14`) | a code file over 10 MB is refused with the text message |
+| **XML** | 256 levels of nesting | `LIMITS.xmlMaxDepth`, `packages/engine/src/model/limits.ts:53` | only for the readers that parse XML today (Word and SVG). Stage 12's line reader does not parse XML, so it does not apply; the hostile pair proves the point |
+| SVG | 10,000,000 bytes, 100,000 elements | `LIMITS.svgBytes` (`packages/engine/src/model/limits.ts:31`), `LIMITS.svgMaxElements` (`packages/engine/src/model/limits.ts:37`) | unchanged (Vector stays as it is) |
+| Images | 50 megapixels, refused over 120 | `packages/engine/src/model/limits.ts:8`, `packages/engine/src/model/limits.ts:13` | unchanged |
+
+**No new limit is invented.** The Text & Code family uses the text limit that already exists. The
+one line of Known limits that holds every number
+(`packages/engine/src/model/messages.ts:101`) is reworded to say where the Text & Code limit
+applies, and **every number still comes from `LIMITS`** (the test that raises every limit and
+says the lines change with them keeps running).
+
+---
+
+## 11. (i) The answer key
+
+**Every existing pair stays at 0 missed changes and 0 false alarms**, and **no existing
+`expected.json` changes**. The prose path is protected by `txt-golden.json`, so the new pairs
+never touch it.
+
+The new pairs (about 20), each with a **find-it** and a **leave-alone** side:
+
+| Group | Find-it | Leave-alone |
+| --- | --- | --- |
+| Plain text and writing | `txt-14-prose-paragraph-split` (a blank line added: the two cards of probe 1, recorded so the behaviour is frozen on purpose) | `txt-15-crlf-vs-lf` (the same text with LF and with CRLF: no changes) |
+| Markdown, prompts and instructions | `md-09-prompt-file-edited` (a `.prompt.md` file with a word changed) | `md-10-readme-same-content` (the same README under two names) |
+| Programming | `code-01-js-word-changed` (probe 7: one word changed, one card at the line), `code-02-py-indent-changed` (two spaces -> four: one Minor card), `code-03-line-added`, `code-04-line-removed`, `code-05-function-moved` | `code-06-tab-vs-spaces` (a tab against four spaces with Ignore spacing on: no changes) |
+| Web and markup | `web-01-css-rule-changed`, `web-02-html-tag-changed`, `web-03-xml-attribute-changed` | `web-04-html-words-only` (the same words with the markup's spacing changed, Ignore spacing on) |
+| Data, settings and API | `data-01-json-value-changed`, `data-02-yaml-value-changed`, `data-03-toml-value-changed` | `data-04-package-json-same` (the same bytes under two names) |
+| Shell and project files | `shell-01-sh-line-changed`, `shell-02-dockerfile-line-changed` | `shell-03-makefile-same` |
+| Safety | `unsafe-41-binary-named-py` (refused), `unsafe-42-huge-single-line`, `unsafe-43-deep-json`, `unsafe-44-deep-xml`, `unsafe-45-script-file` (a script that would do something visible if it were run: the answer key run proves it is not run) | |
+
+**The generator** (`tools/answer-key/generate.py`) writes the new pairs, and
+`answer-key/scored.json` grows by their names. **The eval's own list of formats**
+(`const READ = ['txt', 'md', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg']`,
+`scripts/eval.mjs:192`) grows with the Text & Code family, so the pairs are scored and not left
+"not scored yet".
+
+---
+
+## 12. (j) Questions for the owner
+
+Each question has options and a recommendation. **The parts that a question touches wait for the
+answer** (the rule of Stages 8 to 11).
+
+**12.1 The pairing rule.** Today two files must be the same format (locked decision 6). With the
+Text & Code family, what pairs with what?
+- **Option A (recommended): any two Text & Code files pair with each other** (`.txt` with `.py`,
+  `.md` with `.ts`). They are read into the same shared language and compared by the same
+  comparer, so the rule is simple and never arbitrary. The "cannot pair" message is reworded.
+- Option B: only the same **kind** pairs (prose with prose, Markdown with Markdown, code with
+  code, data with data). More rules, and a user who renames a file gets a refusal.
+- Option C: only the **same ending** pairs (as today). Then `.txt` with `.md` is refused, which
+  the owner may find strange.
+
+**12.2 The unified view for code.** Today's Redline marks the changed **words** inside the line.
+A git-style unified diff marks whole **lines** as added or removed.
+- **Option A (recommended): keep the word-level marks.** The change card names the exact words
+  (DOC-2), the exports already carry them, and the same rule works for every format.
+- Option B: mark whole lines as added or removed for the code family. Cleaner to read in a big
+  diff, but it needs new card labels and a new rule in the engine.
+
+**12.3 The labels for a code file.** A changed line of code is a "Paragraph changed" today,
+because the shared language has paragraphs. Should the code family get its own labels?
+- **Option A (recommended): three new labels — "Line added", "Line removed", "Line changed"**,
+  in `CATALOGUE` (`packages/engine/src/model/catalogue.ts:37`) with the location "Line N" and the
+  content type Text. "Paragraph added" for a line of code is wrong, and the three labels are
+  cheap: the change type (Added/Removed/Modified), the filters, the exports and the views all
+  work on the type, not on the label.
+- Option B: keep "Paragraph added / removed / changed" and rely on the location ("Line 42"). No
+  change to the catalogue, but the wording is wrong for code.
+
+**12.4 The JSON and XML readers.** Stage 12 reads JSON, YAML, XML, HTML and the settings files as
+**lines**. A JSON reader (one card per value, with its path: `settings.timeout`) and an XML reader
+(one card per element) are much better, and much more work.
+- **Option A (recommended): the lines first** in Stage 12, and the JSON path engine and the XML
+  element engine in the ROADMAP's "later, maybe" list. Stage 12 stays inside its parts.
+- Option B: the JSON path engine is built in Stage 12 as well (one more part, and it needs its
+  own parser that keeps the line of every value).
+- Option C: the XML element engine is built in Stage 12 (the engine already has an XML parser
+  with its safety rules, `packages/engine/src/readers/xml.ts:1`-`:12`, but the change labels for
+  XML's elements would be new).
+
+**12.5 The syntax colours and the licence.** The plan's choice is `refractor` (MIT). Is a
+bundled highlighter with its licence served beside it acceptable, and is the size acceptable?
+- **Option A (recommended): `refractor`**, the languages that are in the catalogue, the theme in
+  our own stylesheet, the licence served from our own origin and named in the Privacy section.
+- Option B: `lowlight` + `highlight.js` (MIT + BSD-3-Clause) — the same result, a different
+  package.
+- Option C: no syntax colours in Stage 12 (the code view is plain monospace). The smallest part
+  and the smallest site.
+
+**12.6 Where "Paste text" goes on the home screen.**
+- **Option A (recommended): a disclosure under the two upload boxes** ("Paste text instead"), so
+  the home screen stays as it is today.
+- Option B: a third box beside the two upload boxes (the home screen grows and the phone gets
+  three boxes).
+- Option C: a link in the top bar.
+
+**12.7 The pasted text's limit and its reader.**
+- **Option A (recommended): 10 MB (the text limit, `LIMITS.textBytes`), read as plain text**
+  (the TXT path).
+- Option B: a smaller limit for a paste (a paste is typed or pasted by hand; 1 MB is plenty).
+- Option C: the pasted text is read as **code** (the line reader), so a pasted diff is shown line
+  by line.
+
+---
+
+## 13. Risks
+
+- **A catalogue with a gap in it.** 150-odd endings and names are in one table. One ending
+  written twice, or one left out, is a silent gap. **Part C writes a test that reads the table
+  and checks that every ending in it is recognised, that no ending is in two places, and that the
+  home page's list and the table are the same list.**
+- **The line reader changes what a paragraph means.** The prose path must not change
+  (`txt-golden.json` is protected). Part D's test says the prose path's cards are byte for byte
+  the same, and the code path's cards are one line each.
+- **A big file of code is slow.** 10,000 lines is 10,000 blocks. The align and the matcher have
+  fast paths for long files, but **Part B measures it** (a 10,000-line file, the time and the
+  memory) before the code is built. If it is too slow, the limit for the code family is lowered
+  and the limit is raised only with a measurement.
+- **The pairing rule changes locked decision 6.** The message "These two files can't be compared
+  with each other..." must be reworded, and the SPEC must say the new rule (Part L).
+- **A dependency with a licence.** The highlighter's licence must be served and named in the
+  Privacy section, or the site's own promise ("every tool it ships has its licence beside it")
+  is broken. Part E does it, and the release check (`scripts/check-release.mjs`) grows a line for
+  it.
+- **The colours must pass the contrast rule and the dark mode.** The theme's colours are measured
+  in both schemes, as the Stage 11 colours were (Part E).
+- **A second way in (the paste).** The privacy proof must cover it, or the promise is not proved
+  (Part F and Part K).
+- **The homepage changes.** TXT and MD leave the Documents card, and the mockup and the About
+  text must agree with the new four cards. The mockup is the source of truth for the look
+  (SPEC section 12), so the new cards are drawn in the mockup's own style and the difference is
+  written down for the owner.
+- **The red CI check.** **Nothing in Stage 12 starts until the check is green** (Part B). A red
+  check on every push makes every other part unprovable.
+- **The Known limits grow.** The new formats add lines (the code family's limit, the paste's
+  limit). No line is written twice, every number comes from `LIMITS`, and the tests that say so
+  keep running.
+
+---
+
+## 14. The parts
+
+Rules for every part (as in Stages 8 to 11): its own branch from the last accepted one, its own
+commits through the pre-commit hook, its own report in `review-shots/`. It runs `npm run check` and
+the browser checks for what it touched, runs the sync command, and stops. **No part starts the
+next. No existing `expected.json` changes.** A part that cannot meet its done-when stops and
+tells the owner rather than lowering a bound or weakening a check.
+
+### Part A: the plan (this document)
+
+**Goal:** the plan for Stage 12, with every fact measured.
+
+**Files touched:** `docs/STAGE12_PLAN.md` (new), `docs/ROADMAP.md`.
+
+**Done when:** the plan exists; the owner's decisions of 2026-11-24 are in it word for word; the
+probes of section 3 are in it with their raw output; the catalogue of section 4 lists every
+ending and name exactly once; the twelve questions of section 12 are answered by the owner.
+
+### Part B: **the red GitHub check first**, then the measurement
+
+**Goal:** the check on every push is green again, and the text engine is measured.
+
+- **The red check, first.** The "Check" workflow **failed on its first run** (commit `7bad643`,
+  after **1 min 38 s**; an early step, not a test timeout).
+  - **Find the cause.** The repository is private and this machine has **no `gh`** (measured:
+    `gh: not found`) and the GitHub API answers **404** without a token (measured:
+    `curl -o /dev/null -w "%{http_code}" .../actions/runs` -> `404`). **No token is ever asked
+    for or written down.** The owner opens the run in GitHub (the Actions tab of the repository,
+    the run of commit `7bad643`) and pastes **the failed step's log text** (a log is not a
+    secret).
+  - **Reproduce it.** In a clean copy of the repository (a `git worktree`, removed afterwards),
+    the four steps of `.github/workflows/check.yml` are run one at a time: `npm ci --include=dev`
+    (`:42`-`:46`), `node scripts/fetch-pdf-font.mjs` and `node scripts/fetch-ocr-model.mjs`
+    (`:48`-`:63`), and `npm run check` (`:65`-`:68`). **What is already measured on this machine
+    (2026-11-24):** `npm ci --include=dev --dry-run` ends with exit 0 ("added 72 packages in 2s")
+    and both fetch scripts work (`fetch-pdf-font.mjs` -> "NotoSans-Regular.ttf: 431,364 bytes",
+    exit 0). So the failure is **not** the lockfile and **not** the network on this machine.
+  - **Fix it** and commit it. **The agent never pushes**: the owner pushes the branch, and the
+    run is watched in the Actions tab.
+  - **The run is green** before anything else in Stage 12 starts. The green run's number is in
+    the report.
+- **Then the measurement.** The nine probes of section 3 move into the repository as
+  `tools/probe-text.mjs` (a script that writes the pairs, shows the bytes with `od -c` and runs
+  the engine), so the numbers are re-runnable by anyone. **The measurement of the line reader's
+  shape**: a file of 1,000, 5,000 and 10,000 lines, compared with itself and with an edited copy,
+  with the time and the memory written down, and the load written next to every number (the
+  lesson of Stage 10, decision 191 (e)).
+
+**Files touched:** the fix (whatever it is), `tools/probe-text.mjs` (new), the report.
+
+**Done when:** the check workflow's run is green (the owner confirms it in the Actions tab, and
+the report says which run); the probe script is in the repository and its output matches section
+3; the line reader's time and memory for 1,000, 5,000 and 10,000 lines are written down.
+
+### Part C: the recognition rules (the catalogue)
+
+**Goal:** DiffDoc knows the Text & Code family's files, by ending and by name, and says so.
+
+- The recognition table (`packages/engine/src/intake/codeFormats.ts`, new): every ending and
+  every name of section 4, **each exactly once**, with its reader and its group.
+- The front desk: the ending first, the whole name second; the text-byte check stays; a file
+  whose ending is ours but whose bytes are binary is **damaged**.
+- The pairing rule (question 12.1's answer) and the "it compares" sentence
+  (`packages/engine/src/model/messages.ts:11`).
+- The tests: every ending in the table is recognised; no ending is in two places; a binary file
+  named `.js` is refused; the prose path's cards are unchanged.
+
+**Files touched:** `packages/engine/src/intake/codeFormats.ts` (new), `intake.ts`, `detect.ts`,
+`packages/engine/src/model/file.ts`, `packages/engine/src/model/messages.ts` and their tests.
+
+**Done when:** every ending of section 4 is recognised, the table has no ending twice, a `.js`
+file is read, a binary `.py` file is refused, and `npm run check` is green.
+
+### Part D: the line reader
+
+**Goal:** a code file is read line by line, so a change names the line.
+
+- The new reader (`packages/engine/src/readers/code/read.ts`): one block per line, the line's
+  number as the block's place, the same shared language.
+- The format family in the model (`packages/engine/src/model/file.ts:4`) and the wiring in
+  `packages/engine/src/compare.ts:372`-`:381`.
+- The labels (question 12.3's answer) in `packages/engine/src/model/catalogue.ts:37`.
+- The tests: the prose path is byte for byte unchanged (`txt-golden.json`), a code pair gives one
+  card per changed line, the location is the line.
+
+**Files touched:** `packages/engine/src/readers/code/read.ts` (new), `model/file.ts`,
+  `model/catalogue.ts`, `compare.ts`, `compare/text.ts` (only if a label needs it), the tests.
+
+**Done when:** a `.js` pair gives one card per changed line, the location is "Line N", the prose
+path's golden file is unchanged, and `npm run check` is green.
+
+### Part E: the views (the code view and the syntax colours)
+
+**Goal:** a code result is readable: monospace, line numbers, syntax colours.
+
+- The **Code view**: the two files side by side in monospace, the line numbers in the gutter, the
+  changed words marked as everywhere else.
+- The **highlighter** (question 12.5's answer): the languages of the catalogue, the theme in
+  `apps/web/src/styles.css` (no `style="..."` attribute in any HTML string — the policy,
+  `apps/web/csp.ts:11`), the licence served from our own origin and named in the Privacy section.
+- The colours **never change a result**: the highlighter is in `apps/web`, never in the engine.
+- The contrast of every token colour, in the light scheme and in the dark one; the forced-colours
+  rings; the phone.
+- The **browser check** for the code view (a code pair through the built site, in the three
+  browsers, on a desktop and a phone).
+
+**Files touched:** `apps/web/src/CodeView.tsx` (new), `apps/web/src/Result.tsx`, `styles.css`,
+  `apps/web/public/` (the licence), `packages/engine/src/model/messages.ts` (the Privacy list),
+  `tools/browser-checks/code-view.mjs` (new).
+
+**Done when:** the code view shows both files in monospace with the line numbers and the colours;
+every token colour passes 4.5:1 in both schemes; no request leaves our origin; the licence is
+served and named; the browser check passes in the three browsers on a desktop and a phone.
+
+### Part F: Paste text
+
+**Goal:** two boxes, two pastes, one comparison, no file.
+
+- The two text areas and the button on the home screen (question 12.6's answer), the limit
+  (question 12.7's answer), the refusal message when the pasted text is over the limit.
+- The pasted text becomes an in-memory pair of text files and is compared like any other pair.
+- The privacy check grows the paste path (a comparison and the four exports, with every request
+  watched).
+
+**Files touched:** `apps/web/src/Home.tsx`, `apps/web/src/styles.css`,
+  `tools/browser-checks/privacy.mjs`, the tests.
+
+**Done when:** a pair of pasted texts is compared on the site; the text over the limit is refused
+with the same message a file over the limit gets; the privacy check watches the paste path and
+fails when a request leaves our origin; the keyboard and the screen reader reach both boxes.
+
+### Part G: the homepage (the four cards)
+
+**Goal:** the home screen shows the four cards and the two-level list.
+
+- The four cards (Documents, Text & Code, Images, Vector), the groups, the formats
+  (`apps/web/src/Home.tsx:27`-`:31` is replaced).
+- The keyboard, the screen reader, the dark mode, the contrast, the phone and the desktop.
+- The mockup's own style, and the difference from the mockup written down for the owner
+  (SPEC section 12: the mockup is the source of truth for the look).
+- **Only formats DiffDoc really compares are shown; nothing says "coming soon".**
+
+**Files touched:** `apps/web/src/Home.tsx`, `apps/web/src/styles.css`, `apps/web/src/Home.test.tsx`,
+  the browser checks.
+
+**Done when:** the four cards are on the screen; the Documents and Text & Code cards open their
+groups and the groups open their formats; the Images and Vector cards do not open a second level;
+every format listed is one DiffDoc really compares; the keyboard walk and the names check pass.
+
+### Part H: the limits and the wording
+
+**Goal:** every limit and every sentence is true again.
+
+- The Known limits line (`packages/engine/src/model/messages.ts:101`) reworded for the new
+  groups, with every number from `LIMITS`.
+- The About section's format sentence (`:460`).
+- The "it compares" sentence (`:11`) and the refusal messages.
+- The new lines in the Known limits groups (`MESSAGES.knownLimitGroups`), no line written twice.
+
+**Files touched:** `packages/engine/src/model/messages.ts` and its test, `docs/SPEC.md` (section 7
+and section 8).
+
+**Done when:** every number in the Known limits comes from `LIMITS` (the test that raises every
+limit still passes), no line is written twice, and every sentence names only formats DiffDoc
+really compares.
+
+### Part I: the answer key
+
+**Goal:** the new pairs are scored, and every old pair stays at 0 / 0.
+
+- The pairs of section 11, written by the generator (`tools/answer-key/generate.py`), and
+  `answer-key/scored.json` grows.
+- The eval's list of formats (`scripts/eval.mjs:192`) grows with the Text & Code family.
+- **No existing `expected.json` changes.**
+
+**Files touched:** `tools/answer-key/generate.py`, `answer-key/scored.json`, `answer-key/pairs/**`,
+  `scripts/eval.mjs`.
+
+**Done when:** `npm run eval` reports **0 missed changes and 0 false alarms** for every scored
+pair, the new pairs included; `npm run eval:slow` passes; no existing `expected.json` changed.
+
+### Part J: the safety
+
+**Goal:** a hostile file cannot hurt the site.
+
+- The hostile pairs of section 6: a script, a huge single line, a binary file named `.py`, a
+  deeply nested JSON and a deeply nested XML.
+- The safety check (`tools/browser-checks/safety.mjs`) and the stress suite
+  (`tools/stress/run.mjs`) cover them.
+- The proof that nothing is run (section 6).
+
+**Files touched:** `tools/answer-key/generate.py`, `answer-key/pairs/**`,
+  `tools/browser-checks/safety.mjs`, `tools/stress/run.mjs`.
+
+**Done when:** every hostile pair is refused or read safely, the stress suite passes, and the
+script pair's run proves that nothing was executed.
+
+### Part K: the exports and the checks
+
+**Goal:** a code result exports like every other result, and the checks know the new format.
+
+- The four exports for a code pair (JSON, HTML, PNG, the PDF report): the code's words and its
+  line numbers, no colours needed.
+- The privacy check covers the new format and the paste path.
+- The browser checks that walk every format are extended with a code pair.
+
+**Files touched:** `apps/web/src/export/`, `tools/browser-checks/exports.mjs`,
+  `tools/browser-checks/privacy.mjs`, `tools/browser-checks/walk.mjs`.
+
+**Done when:** the four exports of a code pair match the screen (the export check), and the
+privacy check proves that nothing leaves the device for the new format or the paste path.
+
+### Part L: the SPEC, the ROADMAP and the report
+
+**Goal:** the decisions are written down where the next stage will find them.
+
+- The SPEC decision for Stage 12: the new formats, the pairing rule (locked decision 6's change),
+  the labels (question 12.3's answer), the limits, the wording.
+- The ROADMAP: Stage 12 done, Stage 13 to 15 planned, the "later, maybe" list (the JSON path
+  engine, the XML element engine) and the "not planned" list (PST, INDD, PUB, PAGES, KEY,
+  NUMBERS, MOBI, AZW3).
+- `CLAUDE.md`: the new formats, the new commands.
+- The report: `review-shots/s12.md`.
+
+**Done when:** the SPEC holds the decision, the ROADMAP holds the stage, and the report holds the
+measurements.
+
+---
+
+## 15. The open items carried into Stage 12
+
+1. **The "Check" workflow failed on its first run** (commit `7bad643`, after 1 min 38 s). **Part B
+   reads its log, finds the cause, fixes it and shows the run green, BEFORE anything else in
+   Stage 12.**
+2. **Netlify serves `netlify.toml` as a public file**, and its dashboard showed **errors on 3 of
+   18 requests**. **Both are for Stage 11 Part H2, which now comes after the new formats.**
+   Nothing in Stage 12 touches the deploy; the two facts are written down here so that Part H2
+   starts with them in hand.
+3. **The GitHub token expires on 23 December 2026** (the owner renews it). No token is ever asked
+   for, written down or pasted into a chat by the agent.
+
+---
+
+## 16. What is NOT in Stage 12
+
+- **Images and Vector stay exactly as they are** (the owner's decision 3).
+- **CSV and TSV** are Stage 14 (with the cell-by-cell engine). **SVG stays in Vector.**
+- **ODT, RTF and DOC** are Stage 13. **XLSX, XLS, ODS, CSV and TSV** are Stage 14. **PPTX and
+  ODP** are Stage 15.
+- **EPUB, EML, MSG and XPS** are "later, maybe". **PST, INDD, PUB, PAGES, KEY, NUMBERS, MOBI and
+  AZW3** are not planned.
+- **The JSON path engine and the XML element engine** are "later, maybe" (question 12.4).
+- **The server helper** stays out (locked decision 7).
+- **No existing `expected.json` changes**, and **the protected files never change**
+  (`txt-golden.json`, `apps/web/csp.ts`, `apps/web/public/_headers`, `apps/web/vite.config.ts`,
+  `apps/web/src/export/golden`).
