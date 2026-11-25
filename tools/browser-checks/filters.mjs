@@ -192,7 +192,15 @@ try {
       const closed = await headText(page);
       check(same(closed, { label: 'Header changed, Text changed, Table row changed · 3 places', swap: '“Q4” → “Q1”', where: 'Header (runs throughout)', expanded: 'false' }), `${name}, docx-20: the closed row is ${JSON.stringify(closed)}`);
       await pressN(page);
-      check((await headText(page)).expanded === 'true' && await stepper(page) === 'Change 1 of 3', `${name}, docx-20: N opens the row at "${await stepper(page)}"`);
+      // The row opens a moment after the N (the row's own effect opens it), so the state is
+      // waited for with the check's own 30 s wait (the pattern of text-view-search.mjs:152,
+      // decision 197). If the wait runs out the check still fails: it is never skipped.
+      const opened = await page.waitForFunction(
+        () => document.querySelector('.change-group__head')?.getAttribute('aria-expanded') === 'true',
+        undefined, { timeout: 30000 }).then(() => true, () => false);
+      const state = await headText(page);
+      const where = await stepper(page);
+      check(opened && state.expanded === 'true' && where === 'Change 1 of 3', `${name}, docx-20: N opens the row at "${where}" (aria-expanded: "${state.expanded}")`);
       await pressN(page); await pressN(page);
       check(await stepper(page) === 'Change 3 of 3', `${name}, docx-20: N walks to "${await stepper(page)}"`);
       await page.screenshot({ path: join(out, `docx-20-${name}.png`) });
