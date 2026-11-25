@@ -1,6 +1,6 @@
 # Stage 12 plan: Text & Code
 
-**State (2026-11-25: Part B1 is built, the two red workflows are fixed. The proof is the GitHub run
+**State (2026-11-26: Part B1 is built, the two red workflows are fixed. The proof is the GitHub run
 of the pushed branch.)** Branch `claude/s12-b1` from master (`f814fcb`). **The Check workflow** failed
 on exactly one engine test (the PDF layout test of `readers/pdf/layout.test.ts`, which called
 `compareFiles` without pdf.js's standard fonts, so the title's size change was not drawn on the
@@ -18,7 +18,9 @@ passes: 843 tests, 843 pass, 0 fail, and the answer key at 163 pairs, 0 missed c
 alarms.** **No expected.json changed, no golden file changed, no protected file changed.** The answer
 key's runner now passes pdf.js's fonts too (scripts/eval.mjs), the same fix as the test. **The
 filters check now waits for the row to open (the race in the check, not in the site), and every
-nightly check runs even when an earlier one fails.** The report
+nightly check runs even when an earlier one fails.** **The Word result's Cancel is now pressed when
+the screen says the picture step is running, the switches state waits for the box and the message,
+and the nightly's checks run only after the setup has finished.** The report
 is `review-shots/s12-b1.md`.
 
 **State (2026-11-24: the plan is written. No part is built.)** Branch `claude/s12-plan` from
