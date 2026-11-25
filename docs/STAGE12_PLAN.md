@@ -16,7 +16,9 @@ owner approved on 2026-11-25, `python3 tools/browser-checks/make-mockup-pair.py`
 nightly step needs is now either in the repository or made by an earlier step.** **`npm run check`
 passes: 843 tests, 843 pass, 0 fail, and the answer key at 163 pairs, 0 missed changes, 0 false
 alarms.** **No expected.json changed, no golden file changed, no protected file changed.** The answer
-key's runner now passes pdf.js's fonts too (scripts/eval.mjs), the same fix as the test. The report
+key's runner now passes pdf.js's fonts too (scripts/eval.mjs), the same fix as the test. **The
+filters check now waits for the row to open (the race in the check, not in the site), and every
+nightly check runs even when an earlier one fails.** The report
 is `review-shots/s12-b1.md`.
 
 **State (2026-11-24: the plan is written. No part is built.)** Branch `claude/s12-plan` from
