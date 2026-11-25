@@ -1,5 +1,21 @@
 # Stage 12 plan: Text & Code
 
+**State (2026-11-25: Part B1 is built, the two red workflows are fixed. The proof is the GitHub run
+of the pushed branch.)** Branch `claude/s12-b1` from master (`f814fcb`). **The Check workflow** failed
+on exactly one engine test (the PDF layout test of `readers/pdf/layout.test.ts`, which called
+`compareFiles` without pdf.js's standard fonts, so the title's size change was not drawn on the
+GitHub machine): **the test helper now passes `{ pageEnvironment: nodeEnvironment() }`**, exactly as
+`compare/pageLayout.test.ts` does, **no assertion and no expected value changed**, and the whole
+file passes three times in a row (32 tests, 32 ok, 0 fail each time). **The Nightly workflow** failed
+in `safety.mjs` because the git-ignored 53 MB PDF of `unsafe-05-over-every-limit` was not built: the
+nightly's "made on demand" step now runs `node scripts/build-oversized-pdf.mjs` as well (the file is
+made, is deterministic and stays out of the repository). **`npm run check` passes: 843 tests, 843
+pass, 0 fail, and the answer key at 163 pairs, 0 missed changes, 0 false alarms.** **No
+expected.json changed, no golden file changed, no protected file changed.** The two files the
+nightly still needs and nobody builds (the mockup-notes pair for `states.mjs` and the two real-photo
+pairs for `exports.mjs`) are written down for the owner and **not changed**. The report is
+`review-shots/s12-b1.md`.
+
 **State (2026-11-24: the plan is written. No part is built.)** Branch `claude/s12-plan` from
 master (`7bad643`). **PLAN ONLY: no product code, no test change, no answer-key change.** The
 probes of section 3 were run on the development machine; the raw output is pasted there.
