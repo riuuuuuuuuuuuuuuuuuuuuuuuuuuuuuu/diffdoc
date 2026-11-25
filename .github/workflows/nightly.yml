@@ -89,7 +89,16 @@ jobs:
         # The hostile files and the 1 MB Markdown files (the Markdown limit check needs
         # them), and the picture pair with all three kinds of change (the symbols check
         # needs it). Both are made on demand and are gitignored.
+        #
+        # The oversized PDF of "unsafe-05-over-every-limit" is made here too: it is 53 MB
+        # and has 412 pages, so it is too big to keep in the repository, and the safety
+        # check (safety.mjs) and the states check (states.mjs) both read its new.pdf.
+        # Without it the safety check stops with "ENOENT: no such file or directory,
+        # open 'answer-key/pairs/unsafe-05-over-every-limit/new.pdf'" (the two nightly
+        # runs of 2026-11-25). The answer key builds it for itself (scripts/eval.mjs),
+        # but the nightly never runs the answer key.
         run: |
+          node scripts/build-oversized-pdf.mjs
           node scripts/build-hostile-files.mjs
           node tools/browser-checks/make-box-pair.mjs
 

@@ -9,6 +9,7 @@ import { buildPdf, type FixturePage, type FixtureText } from './fixture.ts';
 import { ReadRefusal } from '../refusal.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { compareFiles } from '../../compare.ts';
+import { nodeEnvironment } from './pdfjs-assets.node.ts';
 import { formatLocation } from '../../model/location.ts';
 import { summarize } from '../../model/result.ts';
 import { textOf, isTextBlock } from '../../compare/text.ts';
@@ -32,7 +33,7 @@ const page = (lines: readonly string[], more: Partial<FixturePage> = {}): Fixtur
 const pdf = (...pages: FixturePage[]) => buildPdf({ pages });
 const paragraphs = async (bytes: Uint8Array) => (await readPdf(bytes, 'x.pdf')).story.filter(isTextBlock).map((b) => `p${b.placement.page}: ${textOf(b)}`);
 async function compare(a: Uint8Array, b: Uint8Array) {
-  const outcome = await compareFiles({ name: 'a.pdf', bytes: a }, { name: 'b.pdf', bytes: b });
+  const outcome = await compareFiles({ name: 'a.pdf', bytes: a }, { name: 'b.pdf', bytes: b }, {}, { pageEnvironment: nodeEnvironment() });
   if (outcome.kind !== 'result') throw new Error(outcome.message);
   return outcome;
 }
