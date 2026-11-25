@@ -414,7 +414,9 @@ for (const c of CASES) {
     const summary = (await page.locator('.summary').allTextContents().catch(() => [])).join(' ').replace(/\s+/g, ' ').trim();
     const ok = texts.some((t) => c.expect.test(t)) || (c.during && texts.length >= 0 && await page.locator('.progress').count() > 0);
     const shot = join(out, `${c.id}.png`);
-    await page.screenshot({ path: shot, fullPage: true });
+    // The verdict comes from the messages on the screen; the screenshot is only a picture of it, so a
+    // failed screenshot is a note and not a PROBLEM.
+    await page.screenshot({ path: shot, fullPage: true }).catch((error) => notes.push(`the screenshot failed: ${String(error?.message ?? error).slice(0, 200)}`));
     notes.push(`summary: ${summary || 'none'}`);
     if (errors.length) notes.push(`page errors: ${errors.join(' | ')}`);
     results.push({ id: c.id, what: c.what, ok, texts, notes, shot: shot.replace(`${ROOT}/`, '') });
