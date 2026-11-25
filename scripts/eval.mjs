@@ -31,6 +31,11 @@ import { compareWithMarkdownLimit } from '../packages/engine/src/compare/markdow
 import { compareSvgDrawings } from '../packages/engine/src/compare/svgPictures.ts';
 import { drawSvgNode } from '../packages/engine/src/readers/svg/draw.node.ts';
 import { createNodeOcrEngine } from '../packages/engine/src/readers/pdf/ocr.node.ts';
+// pdf.js's own standard fonts and its no-WebAssembly fallbacks, the same ones the site serves
+// (Stage 12 Part B1, the owner's approval of 2026-11-25). Without them pdf.js finds no standard
+// fonts and draws a PDF page with its fallback font, so a page that is drawn differently is not
+// seen as different (the pair pdf-07-layout-shifted was missed on GitHub because of it).
+import { nodeEnvironment } from '../packages/engine/src/readers/pdf/pdfjs-assets.node.ts';
 import { useDecoder } from '../packages/engine/src/readers/raster/browser.ts';
 import { sharpDecoder } from '../packages/engine/src/readers/raster/sharp-decoder.node.ts';
 
@@ -80,6 +85,10 @@ await ensureOcrModel();
 // The reading engine for scanned pages (Stage 7 Part C): tesseract.js in Node, one page at a
 // time. It is closed at the end of the run.
 const ocrEngine = createNodeOcrEngine();
+
+// pdf.js's standard fonts, made once (Stage 12 Part B1). The site always serves them, so the
+// answer key draws its PDF pages the way the site does.
+const pageEnvironment = nodeEnvironment();
 
 const index = JSON.parse(readFileSync(join(keyDir, 'index.json'), 'utf8'));
 const problems = [];
@@ -214,7 +223,7 @@ for (const pair of index.pairs) {
     // a worker thread, so a file that takes too long is stopped and the message is shown.
     outcome = intake.old === 'md' && intake.new === 'md'
       ? await compareWithMarkdownLimit(oldFile, newFile, exp.options)
-      : await compareFiles(oldFile, newFile, exp.options, { ocrEngine });
+      : await compareFiles(oldFile, newFile, exp.options, { ocrEngine, pageEnvironment });
     // An SVG pair: the drawing the page would make (Stage 6 Part K, decision 137). The answer key runs in
     // Node, where there is no <img>, so sharp draws it (decision 153). The areas are a view onto the
     // source changes and are never counted (SPEC 3.9).
