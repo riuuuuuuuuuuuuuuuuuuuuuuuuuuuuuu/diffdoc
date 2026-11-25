@@ -97,8 +97,20 @@ jobs:
         # open 'answer-key/pairs/unsafe-05-over-every-limit/new.pdf'" (the two nightly
         # runs of 2026-11-25). The answer key builds it for itself (scripts/eval.mjs),
         # but the nightly never runs the answer key.
+        #
+        # The mockup pair and the export pairs are made here too (the owner's approval of
+        # 2026-11-25):
+        # - make-mockup-pair.py writes tools/browser-checks/pairs/mockup-notes/ (the two
+        #   Word files with a comment in them), which the states check (states.mjs, case
+        #   "18-word-notes-not-compared") reads;
+        # - make-export-pairs.ts writes tools/browser-checks/pairs/export-real-photo-png/ and
+        #   .../export-real-photo-webp/ (the answer key's own photograph as a PNG and as a
+        #   WEBP), which the exports check (exports.mjs) reads as two of its fourteen pairs.
+        # All three folders are gitignored and made on demand, like the others.
         run: |
           node scripts/build-oversized-pdf.mjs
+          python3 tools/browser-checks/make-mockup-pair.py
+          node tools/browser-checks/make-export-pairs.ts
           node scripts/build-hostile-files.mjs
           node tools/browser-checks/make-box-pair.mjs
 

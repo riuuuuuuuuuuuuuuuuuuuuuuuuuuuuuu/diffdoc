@@ -9,12 +9,14 @@ GitHub machine): **the test helper now passes `{ pageEnvironment: nodeEnvironmen
 file passes three times in a row (32 tests, 32 ok, 0 fail each time). **The Nightly workflow** failed
 in `safety.mjs` because the git-ignored 53 MB PDF of `unsafe-05-over-every-limit` was not built: the
 nightly's "made on demand" step now runs `node scripts/build-oversized-pdf.mjs` as well (the file is
-made, is deterministic and stays out of the repository). **`npm run check` passes: 843 tests, 843
-pass, 0 fail, and the answer key at 163 pairs, 0 missed changes, 0 false alarms.** **No
-expected.json changed, no golden file changed, no protected file changed.** The two files the
-nightly still needs and nobody builds (the mockup-notes pair for `states.mjs` and the two real-photo
-pairs for `exports.mjs`) are written down for the owner and **not changed**. The report is
-`review-shots/s12-b1.md`.
+made, is deterministic and stays out of the repository), **and it now runs the two builders the
+owner approved on 2026-11-25, `python3 tools/browser-checks/make-mockup-pair.py` (the
+`pairs/mockup-notes` pair, which `states.mjs` reads) and `node tools/browser-checks/make-export-pairs.ts`
+(the `pairs/export-real-photo-png` and `-webp` pairs, which `exports.mjs` reads), so every file a
+nightly step needs is now either in the repository or made by an earlier step.** **`npm run check`
+passes: 843 tests, 843 pass, 0 fail, and the answer key at 163 pairs, 0 missed changes, 0 false
+alarms.** **No expected.json changed, no golden file changed, no protected file changed.** The report
+is `review-shots/s12-b1.md`.
 
 **State (2026-11-24: the plan is written. No part is built.)** Branch `claude/s12-plan` from
 master (`7bad643`). **PLAN ONLY: no product code, no test change, no answer-key change.** The
