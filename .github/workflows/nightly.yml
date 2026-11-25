@@ -115,113 +115,117 @@ jobs:
           node tools/browser-checks/make-box-pair.mjs
 
       - name: Make a folder for the screenshots
+        # The id of the last step of the setup: the checks below run only when it has run.
+        id: setup
         run: mkdir -p /tmp/dd-nightly
 
-      # Every check below runs even when an earlier one fails, so one failure does not
+      # Every check below runs even when an earlier check fails, so one failure does not
       # skip the twelve checks after it (the run of 2026-11-25 skipped them: the filters
-      # check failed and the night never reached the exports or the states check). The
-      # steps above are the setup: if the setup fails, the checks must not run at all.
-      # A failed check still fails the whole run: no step of the night is allowed to
-      # carry on after a failure without saying so.
+      # check failed and the night never reached the exports or the states check).
+      # The checks run only after the setup has finished: the step with the id "setup" is
+      # the last one of the setup, so it only runs when every setup step before it passed
+      # (if one of them failed, the job stops there and the setup step never runs, and
+      # then no check runs either). A failed check still fails the whole run: no step of
+      # the night is allowed to carry on after a failure without saying so.
       - name: The stress suite, in Node mode
         # Every case must end in one of our messages or in a correct result, inside
         # 120 s and 1 GB. The seed is printed with the summary.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/stress/run.mjs --mode node
 
       - name: The security policy as a header
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/csp-header.mjs
 
       - name: The hostile pairs
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/safety.mjs
 
       - name: The Markdown limit
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/markdown-limit.mjs
 
       - name: The SVG drawing
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/svg-drawing.mjs
 
       - name: The picture decoders
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/decoders.mjs
 
       - name: The keyboard
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/keyboard.mjs --out /tmp/dd-nightly/keyboard
 
       - name: The names and the colours
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/a11y.mjs --out /tmp/dd-nightly/a11y
 
       - name: The symbols in the change boxes
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/box-symbols.mjs --out /tmp/dd-nightly/box-symbols
 
       - name: The forced-colours mode
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/forced-colours.mjs --out /tmp/dd-nightly/forced-colours
 
       - name: The dark mode
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/dark-mode.mjs --out /tmp/dd-nightly/dark-mode
 
       - name: The home screen after the owner's picks
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/home-shots.mjs --shots --out /tmp/dd-nightly/home-shots
 
       - name: The filters, the swap rows and Raw Changes
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/filters.mjs --out /tmp/dd-nightly/filters
 
       - name: Text View and the search
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/text-view-search.mjs --out /tmp/dd-nightly/text-view-search
 
       - name: The switches on the screen
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/switches.mjs --out /tmp/dd-nightly/switches
 
       - name: The picture views and the page views
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           node tools/browser-checks/page-views.mjs --out /tmp/dd-nightly/page-views
           node tools/browser-checks/picture-drag.mjs
           node tools/browser-checks/slider-focus.mjs --out /tmp/dd-nightly/slider-focus
 
       - name: The walk
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/walk.mjs --out /tmp/dd-nightly/walk
 
       - name: The SVG result on the site
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/svg-site.mjs --out /tmp/dd-nightly/svg-site
 
       - name: The scanned pages read in the browser
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/ocr-site.mjs --out /tmp/dd-nightly/ocr-site
 
       - name: The Word result
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           node tools/browser-checks/word-layout.mjs --out /tmp/dd-nightly/word-layout
           node tools/browser-checks/word-pictures.mjs --out /tmp/dd-nightly/word-pictures
 
       - name: The exports
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         # The longest check of the night: about an hour (7,046 checks on 2026-11-21).
         run: node tools/browser-checks/exports.mjs --out /tmp/dd-nightly/exports
 
       - name: The privacy proof
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         # The last one: the request check, the self-test and the cold offline proof.
         run: node tools/browser-checks/privacy.mjs --out /tmp/dd-nightly/privacy
 
       - name: Every state the specification's section 8 names
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/states.mjs --out /tmp/dd-nightly/states
 
       - name: Keep the screenshots of the night

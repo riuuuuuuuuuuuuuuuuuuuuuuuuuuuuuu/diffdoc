@@ -213,8 +213,18 @@ const CASES = [
     new: f('text-05-capitals-only', 'new.txt'),
     expect: /No changes shown with these switches on\./,
     run: async (page) => {
-      await page.getByRole('checkbox', { name: /Ignore capitals/ }).check();
-      await page.waitForSelector('.changes__nothing', { timeout: 30000 });
+      // The switch shows the state of the result on screen and changes it only when the new result
+      // comes (SPEC decision 172), so Playwright's check() (which wants the box to change at once)
+      // fails. The box is clicked, and the check waits for the box to be checked AND for the
+      // message to be on the screen (the check's own 30 s wait, decision 197). If the wait runs
+      // out the state is a PROBLEM: it is never skipped.
+      await page.getByRole('checkbox', { name: /Ignore capitals/ }).click();
+      const ready = await page.waitForFunction(() => {
+        const box = [...document.querySelectorAll('label.ignore__switch input[type=checkbox]')]
+          .find((i) => /Ignore capitals/i.test(i.closest('label')?.textContent ?? ''));
+        return !!box && box.checked && !!document.querySelector('.changes__nothing');
+      }, undefined, { timeout: 30000 }).then(() => true, () => false);
+      if (!ready) throw new Error('the "Ignore capitals" switch did not turn on and the message did not come within 30 s');
       await page.waitForTimeout(500);
     },
   },

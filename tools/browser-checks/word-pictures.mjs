@@ -207,6 +207,15 @@ try {
     }
 
     // Cancel in the middle of the picture step of the 23-picture pair (IN-9, PRV-6), with what the user sees then.
+    // The Cancel is pressed while the picture step is STILL RUNNING, and that is decided by what the
+    // screen shows (the picture line), not after a fixed number of seconds: on a fast machine the
+    // comparison can be over before a fixed wait is up (the nightly of 2026-11-26 failed that way:
+    // the count was 20 of 23 after 12 s, the comparison was over before the 18 s wait, and the Cancel
+    // button was gone). The line is read every 100 ms, and the Cancel is pressed as soon as the
+    // picture step is running, its progress has moved (the count and the bar, so that the two checks
+    // below can be judged on the readings taken before the Cancel) and the step is not finished.
+    // The whole wait is the same 18 s the old loop took. If the comparison ends before the Cancel can
+    // be pressed, the check FAILS with a clear message: it is never skipped and it never crashes.
     const heavy = await heavyPair('cancel-23', 23, 2200, 1600, 55);
     const run = await open(browser, heavy, { wait: false });
     const before = run.idle;
@@ -216,33 +225,68 @@ try {
       width: document.querySelector('.progress__fill')?.style.width ?? '',
     }));
     const seen = [];
-    for (let k = 0; k < 6; k++) {
-      await run.page.waitForTimeout(3000);
-      seen.push({ at: ((Date.now() - run.started) / 1000).toFixed(0), ...(await progress()), renderer: rendererMiB() });
-      if (k === 3) await run.page.screenshot({ path: join(out, 'word-mid-picture-step.png'), fullPage: true });
+    let cancelled = false;
+    let why = '';
+    let during = 0;
+    let firstCount = -1;
+    let firstBar = -1;
+    while (!cancelled && Date.now() - run.started < 18000) {
+      const reading = { at: ((Date.now() - run.started) / 1000).toFixed(1), ...(await progress()), renderer: rendererMiB() };
+      seen.push(reading);
+      const m = /Comparing pictures: (\d+) of (\d+) done/.exec(reading.label);
+      if (m) {
+        const done = Number(m[1]);
+        const total = Number(m[2]);
+        if (firstCount < 0) { firstCount = done; firstBar = Number(reading.value); }
+        if (done < total && done > firstCount && Number(reading.value) > firstBar) {
+          during = rendererMiB();
+          await run.page.screenshot({ path: join(out, 'word-mid-picture-step.png'), fullPage: true });
+          try {
+            await run.page.getByRole('button', { name: 'Cancel', exact: true }).click();
+            cancelled = true;
+            why = `the Cancel was pressed at ${reading.at} s, while the line read "${reading.label}" (bar ${reading.value}%)`;
+          } catch (error) {
+            why = `the Cancel could not be pressed at ${reading.at} s: ${String(error?.message ?? error).slice(0, 160)}`;
+            break;
+          }
+        }
+      }
+      if (!cancelled && await run.page.locator('main.results').count()) { why = 'the comparison was over before the Cancel could be pressed'; break; }
+      if (!cancelled) await run.page.waitForTimeout(100);
     }
-    console.log(`while comparing (every 3 s): ${seen.map((x) => `${x.at} s "${x.label}" ${x.value}% bar ${x.width}, renderer ${x.renderer} MiB`).join(' | ')}`);
-    check(!(await run.page.locator('main.results').count()), 'still comparing 18 s after Compare Files (the picture step)');
-    // Decision 149 (o): the line counts the picture pairs, and the count and the bar only go up.
-    const counted = seen.map((x) => /Comparing pictures: (\d+) of (\d+) done/.exec(x.label)).filter(Boolean).map((m) => [Number(m[1]), Number(m[2])]);
-    const bars = seen.map((x) => Number(x.value));
-    check(counted.length >= 4 && counted.every(([, n]) => n === 23), `the picture line shows "of 23" in ${counted.length} of ${seen.length} readings`);
-    check(counted.every(([d], k) => k === 0 || d >= counted[k - 1][0]) && counted.at(-1)[0] > counted[0][0], `the count goes up: ${counted.map(([d]) => d).join(', ')}`);
-    check(bars.every((b, k) => k === 0 || b >= bars[k - 1]) && bars.at(-1) > bars[0], `the bar goes up: ${bars.join(', ')}%`);
-    const during = rendererMiB();
-    await run.page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await run.page.waitForSelector('[role=alert]', { timeout: 30000 });
-    await run.page.waitForTimeout(3000);
-    const after = rendererMiB();
-    const message = (await run.page.locator('[role=alert]').allTextContents()).join(' ');
-    check(/Comparison cancelled/.test(message), `after Cancel the page says: ${message}`);
-    check(await run.page.getByRole('button', { name: 'Compare Files' }).count() === 1 && !(await run.page.locator('main.results').count()), 'after Cancel the start screen is back, with Compare Files and no result');
-    check(run.workers.length > 0 && run.workers.every((w) => w.closed), `every worker ended: ${run.workers.map((w) => `${w.url.split('/').pop()} ${w.closed ? 'ended' : 'RUNNING'}`).join(', ')}`);
-    check(!run.errors.length, `Cancel: console and page errors: ${run.errors.length ? run.errors.join(' | ') : 'none'}`);
-    check(!(await run.page.evaluate(() => window.__v)).length && !run.outside.length, 'Cancel: no policy violations, no outside requests');
-    check(after <= during - 100 && after - before <= 150, `memory falls back: ${before} MiB with the files chosen, ${during} MiB just before Cancel, ${after} MiB 3 s after`);
-    await run.page.screenshot({ path: join(out, 'word-cancelled.png'), fullPage: true });
-    await run.context.close();
+    const picture = seen.filter((x) => /Comparing pictures: \d+ of \d+ done/.test(x.label));
+    const shown = [...picture.slice(0, 2), ...picture.slice(-3)];
+    console.log(`while comparing (every 100 ms, ${seen.length} readings in ${((Date.now() - run.started) / 1000).toFixed(1)} s, ${picture.length} of them the picture line): ${shown.map((x) => `${x.at} s "${x.label}" ${x.value}% bar ${x.width}, renderer ${x.renderer} MiB`).join(' | ')}`);
+    check(cancelled, `the Cancel was pressed while the picture step was running (${why || 'the picture line never showed a progress that moved'})`);
+    check(!(await run.page.locator('main.results').count()), 'still comparing when the Cancel was pressed (the picture step)');
+    // Decision 149 (o): the line counts the picture pairs, and the count and the bar only go up. Both
+    // are judged on the readings taken before the Cancel.
+    const counted = picture.map((x) => { const m = /Comparing pictures: (\d+) of (\d+) done/.exec(x.label); return [Number(m[1]), Number(m[2])]; });
+    const bars = picture.map((x) => Number(x.value));
+    // The readings are printed as the values they took, one after the other (the same shape as
+    // before, with the many readings of the poll folded together).
+    const distinct = (xs) => xs.filter((v, i) => i === 0 || v !== xs[i - 1]);
+    check(counted.length >= 2 && counted.every(([, n]) => n === 23), `the picture line shows "of 23" in ${counted.length} of ${picture.length} readings`);
+    check(counted.length >= 2 && counted.every(([d], k) => k === 0 || d >= counted[k - 1][0]) && counted.at(-1)[0] > counted[0][0], `the count goes up: ${distinct(counted.map(([d]) => d)).join(', ')} (${counted.length} readings)`);
+    check(bars.length >= 2 && bars.every((b, k) => k === 0 || b >= bars[k - 1]) && bars.at(-1) > bars[0], `the bar goes up: ${distinct(bars).join(', ')}% (${bars.length} readings)`);
+    if (!cancelled) {
+      // The Cancel was never pressed: the rest of this case cannot be judged, and the check says so.
+      console.log('the Cancel was not pressed, so the rest of this case was not judged');
+      await run.context.close();
+    } else {
+      await run.page.waitForSelector('[role=alert]', { timeout: 30000 });
+      await run.page.waitForTimeout(3000);
+      const after = rendererMiB();
+      const message = (await run.page.locator('[role=alert]').allTextContents()).join(' ');
+      check(/Comparison cancelled/.test(message), `after Cancel the page says: ${message}`);
+      check(await run.page.getByRole('button', { name: 'Compare Files' }).count() === 1 && !(await run.page.locator('main.results').count()), 'after Cancel the start screen is back, with Compare Files and no result');
+      check(run.workers.length > 0 && run.workers.every((w) => w.closed), `every worker ended: ${run.workers.map((w) => `${w.url.split('/').pop()} ${w.closed ? 'ended' : 'RUNNING'}`).join(', ')}`);
+      check(!run.errors.length, `Cancel: console and page errors: ${run.errors.length ? run.errors.join(' | ') : 'none'}`);
+      check(!(await run.page.evaluate(() => window.__v)).length && !run.outside.length, 'Cancel: no policy violations, no outside requests');
+      check(after <= during - 100 && after - before <= 150, `memory falls back: ${before} MiB with the files chosen, ${during} MiB just before Cancel, ${after} MiB 3 s after`);
+      await run.page.screenshot({ path: join(out, 'word-cancelled.png'), fullPage: true });
+      await run.context.close();
+    }
   } else {
     const jobs = [
       ['50 x 2 MB', 50, 2200, 1600, 55],
