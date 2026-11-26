@@ -16,9 +16,21 @@
 // The rule of the name against the ending (section 4): the front desk looks at the
 // ENDING first and at the whole NAME second. A name is used only when the file has no
 // ending, or an ending that is not in the table; a name never overrides an ending.
+//
+// The owner's decision of 2026-11-26 (question 12.8): a whole name is matched
+// WITHOUT REGARD TO CASE, as the endings already are (`.RST` is `.rst`): `dockerfile`,
+// `Dockerfile` and `DOCKERFILE` are one name. The ending still decides first.
+
+import type { FileFormat } from '../model/file.ts';
 
 /** The reader that reads a Text & Code file. */
 export type CodeReader = 'txt' | 'md' | 'line';
+
+/**
+ * The format a reader's files are reported as (Stage 12 Part D). The line reader's
+ * files are the code family: one block per line.
+ */
+export const FORMAT_OF_READER: Record<CodeReader, FileFormat> = { txt: 'txt', md: 'md', line: 'code' };
 
 /** The class of an entry (section 4): (1) as it is today, (2) an existing reader, (3) its own reader. */
 export type CodeClass = 1 | 2 | 3;
@@ -43,7 +55,7 @@ export interface CodeEnding extends CodeFormatBase {
   readonly ending: string;
 }
 
-/** A file recognised by its whole name, matched exactly (the case matters). */
+/** A file recognised by its whole name, matched without regard to case (decision 12.8). */
 export interface CodeName extends CodeFormatBase {
   readonly key: 'name';
   /** The whole name, as the table writes it. */
@@ -265,11 +277,13 @@ export const CODE_FORMATS: readonly CodeFormat[] = [
 
 function index(formats: readonly CodeFormat[]) {
   const endings = new Map<string, CodeEnding>();
+  // The names are keyed by their lower-case form: a whole name is matched without
+  // regard to case (the owner's decision of 2026-11-26, question 12.8).
   const names = new Map<string, CodeName>();
   const suffixes: CodeSuffix[] = [];
   for (const entry of formats) {
     if (entry.key === 'ending') endings.set(entry.ending, entry);
-    else if (entry.key === 'name') names.set(entry.name, entry);
+    else if (entry.key === 'name') names.set(entry.name.toLowerCase(), entry);
     else suffixes.push(entry);
   }
   return { endings, names, suffixes };
@@ -282,22 +296,27 @@ export function entryByEnding(ending: string): CodeEnding | undefined {
   return INDEX.endings.get(ending);
 }
 
-/** The entry of a file's whole name, if the whole name is one of ours. The names are matched exactly. */
+/**
+ * The entry of a file's whole name, if the whole name is one of ours. The names are
+ * matched without regard to case (the owner's decision of 2026-11-26, question 12.8).
+ */
 export function entryByName(name: string): CodeName | undefined {
-  return INDEX.names.get(name);
+  return INDEX.names.get(name.toLowerCase());
 }
 
 /**
  * The entry of a file, by the rule of section 4: the ENDING first, the whole NAME
  * second. A name is used only when the file has no ending, or an ending that is not
- * in the table; a name never overrides an ending.
+ * in the table; a name never overrides an ending. The name is matched without regard
+ * to case (question 12.8).
  */
 export function entryForFile(name: string, ending: string): CodeFormat | undefined {
   const byEnding = INDEX.endings.get(ending);
   if (byEnding) return byEnding;
-  const byName = INDEX.names.get(name);
+  const byName = entryByName(name);
   if (byName) return byName;
-  return INDEX.suffixes.find((entry) => name.endsWith(entry.suffix));
+  const lower = name.toLowerCase();
+  return INDEX.suffixes.find((entry) => lower.endsWith(entry.suffix.toLowerCase()));
 }
 
 /**

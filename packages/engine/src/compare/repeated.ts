@@ -69,6 +69,7 @@ function cardWords(card: ChangeCard): readonly WordPart[] | undefined {
     // Text changed (SPEC 3.1, and the text of an SVG element in 3.9), Heading
     // changed, List item changed (3.1), Header changed and Footer changed (3.6).
     case 'Text changed':
+    case 'Line changed':
     case 'Heading changed':
     case 'List item changed':
     case 'Header changed':

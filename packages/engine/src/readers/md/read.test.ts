@@ -77,9 +77,14 @@ test('nesting at the limit is still read (Stage 10 decision 187)', () => {
   assert.ok(read(atLimit).story.length > 0);
 });
 
-test('Markdown pairs only with Markdown: TXT against MD cannot be compared (locked decision 6)', async () => {
+test('a TXT against an MD is compared: both are read by the line reader (the owner\'s answer of 2026-11-24, question 12.1)', async () => {
+  // The two files would use different readers, so both are read by the line reader
+  // (Stage 12 Part D). The rule changed locked decision 6; the SPEC decision is Part L.
   const outcome = await compareFiles({ name: 'a.txt', bytes: bytes('a') }, { name: 'b.md', bytes: bytes('a') });
-  assert.deepEqual(outcome, { kind: 'refused', file: 'both', message: MESSAGES.cannotPair });
+  assert.equal(outcome.kind, 'result');
+  if (outcome.kind !== 'result') return;
+  assert.equal(outcome.fileDetails.old.format, 'code');
+  assert.equal(outcome.fileDetails.new.format, 'code');
 });
 
 test('two Markdown files compare, with Line N locations', async () => {

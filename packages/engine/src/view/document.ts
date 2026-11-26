@@ -143,12 +143,12 @@ export function buildDocumentView(
   const movedFromByGroup = new Map<string, Work>();
   changes.forEach((card, i) => {
     switch (card.label) {
-      case 'Paragraph removed': case 'Heading removed': case 'List item removed': {
+      case 'Paragraph removed': case 'Heading removed': case 'List item removed': case 'Line removed': {
         const p = at(oldAt, card.location);
         if (p) { p.mark = 'removed'; p.changes.push(i); }
         break;
       }
-      case 'Paragraph added': case 'Heading added': case 'List item added': {
+      case 'Paragraph added': case 'Heading added': case 'List item added': case 'Line added': {
         const p = at(newAt, card.location);
         if (p) { p.mark = 'added'; p.changes.push(i); }
         break;
@@ -165,7 +165,7 @@ export function buildDocumentView(
         }
         break;
       }
-      case 'Text changed': case 'Heading changed': case 'List item changed': {
+      case 'Text changed': case 'Heading changed': case 'List item changed': case 'Line changed': {
         const to = at(newAt, card.location);
         if (to) {
           if (to.mark === 'same') to.mark = 'changed';
@@ -190,7 +190,7 @@ export function buildDocumentView(
     if (!card.group) return;
     const from = movedFromByGroup.get(card.group);
     if (!from) return;
-    if (card.label === 'Text changed' || card.label === 'Heading changed' || card.label === 'List item changed') {
+    if (card.label === 'Text changed' || card.label === 'Heading changed' || card.label === 'List item changed' || card.label === 'Line changed') {
       from.changes.push(i);
       from.words = card.detail.words;
     }

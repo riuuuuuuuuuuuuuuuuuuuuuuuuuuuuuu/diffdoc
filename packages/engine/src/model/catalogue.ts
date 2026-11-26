@@ -40,6 +40,12 @@ export const CATALOGUE = {
   'Paragraph removed': { type: 'Removed', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
   'Text changed': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: [...IN_DOCUMENT, 'svgElement'] },
   'Paragraph moved': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
+  // 3.1 The code family (Stage 12 Part D): a file read by the line reader has one block
+  // per line, so a change names the line it is on (the owner's answer of 2026-11-24,
+  // question 12.3: "Line added", "Line removed", "Line changed").
+  'Line added': { type: 'Added', section: '3.1', contentTypes: ['Text'], locations: ['line'] },
+  'Line removed': { type: 'Removed', section: '3.1', contentTypes: ['Text'], locations: ['line'] },
+  'Line changed': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: ['line'] },
   'Heading added': { type: 'Added', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
   'Heading removed': { type: 'Removed', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
   'Heading changed': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },

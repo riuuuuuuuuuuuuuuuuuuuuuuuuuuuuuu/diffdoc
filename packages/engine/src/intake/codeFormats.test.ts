@@ -157,28 +157,37 @@ test('the pairing rule is the owner\'s answer of 2026-11-24, question 12.1, word
 
 // ------------------------------------------------------------------ the front desk
 
-test('every class (3) ending is still refused with today\'s message', () => {
+test('every class (3) ending is accepted and read by the line reader', async () => {
   const endings = CODE_FORMATS.filter((entry): entry is CodeEnding => entry.key === 'ending' && entry.cls === 3);
   assert.ok(endings.length > 100, `the table holds ${endings.length} class (3) endings`);
   for (const entry of endings) {
     const name = `a.${entry.ending}`;
-    const refusal = one(name);
-    assert.deepEqual(refusal, {
-      kind: 'refused', file: 'old', message: `DiffDoc doesn't support .${entry.ending} files. ${COMPARES}`,
-    }, name);
+    const outcome = await compareFiles(
+      { name, bytes: bytes('const alpha = 1;\n') },
+      { name, bytes: bytes('const alpha = 2;\n') },
+    );
+    assert.equal(outcome.kind, 'result', name);
+    if (outcome.kind !== 'result') continue;
+    assert.equal(outcome.fileDetails.old.format, 'code', `${name}: read by the line reader`);
+    assert.equal(outcome.changes.length, 1, `${name}: one changed word gives one card`);
+    assert.equal(outcome.changes[0]?.label, 'Line changed', `${name}: the card is a Line changed`);
   }
 });
 
-test('every class (3) whole name is still refused with today\'s message', () => {
+test('every class (3) whole name is accepted and read by the line reader', async () => {
   const names = CODE_FORMATS.filter((entry): entry is CodeName => entry.key === 'name' && entry.cls === 3);
   assert.ok(names.length > 0);
   for (const entry of names) {
     const name = entry.name;
-    const ending = extensionOf(name);
-    const message = ending
-      ? `DiffDoc doesn't support .${ending} files. ${COMPARES}`
-      : `DiffDoc doesn't support this kind of file. ${COMPARES}`;
-    assert.deepEqual(one(name), { kind: 'refused', file: 'old', message }, name);
+    const outcome = await compareFiles(
+      { name, bytes: bytes('const alpha = 1;\n') },
+      { name, bytes: bytes('const alpha = 2;\n') },
+    );
+    assert.equal(outcome.kind, 'result', name);
+    if (outcome.kind !== 'result') continue;
+    assert.equal(outcome.fileDetails.old.format, 'code', `${name}: read by the line reader`);
+    assert.equal(outcome.changes.length, 1, `${name}: one changed word gives one card`);
+    assert.equal(outcome.changes[0]?.label, 'Line changed', `${name}: the card is a Line changed`);
   }
 });
 
@@ -200,34 +209,39 @@ test('every class (2) ending is accepted and read by the TXT reader', async () =
   }
 });
 
-test('a binary file named .rst is damaged, and one named .py keeps today\'s message', () => {
+test('a binary file named .rst or .py is damaged', () => {
   const binary = new Uint8Array([1, 0, 2, 3]);
   // .rst is one of ours and is compared as text: bytes that are not text are a
   // damaged file (the rule of probe 8b).
   assert.deepEqual(one('a.rst', binary), {
     kind: 'refused', file: 'old', message: "This file is damaged and couldn't be opened.",
   });
-  // .py is not compared yet: it keeps today's message, for binary bytes as well
+  // .py is one of ours now (Stage 12 Part D): a binary .py file is damaged as well
   // (probe 8 is a binary .py file).
   assert.deepEqual(one('a.py', binary), {
-    kind: 'refused', file: 'old', message: `DiffDoc doesn't support .py files. ${COMPARES}`,
+    kind: 'refused', file: 'old', message: "This file is damaged and couldn't be opened.",
   });
 });
 
-test('a binary file named .js, .s, .f or .m keeps today\'s message', () => {
+test('a binary file named .js, .s, .f or .m is damaged', () => {
   const binary = new Uint8Array([1, 0, 2, 3]);
   for (const ending of ['js', 's', 'f', 'm']) {
     assert.deepEqual(one(`a.${ending}`, binary), {
-      kind: 'refused', file: 'old', message: `DiffDoc doesn't support .${ending} files. ${COMPARES}`,
+      kind: 'refused', file: 'old', message: "This file is damaged and couldn't be opened.",
     }, ending);
   }
 });
 
-test('a whole name with no ending is recognised by its name, and stays refused for now', () => {
+test('a whole name with no ending is recognised by its name, and read by the line reader', async () => {
   for (const name of ['Dockerfile', 'Makefile', '.gitignore']) {
-    assert.deepEqual(one(name), {
-      kind: 'refused', file: 'old', message: `DiffDoc doesn't support this kind of file. ${COMPARES}`,
-    }, name);
+    const outcome = await compareFiles(
+      { name, bytes: bytes('const alpha = 1;\n') },
+      { name, bytes: bytes('const alpha = 2;\n') },
+    );
+    assert.equal(outcome.kind, 'result', name);
+    if (outcome.kind !== 'result') continue;
+    assert.equal(outcome.fileDetails.old.format, 'code', `${name}: read by the line reader`);
+    assert.equal(outcome.changes[0]?.label, 'Line changed', name);
   }
 });
 
@@ -242,28 +256,42 @@ test('CMakeLists.txt is read by the TXT reader: its ending wins', async () => {
   assert.equal(outcome.changes.length, 1);
 });
 
-test('the ending decides before the name: package.json, go.mod and yarn.lock', () => {
+test('the ending decides before the name: package.json, go.mod and yarn.lock', async () => {
   // package.json: the ending .json decides (the name only adds it to the catalogue).
-  assert.deepEqual(one('package.json'), {
-    kind: 'refused', file: 'old', message: `DiffDoc doesn't support .json files. ${COMPARES}`,
-  });
   // go.mod: the ending .mod is not in the table, so the name decides; it is class (3).
-  assert.deepEqual(one('go.mod'), {
-    kind: 'refused', file: 'old', message: `DiffDoc doesn't support .mod files. ${COMPARES}`,
-  });
   // yarn.lock: the ending .lock is not in the table, so the name decides.
-  assert.deepEqual(one('yarn.lock'), {
-    kind: 'refused', file: 'old', message: `DiffDoc doesn't support .lock files. ${COMPARES}`,
-  });
+  for (const name of ['package.json', 'go.mod', 'yarn.lock']) {
+    const outcome = await compareFiles(
+      { name, bytes: bytes('const alpha = 1;\n') },
+      { name, bytes: bytes('const alpha = 2;\n') },
+    );
+    assert.equal(outcome.kind, 'result', name);
+    if (outcome.kind !== 'result') continue;
+    assert.equal(outcome.fileDetails.old.format, 'code', `${name}: read by the line reader`);
+  }
 });
 
-test('the names are matched exactly: a lower-case Dockerfile is not one of ours', () => {
-  assert.deepEqual(one('dockerfile'), {
-    kind: 'refused', file: 'old', message: `DiffDoc doesn't support this kind of file. ${COMPARES}`,
-  });
-  assert.deepEqual(one('makefile'), {
-    kind: 'refused', file: 'old', message: `DiffDoc doesn't support this kind of file. ${COMPARES}`,
-  });
+test('the names ignore upper and lower case (the owner\'s decision of 2026-11-26, question 12.8)', async () => {
+  for (const name of ['dockerfile', 'Dockerfile', 'DOCKERFILE', 'makefile', 'MAKEFILE', '.gitignore', '.GITIGNORE']) {
+    const outcome = await compareFiles(
+      { name, bytes: bytes('const alpha = 1;\n') },
+      { name, bytes: bytes('const alpha = 2;\n') },
+    );
+    assert.equal(outcome.kind, 'result', name);
+    if (outcome.kind !== 'result') continue;
+    assert.equal(outcome.fileDetails.old.format, 'code', `${name}: read by the line reader`);
+  }
+});
+
+test('the ending still decides first: Dockerfile.txt is a .txt file', async () => {
+  const outcome = await compareFiles(
+    { name: 'Dockerfile.txt', bytes: bytes('Alpha line one.\n') },
+    { name: 'Dockerfile.txt', bytes: bytes('Alpha line two.\n') },
+  );
+  assert.equal(outcome.kind, 'result');
+  if (outcome.kind !== 'result') return;
+  assert.equal(outcome.fileDetails.old.format, 'txt');
+  assert.equal(outcome.changes[0]?.label, 'Text changed');
 });
 
 test('the endings are matched in lower case, as they always were', () => {
@@ -284,14 +312,40 @@ test('a pair of two class (1) and class (2) files that use the same reader is co
   });
 });
 
-test('a pair whose pairing rule gives the line reader is refused with today\'s message', () => {
-  // .md and .txt would use different readers, so both would be read by the line
-  // reader. The line reader is Part D's: until it exists the pair is refused with
-  // the pairing message it gets today.
+test('a pair whose pairing rule gives the line reader is accepted and read by the line reader', async () => {
+  // .md and .txt would use different readers, so both are read by the line reader
+  // (the owner's answer of 2026-11-24, question 12.1).
   assert.deepEqual(two('a.md', bytes('# x'), 'b.txt', bytes('y')), {
-    kind: 'refused', file: 'both',
-    message: "These two files can't be compared with each other. Choose two documents of the same type, two images, or two SVG files.",
+    kind: 'accepted', old: 'code', new: 'code',
   });
+  const outcome = await compareFiles({ name: 'a.md', bytes: bytes('# x') }, { name: 'b.txt', bytes: bytes('# y') });
+  assert.equal(outcome.kind, 'result');
+  if (outcome.kind !== 'result') return;
+  assert.equal(outcome.fileDetails.old.format, 'code');
+  assert.equal(outcome.fileDetails.new.format, 'code');
+});
+
+test('the mixed pairs are read by the reader the pairing rule gives (the plan\'s section 5)', async () => {
+  const rows: readonly (readonly [string, string, string, string])[] = [
+    // The two files, the reader of the pair, and the label its cards carry.
+    ['a.md', 'b.txt', 'code', 'Line changed'],
+    ['a.txt', 'b.py', 'code', 'Line changed'],
+    ['a.json', 'b.txt', 'code', 'Line changed'],
+    ['a.txt', 'b.rst', 'txt', 'Text changed'],
+    ['a.md', 'b.markdown', 'md', 'Text changed'],
+  ];
+  for (const [oldName, newName, reader, label] of rows) {
+    const outcome = await compareFiles(
+      { name: oldName, bytes: bytes('const alpha = 1;\n') },
+      { name: newName, bytes: bytes('const alpha = 2;\n') },
+    );
+    assert.equal(outcome.kind, 'result', `${oldName} and ${newName}`);
+    if (outcome.kind !== 'result') continue;
+    assert.equal(outcome.fileDetails.old.format, reader, `${oldName}: read by ${reader}`);
+    assert.equal(outcome.fileDetails.new.format, reader, `${newName}: read by ${reader}`);
+    assert.equal(outcome.changes.length, 1, `${oldName} and ${newName}: one card`);
+    assert.equal(outcome.changes[0]?.label, label, `${oldName} and ${newName}: the card's label`);
+  }
 });
 
 // ------------------------------------------------------------------ helpers

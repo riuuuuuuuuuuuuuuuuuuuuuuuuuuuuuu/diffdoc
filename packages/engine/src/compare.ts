@@ -3,6 +3,7 @@
 import { checkFiles, type InputFile } from './intake/intake.ts';
 import { readTxt } from './readers/txt/read.ts';
 import { readMd } from './readers/md/read.ts';
+import { readCode } from './readers/code/read.ts';
 import { readDocx } from './readers/docx/read.ts';
 import { readPdf, type Item } from './readers/pdf/read.ts';
 import { readPng } from './readers/png/read.ts';
@@ -373,6 +374,8 @@ const DOCUMENT_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: str
   txt: readTxt,
   md: readMd,
   docx: readDocx,
+  // The code family (Stage 12 Part D): one block per line, so a change names its line.
+  code: readCode,
 };
 
 /** Read a document file into the shared language. Undefined for a format with no reader yet. */

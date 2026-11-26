@@ -10,6 +10,9 @@
 // is the changed line and not the paragraph's first line). The part that makes
 // those changes updates this script's expectations, and says so at the top.
 //
+// DONE: after Part D (2026-11-26). The expectations of probes 7, 8 and 9 are the
+// ones Part D's line reader gives, and the rest of the script is untouched.
+//
 // Rules this script keeps:
 //   - every pair is written into a NEW temporary folder (os.tmpdir() + mkdtemp),
 //     never into the repository, and the folder is deleted at the end, also when
@@ -84,9 +87,8 @@ const P8_BYTES = (() => {
   return new Uint8Array([...prefix, ...rest]);
 })();
 
-const UNSUPPORTED_JS = 'DiffDoc doesn\'t support .js files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG.';
-const UNSUPPORTED_PY = 'DiffDoc doesn\'t support .py files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG.';
 const DAMAGED = 'This file is damaged and couldn\'t be opened.';
+const IDENTICAL = 'These two files are identical.';
 
 /** What section 3 says each probe gives. The script compares the run to this. */
 const PROBES = [
@@ -222,8 +224,26 @@ const PROBES = [
     new: { name: 'p7-new.js', bytes: enc(P7_LINES.map((l) => (l === "export const greeting = 'Hello';" ? "export const greeting = 'Goodbye';" : l)).join('\n') + '\n') },
     runs: [
       {
+        // after Part D (2026-11-26): the .js file is read by the line reader, so the
+        // card names the changed line (line 12) and not the paragraph's first line.
         options: {},
-        expected: { kind: 'refused', file: 'old', message: UNSUPPORTED_JS },
+        expected: {
+          kind: 'result',
+          cards: [
+            {
+              type: 'Modified', label: 'Line changed', significance: 'Major', location: 'Line 12',
+              oldValue: "export const greeting = 'Hello';",
+              newValue: "export const greeting = 'Goodbye';",
+              words: [
+                { op: 'same', text: "export const greeting = '" },
+                { op: 'removed', text: 'Hello' },
+                { op: 'added', text: 'Goodbye' },
+                { op: 'same', text: "';" },
+              ],
+            },
+          ],
+          notices: [],
+        },
       },
       {
         // The same bytes named .txt: the engine reads them as text.
@@ -255,7 +275,9 @@ const PROBES = [
     what: '2,000 random bytes from a fixed seed, named .py',
     old: { name: 'fake.py', bytes: P8_BYTES },
     new: { name: 'fake.py', bytes: P8_BYTES },
-    runs: [{ options: {}, expected: { kind: 'refused', file: 'old', message: UNSUPPORTED_PY } }],
+    // after Part D (2026-11-26): .py is one of ours now, and bytes that are not text
+    // are a damaged file (the rule of probe 8b).
+    runs: [{ options: {}, expected: { kind: 'refused', file: 'old', message: DAMAGED } }],
   },
   {
     n: '8b',
@@ -269,7 +291,9 @@ const PROBES = [
     what: 'a real Python file, named .py',
     old: { name: 'code.py', bytes: enc('def add(a, b):\n    return a + b\n') },
     new: { name: 'code.py', bytes: enc('def add(a, b):\n    return a + b\n') },
-    runs: [{ options: {}, expected: { kind: 'refused', file: 'old', message: UNSUPPORTED_PY } }],
+    // after Part D (2026-11-26): the .py file is read by the line reader, and the two
+    // files hold the same bytes, so there is no change.
+    runs: [{ options: {}, expected: { kind: 'result', cards: [], notices: [IDENTICAL] } }],
   },
 ];
 

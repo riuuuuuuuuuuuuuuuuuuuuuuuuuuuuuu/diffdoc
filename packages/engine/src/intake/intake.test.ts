@@ -48,11 +48,14 @@ test('refuses unsupported formats with the section 8 wording', () => {
     { kind: 'refused', file: 'old', message: "DiffDoc doesn't support .pptx files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." });
 });
 
-test('only .txt, .md and .markdown count as text; other text files are refused, not compared (Stage 3 decision 27)', () => {
+test('the Text & Code family endings count as text; an ending that is not ours is still refused (Stage 12 Part D)', () => {
   const refusal = (name: string) => checkFiles({ name, bytes: bytes('a,b\n1,2') }, { name: 'b.txt', bytes: bytes('b') });
-  for (const extension of ['csv', 'json', 'html', 'log']) {
-    assert.deepEqual(refusal(`data.${extension}`), { kind: 'refused', file: 'old',
-      message: `DiffDoc doesn't support .${extension} files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG.` });
+  // .csv is Stage 14's, and it is not in the table yet: it is still refused.
+  assert.deepEqual(refusal('data.csv'), { kind: 'refused', file: 'old',
+    message: `DiffDoc doesn't support .csv files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG.` });
+  // .json, .html and .log are ours (Stage 12): they are read by the line reader.
+  for (const extension of ['json', 'html', 'log']) {
+    assert.deepEqual(refusal(`data.${extension}`), { kind: 'accepted', old: 'code', new: 'code' }, extension);
   }
 });
 

@@ -331,6 +331,18 @@ export const SIMPLE: Algorithms = { align: alignSimple, matcher: matcherSimple }
 const CHANGED = { paragraph: 'Text changed', heading: 'Heading changed', listItem: 'List item changed' } as const;
 
 /**
+ * The code family (Stage 12 Part D): a file read by the line reader has one block per
+ * line, so a change names the line it is on and not a paragraph (the owner's answer of
+ * 2026-11-24, question 12.3). The three labels are the ones the owner named.
+ */
+const LINE_CHANGED = 'Line changed';
+const LINE_ADDED = 'Line added';
+const LINE_REMOVED = 'Line removed';
+
+/** Whether the two documents are read line by line (the code family). */
+const isLineDocument = (doc: DocumentModel): boolean => doc.format === 'code';
+
+/**
  * The markers of a card (SPEC 3.10): "Read from a scan" when the change came from a reading,
  * that is, when the words of one of the two sides were read from a picture of a page (Stage 7
  * Part C, decision 10).
@@ -547,12 +559,24 @@ const scannedSide = (a: readonly Para[], b: readonly Para[]): boolean =>
 /** The old block's text with its page fields showing the new block's numbers (decision 57). */
 const oldTextFor = (from: Para, to: Para) => (isTable(from) || isTable(to) ? from.text : alignedOldText(text(from).inlines, text(to).inlines));
 
-const textChanged = (from: Para, to: Para, options: CompareOptions, group?: GroupId, signal?: AbortSignal): ChangeCard | undefined => {
+const textChanged = (from: Para, to: Para, options: CompareOptions, group?: GroupId, signal?: AbortSignal, lines = false): ChangeCard | undefined => {
   const oldText = oldTextFor(from, to);
   const parts = diffWords(oldText, to.text, options, signal);
   // The look-alike rule (decision 19): two texts read from scans that differ only by
   // characters a reader confuses are the same text, so there is no change to report.
   if (sameByLookAlike(from, to)) return undefined;
+  if (lines) {
+    // The code family (Stage 12 Part D): the card is a Line changed, and its place is
+    // the line itself.
+    return {
+      type: 'Modified', label: LINE_CHANGED, contentType: 'Text',
+      significance: onlyMinorDifferences(oldText, to.text) ? 'Minor' : 'Major',
+      location: { kind: 'line', line: to.line }, oldValue: oldText, newValue: to.text,
+      detail: { words: parts },
+      ...markersOfChange(from, to, parts),
+      ...(group ? { group } : {}),
+    };
+  }
   return {
     type: 'Modified', label: CHANGED[text(to).kind], contentType: 'Text',
     significance: onlyMinorDifferences(oldText, to.text) ? 'Minor' : 'Major',
@@ -743,6 +767,8 @@ export function compareText(
 ): ChangeCard[] {
   let a = paragraphs(oldDoc.story, options);
   let b = paragraphs(newDoc.story, options);
+  // The code family (Stage 12 Part D): one block per line, so the cards name lines.
+  const lines = isLineDocument(oldDoc) || isLineDocument(newDoc);
   if (pages) [a, b] = onPairedPages(a, b, pages);
   // Stage 7 Part D: the letters rule (decision 17) and the split rule (decision 18) apply only
   // when at least one of the two sides was read from a scan. Digital text against digital text
@@ -820,7 +846,7 @@ export function compareText(
       const to = bestMatch(from, paired);
       if (!to) continue;
       paired.add(from).add(to);
-      const card = textChanged(from, to, options, undefined, signal);
+      const card = textChanged(from, to, options, undefined, signal, lines);
       if (card) push(to.index, card, from, to);
       for (const card of styleAndFormatting(from, to, options)) push(to.index, card, from, to);
     }
@@ -844,7 +870,7 @@ export function compareText(
       // Both cards describe one paragraph, so they share a group (RES-4). Display only: both still count.
       const group = `moved-${to.index}` as GroupId;
       push(to.index, movedCard(from, to, group), from, to);
-      const card = textChanged(from, to, options, group, signal);
+      const card = textChanged(from, to, options, group, signal, lines);
       if (card) push(to.index, card, from, to);
       for (const card of styleAndFormatting(from, to, options)) push(to.index, { ...card, group } as ChangeCard, from, to);
     }
@@ -869,19 +895,29 @@ export function compareText(
       signal?.throwIfAborted(); // the comparison can be stopped between the blocks (Stage 10 Part D)
       if (moved.has(p) || paired.has(p)) continue;
       if (droppedAway(p)) continue;
+      // The owner's decision of 2026-11-26 (question 12.9): an empty line that is added or
+      // removed is a change, and it is Minor; Ignore spacing hides it.
+      const blank = lines && p.text.trim() === '';
+      if (blank && options.ignoreSpacing) continue;
       push(g.position - 0.5,
         isTable(p)
           ? { type: 'Removed', label: 'Table removed', contentType: 'Table', significance: 'Major', location: line(p), oldValue: p.text }
-          : { type: 'Removed', label: `${NOUN[text(p).kind]} removed`, contentType: 'Text', significance: 'Major', location: line(p), oldValue: p.text, ...markersOfBlock(p) },
+          : lines
+            ? { type: 'Removed', label: LINE_REMOVED, contentType: 'Text', significance: blank ? 'Minor' : 'Major', location: { kind: 'line', line: p.line }, oldValue: p.text }
+            : { type: 'Removed', label: `${NOUN[text(p).kind]} removed`, contentType: 'Text', significance: 'Major', location: line(p), oldValue: p.text, ...markersOfBlock(p) },
         p);
     }
     for (const p of g.new) {
       if (moved.has(p) || paired.has(p)) continue;
       if (droppedAway(p)) continue;
+      const blank = lines && p.text.trim() === '';
+      if (blank && options.ignoreSpacing) continue;
       push(p.index,
         isTable(p)
           ? { type: 'Added', label: 'Table added', contentType: 'Table', significance: 'Major', location: line(p), newValue: p.text }
-          : { type: 'Added', label: `${NOUN[text(p).kind]} added`, contentType: 'Text', significance: 'Major', location: line(p), newValue: p.text, ...markersOfBlock(p) },
+          : lines
+            ? { type: 'Added', label: LINE_ADDED, contentType: 'Text', significance: blank ? 'Minor' : 'Major', location: { kind: 'line', line: p.line }, newValue: p.text }
+            : { type: 'Added', label: `${NOUN[text(p).kind]} added`, contentType: 'Text', significance: 'Major', location: line(p), newValue: p.text, ...markersOfBlock(p) },
         undefined, p);
     }
   }

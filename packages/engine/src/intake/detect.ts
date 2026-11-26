@@ -1,7 +1,7 @@
 // IN-3: the real file type comes from the bytes, not the name.
 
 import type { FileFormat } from '../model/file.ts';
-import { entryForFile } from './codeFormats.ts';
+import { entryForFile, FORMAT_OF_READER } from './codeFormats.ts';
 import { isWordListing, zipNames } from './zip.ts';
 
 export type Detection =
@@ -64,11 +64,9 @@ export function detectFormat(bytes: Uint8Array, name: string): Detection {
   // Text has no signature, so only the name says a file is meant as text, and
   // which kind. The Text & Code family's endings and names are in one table
   // (Stage 12 Part C, codeFormats.ts): the ending first, the whole name second.
-  // The class (3) files need the line reader, which Part D builds: until then
-  // they are refused with today's message (the plan's section 5).
+  // The class (3) files are read by the line reader (Stage 12 Part D), so they
+  // are the code family.
   const entry = entryForFile(name, extensionOf(name));
-  if (entry && entry.reader !== 'line') {
-    return { supported: true, format: entry.reader === 'md' ? 'md' : 'txt' };
-  }
+  if (entry) return { supported: true, format: FORMAT_OF_READER[entry.reader] };
   return { supported: false };
 }

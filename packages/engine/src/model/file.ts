@@ -1,7 +1,11 @@
 // Formats, file details and the small value types shared by every model.
 
-/** The eight V1 formats (locked decision 2). JPG and JPEG are one format. */
-export const DOCUMENT_FORMATS = ['pdf', 'docx', 'txt', 'md'] as const;
+/**
+ * The document formats (locked decision 2, and Stage 12's code family). JPG and JPEG
+ * are one format. `code` is the Text & Code family's own format: the files the line
+ * reader reads, one block per line (Stage 12 Part D).
+ */
+export const DOCUMENT_FORMATS = ['pdf', 'docx', 'txt', 'md', 'code'] as const;
 export const RASTER_FORMATS = ['png', 'jpg', 'webp'] as const;
 export type DocumentFormat = (typeof DOCUMENT_FORMATS)[number];
 export type RasterFormat = (typeof RASTER_FORMATS)[number];

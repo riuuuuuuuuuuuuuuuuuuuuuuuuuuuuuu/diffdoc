@@ -8,7 +8,7 @@ import { MESSAGES, type RefusalMessage } from '../model/messages.ts';
 import type { FileFormat } from '../model/file.ts';
 import type { Refusal } from '../model/result.ts';
 import { HEAD_BYTES, detectFormat, extensionOf, isZip, looksBinary, type Detection } from './detect.ts';
-import { entryForFile, pairReader, type CodeFormat } from './codeFormats.ts';
+import { entryForFile, FORMAT_OF_READER, pairReader, type CodeFormat } from './codeFormats.ts';
 import { hasEncryptedPackage, isCompoundFile } from './cfb.ts';
 import { ZIP_TAIL_BYTES, entryNames, findCentralDirectory, isWordListing } from './zip.ts';
 
@@ -25,10 +25,15 @@ export interface Accepted {
 
 const RASTER: readonly FileFormat[] = ['png', 'jpg', 'webp'];
 
-/** The extensions a name may carry for each format. */
+/**
+ * The extensions a name may carry for each format.
+ *
+ * The code family has no endings of its own here: every ending it knows is in
+ * `codeFormats.ts`, and the table holds each ending in exactly one place.
+ */
 const EXTENSIONS: Record<FileFormat, readonly string[]> = {
   pdf: ['pdf'], docx: ['docx'], txt: ['txt'], md: ['md', 'markdown'],
-  png: ['png'], jpg: ['jpg', 'jpeg'], webp: ['webp'], svg: ['svg'],
+  png: ['png'], jpg: ['jpg', 'jpeg'], webp: ['webp'], svg: ['svg'], code: [],
 };
 
 /** Locked decision 6. */
@@ -39,6 +44,9 @@ export function canPair(a: FileFormat, b: FileFormat): boolean {
 
 function formatLimit(format: FileFormat): number {
   if (format === 'txt') return LIMITS.textBytes;
+  // The code family (the line reader) has the text limit, the same one the Text &
+  // Code family uses (the plan's section 10).
+  if (format === 'code') return LIMITS.textBytes;
   // Markdown has its own limit, smaller than the text one (SPEC Stage 10 decision 188).
   if (format === 'md') return LIMITS.mdBytes;
   if (format === 'svg') return LIMITS.svgBytes;
@@ -55,16 +63,15 @@ function formatLimit(format: FileFormat): number {
  * Word file. `whole` must then be the whole file; without it, or for a
  * container without that stream (an old .doc renamed), the usual rules apply.
  *
- * Stage 12 Part C: a name of the Text & Code family whose bytes are not text is a
- * damaged file as well (the rule of probe 8b). The class (3) endings are not
- * compared yet, so they keep today's message, for text bytes and for binary bytes
- * alike: probe 8 is a binary .py file and is still refused as unsupported.
+ * Stage 12 Part D: a name of the Text & Code family whose bytes are not text is a
+ * damaged file as well (the rule of probe 8b), and now for the class (3) files
+ * too: a binary .py file is damaged (probe 8), not "unsupported".
  */
 function unsupported(name: string, whole?: Uint8Array, head?: Uint8Array): RefusalMessage {
   const extension = extensionOf(name);
   if (whole && extension === 'docx' && isCompoundFile(whole) && hasEncryptedPackage(whole)) return MESSAGES.passwordProtectedWord;
   const entry = entryForFile(name, extension);
-  if (entry && entry.reader !== 'line' && head && looksBinary(head)) return MESSAGES.damaged;
+  if (entry && head && looksBinary(head)) return MESSAGES.damaged;
   if (Object.values(EXTENSIONS).some((list) => list.includes(extension))) return MESSAGES.damaged;
   return extension ? MESSAGES.unsupportedFormat(extension) : MESSAGES.unsupportedKind;
 }
@@ -111,7 +118,7 @@ function checkOne(file: InputFile, side: 'old' | 'new'): Checked {
   // reader the file was read by: a file whose bytes are a PDF is a PDF, whatever its
   // name says.
   const entry = entryForFile(file.name, extensionOf(file.name));
-  const code = entry && entry.reader === format ? entry : undefined;
+  const code = entry && FORMAT_OF_READER[entry.reader] === format ? entry : undefined;
   return { ok: true, format, ...(code ? { code } : {}) };
 }
 
@@ -183,12 +190,9 @@ export function checkFiles(oldFile: InputFile, newFile: InputFile): Accepted | R
   // 12.1 (the plan's section 5). When both files use the same reader, that reader is
   // used; when they would use different readers, both are read by the line reader.
   if (o.code && n.code) {
-    if (pairReader(o.code.reader, n.code.reader) === 'line') {
-      // The line reader is Part D's. Until it exists, the pair is refused with the
-      // pairing message it gets today.
-      return { kind: 'refused', file: 'both', message: MESSAGES.cannotPair };
-    }
-    return { kind: 'accepted', old: o.format, new: n.format };
+    // Stage 12 Part D: the line reader exists, so the pair is read instead of refused.
+    const format = FORMAT_OF_READER[pairReader(o.code.reader, n.code.reader)];
+    return { kind: 'accepted', old: format, new: format };
   }
   if (!canPair(o.format, n.format)) {
     // Blame the file whose contents do not match its name, if only one does not.

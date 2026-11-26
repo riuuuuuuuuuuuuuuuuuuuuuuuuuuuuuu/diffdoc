@@ -68,6 +68,7 @@ export interface AreaDetail {
 /** Label-specific detail the spec says a card shows. Labels not listed carry none. */
 interface DetailByLabel {
   'Text changed': { readonly words: readonly WordPart[] };
+  'Line changed': { readonly words: readonly WordPart[] };
   'Heading changed': { readonly words: readonly WordPart[] };
   'List item changed': { readonly words: readonly WordPart[] };
   'Formatting changed': { readonly property: FormattingProperty; readonly text: string };
