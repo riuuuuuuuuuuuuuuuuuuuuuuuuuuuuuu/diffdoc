@@ -1,5 +1,46 @@
 # Stage 12 plan: Text & Code
 
+**State (2026-11-26: Part D is built: the line reader.)** Branch `claude/s12-d` from master
+(`3c3c15d`). **The new file `packages/engine/src/readers/code/read.ts`** reads a file of the
+Text & Code family's class (3) **one line at a time**: the **same line-ending rule as the TXT
+reader** (CRLF and CR become \n, a byte order mark is dropped), the file split on \n, **one block
+per line, every line kept (the empty ones too: the owner's decision of 2026-11-26, question
+12.9)**, and **the line's own number as the block's place**. Nothing else is done with the bytes:
+no parsing, no eval, nothing run (the plan's section 6; the grep of that section is in the
+report). **The format family in the model** (`model/file.ts:4`) gains **`code`**, the family the
+line reader's files are reported as, and **the front desk** gives the pair's reader
+(`pairReader`) the format **both** sides are read by: **every class (3) ending and name is
+accepted and read by the line reader**, and a file of the family whose bytes are not text is
+**damaged** (probe 8 gives the damaged message now). **The three new labels** "Line added",
+"Line removed" and "Line changed" (`model/catalogue.ts:37`), with the location "Line N" and the
+content type Text. **The empty line** of question 12.9: an empty line added or removed is
+**Minor**, and **Ignore spacing hides it**. **The whole names ignore upper and lower case**
+(question 12.8): `dockerfile`, `Dockerfile` and `DOCKERFILE` are one name, and the ending still
+decides first (`Dockerfile.txt` is a `.txt` file, read by the TXT reader). **The prose path is
+byte for byte unchanged** (`txt-golden.json` is untouched and its test passes untouched), and so
+is the Markdown path. **The tests**: the new `packages/engine/src/readers/code/read.test.ts`
+(14 tests) and the changed assertions of `packages/engine/src/intake/codeFormats.test.ts` (the
+class (3) files are accepted now), `packages/engine/src/intake/intake.test.ts` and
+`packages/engine/src/readers/md/read.test.ts` (every changed assertion is in the report).
+**`npm run check` passes: 876 tests, 876 pass, 0 fail** (860 before this part), the web tests
+**30 test files, 386 tests**, and the answer key **163 pairs, 0 missed changes, 0 false
+alarms**. **`node tools/probe-text.mjs`: 15 of 15 probe runs match** (the expectations of probes
+7, 8 and 9 are Part D's now; the rest of the script is untouched). **The line reader near the
+limit** (the plan's section 13): a file of **344,650 lines (9,997,114 bytes, just under the
+10,000,000-byte text limit)** against an edited copy (one word changed every 1,000 lines, one
+line added, one removed): **`compareFiles` in 9.76 s, 10.23 s and 11.20 s**, **the peak RSS
+1,414.1 MB, 1,414.2 MB and 1,415.9 MB**, and **3,448 cards** (3,446 Line changed, 1 Line added,
+1 Line removed), three runs, each in its own process, the 1-minute load **1.42, 1.40 and 1.34**
+before them; a file of **345,000 lines (10,007,334 bytes)** is **refused** ("This file is 10.1
+MB. DiffDoc compares files up to 10 MB."). **No limit was changed.** **The site**: the built
+site shows a code result (the change list with the Line cards and their lines, the four document
+tabs, every line with its number in the views, the changed words marked), with **no console
+error, no policy violation and no request outside our origin**, but **the site needs one line**
+(`apps/web/src/Result.tsx:216`: the `IGNORE_SWITCHES` table has no `code` row, so a code pair
+shows **no Ignore row at all**) — **the owner decides; nothing in `apps/web` was changed**. **No
+expected.json changed, no golden file changed, no protected file changed, no site code changed,
+no new dependency.** The report is `review-shots/s12-d.md`.
+
 **State (2026-11-26: Part C is built: the recognition rules, the catalogue.)** Branch `claude/s12-c`
 from master (`4d265ea`). **The new file `packages/engine/src/intake/codeFormats.ts`** holds **every
 ending and every whole name of section 4, each exactly once: 156 entries** (126 endings, 28 whole
@@ -167,6 +208,14 @@ under the two upload boxes (option A).
 
 **12.7 The pasted text's limit and its reader.** 10 MB, read as plain text through the TXT reader
 (option A).
+
+**12.8 The whole names and the case.** Whole names ignore upper and lower case: dockerfile,
+Dockerfile and DOCKERFILE all count (as the endings already do: .RST is .rst). The ending still
+decides first.
+
+**12.9 The empty line.** In a file read by the line reader, an EMPTY line that is added or removed
+IS reported, as "Line added" or "Line removed", marked Minor; Ignore spacing hides it. Line numbers
+stay exact.
 
 ---
 
