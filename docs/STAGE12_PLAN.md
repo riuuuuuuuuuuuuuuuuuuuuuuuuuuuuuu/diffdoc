@@ -1,5 +1,45 @@
 # Stage 12 plan: Text & Code
 
+**State (2026-11-26: Part C is built: the recognition rules, the catalogue.)** Branch `claude/s12-c`
+from master (`4d265ea`). **The new file `packages/engine/src/intake/codeFormats.ts`** holds **every
+ending and every whole name of section 4, each exactly once: 156 entries** (126 endings, 28 whole
+names, 2 name patterns), **11 of class (1), 9 of class (2) and 136 of class (3)**, in the six groups
+of section 4 (13, 12, 59, 22, 20 and 30). **The front desk** looks at the **ENDING first and the
+whole NAME second** (a name is used only when the file has no ending, or an ending that is not in the
+table; a name never overrides an ending); the endings are matched in lower case, as they always were
+(`extensionOf`), and the names are matched **exactly** (the case matters). **The text-byte check stays
+exactly as it is**: a NUL byte in the first 8 KB means the file is not text, and a file whose ending is
+one of ours (class (1) or (2)) but whose bytes are binary is **damaged** ("This file is damaged and
+couldn't be opened."); **the class (3) files keep today's message, for text bytes and for binary bytes
+alike** (probe 8 is a binary .py file, and it is still refused as unsupported). **The pairing rule**
+(the owner's answer of 2026-11-24, question 12.1, quoted word for word) is in **one function**,
+`pairReader`: it takes the two files' readers and gives the reader of the pair (the same reader when
+the two are the same, the line reader when they are not). **At the end of this part:** the class (1)
+files are exactly as today; **the class (2) files (text, rst, adoc, asciidoc, org, tex, bib, mdx and
+the name `.cursorrules`) are accepted and read by the TXT reader**; **the class (3) files are still
+refused with today's message, word for word** ("DiffDoc doesn't support .js files. It compares PDF,
+DOCX, TXT, MD, PNG, JPG, WEBP and SVG."), until Part D builds the line reader; and **a pair whose rule
+gives the line reader (a `.md` with a `.txt`) is still refused with today's message** ("These two
+files can't be compared with each other. Choose two documents of the same type, two images, or two SVG
+files."). **No ending is ever sent to the TXT reader as a stop-gap.** **No user-facing wording
+changes in this part**: the "it compares" sentence, the pairing refusal and the About text are as they
+were, and the **proposed new wording is in `review-shots/s12-c.md` for the owner to approve in Part
+H**; nothing on the site changed. **The tests** are in the engine's own test files: the new
+`packages/engine/src/intake/codeFormats.test.ts` (17 tests) **reads the plan's section 4 and compares
+it with the table** (0 differences), says that no ending and no name is in the table twice, gives
+every class (3) ending today's message, gives every class (2) ending the TXT reader and one card for
+one changed word, gives the pairing rule's reader for every row of section 5, and holds the name rule
+(`Dockerfile`, `Makefile` and `.gitignore` are recognised by their name; `CMakeLists.txt` is read by
+the TXT reader because the ending wins; `package.json`, `go.mod` and `yarn.lock` are refused with
+today's message). **`npm run check` passes: 860 tests, 860 pass, 0 fail** (843 before this part),
+the web tests **30 test files, 386 tests**, and the answer key **163 pairs, 0 missed changes, 0 false
+alarms**. **`node tools/probe-text.mjs`: 15 of 15 probe runs match section 3.** **No expected.json
+changed, no golden file changed, no protected file changed, no site code changed, no new
+dependency.** The plan's two loose ends are fixed in this part: the Part B bullet now says that
+**vitest starts one worker per test file (30 files), at most 8 at a time** (measured in Part B2), and
+the two common-module endings of section 4 are named **CommonJS** (the plan's "the common-module
+format" was a reviewer's wording slip). The report is `review-shots/s12-c.md`.
+
 **State (2026-11-26: Part B2 is built: the probes of section 3 are in the repository, and the line
 reader's shape is measured.)** Branch `claude/s12-b2` from master (`3178731`). **`tools/probe-text.mjs`
 (new)** holds the ten probes of section 3 (probes 1-7, 8, 8b and 9): it writes every pair into a
@@ -277,8 +317,8 @@ All of these are **(3): the line reader**. One block per line, so a change names
 | Ending | Note | Ending | Note | Ending | Note |
 | --- | --- | --- | --- | --- | --- |
 | `js` | JavaScript | `ts` | TypeScript | `mts` | TypeScript, ES modules |
-| `mjs` | JavaScript, ES modules | `cts` | TypeScript, the common-module format | `jsx` | JavaScript with JSX |
-| `cjs` | JavaScript, the common-module format | `tsx` | TypeScript with JSX | `py` | Python |
+| `mjs` | JavaScript, ES modules | `cts` | TypeScript, CommonJS | `jsx` | JavaScript with JSX |
+| `cjs` | JavaScript, CommonJS | `tsx` | TypeScript with JSX | `py` | Python |
 | `pyw` | Python, Windows | `java` | Java | `c` | C |
 | `h` | C header | `cpp` | C++ | `cc` | C++ |
 | `cxx` | C++ | `hpp` | C++ header | `hh` | C++ header |
@@ -985,7 +1025,8 @@ ending and name exactly once; **the seven questions of section 12 are answered b
   - **Check whether the 15 s test timeouts are the cause.** The pre-commit hook **failed twice**
     on this machine while this plan was written, both times on **15 s test timeouts** in the
     `text-07` tests (`Result.test.tsx`, `TextView.test.tsx`, `Views.test.tsx`,
-    `Search.test.tsx`) while 30 test workers shared 8 CPUs (section 13's risk). **GitHub's CI
+    `Search.test.tsx`) while vitest started one worker per test file (30 files), at most 8 at a
+    time (measured in Part B2; section 13's risk). **GitHub's CI
     runs the same tests**, so Part B checks this too: the run of `7bad643` is read for the step
     that failed, and the `npm run check` step is run **on an idle machine** and its time is
     written down. **No timeout is ever raised to make a check pass**, and no check is skipped:
