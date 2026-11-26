@@ -21,7 +21,8 @@ filters check now waits for the row to open (the race in the check, not in the s
 nightly check runs even when an earlier one fails.** **The Word result's Cancel is now pressed when
 the screen says the picture step is running, the switches state waits for the box and the message,
 and the nightly's checks run only after the setup has finished.** **A failed screenshot in the
-states check is now a note, not a PROBLEM.** The report
+states check is now a note, not a PROBLEM.** **The states check's too-complex Markdown is now
+md-06, the file that reaches the 60 s stop on every machine.** The report
 is `review-shots/s12-b1.md`.
 
 **State (2026-11-24: the plan is written. No part is built.)** Branch `claude/s12-plan` from
