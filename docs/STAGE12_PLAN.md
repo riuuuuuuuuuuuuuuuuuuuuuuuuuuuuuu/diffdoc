@@ -1,5 +1,18 @@
 # Stage 12 plan: Text & Code
 
+**State (2026-11-26: Part D, round 2: the owner's answers of 2026-11-26.)** Branch `claude/s12-d`
+from `fce52f2`. **The fourth new label "Line moved"** (the code family's own move label, with the
+move rule of locked decision 1 kept: Modified, the old and the new place linked, never an add plus
+a remove; prose and Markdown keep "Paragraph moved" exactly as today), **the code family's Ignore
+row** on the site (the same three switches as a `.txt` result: Ignore spacing, Ignore capitals,
+Ignore punctuation; the one change in `apps/web`, the code row in `IGNORE_SWITCHES`), **the Stage
+3 pairing rule kept for code** (a line that shares less than half its words with the old line
+stays "Line removed" plus "Line added"; no engine change), and **the 10 MB limit unchanged** (Part
+K measures a 10 MB code pair in the real browser, and the owner decides then). **The tests**: the
+moved-block test of `packages/engine/src/readers/code/read.test.ts` now expects "Line moved", and
+a new test in `apps/web/src/IgnoreRow.test.tsx` says a code result has the three switches and no
+Ignore formatting. **The report is `review-shots/s12-d.md`, section "Round 2".**
+
 **State (2026-11-26: Part D is built: the line reader.)** Branch `claude/s12-d` from master
 (`3c3c15d`). **The new file `packages/engine/src/readers/code/read.ts`** reads a file of the
 Text & Code family's class (3) **one line at a time**: the **same line-ending rule as the TXT
@@ -216,6 +229,23 @@ decides first.
 **12.9 The empty line.** In a file read by the line reader, an EMPTY line that is added or removed
 IS reported, as "Line added" or "Line removed", marked Minor; Ignore spacing hides it. Line numbers
 stay exact.
+
+**12.10 The site's Ignore row for code.** YES, add it now. A code result gets the same three
+switches as a .txt result (Ignore spacing, Ignore capitals, Ignore punctuation). This is the ONE
+apps/web change allowed: the code row in IGNORE_SWITCHES (apps/web/src/Result.tsx:216). Nothing
+else in apps/web.
+
+**12.11 A moved line.** A moved line in a file read by the line reader is labelled "Line moved" (a
+fourth new label, beside "Line added", "Line removed" and "Line changed"). It keeps the move rule
+of locked decision 1: Modified, the old and new places linked, never an add plus a remove. Prose
+and Markdown keep "Paragraph moved" exactly as today.
+
+**12.12 The pairing of two lines.** A line that shares less than half its words with the old line
+stays "Line removed" plus "Line added" (the engine's existing Stage 3 rule, kept for code). No
+engine change for this.
+
+**12.13 The code family's limit.** The code family's limit stays 10 MB for now. Part K measures a
+10 MB code pair in the real browser; then the owner decides. No limit changes in this part.
 
 ---
 
