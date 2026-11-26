@@ -1,6 +1,7 @@
 // IN-3: the real file type comes from the bytes, not the name.
 
 import type { FileFormat } from '../model/file.ts';
+import { entryForFile } from './codeFormats.ts';
 import { isWordListing, zipNames } from './zip.ts';
 
 export type Detection =
@@ -22,6 +23,14 @@ export function extensionOf(name: string): string {
 const TEXT_SAMPLE = 8192;
 
 /**
+ * Whether the first bytes of a file say it is not text: a NUL byte in the first 8 KB
+ * (the rule of SPEC "Stage 3 decisions" 27, measured by probe 8b).
+ */
+export function looksBinary(bytes: Uint8Array): boolean {
+  return bytes.subarray(0, TEXT_SAMPLE).includes(0);
+}
+
+/**
  * Every format but Word is told apart from this many leading bytes. A zip is
  * told apart (Word or not) from its end, where it lists its files (zip.ts).
  */
@@ -41,7 +50,10 @@ export function detectFormat(bytes: Uint8Array, name: string): Detection {
   }
 
   const sample = bytes.subarray(0, TEXT_SAMPLE);
-  if (sample.includes(0)) return { supported: false };
+  const binary = looksBinary(sample);
+  // Bytes that are not text are never a text file, whatever the name says: the front
+  // desk calls such a file damaged (the rule of SPEC "Stage 3 decisions" 27).
+  if (binary) return { supported: false };
   const text = new TextDecoder('utf-8').decode(sample).replace(/^﻿/, '').trimStart();
   // A DOCTYPE may hold an internal subset (the entities of an entity bomb), so
   // the subset is matched as a whole: the file is still an SVG, and the
@@ -50,10 +62,13 @@ export function detectFormat(bytes: Uint8Array, name: string): Detection {
     return { supported: true, format: 'svg' };
   }
   // Text has no signature, so only the name says a file is meant as text, and
-  // which kind. Only .txt, .md and .markdown count (SPEC "Stage 3 decisions"
-  // 27): a .csv, .json, .html or .log file is not compared as text.
-  const ext = extensionOf(name);
-  if (ext === 'txt') return { supported: true, format: 'txt' };
-  if (ext === 'md' || ext === 'markdown') return { supported: true, format: 'md' };
+  // which kind. The Text & Code family's endings and names are in one table
+  // (Stage 12 Part C, codeFormats.ts): the ending first, the whole name second.
+  // The class (3) files need the line reader, which Part D builds: until then
+  // they are refused with today's message (the plan's section 5).
+  const entry = entryForFile(name, extensionOf(name));
+  if (entry && entry.reader !== 'line') {
+    return { supported: true, format: entry.reader === 'md' ? 'md' : 'txt' };
+  }
   return { supported: false };
 }

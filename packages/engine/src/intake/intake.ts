@@ -7,7 +7,8 @@ import { LIMITS } from '../model/limits.ts';
 import { MESSAGES, type RefusalMessage } from '../model/messages.ts';
 import type { FileFormat } from '../model/file.ts';
 import type { Refusal } from '../model/result.ts';
-import { HEAD_BYTES, detectFormat, extensionOf, isZip, type Detection } from './detect.ts';
+import { HEAD_BYTES, detectFormat, extensionOf, isZip, looksBinary, type Detection } from './detect.ts';
+import { entryForFile, pairReader, type CodeFormat } from './codeFormats.ts';
 import { hasEncryptedPackage, isCompoundFile } from './cfb.ts';
 import { ZIP_TAIL_BYTES, entryNames, findCentralDirectory, isWordListing } from './zip.ts';
 
@@ -53,10 +54,17 @@ function formatLimit(format: FileFormat): number {
  * File container holding an EncryptedPackage stream is a password-protected
  * Word file. `whole` must then be the whole file; without it, or for a
  * container without that stream (an old .doc renamed), the usual rules apply.
+ *
+ * Stage 12 Part C: a name of the Text & Code family whose bytes are not text is a
+ * damaged file as well (the rule of probe 8b). The class (3) endings are not
+ * compared yet, so they keep today's message, for text bytes and for binary bytes
+ * alike: probe 8 is a binary .py file and is still refused as unsupported.
  */
-function unsupported(name: string, whole?: Uint8Array): RefusalMessage {
+function unsupported(name: string, whole?: Uint8Array, head?: Uint8Array): RefusalMessage {
   const extension = extensionOf(name);
   if (whole && extension === 'docx' && isCompoundFile(whole) && hasEncryptedPackage(whole)) return MESSAGES.passwordProtectedWord;
+  const entry = entryForFile(name, extension);
+  if (entry && entry.reader !== 'line' && head && looksBinary(head)) return MESSAGES.damaged;
   if (Object.values(EXTENSIONS).some((list) => list.includes(extension))) return MESSAGES.damaged;
   return extension ? MESSAGES.unsupportedFormat(extension) : MESSAGES.unsupportedKind;
 }
@@ -78,7 +86,7 @@ function checkStart(name: string, size: number, bytes: Uint8Array, side: 'old' |
   } else if (bytes.length < size && waitsForMore(name, bytes)) {
     // Decided by readFile, which reads what it needs.
   } else {
-    return refuse(unsupported(name, bytes.length === size ? bytes : undefined));
+    return refuse(unsupported(name, bytes.length === size ? bytes : undefined, bytes));
   }
   return { ok: true, detected };
 }
@@ -91,14 +99,20 @@ function checkStart(name: string, size: number, bytes: Uint8Array, side: 'old' |
 const waitsForMore = (name: string, head: Uint8Array) =>
   isZip(head) || (isCompoundFile(head) && extensionOf(name) === 'docx');
 
-type Checked = { ok: true; format: FileFormat } | { ok: false; refusal: Refusal };
+type Checked = { ok: true; format: FileFormat; code?: CodeFormat } | { ok: false; refusal: Refusal };
 
 function checkOne(file: InputFile, side: 'old' | 'new'): Checked {
   const start = checkStart(file.name, file.bytes.length, file.bytes, side);
   if (!start.ok) return start;
   // The whole file is here, so checkStart refused anything unsupported.
-  if (!start.detected.supported) return { ok: false, refusal: { kind: 'refused', file: side, message: unsupported(file.name, file.bytes) } };
-  return { ok: true, format: start.detected.format };
+  if (!start.detected.supported) return { ok: false, refusal: { kind: 'refused', file: side, message: unsupported(file.name, file.bytes, file.bytes) } };
+  const format = start.detected.format;
+  // The entry of the Text & Code family counts only when the reader it names is the
+  // reader the file was read by: a file whose bytes are a PDF is a PDF, whatever its
+  // name says.
+  const entry = entryForFile(file.name, extensionOf(file.name));
+  const code = entry && entry.reader === format ? entry : undefined;
+  return { ok: true, format, ...(code ? { code } : {}) };
 }
 
 /** A file not read yet: a browser File, or anything shaped like one. */
@@ -151,10 +165,10 @@ export async function readFile(file: FileSource, side: 'old' | 'new'): Promise<R
   if (!start.ok) return start.refusal;
   // Only a file longer than its head that waitsForMore gets here unrecognised (checkStart).
   if (!start.detected.supported && isZip(head)) {
-    if (!(await isWordZip(file))) return { kind: 'refused', file: side, message: unsupported(file.name) };
+    if (!(await isWordZip(file))) return { kind: 'refused', file: side, message: unsupported(file.name, undefined, head) };
   } else if (!start.detected.supported) {
     // A Compound File named .docx: its directory can sit anywhere, so it is read whole (50 MB at most).
-    return { kind: 'refused', file: side, message: unsupported(file.name, new Uint8Array(await file.arrayBuffer())) };
+    return { kind: 'refused', file: side, message: unsupported(file.name, new Uint8Array(await file.arrayBuffer()), head) };
   }
   return { kind: 'read', file: { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } };
 }
@@ -165,11 +179,23 @@ export function checkFiles(oldFile: InputFile, newFile: InputFile): Accepted | R
   if (!o.ok) return o.refusal;
   const n = checkOne(newFile, 'new');
   if (!n.ok) return n.refusal;
+  // Stage 12 Part C: the pairing rule of the owner's answer of 2026-11-24, question
+  // 12.1 (the plan's section 5). When both files use the same reader, that reader is
+  // used; when they would use different readers, both are read by the line reader.
+  if (o.code && n.code) {
+    if (pairReader(o.code.reader, n.code.reader) === 'line') {
+      // The line reader is Part D's. Until it exists, the pair is refused with the
+      // pairing message it gets today.
+      return { kind: 'refused', file: 'both', message: MESSAGES.cannotPair };
+    }
+    return { kind: 'accepted', old: o.format, new: n.format };
+  }
   if (!canPair(o.format, n.format)) {
     // Blame the file whose contents do not match its name, if only one does not.
-    const misnamed = (file: InputFile, format: FileFormat) => !EXTENSIONS[format].includes(extensionOf(file.name));
-    const oldBad = misnamed(oldFile, o.format);
-    const newBad = misnamed(newFile, n.format);
+    const misnamed = (file: InputFile, format: FileFormat, code?: CodeFormat) =>
+      code ? false : !EXTENSIONS[format].includes(extensionOf(file.name));
+    const oldBad = misnamed(oldFile, o.format, o.code);
+    const newBad = misnamed(newFile, n.format, n.code);
     const file = oldBad === newBad ? 'both' : oldBad ? 'old' : 'new';
     return { kind: 'refused', file, message: MESSAGES.cannotPair };
   }
