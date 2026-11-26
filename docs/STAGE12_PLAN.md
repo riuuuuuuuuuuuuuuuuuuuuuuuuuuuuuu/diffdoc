@@ -2,7 +2,7 @@
 
 **State (2026-11-26: Part B2 is built: the probes of section 3 are in the repository, and the line
 reader's shape is measured.)** Branch `claude/s12-b2` from master (`3178731`). **`tools/probe-text.mjs`
-(new)** holds the nine probes of section 3 (probes 1-7, 8, 8b and 9): it writes every pair into a
+(new)** holds the ten probes of section 3 (probes 1-7, 8, 8b and 9): it writes every pair into a
 **new temporary folder** (`os.tmpdir()` + `mkdtemp`), never into the repository, **deletes that folder
 at the end** (also when it fails), prints the bytes of both files with `od -c` and the engine's raw
 result, and calls `compareFiles` exactly as `packages/engine/src/compare/txt-golden.test.ts` calls it.
@@ -24,13 +24,15 @@ same file against itself gives **0 cards**, and the same edit without the blank 
 **the highest peak RSS: 110.9 / 108.6 / 117.0 MB (1,000), 144.2 / 144.0 / 153.4 MB (5,000), 162.2 /
 162.5 / 198.1 MB (10,000)**. **`npm run check` on an idle machine (load 0.03 when it started): 3 min
 20 s**; the engine's own tests **843 tests, 843 pass, 0 fail**; the web tests **30 test files, 386
-tests, all passed**; **vitest spawned 30 workers on 8 CPUs** (its own summary line: "Isolate 30 workers
-spawned"), which is the cause of the 15 s test timeouts in section 13; the answer key **163 pairs, 0
-missed changes, 0 false alarms**. **Nothing is changed about it: no timeout is raised, no check is
-skipped, no worker count is changed.** **No expected.json changed, no golden file changed, no protected
-file changed, no engine or site code changed, no new dependency.** The reviewer's correction of round 7
-is in the State line above: md-06 "reached the 60 s stop on every machine measured so far (this one and
-GitHub's)". The report is `review-shots/s12-b2.md`.
+tests, all passed**; **vitest starts one fresh worker for each of the 30 test files over the whole run**
+(its own summary line: "Isolate 30 workers spawned"), and **at most 8 of them run at the same time**
+(measured on 2026-11-26, Part B2: 378 samples every 0.2 s during the web tests, the highest count 8 and
+usually 7) on **8 CPUs**, so **whether this causes the 15 s test timeouts in section 13 is not proven**;
+the answer key **163 pairs, 0 missed changes, 0 false alarms**. **Nothing is changed about it: no timeout
+is raised, no check is skipped, no worker count is changed.** **No expected.json changed, no golden file
+changed, no protected file changed, no engine or site code changed, no new dependency.** The reviewer's
+correction of round 7 is in the State line above: md-06 "reached the 60 s stop on every machine measured
+so far (this one and GitHub's)". The report is `review-shots/s12-b2.md`.
 
 **State (2026-11-26: Part B1 is built, the two red workflows are fixed. The proof is the GitHub run
 of the pushed branch.)** Branch `claude/s12-b1` from master (`f814fcb`). **The Check workflow** failed
@@ -921,7 +923,10 @@ upload boxes** (section 1a; section 8).
   and `apps/web/src/Search.test.tsx` (the "Test timed out in 15000ms" lines in the hook's log).
   The cause is the machine, not the tests: vitest spawns **30 test workers** and this machine has
   **8 CPUs**, so the tests that read the answer key's 100-change file take longer than 15 s when
-  they share the CPUs. **GitHub's CI runs the same tests**, so **Part B must check whether this is
+  they share the CPUs. **Correction (2026-11-26, Part B2): the 30 is the number of test files —
+  vitest starts one fresh worker for each file over the whole run — and at most 8 of them run at the
+  same time (measured: 378 samples every 0.2 s during the web tests, the highest count 8), so this
+  is still not the proven cause of the 15 s timeouts.** **GitHub's CI runs the same tests**, so **Part B must check whether this is
   the cause of the red "Check" run of `7bad643`** (the run failed after 1 min 38 s, an early step
   and not a test timeout, so it is probably something else — but it must be checked, not
   assumed). **No timeout is ever raised to make a check pass**, and no check is skipped: Part B
