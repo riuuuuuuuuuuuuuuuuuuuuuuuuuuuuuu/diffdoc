@@ -64,7 +64,10 @@ export function picturePlaceholder(image: DocumentImage): string {
   return `Picture${kind}${width > 0 && height > 0 ? ` · ${Math.round(width)} × ${Math.round(height)} pt` : ''}`;
 }
 const CHANGED = new Set(['Text changed', 'Heading changed', 'List item changed']);
-const MOVED = new Set(['Paragraph moved', 'Heading moved', 'List item moved']);
+// The code family's labels are in the document view (view/document.ts): a file read by the
+// line reader never reaches this view, which is for Word and PDF. "Line moved" is named here
+// anyway, so the set of the move labels is the same in both views.
+const MOVED = new Set(['Paragraph moved', 'Line moved', 'Heading moved', 'List item moved']);
 const REMOVED = new Set(['Paragraph removed', 'Heading removed', 'List item removed']);
 const ADDED = new Set(['Paragraph added', 'Heading added', 'List item added']);
 

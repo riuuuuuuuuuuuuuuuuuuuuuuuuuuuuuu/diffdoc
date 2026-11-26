@@ -211,6 +211,10 @@ function Summary({ changes }: { changes: readonly ChangeCard[] }) {
  * switch would always hide nothing. An SVG has no spacing switch: its reader already makes the runs
  * of whitespace in a text one space, so the switch would always hide nothing (decision 172 (f)). An
  * SVG's switches act only on its Text changed cards (its picture areas are never counted).
+ *
+ * The code family (Stage 12 Part D): the same three switches as a .txt result, and no
+ * formatting switch (the line reader never reports Formatting changed; the owner's answer of
+ * 2026-11-26, question 12.10).
  */
 const IGNORE_SWITCHES: Partial<Record<FileFormat, readonly Switch[]>> = {
   txt: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],
@@ -218,6 +222,7 @@ const IGNORE_SWITCHES: Partial<Record<FileFormat, readonly Switch[]>> = {
   docx: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'],
   pdf: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],
   svg: ['ignoreCapitals', 'ignorePunctuation'],
+  code: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],
 };
 
 /** Two sets of switches are the same when they hold the same switches. */

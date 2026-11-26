@@ -42,10 +42,13 @@ export const CATALOGUE = {
   'Paragraph moved': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
   // 3.1 The code family (Stage 12 Part D): a file read by the line reader has one block
   // per line, so a change names the line it is on (the owner's answer of 2026-11-24,
-  // question 12.3: "Line added", "Line removed", "Line changed").
+  // question 12.3: "Line added", "Line removed", "Line changed"). A line that only moved
+  // is a Line moved (the owner's answer of 2026-11-26, question 12.11), with the move
+  // rule of locked decision 1: the old and the new place linked.
   'Line added': { type: 'Added', section: '3.1', contentTypes: ['Text'], locations: ['line'] },
   'Line removed': { type: 'Removed', section: '3.1', contentTypes: ['Text'], locations: ['line'] },
   'Line changed': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: ['line'] },
+  'Line moved': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: ['line'] },
   'Heading added': { type: 'Added', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
   'Heading removed': { type: 'Removed', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
   'Heading changed': { type: 'Modified', section: '3.1', contentTypes: ['Text'], locations: IN_DOCUMENT },
@@ -117,7 +120,7 @@ export type LocationKindOf<L extends ChangeLabel> = (typeof CATALOGUE)[L]['locat
 
 /** Labels whose card links an old and a new position (locked decision 1, DOC-3). */
 export type MovedLabel =
-  | 'Paragraph moved' | 'Heading moved' | 'List item moved' | 'Table row moved'
+  | 'Paragraph moved' | 'Line moved' | 'Heading moved' | 'List item moved' | 'Table row moved'
   | 'Image moved' | 'Page moved' | 'Element moved';
 
 /** Labels drawn as numbered areas on a picture (3.8). */

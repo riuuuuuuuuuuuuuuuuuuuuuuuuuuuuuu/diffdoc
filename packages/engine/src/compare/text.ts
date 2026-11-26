@@ -589,7 +589,24 @@ const textChanged = (from: Para, to: Para, options: CompareOptions, group?: Grou
 
 const MOVED = { paragraph: 'Paragraph moved', heading: 'Heading moved', listItem: 'List item moved' } as const;
 
-function movedCard(from: Para, to: Para, group?: GroupId): ChangeCard {
+/**
+ * The code family's move label (the owner's answer of 2026-11-26, question 12.11): a line
+ * that only moved is a Line moved, with the move rule of locked decision 1 (Modified, the
+ * old and the new place linked, never an add plus a remove). Prose and Markdown keep
+ * "Paragraph moved" exactly as today.
+ */
+const LINE_MOVED = 'Line moved';
+
+function movedCard(from: Para, to: Para, group?: GroupId, lines = false): ChangeCard {
+  if (lines) {
+    return {
+      type: 'Modified', label: LINE_MOVED, contentType: 'Text', significance: 'Major',
+      location: { kind: 'line', line: to.line }, oldLocation: { kind: 'line', line: from.line },
+      oldValue: oldTextFor(from, to), newValue: to.text,
+      ...markersOf(from, to),
+      ...(group ? { group } : {}),
+    };
+  }
   return {
     type: 'Modified', label: MOVED[text(to).kind], contentType: 'Text', significance: 'Major',
     location: line(to), oldLocation: line(from), oldValue: oldTextFor(from, to), newValue: to.text,
@@ -823,7 +840,7 @@ export function compareText(
     moved.add(from).add(to);
     const extra = styleAndFormatting(from, to, options);
     const group = extra.length ? `moved-${to.index}` as GroupId : undefined;
-    push(to.index, movedCard(from, to, group), from, to);
+    push(to.index, movedCard(from, to, group, lines), from, to);
     for (const card of extra) push(to.index, { ...card, ...(group ? { group } : {}) } as ChangeCard, from, to);
   }
   progress(0.7);
@@ -869,7 +886,7 @@ export function compareText(
       paired.add(from).add(to);
       // Both cards describe one paragraph, so they share a group (RES-4). Display only: both still count.
       const group = `moved-${to.index}` as GroupId;
-      push(to.index, movedCard(from, to, group), from, to);
+      push(to.index, movedCard(from, to, group, lines), from, to);
       const card = textChanged(from, to, options, group, signal, lines);
       if (card) push(to.index, card, from, to);
       for (const card of styleAndFormatting(from, to, options)) push(to.index, { ...card, group } as ChangeCard, from, to);

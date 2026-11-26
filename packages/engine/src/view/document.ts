@@ -153,7 +153,7 @@ export function buildDocumentView(
         if (p) { p.mark = 'added'; p.changes.push(i); }
         break;
       }
-      case 'Paragraph moved': case 'Heading moved': case 'List item moved': {
+      case 'Paragraph moved': case 'Line moved': case 'Heading moved': case 'List item moved': {
         const to = at(newAt, card.location);
         const from = at(oldAt, card.oldLocation);
         if (to && from) {

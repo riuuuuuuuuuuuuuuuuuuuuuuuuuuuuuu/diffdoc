@@ -103,6 +103,20 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     expect(pictureView.container.querySelector('.sensitivity')).toBeNull();
   });
 
+  it('a code result has the same three switches as a .txt result, and no Ignore formatting (question 12.10)', async () => {
+    // The code family (Stage 12 Part D): a file read by the line reader. The pair is made here,
+    // in memory: the answer key holds no code pair yet (that is Part I).
+    const code = await kept(
+      { name: 'old.js', bytes: bytes('const alpha = 1;\nconst beta = 2;\n') },
+      { name: 'new.js', bytes: bytes('const alpha = 1;\nconst beta = 3;\n') },
+    );
+    const view = render(<Result shown={code.shown} onBack={() => {}} recompare={code.recompare} />);
+    expect(switchNames(view.container)).toEqual(['Ignore spacing', 'Ignore capitals', 'Ignore punctuation']);
+    // The line reader never reports Formatting changed, so there is no Ignore formatting switch.
+    expect(switchNames(view.container)).not.toContain('Ignore formatting');
+    expect(screen.queryByRole('checkbox', { name: 'Ignore formatting' })).toBeNull();
+  });
+
   it('every switch is off at the start of every comparison', async () => {
     const first = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
     const { container, rerender } = render(<Result shown={first.shown} onBack={() => {}} recompare={first.recompare} />);

@@ -182,16 +182,19 @@ test('a tab against four spaces is no change when Ignore spacing is on', async (
   assert.equal(hidden.cards.length, 0);
 });
 
-test('a block of five lines moved is moved, and never an add plus a remove', async () => {
+test('a block of five lines moved is a Line moved, and never an add plus a remove', async () => {
   const a = ['a1', 'a2', 'a3', 'a4', 'a5'];
   const b = ['b1', 'b2', 'b3', 'b4', 'b5'];
   const c = ['c1', 'c2', 'c3', 'c4', 'c5'];
   const { cards } = await compare('a.js', [...a, ...b, ...c].join('\n') + '\n', 'b.js', [...b, ...a, ...c].join('\n') + '\n');
   assert.equal(cards.length, 5);
   assert.deepEqual(cards.map((card) => card.type), ['Modified', 'Modified', 'Modified', 'Modified', 'Modified']);
+  // The owner's answer of 2026-11-26, question 12.11: a moved line is a Line moved, with the
+  // old and the new place linked (locked decision 1).
+  assert.deepEqual(cards.map((card) => card.label), ['Line moved', 'Line moved', 'Line moved', 'Line moved', 'Line moved']);
+  assert.deepEqual(cards.map((card) => card.significance), ['Major', 'Major', 'Major', 'Major', 'Major']);
   assert.deepEqual(cards.map((card) => card.location), ['Line 1', 'Line 2', 'Line 3', 'Line 4', 'Line 5']);
   assert.deepEqual(cards.map((card) => card.oldLocation), ['Line 6', 'Line 7', 'Line 8', 'Line 9', 'Line 10']);
-  assert.ok(cards.every((card) => card.label.endsWith('moved')), 'every card is a move');
   assert.ok(cards.every((card) => card.type !== 'Added' && card.type !== 'Removed'), 'no add and no remove');
 });
 
