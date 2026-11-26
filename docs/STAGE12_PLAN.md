@@ -1,5 +1,37 @@
 # Stage 12 plan: Text & Code
 
+**State (2026-11-26: Part B2 is built: the probes of section 3 are in the repository, and the line
+reader's shape is measured.)** Branch `claude/s12-b2` from master (`3178731`). **`tools/probe-text.mjs`
+(new)** holds the nine probes of section 3 (probes 1-7, 8, 8b and 9): it writes every pair into a
+**new temporary folder** (`os.tmpdir()` + `mkdtemp`), never into the repository, **deletes that folder
+at the end** (also when it fails), prints the bytes of both files with `od -c` and the engine's raw
+result, and calls `compareFiles` exactly as `packages/engine/src/compare/txt-golden.test.ts` calls it.
+**15 of 15 probe runs match section 3** (the ten probes: probes 1-4 run a second time with Ignore
+spacing on, and probe 7 runs a second time with the same bytes named `.txt`), **the exit code is 0**,
+and the script says which part changes the results of probes 7, 8 and 9 on purpose (Part C and Part D).
+**The line reader's shape is measured with today's engine, as a PROXY**: the line reader (Part D) does
+not exist yet, so the shape is a `.txt` file whose lines are separated by blank lines, which makes
+today's TXT reader give **one block per line**. **1,000, 5,000 and 10,000 lines**, three pairs each
+(the file against an exact copy with a different name; the file against an edited copy: one word changed
+on every 100th line, one line added at the middle and one line removed near the end; the same edit
+without the blank lines, so one big paragraph), **each comparison in its own fresh `node` process, three
+times**, with the time of `compareFiles`, the peak RSS and heapUsed and **the 1-minute load next to every
+number**. **The edited copy gives exactly what the edit says: 12 cards (10 Text changed, 1 Paragraph
+added, 1 Paragraph removed) at 1,000 lines, 52 (50, 1, 1) at 5,000 and 102 (100, 1, 1) at 10,000**; the
+same file against itself gives **0 cards**, and the same edit without the blank lines gives **1 card**.
+**The median time of `compareFiles`: 83.0 ms (1,000 lines, the same file), 92.7 ms (1,000, edited),
+231.5 ms (1,000, one paragraph), 337.9 / 354.3 / 604.1 ms (5,000), 425.0 / 551.4 / 1,241.2 ms (10,000)**;
+**the highest peak RSS: 110.9 / 108.6 / 117.0 MB (1,000), 144.2 / 144.0 / 153.4 MB (5,000), 162.2 /
+162.5 / 198.1 MB (10,000)**. **`npm run check` on an idle machine (load 0.03 when it started): 3 min
+20 s**; the engine's own tests **843 tests, 843 pass, 0 fail**; the web tests **30 test files, 386
+tests, all passed**; **vitest spawned 30 workers on 8 CPUs** (its own summary line: "Isolate 30 workers
+spawned"), which is the cause of the 15 s test timeouts in section 13; the answer key **163 pairs, 0
+missed changes, 0 false alarms**. **Nothing is changed about it: no timeout is raised, no check is
+skipped, no worker count is changed.** **No expected.json changed, no golden file changed, no protected
+file changed, no engine or site code changed, no new dependency.** The reviewer's correction of round 7
+is in the State line above: md-06 "reached the 60 s stop on every machine measured so far (this one and
+GitHub's)". The report is `review-shots/s12-b2.md`.
+
 **State (2026-11-26: Part B1 is built, the two red workflows are fixed. The proof is the GitHub run
 of the pushed branch.)** Branch `claude/s12-b1` from master (`f814fcb`). **The Check workflow** failed
 on exactly one engine test (the PDF layout test of `readers/pdf/layout.test.ts`, which called
@@ -22,7 +54,7 @@ nightly check runs even when an earlier one fails.** **The Word result's Cancel 
 the screen says the picture step is running, the switches state waits for the box and the message,
 and the nightly's checks run only after the setup has finished.** **A failed screenshot in the
 states check is now a note, not a PROBLEM.** **The states check's too-complex Markdown is now
-md-06, the file that reaches the 60 s stop on every machine.** The report
+md-06, the file that reached the 60 s stop on every machine measured so far (this one and GitHub's).** The report
 is `review-shots/s12-b1.md`.
 
 **State (2026-11-24: the plan is written. No part is built.)** Branch `claude/s12-plan` from
