@@ -280,8 +280,9 @@ const CASES = [
   {
     id: '26-markdown-too-complex',
     what: 'A Markdown file whose reading takes too long (the 60 s stop)',
-    old: f('md-07-too-complex-nesting', 'old.md'),
-    new: f('md-07-too-complex-nesting', 'new.md'),
+    // md-07 is read in under 60 s on a fast machine (the nightly of 2026-11-26 read it in time and the site showed a normal result), so md-06 is used here: it reached the 60 s stop on GitHub (60301 ms).
+    old: f('md-06-too-complex-links', 'old.md'),
+    new: f('md-06-too-complex-links', 'new.md'),
     expect: /This Markdown file is too complex for DiffDoc to read, so DiffDoc stopped\./,
     compare: true,
     slow: true,
