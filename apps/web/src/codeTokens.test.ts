@@ -45,6 +45,12 @@ interface Colour {
 }
 
 const parse = (value: string): { r: number; g: number; b: number } | undefined => {
+  // The stylesheet holds the colours in hex (#6d28d9); the page's own colours are in rgb().
+  const hex = /^#([0-9a-fA-F]{6})$/.exec(value);
+  if (hex) {
+    const n = hex[1] ?? '';
+    return { r: parseInt(n.slice(0, 2), 16), g: parseInt(n.slice(2, 4), 16), b: parseInt(n.slice(4, 6), 16) };
+  }
   const m = /rgba?\(([^)]+)\)/.exec(value);
   if (!m) return undefined;
   const parts = (m[1] ?? '').split(/[,\s/]+/).filter(Boolean).map(Number);
@@ -187,6 +193,12 @@ describe('the grammar table', () => {
 });
 
 describe('the colours', () => {
+  test('the stylesheet holds the colours of the tokens, in both schemes', () => {
+    // The guard: without it the two tests below would pass on an empty list.
+    expect(coloursOf(LIGHT).length).toBe(15);
+    expect(coloursOf(DARK).length).toBe(15);
+  });
+
   test('every token colour has a hue between 190 and 320 degrees (the owner\'s rule of 2026-11-27)', () => {
     for (const scheme of [LIGHT, DARK]) {
       for (const colour of coloursOf(scheme)) {
@@ -194,6 +206,18 @@ describe('the colours', () => {
         expect(colour.hue, `${colour.name} (${colour.hex}) has a hue between 190 and 320`).toBeLessThanOrEqual(320);
       }
     }
+  });
+
+  test('the table of every token colour, its hue and its contrast (the report prints it)', () => {
+    console.log('the token colours, their hue and their contrast (the rule: a hue between 190 and 320 degrees, and 4.5:1 on the code background and on the two tints of the marks)');
+    for (const [name, scheme] of [['the light scheme', LIGHT], ['the dark scheme', DARK]] as const) {
+      console.log(`  ${name}:`);
+      for (const colour of coloursOf(scheme)) {
+        const on = (background: string) => `${colour.ratio(background).toFixed(2)}:1 ${colour.ratio(background) >= 4.5 ? 'PASS' : 'FAIL'}`;
+        console.log(`    ${colour.name.padEnd(12)} ${colour.hex}  hue ${colour.hue.toFixed(1)}  on the code background ${on('--surface')}  on the green tint ${on('--green-bg')}  on the red tint ${on('--red-bg')}`);
+      }
+    }
+    expect(true).toBe(true);
   });
 
   test('every token colour passes 4.5:1 on the code background and on the two tints of the marks', () => {

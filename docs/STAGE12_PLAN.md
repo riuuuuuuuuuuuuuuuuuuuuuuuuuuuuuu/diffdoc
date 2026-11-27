@@ -1,5 +1,39 @@
 # Stage 12 plan: Text & Code
 
+**State (2026-11-27: Part E2 is built: the syntax colours.)** Branch `claude/s12-e2` from master
+(`05eecff`). **The owner's answer of 2026-11-27, question 12.14: "Colours, all languages."** A
+code result is drawn with the syntax colours, with **every grammar refractor 5.0.0 ships**
+(`refractor/all`), **inside the views that already exist** (Side by Side, Redline, Text View; no
+new tab). **The highlighter is a chunk of its own, fetched only when a code result is on the
+screen**: the home page and every result that is not code load nothing of it (the code-view check
+prints the list of the JavaScript files each page loads), and **while the chunk loads the code is
+drawn Plain**, then the colours appear and nothing else moves. **The grammar table**
+(`apps/web/src/codeLanguages.ts`) holds **every class (3) ending and whole name of the catalogue
+(136 of them)**, the ending deciding first and the whole name second (without regard to case); a
+type refractor has no grammar for is drawn Plain: **15 of them** (`.asm`, `.astro`, `.err`,
+`.fish`, `.move`, `.out`, `.rules`, `.s`, `.svelte`, `.vue`, `.xsl`, `.xslt`, `gemfile.lock`,
+`go.sum`, `yarn.lock`). **The colours are class names only** (`.tok-keyword` and the like, in
+`styles.css`, both schemes), **never a `style="..."` attribute**, and the owner's rule of
+2026-11-27 holds: **every token colour's hue is between 190 and 320 degrees** (the blues, the
+indigos, the purples and the magentas), away from the red, the yellow and the green, and every one
+of them **passes 4.5:1 on the code background and on the two tints of the change marks** in both
+schemes (the web test measures the hue and the contrast and prints the table). **The licence of
+the syntax colours is served** (`/licences/refractor-LICENSE.txt`, the package's own MIT licence,
+which carries Prism's copyright as well) and **named in the Privacy section**, and **the release
+check fails without it**. **The search's blue mark works inside a coloured line**, and **the
+forced-colours mode gives the colours way to the system's own** (the rings stay). **The new check
+`tools/browser-checks/code-view.mjs`** (a real .js pair and a real .py pair, a desktop and a phone,
+light and dark) passes **85 checks in Chromium and 84 in Firefox and in WebKit**, and it is a step
+of the nightly. **The cost at the limit**: the **10 MB code pair (344,650 lines) cannot be drawn
+in the browser at all**, with the colours and without them (the page stops answering after about
+183 s, the renderer needs over 3.2 GB on a 3.9 GB machine, and the result is never drawn); the
+1 MB pair takes **31.2 s without the colours and 32.4 s to 46.5 s with them** (69,000 rows, 347
+cards). **The bytes**: the main bundle grows by **6,261 bytes** (445,614 → 451,875) and the
+highlighter's chunk is **644,814 bytes**, fetched only for a code result. **No engine change**
+(the colours live only in `apps/web`: they never change a result), **no expected.json change, no
+golden file change, no protected file change**, and the one new dependency is **refractor, pinned
+exactly to 5.0.0** (`npm audit`: 0 vulnerabilities). **The report is `review-shots/s12-e2.md`.**
+
 **State (2026-11-26: Part D, round 2: the owner's answers of 2026-11-26.)** Branch `claude/s12-d`
 from `fce52f2`. **The fourth new label "Line moved"** (the code family's own move label, with the
 move rule of locked decision 1 kept: Modified, the old and the new place linked, never an add plus
