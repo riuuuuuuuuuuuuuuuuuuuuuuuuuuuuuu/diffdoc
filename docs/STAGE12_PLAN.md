@@ -247,6 +247,11 @@ engine change for this.
 **12.13 The code family's limit.** The code family's limit stays 10 MB for now. Part K measures a
 10 MB code pair in the real browser; then the owner decides. No limit changes in this part.
 
+**12.14 The syntax colours (the owner's answer of 2026-11-27, after seeing the screenshots of
+Part E1).** "Colours, all languages": a code result is drawn with syntax colours, with **every
+grammar refractor 5.0.0 ships** (`refractor/all`), inside the existing views (Side by Side,
+Redline, Text View; no new tab).
+
 ---
 
 ## 2. What exists today (checked in the code on 2026-11-24)
