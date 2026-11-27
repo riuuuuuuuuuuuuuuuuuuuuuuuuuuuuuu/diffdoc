@@ -173,6 +173,13 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/dark-mode.mjs --out /tmp/dd-nightly/dark-mode
 
+      - name: The syntax colours of a code result
+        # Stage 12 Part E2: a code result is drawn with the syntax colours, inside the views that
+        # already exist. The check proves the colours are on, the marks are there, the search marks
+        # the coloured lines, and the highlighter is fetched only when a code result is shown.
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: node tools/browser-checks/code-view.mjs --out /tmp/dd-nightly/code-view
+
       - name: The home screen after the owner's picks
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: node tools/browser-checks/home-shots.mjs --shots --out /tmp/dd-nightly/home-shots

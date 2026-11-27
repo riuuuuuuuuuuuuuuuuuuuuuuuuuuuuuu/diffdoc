@@ -30,6 +30,8 @@ if (!existsSync(join(dist, 'index.html'))) { console.error(`No built site in ${d
 const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(resolve(process.env.PLAYWRIGHT)).href : 'playwright');
 const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
 const pairs = fileURLToPath(new URL('../../answer-key/pairs/', import.meta.url));
+// The code pair of the syntax colours (Stage 12 Part E2), made on demand like the other pairs.
+const codePairs = fileURLToPath(new URL('./pairs/code/', import.meta.url));
 mkdirSync(out, { recursive: true });
 
 const freePort = () => new Promise((r) => { const s = createNetServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
@@ -43,16 +45,19 @@ const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); if
 const SCREENS = [
   { name: 'home', dir: undefined, files: [] },
   { name: 'document', dir: 'text-01-words-edited', files: ['old.txt', 'new.txt'] },
+  // A code result (Stage 12 Part E2): the syntax colours give way to the system's own colours, and
+  // the focus rings stay.
+  { name: 'code', dir: '', files: ['old.js', 'new.js'], folder: codePairs },
   { name: 'picture', dir: 'img-02-several-areas-edited', files: ['old.png', 'new.png'] },
 ];
 
-async function open(browser, dir, files) {
+async function open(browser, dir, files, folder) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
   await page.emulateMedia({ forcedColors: 'active' });
   await page.goto(origin + '/');
-  if (dir) {
-    for (const [k, name] of files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(pairs, dir, name));
+  if (files.length) {
+    for (const [k, name] of files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(folder ?? pairs, dir, name));
     await page.getByRole('button', { name: 'Compare Files' }).click();
     await page.waitForSelector('main.results', { timeout: 900000 });
     await page.waitForFunction(() => !document.querySelector('.pending'), undefined, { timeout: 900000 });
@@ -134,9 +139,13 @@ const FOCUS_RING = () => {
 
 const browser = await chromium.launch();
 try {
+  if (!existsSync(join(codePairs, 'old.js'))) {
+    const { execFileSync } = await import('node:child_process');
+    execFileSync(process.execPath, [fileURLToPath(new URL('./make-code-pair.mjs', import.meta.url))], { stdio: 'inherit' });
+  }
   for (const screen of SCREENS) {
     if (only && !screen.name.startsWith(only)) continue;
-    const run = await open(browser, screen.dir, screen.files);
+    const run = await open(browser, screen.dir, screen.files, screen.folder);
     const { page } = run;
     const controls = await page.evaluate(MEASURE);
     console.log(`\n--- ${screen.name}: ${controls.length} controls, in Chromium's forced-colours mode ---`);
