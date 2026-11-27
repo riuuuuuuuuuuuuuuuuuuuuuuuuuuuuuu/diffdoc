@@ -16,8 +16,9 @@ the refusal names the file that is over the limit, even though a `.txt` on its o
 line**: only its last sentence changed, **"Markdown and code files are compared up to 1 MB."** (the
 number comes from `LIMITS`, and the Markdown limit and the code limit are the same number, so one
 number is true of both; nothing else in the line or in the Known limits changed). **The colours'
-size rule** (`apps/web` only, one named constant, `apps/web/src/codeSize.ts`): **100 KB, as 102,400
-bytes**; the highlighter is **not loaded and not run** when either file of the pair is over it, and
+size rule** (`apps/web` only, one named constant, `apps/web/src/codeSize.ts`): **100 KB, as 100,000
+bytes** (the site's own rule: 1 KB = 1,000 bytes, as `LIMITS` uses 1 MB = 1,000,000 bytes); the
+highlighter is **not loaded and not run** when either file of the pair is over it, and
 the quiet line **"Colours are off for files over 100 KB, so the view stays fast."** (a MESSAGES
 entry, `packages/engine/src/model/messages.ts`) is shown above the view, in the site's own
 quiet-line style. **Measured in Chromium on the built site** (the machine idle, the load printed):
@@ -31,6 +32,18 @@ states check 30 states, 30 OK**, **the privacy check 130 checks, all passed**, *
 changed, no golden file changed, no protected file changed, no new dependency, and the engine's
 results do not change** (the colours never change a result). **The report is
 `review-shots/s12-e4.md`.**
+
+**Round 2 (2026-11-28: "100 KB" is 100,000 bytes.)** The owner's answer of 2026-11-27, question
+12.15, is **accepted**, and one point was corrected: **"100 KB" means 100,000 bytes**, the site's
+own rule (the Known limits say "Sizes use 1 KB = 1,000 bytes, as macOS, Android and iPhone do"),
+and the same rule `LIMITS` uses for its megabytes. The first round of this part used 102,400 bytes
+(the Windows number), which was the reviewer's mistake and the wrong one for this site. **The one
+constant changes** (`COLOURS_MAX_BYTES`, `apps/web/src/codeSize.ts`: 102,400 → **100,000**), and
+**nothing else changes**: the owner's words in question 12.15 are untouched (one note sentence was
+added after them), the engine is untouched, the limit of 1 MB is untouched, the quiet line's
+wording is untouched, and **no result changes** (the colours never change a result). **The tests**
+now use 100,000 and 100,001 bytes, and **the browser** shows the colours on a pair of exactly
+100,000 bytes and the quiet line on a pair of 100,001 bytes.
 
 **State (2026-11-27: Part E2 is built: the syntax colours.)** Branch `claude/s12-e2` from master
 (`05eecff`). **The owner's answer of 2026-11-27, question 12.14: "Colours, all languages."** A
@@ -325,6 +338,8 @@ after the measurements of Part E3).** "12.15 Files read by the line reader are c
 each (not 10 MB). The syntax colours are drawn only when BOTH files of the pair are 100 KB or
 less; a bigger pair is drawn without colours, with one quiet line above the view: 'Colours are off
 for files over 100 KB, so the view stays fast.'"
+
+(100 KB means 100,000 bytes, the site's own rule; reviewer's note of 2026-11-28.)
 
 **What it settles:** the line reader's limit is **1 MB** (`LIMITS.codeBytes`, the same byte rule as
 the Markdown limit: MB means 1,000,000 bytes), and it holds on **both** sides of a pair the

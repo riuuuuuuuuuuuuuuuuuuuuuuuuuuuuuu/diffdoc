@@ -4,9 +4,13 @@
 // files of the pair are 100 KB or less; a bigger pair is drawn without colours, with one quiet
 // line above the view: 'Colours are off for files over 100 KB, so the view stays fast.'"
 //
-// The tests here prove it on the screen: a pair of exactly 100 KB is drawn with the colours and
-// without the quiet line, and a pair of 100 KB and one byte is drawn without the colours (no
-// token element at all: the highlighter is not even loaded) and with the quiet line.
+// The tests here prove it on the screen: a pair of exactly 100 KB (100,000 bytes) is drawn with
+// the colours and without the quiet line, and a pair of 100 KB and one byte is drawn without the
+// colours (no token element at all: the highlighter is not even loaded) and with the quiet line.
+//
+// 100 KB is 100,000 bytes here, the site's own rule (1 KB = 1,000 bytes, as LIMITS uses
+// 1 MB = 1,000,000 bytes). The reviewer's note of 2026-11-28: the first round of this part used
+// 102,400 bytes, which was the Windows number and the wrong one for this site.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MESSAGES, buildDocumentView, compareFiles, type DocumentModel, type FileDetails } from '@diffdoc/engine';
@@ -41,8 +45,8 @@ async function code(sizeBytes: number): Promise<Shown> {
 }
 
 describe('the size rule of the syntax colours (decision 12.15)', () => {
-  it('a pair of exactly 100 KB is drawn with the colours, and no quiet line', async () => {
-    const { container } = render(<Result shown={await code(102_400)} onBack={() => {}} />);
+  it('a pair of exactly 100 KB (100,000 bytes) is drawn with the colours, and no quiet line', async () => {
+    const { container } = render(<Result shown={await code(100_000)} onBack={() => {}} />);
     await waitFor(() => {
       expect(container.querySelectorAll('#view-panel [class*="tok-"]').length).toBeGreaterThan(0);
     }, { timeout: 30_000 });
@@ -50,7 +54,7 @@ describe('the size rule of the syntax colours (decision 12.15)', () => {
   });
 
   it('a pair of 100 KB and one byte is drawn without the colours, and the quiet line says so', async () => {
-    const { container } = render(<Result shown={await code(102_401)} onBack={() => {}} />);
+    const { container } = render(<Result shown={await code(100_001)} onBack={() => {}} />);
     await waitFor(() => {
       expect(screen.queryByText(MESSAGES.coloursOff)).not.toBeNull();
     }, { timeout: 30_000 });

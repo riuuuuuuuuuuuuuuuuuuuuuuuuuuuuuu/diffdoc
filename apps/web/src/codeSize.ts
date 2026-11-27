@@ -12,12 +12,17 @@
 // review-shots/s12-e3.md), and the view stays fast without them.
 
 /**
- * The size above which the syntax colours are not drawn: 100 KB, as 102,400 bytes.
+ * The size above which the syntax colours are not drawn: 100 KB, as 100,000 bytes.
  *
  * The rule is the owner's own: BOTH files of the pair must be this size or smaller for the
  * colours to be drawn, so one big file is enough to turn them off.
+ *
+ * **100 KB means 100,000 bytes here**, the site's own rule (the Known limits say "Sizes use
+ * 1 KB = 1,000 bytes, as macOS, Android and iPhone do"), and the same rule LIMITS uses for its
+ * megabytes (1 MB = 1,000,000 bytes). The reviewer's note of 2026-11-28: the first round of this
+ * part used 102,400 bytes (the Windows number), which was wrong for this site.
  */
-export const COLOURS_MAX_BYTES = 102_400;
+export const COLOURS_MAX_BYTES = 100_000;
 
 /**
  * Whether the syntax colours are drawn for this pair: both files must be 100 KB or less
