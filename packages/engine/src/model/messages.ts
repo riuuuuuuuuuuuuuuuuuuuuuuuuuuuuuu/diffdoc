@@ -97,8 +97,12 @@ function knownLimitGroups(): readonly KnownLimitGroup[] {
       heading: 'Files and sizes',
       lines: [
         // The one limits line (Stage 11 Part B, decision 198): every limit in one line, the
-        // owner's own Markdown sentence kept as its second sentence.
-        `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / MB} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels, a plain text file up to ${LIMITS.textBytes / MB} MB and an SVG file up to ${LIMITS.svgBytes / MB} MB. Markdown files are compared up to ${LIMITS.mdBytes / MB} MB.`,
+        // owner's own Markdown sentence kept as its second sentence. Stage 12 Part E4 (the owner's
+        // answer of 2026-11-27, decision 12.15): the second sentence now names the code family
+        // too, and the code limit (LIMITS.codeBytes) is the number it gives: the Markdown limit
+        // and the code limit are the same number (the test says so), so one number is true of
+        // both.
+        `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / MB} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels, a plain text file up to ${LIMITS.textBytes / MB} MB and an SVG file up to ${LIMITS.svgBytes / MB} MB. Markdown and code files are compared up to ${LIMITS.codeBytes / MB} MB.`,
         // Stage 10 Part F2 (SPEC decision 195), (h): the encoding of a text file.
         'Text files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
         // Stage 10 Part F2 (SPEC decision 195), (i): the file sizes, in the owner's words.
@@ -192,6 +196,12 @@ export const MESSAGES = {
    * (the proposal in `review-shots/s10-e2.md`, section 9, item 1).
    */
   pageDrawnSmaller: 'This page was drawn smaller, so very small changes may not show.' as const,
+  /**
+   * Stage 12 Part E4, the owner's answer of 2026-11-27, decision 12.15: the syntax colours are
+   * drawn only when BOTH files of the pair are 100 KB or less, so a bigger pair is drawn without
+   * colours and this quiet line says so, above the view. The wording is the owner's, word for word.
+   */
+  coloursOff: 'Colours are off for files over 100 KB, so the view stays fast.' as const,
   /** Decision 148, section 8: a page could not be drawn for a reason that is not the file's (a file that cannot be read any more says fileUnreadable). */
   pageNotDrawn: 'This page couldn’t be drawn.',
   /** Decision 148: a page only one file has. The pane of the missing side in Pages, and the note above the one-pane views. */

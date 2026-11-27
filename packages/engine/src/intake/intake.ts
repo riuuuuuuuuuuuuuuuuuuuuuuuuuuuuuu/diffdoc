@@ -44,9 +44,10 @@ export function canPair(a: FileFormat, b: FileFormat): boolean {
 
 function formatLimit(format: FileFormat): number {
   if (format === 'txt') return LIMITS.textBytes;
-  // The code family (the line reader) has the text limit, the same one the Text &
-  // Code family uses (the plan's section 10).
-  if (format === 'code') return LIMITS.textBytes;
+  // The code family (the line reader) has its own limit, 1 MB (Stage 12 Part E4, the owner's
+  // answer of 2026-11-27, decision 12.15). It is the same number as the Markdown limit, and
+  // the same byte rule (MB means 1,000,000 bytes).
+  if (format === 'code') return LIMITS.codeBytes;
   // Markdown has its own limit, smaller than the text one (SPEC Stage 10 decision 188).
   if (format === 'md') return LIMITS.mdBytes;
   if (format === 'svg') return LIMITS.svgBytes;
@@ -180,6 +181,21 @@ export async function readFile(file: FileSource, side: 'old' | 'new'): Promise<R
   return { kind: 'read', file: { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } };
 }
 
+/**
+ * A pair the line reader reads is compared up to LIMITS.codeBytes on both sides (Stage 12 Part
+ * E4, decision 12.15). The refusal names the file that is over the limit, and its wording is the
+ * one every other size refusal uses (MESSAGES.fileTooLarge), with the number read from LIMITS.
+ */
+function pairTooBig(oldBytes: number, newBytes: number): Refusal | undefined {
+  if (oldBytes > LIMITS.codeBytes) {
+    return { kind: 'refused', file: 'old', message: MESSAGES.fileTooLarge(oldBytes, LIMITS.codeBytes) };
+  }
+  if (newBytes > LIMITS.codeBytes) {
+    return { kind: 'refused', file: 'new', message: MESSAGES.fileTooLarge(newBytes, LIMITS.codeBytes) };
+  }
+  return undefined;
+}
+
 /** Run every check that can be made before reading the files. */
 export function checkFiles(oldFile: InputFile, newFile: InputFile): Accepted | Refusal {
   const o = checkOne(oldFile, 'old');
@@ -191,7 +207,15 @@ export function checkFiles(oldFile: InputFile, newFile: InputFile): Accepted | R
   // used; when they would use different readers, both are read by the line reader.
   if (o.code && n.code) {
     // Stage 12 Part D: the line reader exists, so the pair is read instead of refused.
-    const format = FORMAT_OF_READER[pairReader(o.code.reader, n.code.reader)];
+    const reader = pairReader(o.code.reader, n.code.reader);
+    // Stage 12 Part E4, the owner's answer of 2026-11-27, decision 12.15: a pair the line
+    // reader reads is compared up to LIMITS.codeBytes on BOTH sides. So a .txt of 2 MB is
+    // refused against a .md, even though a .txt on its own may be 10 MB.
+    if (reader === 'line') {
+      const tooBig = pairTooBig(oldFile.bytes.length, newFile.bytes.length);
+      if (tooBig) return tooBig;
+    }
+    const format = FORMAT_OF_READER[reader];
     return { kind: 'accepted', old: format, new: format };
   }
   if (!canPair(o.format, n.format)) {

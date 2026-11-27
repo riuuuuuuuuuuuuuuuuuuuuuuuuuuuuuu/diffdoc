@@ -280,11 +280,26 @@ engine change for this.
 
 **12.13 The code family's limit.** The code family's limit stays 10 MB for now. Part K measures a
 10 MB code pair in the real browser; then the owner decides. No limit changes in this part.
+**DECIDED by 12.15 (the owner's answer of 2026-11-27): the code family's limit is 1 MB, and a pair
+the pairing rule sends to the line reader is held to 1 MB on both sides.**
 
 **12.14 The syntax colours (the owner's answer of 2026-11-27, after seeing the screenshots of
 Part E1).** "Colours, all languages": a code result is drawn with syntax colours, with **every
 grammar refractor 5.0.0 ships** (`refractor/all`), inside the existing views (Side by Side,
 Redline, Text View; no new tab).
+
+**12.15 The code family's limit and the colours' size rule (the owner's answer of 2026-11-27,
+after the measurements of Part E3).** "12.15 Files read by the line reader are compared up to 1 MB
+each (not 10 MB). The syntax colours are drawn only when BOTH files of the pair are 100 KB or
+less; a bigger pair is drawn without colours, with one quiet line above the view: 'Colours are off
+for files over 100 KB, so the view stays fast.'"
+
+**What it settles:** the line reader's limit is **1 MB** (`LIMITS.codeBytes`, the same byte rule as
+the Markdown limit: MB means 1,000,000 bytes), and it holds on **both** sides of a pair the
+pairing rule sends to the line reader (a `.txt` with a `.md`, a `.txt` with a `.py`), so a `.txt`
+of 2 MB is refused against a `.md` even though a `.txt` on its own may be 10 MB. The syntax colours
+are drawn only when both files are 100 KB or less; the highlighter is not even loaded above that,
+and a quiet line above the view says so. Built in **Part E4** (the report: `review-shots/s12-e4.md`).
 
 ---
 
@@ -899,17 +914,18 @@ Stage 14 and Stage 15 the new groups appear **when they are built**, never befor
 | What | The limit | Where it is | Note |
 | --- | --- | --- | --- |
 | Any file | 50,000,000 bytes | `LIMITS.anyFileBytes`, `packages/engine/src/model/limits.ts:5` | unchanged |
-| **Prose (the TXT path)** | 10,000,000 bytes | `LIMITS.textBytes`, `packages/engine/src/model/limits.ts:14` | the Text & Code limit; **the same limit for the line reader** |
-| **Markdown** | 1,000,000 bytes and 60 seconds of reading | `LIMITS.mdBytes` (`packages/engine/src/model/limits.ts:22`) and `LIMITS.mdReadSeconds` (`packages/engine/src/model/limits.ts:30`) | **unchanged** (SPEC decision 188) |
-| **The code family** | 10,000,000 bytes (the text limit) | `LIMITS.textBytes` (`packages/engine/src/model/limits.ts:14`) | a code file over 10 MB is refused with the text message |
-| **XML** | 256 levels of nesting | `LIMITS.xmlMaxDepth`, `packages/engine/src/model/limits.ts:53` | only for the readers that parse XML today (Word and SVG). Stage 12's line reader does not parse XML, so it does not apply; the hostile pair proves the point |
-| SVG | 10,000,000 bytes, 100,000 elements | `LIMITS.svgBytes` (`packages/engine/src/model/limits.ts:31`), `LIMITS.svgMaxElements` (`packages/engine/src/model/limits.ts:37`) | unchanged (Vector stays as it is) |
+| **Prose (the TXT path)** | 10,000,000 bytes | `LIMITS.textBytes`, `packages/engine/src/model/limits.ts:14` | the Text & Code limit of the prose path; **the line reader has its own limit, 1 MB** |
+| **Markdown** | 1,000,000 bytes and 60 seconds of reading | `LIMITS.mdBytes` (`packages/engine/src/model/limits.ts:22`) and `LIMITS.mdReadSeconds` (`packages/engine/src/model/limits.ts:38`) | **unchanged** (SPEC decision 188) |
+| **The code family (the line reader)** | **1,000,000 bytes** (1 MB) | `LIMITS.codeBytes`, `packages/engine/src/model/limits.ts:30` | **changed by 12.15** (the owner's answer of 2026-11-27): a file read by the line reader is compared up to 1 MB, the same byte rule as the Markdown limit, and **a pair the pairing rule sends to the line reader is held to 1 MB on BOTH sides** (a `.txt` with a `.md`, a `.txt` with a `.py`). A code file over 1 MB is refused with the Markdown wording: "This file is 1.1 MB. DiffDoc compares files up to 1 MB." A `.txt` with a `.txt` keeps 10 MB, and a `.md` with a `.md` keeps 1 MB. |
+| **XML** | 256 levels of nesting | `LIMITS.xmlMaxDepth`, `packages/engine/src/model/limits.ts:61` | only for the readers that parse XML today (Word and SVG). Stage 12's line reader does not parse XML, so it does not apply; the hostile pair proves the point |
+| SVG | 10,000,000 bytes, 100,000 elements | `LIMITS.svgBytes` (`packages/engine/src/model/limits.ts:39`), `LIMITS.svgMaxElements` (`packages/engine/src/model/limits.ts:45`) | unchanged (Vector stays as it is) |
 | Images | 50 megapixels, refused over 120 | `packages/engine/src/model/limits.ts:8`, `packages/engine/src/model/limits.ts:13` | unchanged |
 
-**No new limit is invented.** The Text & Code family uses the text limit that already exists. The
-one line of Known limits that holds every number
-(`packages/engine/src/model/messages.ts:101`) is reworded to say where the Text & Code limit
-applies, and **every number still comes from `LIMITS`** (the test that raises every limit and
+**One limit is new: the line reader's own, 1 MB** (decision 12.15, the owner's answer of
+2026-11-27); the prose path keeps the text limit that already exists. The one line of Known limits
+that holds every number
+(`packages/engine/src/model/messages.ts:105`) is reworded to name the code family as well, and
+**every number still comes from `LIMITS`** (the test that raises every limit and
 says the lines change with them keeps running).
 
 ---

@@ -21,6 +21,14 @@ export const LIMITS = {
    */
   mdBytes: 1_000_000,
   /**
+   * A file read by the line reader (the code family) is compared up to this many bytes (Stage 12
+   * Part E4, the owner's answer of 2026-11-27, decision 12.15). The same byte rule as the Markdown
+   * limit above: MB means 1,000,000 bytes. A PAIR the pairing rule sends to the line reader (a
+   * .txt with a .md, a .txt with a .py) is held to this limit on BOTH sides, whatever the two
+   * files' own endings are, so the view is never drawn from a file the line reader cannot hold.
+   */
+  codeBytes: 1_000_000,
+  /**
    * How long the reading of one Markdown file may take (SPEC Stage 10 decision 188). The
    * parser cannot be interrupted from inside, so the reading is timed from the outside: the
    * comparison worker says when it starts and stops reading a Markdown file, and the page

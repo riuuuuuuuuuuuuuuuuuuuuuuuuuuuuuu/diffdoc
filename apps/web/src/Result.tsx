@@ -20,6 +20,7 @@ import { SVG_AREA_ID, svgAreaBoxes, svgRowId, svgRowOf, useSvgPicture } from './
 import { SvgSourceView } from './SvgSourceView.tsx';
 import { Highlight, SearchQuery, Words, spacingOnly } from './words.tsx';
 import { CodeContext, type CodeLanguages, type Highlighter } from './codeContext.ts';
+import { coloursAllowed } from './codeSize.ts';
 import { CodeLine } from './codeTokens.tsx';
 import { grammarOf } from './codeLanguages.ts';
 import { plainFlag } from './codePlain.ts';
@@ -976,17 +977,26 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
   // views that already exist (no new tab), and they never change a result.
   const isCode = given.fileDetails.old.format === 'code';
   /**
+   * Stage 12 Part E4, the owner's answer of 2026-11-27, decision 12.15: the syntax colours are
+   * drawn only when BOTH files of the pair are 100 KB or less. A bigger pair is drawn without
+   * colours, and a quiet line above the view says so.
+   */
+  const coloursOn = isCode && coloursAllowed(shown.fileDetails.old.sizeBytes, shown.fileDetails.new.sizeBytes);
+  /**
    * The highlighter, in a chunk of its own: it is fetched ONLY when a code result is on the
    * screen (the home page and every other result never fetch it). While it loads, the code is
    * drawn Plain; when it arrives, the colours appear and nothing else moves.
+   *
+   * It is not fetched at all when the pair is too big for the colours (decision 12.15), so a big
+   * code pair never pays for the highlighter's work.
    */
   const [highlighter, setHighlighter] = useState<Highlighter | undefined>(undefined);
   useEffect(() => {
-    if (!isCode || plainFlag()) return;
+    if (!coloursOn || plainFlag()) return;
     let live = true;
     void import('./codeHighlight.ts').then((module) => { if (live) setHighlighter(module); });
     return () => { live = false; };
-  }, [isCode]);
+  }, [coloursOn]);
   /** The grammar of each side, from the file's own name: the ending first, the name second. */
   const codeLanguages = useMemo<CodeLanguages>(() => {
     if (!isCode) return {};
@@ -1583,6 +1593,11 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
               </button>
               <span className="stepper__keys">Keys: <kbd>P</kbd> previous, <kbd>N</kbd> next, <kbd>/</kbd> search</span>
             </div>}
+
+            {/* Stage 12 Part E4, decision 12.15: the colours are off for a pair over 100 KB, and
+                this quiet line says so, above the view, in the site's own quiet-line style (the
+                same one as the "page drawn smaller" line). */}
+            {isCode && !coloursOn && <p className="page-wait" role="status">{MESSAGES.coloursOff}</p>}
 
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className={`view${isCode ? ' view--code' : ''}`}>
               <SearchQuery.Provider value={q}>

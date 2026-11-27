@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { checkFiles, readFile, type FileSource } from './intake.ts';
 import { HEAD_BYTES, detectFormat } from './detect.ts';
 import { MESSAGES } from '../model/messages.ts';
+import { LIMITS } from '../model/limits.ts';
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
@@ -177,4 +178,46 @@ test('a Markdown file over 1 MB is refused before any byte of it is parsed', asy
   assert.deepEqual(await readFile(big, 'new'),
     { kind: 'refused', file: 'new', message: 'This file is 1.1 MB. DiffDoc compares files up to 1 MB.' });
   assert.equal(big.read, HEAD_BYTES);
+});
+
+// Stage 12 Part E4, the owner's answer of 2026-11-27, decision 12.15: a file read by the line
+// reader is compared up to 1 MB, the same byte rule as the Markdown limit.
+test('a code file is refused over 1 MB, and one of exactly 1 MB is not', () => {
+  const js = (n: number) => ({ name: 'big.js', bytes: new Uint8Array(n).fill(97) });
+  assert.equal(checkFiles(js(1_000_000), js(1)).kind, 'accepted');
+  assert.deepEqual(checkFiles(js(1_000_001), js(1)),
+    { kind: 'refused', file: 'old', message: 'This file is 1.1 MB. DiffDoc compares files up to 1 MB.' });
+  // The same wording as the Markdown refusal, and the number read from LIMITS.
+  assert.equal(MESSAGES.fileTooLarge(1_000_001, LIMITS.codeBytes), 'This file is 1.1 MB. DiffDoc compares files up to 1 MB.');
+});
+
+test('a code file over 1 MB is refused before any byte of it is read', async () => {
+  const big = fakeFile('big.js', 1_000_001, HEAD_BYTES);
+  assert.deepEqual(await readFile(big, 'new'),
+    { kind: 'refused', file: 'new', message: 'This file is 1.1 MB. DiffDoc compares files up to 1 MB.' });
+  assert.equal(big.read, HEAD_BYTES);
+});
+
+test('the pair the line reader reads is held to 1 MB on both sides (decision 12.15)', () => {
+  const txt = (n: number) => ({ name: 'big.txt', bytes: new Uint8Array(n).fill(97) });
+  const md = (n: number) => ({ name: 'big.md', bytes: new Uint8Array(n).fill(97) });
+  // A .txt with a .md: the pairing rule gives the line reader, so the .txt is held to 1 MB too,
+  // and the refusal names the file that is over the limit.
+  assert.deepEqual(checkFiles(txt(2_000_000), md(1)),
+    { kind: 'refused', file: 'old', message: 'This file is 2 MB. DiffDoc compares files up to 1 MB.' });
+  assert.deepEqual(checkFiles(md(1), txt(2_000_000)),
+    { kind: 'refused', file: 'new', message: 'This file is 2 MB. DiffDoc compares files up to 1 MB.' });
+  // A .txt with a .py: the same rule.
+  const py = (n: number) => ({ name: 'big.py', bytes: new Uint8Array(n).fill(97) });
+  assert.deepEqual(checkFiles(txt(2_000_000), py(1)),
+    { kind: 'refused', file: 'old', message: 'This file is 2 MB. DiffDoc compares files up to 1 MB.' });
+  // A .txt with a .txt: the TXT reader, and its 10 MB, are untouched.
+  assert.equal(checkFiles(txt(2_000_000), txt(1)).kind, 'accepted');
+  assert.equal(checkFiles(txt(10_000_000), txt(1)).kind, 'accepted');
+  assert.deepEqual(checkFiles(txt(10_000_001), txt(1)),
+    { kind: 'refused', file: 'old', message: 'This file is 10.1 MB. DiffDoc compares files up to 10 MB.' });
+  // A .md with a .md: the Markdown limit, untouched.
+  assert.equal(checkFiles(md(1_000_000), md(1)).kind, 'accepted');
+  assert.deepEqual(checkFiles(md(1_000_001), md(1)),
+    { kind: 'refused', file: 'old', message: 'This file is 1.1 MB. DiffDoc compares files up to 1 MB.' });
 });
