@@ -506,6 +506,11 @@ export const MESSAGES = {
         why: 'So the PDF report reads the same everywhere.',
         licences: [{ label: 'The SIL Open Font License', path: 'fonts/OFL-NotoSans.txt' }],
       },
+      {
+        name: 'The syntax colours',
+        why: 'To colour the code of a code file.',
+        licences: [{ label: 'The highlighter\'s licence (MIT, with Prism\'s own copyright)', path: 'licences/refractor-LICENSE.txt' }],
+      },
     ];
   },
   /**
