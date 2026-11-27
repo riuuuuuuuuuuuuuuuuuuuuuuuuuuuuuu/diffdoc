@@ -9,10 +9,12 @@
 // and the old place of a moved one says where it went ("moved to line 30: The patient orchard…");
 // a table row is one line of cells; headers and footers are lines of their own, at the top and
 // the bottom, as Redline places them; pictures are left out.
-import { memo, useMemo, type ReactNode } from 'react';
+import { memo, useContext, useMemo, type ReactNode } from 'react';
 import { MESSAGES, formatLocation, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart } from '@diffdoc/engine';
 import { CELL_SEPARATOR } from './cardText.ts';
 import { Highlight, Words, spacingOnly } from './words.tsx';
+import { CodeContext } from './codeContext.ts';
+import { CodeLine } from './codeTokens.tsx';
 
 type Row = ViewRow | ViewTable | ViewBand;
 
@@ -127,6 +129,11 @@ export function textLines(rows: readonly Row[]): TextLine[] {
 }
 
 function Content({ line, query }: { line: TextLine; query: string | undefined }): ReactNode {
+  // Stage 12 Part E2: a code line is drawn with the syntax colours, inside the view that already
+  // exists. The marks are the site's own (.del and .ins), and the search's blue mark is in the
+  // coloured line too.
+  const code = useContext(CodeContext);
+  const grammar = code.new;
   if (line.kind === 'gone') return <del className="del text-view__gone"><Highlight text={line.text} query={query} /></del>;
   if (line.cells) {
     const cells = line.cells.map((c, k) => (
@@ -135,10 +142,10 @@ function Content({ line, query }: { line: TextLine; query: string | undefined })
     ));
     return line.whole === 'added' ? <ins className="ins">{cells}</ins> : line.whole === 'moved' ? <ins className="ins ins--moved">{cells}</ins> : <>{cells}</>;
   }
-  if (line.whole === 'added') return <ins className="ins"><Highlight text={line.text} query={query} /></ins>;
-  if (line.whole === 'moved') return <ins className="ins ins--moved">{line.words ? <Words words={line.words} side="new" query={query} /> : <Highlight text={line.text} query={query} />}</ins>;
-  if (line.words) return <Words words={line.words} side="both" query={query} />;
-  return <Highlight text={line.text} query={query} />;
+  if (line.whole === 'added') return <ins className="ins">{grammar ? <CodeLine text={line.text} grammar={grammar} tokens={code.tokens} query={query} /> : <Highlight text={line.text} query={query} />}</ins>;
+  if (line.whole === 'moved') return <ins className="ins ins--moved">{line.words ? (grammar ? <CodeLine text={line.text} grammar={grammar} words={line.words} side="new" tokens={code.tokens} query={query} /> : <Words words={line.words} side="new" query={query} />) : (grammar ? <CodeLine text={line.text} grammar={grammar} tokens={code.tokens} query={query} /> : <Highlight text={line.text} query={query} />)}</ins>;
+  if (line.words) return grammar ? <CodeLine text={line.text} grammar={grammar} words={line.words} side="both" tokens={code.tokens} query={query} /> : <Words words={line.words} side="both" query={query} />;
+  return grammar ? <CodeLine text={line.text} grammar={grammar} tokens={code.tokens} query={query} /> : <Highlight text={line.text} query={query} />;
 }
 
 /** A line whose only change is spacing has the tag "Spacing changed" (Stage 8 Part G, decision 178). */

@@ -42,6 +42,29 @@
   /* The blue of a solid button, with white words on it (Stage 11 Part G, decision 202): the white
      words need 4.5:1, and the blue above is 4.9:1 with white in this colour scheme. */
   --primary-solid: #1463ff;
+  /* Stage 12 Part E2: the syntax colours of a code file, in the light scheme. They are class names
+     (.tok-keyword and the like), never a style="..." attribute in an HTML string: the policy has no
+     style-src, so style-src-attr falls back to default-src 'self' (apps/web/csp.ts:11).
+     The owner's rule of 2026-11-27: no token colour may look like a change mark, so every hue is
+     between 190 and 320 degrees (the blues, the indigos, the purples and the magentas), away from
+     the red (0), the yellow and the orange (20 to 70) and the green (90 to 180). Every one of them
+     passes 4.5:1 on the code background and on the two tints of the change marks (the test in
+     apps/web/src/codeTokens.test.ts measures the hue and the contrast). */
+  --tok-keyword: #6d28d9;
+  --tok-string: #0e7490;
+  --tok-comment: #475569;
+  --tok-number: #a21caf;
+  --tok-function: #1d4ed8;
+  --tok-class-name: #4338ca;
+  --tok-property: #0369a1;
+  --tok-variable: #7e22ce;
+  --tok-builtin: #155e75;
+  --tok-constant: #6d28d9;
+  --tok-operator: #334155;
+  --tok-boolean: #7e22ce;
+  --tok-regex: #4338ca;
+  --tok-attr-name: #0369a1;
+  --tok-parameter: #1d4ed8;
   --shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 16px rgb(16 24 40 / 0.06);
   --focus: 0 0 0 3px rgb(20 99 255 / 0.45);
   /* The ring's own colour, for the controls that draw it with an outline (see below). */
@@ -84,6 +107,23 @@
   /* The dark mode's own blue for a solid button: the white words on the blue of --primary are only
      3.8:1 there, so a button with white words uses this one (6.4:1). */
   --primary-solid: #1d4ed8;
+  /* The dark scheme's own syntax colours (Stage 12 Part E2): the light ones are too dark here.
+     The same rule of the owner's holds: every hue is between 190 and 320 degrees. */
+  --tok-keyword: #c4b5fd;
+  --tok-string: #7dd3fc;
+  --tok-comment: #94a3b8;
+  --tok-number: #e879f9;
+  --tok-function: #93c5fd;
+  --tok-class-name: #a5b4fc;
+  --tok-property: #bae6fd;
+  --tok-variable: #d8b4fe;
+  --tok-builtin: #bfdbfe;
+  --tok-constant: #c4b5fd;
+  --tok-operator: #cbd5e1;
+  --tok-boolean: #d8b4fe;
+  --tok-regex: #a5b4fc;
+  --tok-attr-name: #bae6fd;
+  --tok-parameter: #93c5fd;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
   color-scheme: dark;
 }
@@ -1115,6 +1155,47 @@ kbd {
 }
 .text-view__absent { margin: 0 0 8px; padding: 6px 10px; border: 1px dashed var(--border); border-radius: 6px; color: var(--muted); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 0.85rem; }
 .text-view__line--band .para__tag { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+
+/* Stage 12 Part E2: a code pair (a file read by the line reader) is drawn in a monospace face, with
+   the line numbers it already has, and with the syntax colours once the highlighter has loaded.
+   The change marks are the site's own (.del and .ins). */
+.view--code .para__text,
+.view--code .text-view__text,
+.view--code .para__line,
+.view--code .text-view__gutter {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+.view--code .para__text { font-size: 0.86rem; }
+.view--code .para__line { font-size: 0.72rem; }
+.view--code .text-view { font-size: 0.86rem; }
+
+/* The syntax colours: the class names of the tokens, and the colours of the two colour schemes.
+   Nothing here is a style attribute in an HTML string. */
+.view--code .tok-keyword { color: var(--tok-keyword); }
+.view--code .tok-string { color: var(--tok-string); }
+.view--code .tok-comment { color: var(--tok-comment); }
+.view--code .tok-number { color: var(--tok-number); }
+.view--code .tok-function { color: var(--tok-function); }
+.view--code .tok-class-name { color: var(--tok-class-name); }
+.view--code .tok-property { color: var(--tok-property); }
+.view--code .tok-variable { color: var(--tok-variable); }
+.view--code .tok-builtin { color: var(--tok-builtin); }
+.view--code .tok-constant { color: var(--tok-constant); }
+.view--code .tok-operator { color: var(--tok-operator); }
+.view--code .tok-boolean { color: var(--tok-boolean); }
+.view--code .tok-regex { color: var(--tok-regex); }
+.view--code .tok-attr-name { color: var(--tok-attr-name); }
+.view--code .tok-parameter { color: var(--tok-parameter); }
+
+/* The forced-colours mode (Windows' high contrast): the syntax colours give way to the system's
+   own text colour, so the code is read in the system's colours and the change marks keep their
+   own meaning (the tint and the strike). */
+@media (forced-colors: active) {
+  .view--code .tok-keyword, .view--code .tok-string, .view--code .tok-comment, .view--code .tok-number,
+  .view--code .tok-function, .view--code .tok-class-name, .view--code .tok-property, .view--code .tok-variable,
+  .view--code .tok-builtin, .view--code .tok-constant, .view--code .tok-operator, .view--code .tok-boolean,
+  .view--code .tok-regex, .view--code .tok-attr-name, .view--code .tok-parameter { color: CanvasText; }
+}
 
 /* A PDF's tab row with Text View (decision 176): nine tabs, five to a row, three on a phone. */
 .tabs--pdf { grid-template-columns: repeat(5, minmax(0, 1fr)); }

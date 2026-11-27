@@ -3,9 +3,9 @@
 // the "no differences found" state (RES-5) and "Processed on your device"
 // (PRV-4). Everything shown comes from the engine: the cards, the summary
 // wording and the document view.
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import {
-  CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, fileDetailRows, formatLocation, isLoadFailure, summarize, summaryLine,
+  CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, extensionOf, fileDetailRows, formatLocation, isLoadFailure, summarize, summaryLine,
   type ChangeCard, type CompareOptions, type ContentType, type FileFormat, type HiddenCounts, type Marker, type PicturesProgress, type Raster, type RecompareRun, type RunOutcome,
   type Switch, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow,
 } from '@diffdoc/engine';
@@ -19,6 +19,10 @@ import { cardPage, changesPerRow, firstChangedRow, isPageOnly, rowBoxes, rowOf, 
 import { SVG_AREA_ID, svgAreaBoxes, svgRowId, svgRowOf, useSvgPicture } from './svgViews.ts';
 import { SvgSourceView } from './SvgSourceView.tsx';
 import { Highlight, SearchQuery, Words, spacingOnly } from './words.tsx';
+import { CodeContext, type CodeLanguages, type Highlighter } from './codeContext.ts';
+import { CodeLine } from './codeTokens.tsx';
+import { grammarOf } from './codeLanguages.ts';
+import { plainFlag } from './codePlain.ts';
 import { cardMatches, fileTexts, placesIn } from './search.ts';
 import { SYMBOL, amount, detailLine, groupWords, markersOf, unsureLine, whereLine } from './cardText.ts';
 import { listOrder, listRows } from './listRows.ts';
@@ -382,8 +386,15 @@ const otherPlace = (p: ViewParagraph) => p.otherPlace ?? lineName(p.otherLine ??
 function Paragraph({ p, side, current, oldLine = false, markers = [] }: {
   p: ViewParagraph; side: 'old' | 'new'; current: number | undefined; oldLine?: boolean; markers?: readonly Marker[];
 }) {
+  // Stage 12 Part E2: a code pair is drawn with the syntax colours, inside the views that already
+  // exist (no new tab). The colours are class names (apps/web/src/styles.css), and the change marks
+  // are the site's own (.del and .ins).
+  const code = useContext(CodeContext);
+  const grammar = side === 'old' ? code.old : code.new;
   // A picture's placeholder is not text of the file, so the search never marks it.
-  const plain: ReactNode = p.picture ? p.text : <Highlight text={p.text} />;
+  const plain: ReactNode = p.picture ? p.text
+    : grammar ? <CodeLine text={p.text} grammar={grammar} tokens={code.tokens} />
+      : <Highlight text={p.text} />;
   let body: ReactNode = plain;
   let tag: string | undefined;
   switch (p.mark) {
@@ -392,17 +403,18 @@ function Paragraph({ p, side, current, oldLine = false, markers = [] }: {
     case 'changed':
       // A Word picture (decision 149) has no words: its old placeholder is struck through, its new one highlighted.
       body = p.picture ? (side === 'old' ? <del className="del">{p.text}</del> : <ins className="ins">{p.text}</ins>)
-        : <Words words={p.words ?? []} side={side} />;
+        : grammar ? <CodeLine text={p.text} grammar={grammar} words={p.words} side={side} tokens={code.tokens} />
+          : <Words words={p.words ?? []} side={side} />;
       // Only the spacing changed: the line says so, as well as the signs of the spaces (decision 178).
       if (!p.picture && spacingOnly(p.words)) tag = MESSAGES.spacingChanged;
       break;
     case 'movedFrom':
       tag = `Moved to ${otherPlace(p)}`;
-      body = <del className="del del--moved">{p.words ? <Words words={p.words} side="old" /> : plain}</del>;
+      body = <del className="del del--moved">{p.words ? (grammar ? <CodeLine text={p.text} grammar={grammar} words={p.words} side="old" tokens={code.tokens} /> : <Words words={p.words} side="old" />) : plain}</del>;
       break;
     case 'movedTo':
       tag = `Moved from ${otherPlace(p)}`;
-      body = <ins className="ins ins--moved">{p.words ? <Words words={p.words} side="new" /> : plain}</ins>;
+      body = <ins className="ins ins--moved">{p.words ? (grammar ? <CodeLine text={p.text} grammar={grammar} words={p.words} side="new" tokens={code.tokens} /> : <Words words={p.words} side="new" />) : plain}</ins>;
       break;
     case 'same': break;
   }
@@ -423,13 +435,18 @@ function Paragraph({ p, side, current, oldLine = false, markers = [] }: {
 function RedlineParagraph({ p, current, markers = [] }: { p: ViewParagraph; current: number | undefined; markers?: readonly Marker[] }) {
   if (p.mark !== 'changed' || p.picture) return <Paragraph p={p} side="new" current={current} markers={markers} />;
   const isCurrent = current !== undefined && p.changes.includes(current);
+  // Stage 12 Part E2: the unified view of a code line, with the syntax colours.
+  const code = useContext(CodeContext);
+  const body = code.new
+    ? <CodeLine text={p.text} grammar={code.new} words={p.words} side="both" tokens={code.tokens} />
+    : <Words words={p.words ?? []} side="both" />;
   return (
     <div id={elementId(p, 'new')} className={`para${isCurrent ? ' para--current' : ''}`}>
       <LineNumber p={p} />
       <div className="para__text">
         {spacingOnly(p.words) && <span className="para__tag">{MESSAGES.spacingChanged}</span>}
         <Markers markers={markers} />
-        <Words words={p.words ?? []} side="both" />
+        {body}
       </div>
     </div>
   );
@@ -954,6 +971,33 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
   const isPicture = (RASTER_FORMATS as readonly string[]).includes(given.fileDetails.old.format);
   // An SVG (Stage 6 Part K2, decision 154): the source view and the five picture views of the two drawings.
   const isSvg = given.fileDetails.old.format === 'svg';
+  // Stage 12 Part E2: a code pair (the line reader) is drawn in a monospace face with its line
+  // numbers and, once the highlighter has loaded, with the syntax colours. The colours are in the
+  // views that already exist (no new tab), and they never change a result.
+  const isCode = given.fileDetails.old.format === 'code';
+  /**
+   * The highlighter, in a chunk of its own: it is fetched ONLY when a code result is on the
+   * screen (the home page and every other result never fetch it). While it loads, the code is
+   * drawn Plain; when it arrives, the colours appear and nothing else moves.
+   */
+  const [highlighter, setHighlighter] = useState<Highlighter | undefined>(undefined);
+  useEffect(() => {
+    if (!isCode || plainFlag()) return;
+    let live = true;
+    void import('./codeHighlight.ts').then((module) => { if (live) setHighlighter(module); });
+    return () => { live = false; };
+  }, [isCode]);
+  /** The grammar of each side, from the file's own name: the ending first, the name second. */
+  const codeLanguages = useMemo<CodeLanguages>(() => {
+    if (!isCode) return {};
+    const old = grammarOf(extensionOf(shown.fileDetails.old.name), shown.fileDetails.old.name);
+    const neu = grammarOf(extensionOf(shown.fileDetails.new.name), shown.fileDetails.new.name);
+    return {
+      ...(old ? { old } : {}),
+      ...(neu ? { new: neu } : {}),
+      ...(highlighter ? { tokens: highlighter.tokensOf } : {}),
+    };
+  }, [isCode, highlighter, shown.fileDetails.old.name, shown.fileDetails.new.name]);
   const slider = hasSlider && <SensitivitySlider position={position} onChange={moveSlider} />;
   const isPdf = given.fileDetails.old.format === 'pdf' && given.pdfPages !== undefined && given.pdfPages.rows.length > 0;
   // A PDF with nothing changed shows no text views (RES-5), but still opens its pages, as a picture pair does (decision 126(a)).
@@ -1540,8 +1584,9 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
               <span className="stepper__keys">Keys: <kbd>P</kbd> previous, <kbd>N</kbd> next, <kbd>/</kbd> search</span>
             </div>}
 
-            <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="view">
+            <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className={`view${isCode ? ' view--code' : ''}`}>
               <SearchQuery.Provider value={q}>
+              <CodeContext.Provider value={codeLanguages}>
               {tab === 'raw' ? (
                 <RawChanges changes={changes} order={order} current={current}
                   onPick={(k) => { choose(k); setTab(lastView.current); }}
@@ -1551,6 +1596,7 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
                 ? <SideBySide rows={shown.view.rows} current={current} shown={shown} />
                 : tab === 'text' ? <TextView rows={shown.view.rows} current={current} />
                 : <Redline rows={shown.view.rows} current={current} changes={changes} />) : pictureView)}
+              </CodeContext.Provider>
               </SearchQuery.Provider>
             </div>
           </section>
