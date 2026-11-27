@@ -1,5 +1,37 @@
 # Stage 12 plan: Text & Code
 
+**State (2026-11-27: Part E4 is built: the code family's limit and the colours' size rule.)** Branch
+`claude/s12-e4` from master (`9ca4a94`). **The owner's answer of 2026-11-27, question 12.15, word
+for word: "12.15 Files read by the line reader are compared up to 1 MB each (not 10 MB). The syntax
+colours are drawn only when BOTH files of the pair are 100 KB or less; a bigger pair is drawn
+without colours, with one quiet line above the view: 'Colours are off for files over 100 KB, so the
+view stays fast.'"** **The limit** (`LIMITS.codeBytes`, `packages/engine/src/model/limits.ts:30`):
+**1,000,000 bytes** (the same byte rule as the Markdown limit: MB means 1,000,000 bytes), **checked
+before anything is read**, like the other limits: a code file over 1 MB is refused with the
+Markdown wording, **"This file is 1.1 MB. DiffDoc compares files up to 1 MB."** (the same function,
+`MESSAGES.fileTooLarge`, and the number read from `LIMITS`). **A pair the pairing rule sends to
+the line reader is held to 1 MB on BOTH sides**: a `.txt` of 2 MB against a `.md` is refused, and
+the refusal names the file that is over the limit, even though a `.txt` on its own may be 10 MB. A
+`.txt` with a `.txt` keeps 10 MB, and a `.md` with a `.md` keeps 1 MB. **The home screen's limits
+line**: only its last sentence changed, **"Markdown and code files are compared up to 1 MB."** (the
+number comes from `LIMITS`, and the Markdown limit and the code limit are the same number, so one
+number is true of both; nothing else in the line or in the Known limits changed). **The colours'
+size rule** (`apps/web` only, one named constant, `apps/web/src/codeSize.ts`): **100 KB, as 102,400
+bytes**; the highlighter is **not loaded and not run** when either file of the pair is over it, and
+the quiet line **"Colours are off for files over 100 KB, so the view stays fast."** (a MESSAGES
+entry, `packages/engine/src/model/messages.ts`) is shown above the view, in the site's own
+quiet-line style. **Measured in Chromium on the built site** (the machine idle, the load printed):
+the 1 MB code pair (Part E3's own, byte for byte) is drawn in **5.8 s, 7.1 s and 6.1 s** (the
+median **6.1 s**) with **2,264 to 2,297 MB** of browser memory, and the switch to Text View takes
+**6.7 s** and the switch back to Side by Side **12.5 s** (with the colours, Part E3 measured 25 to
+42 s and 76 to 182 s). The 100 KB pair has the colours (**40,468 token spans**) and no quiet line;
+a 101 KB pair has none and the quiet line. The checks: **the code-view check 85 checks**, **the
+states check 30 states, 30 OK**, **the privacy check 130 checks, all passed**, **the probe 15 of
+15**, and the answer key **163 pairs at 0 missed changes and 0 false alarms**. **No expected.json
+changed, no golden file changed, no protected file changed, no new dependency, and the engine's
+results do not change** (the colours never change a result). **The report is
+`review-shots/s12-e4.md`.**
+
 **State (2026-11-27: Part E2 is built: the syntax colours.)** Branch `claude/s12-e2` from master
 (`05eecff`). **The owner's answer of 2026-11-27, question 12.14: "Colours, all languages."** A
 code result is drawn with the syntax colours, with **every grammar refractor 5.0.0 ships**
