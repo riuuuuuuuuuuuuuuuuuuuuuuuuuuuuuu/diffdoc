@@ -5,7 +5,9 @@
 2026-11-28.** **The disclosure** (`apps/web/src/Home.tsx`): a small **native `<details>`** under the
 two upload boxes, worded **"Paste text instead"**, **closed by default**, in the site's own look
 (the Known limits' own disclosure). **The upload boxes stay the first thing on the screen and do
-not move**; the Compare Files button moves down by the height of the closed disclosure. Opened,
+not move**; the Compare Files button moves down by the height of the closed disclosure (the
+owner's answer of 2026-11-28, question 12.16: the disclosure **stays** under the two upload boxes
+and above Compare Files, "Compare Files moves down while the paste is open"). Opened,
 it shows **two text areas**, labelled **"Old text"** and **"New text"** (the owner's wording of
 2026-11-28, real `<label>` elements), and the button **"Compare pasted text"**, a **real disabled
 button** (`disabled`) until **both** boxes hold at least one character (IN-7, the rule of the
@@ -382,6 +384,16 @@ pairing rule sends to the line reader (a `.txt` with a `.md`, a `.txt` with a `.
 of 2 MB is refused against a `.md` even though a `.txt` on its own may be 10 MB. The syntax colours
 are drawn only when both files are 100 KB or less; the highlighter is not even loaded above that,
 and a quiet line above the view says so. Built in **Part E4** (the report: `review-shots/s12-e4.md`).
+
+**12.16 Where the paste disclosure stays (the owner's answer of 2026-11-28, after Part F).**
+"12.16 'Paste text instead' stays under the two upload boxes and above Compare Files, as built in
+Part F; Compare Files moves down while the paste is open."
+
+**What it settles:** the place of the disclosure is **the owner's decision**, word for word: it
+stays where Part F put it, **under the two upload boxes and above Compare Files**, and the
+Compare Files button moves down while the paste is open. Nothing in the site's code moves in this
+round; the round is the two checks that read the wrong button (the report:
+`review-shots/s12-f.md`, the section "Round 2").
 
 ---
 

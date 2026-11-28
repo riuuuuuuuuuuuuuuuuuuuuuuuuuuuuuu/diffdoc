@@ -90,7 +90,10 @@ async function frontDeskRefusal(page) {
   // The files are read when they are chosen: the button is off while they are read, and on when
   // they are ready. It is off for good only when a refusal is on the screen.
   await page.waitForFunction(() => {
-    const button = document.querySelector('button.compare-button');
+    // The Compare Files button, and not the paste button (Stage 12 Part F, round 2): the paste
+    // button has the class "compare-button" too and comes first on the page, and it is off while
+    // its two boxes are empty.
+    const button = document.querySelector('button.compare-button:not(.paste__button)');
     const alert = document.querySelector('.message[role=alert]');
     return (button && !button.disabled) || !!alert;
   }, undefined, { timeout: 120000 });

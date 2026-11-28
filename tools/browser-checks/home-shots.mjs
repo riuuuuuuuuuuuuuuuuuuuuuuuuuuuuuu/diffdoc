@@ -79,6 +79,8 @@ const MEASURE = () => {
       selector, background: background ? hex(background) : null, ink: ink ? hex(ink) : null,
       ratio: background && ink ? Number(ratio(ink, background).toFixed(2)) : null,
       opacity: s.opacity,
+      // The words of the element itself, so a measurement always says which element it read.
+      text: (el.textContent ?? '').replace(/\s+/g, ' ').trim(),
     };
   };
   const h1 = document.querySelector('h1');
@@ -93,8 +95,13 @@ const MEASURE = () => {
   return {
     redBadge: of('.upload-card .badge--red'),
     greenBadge: of('.upload-card .badge--green'),
-    button: of('.compare-button'),
-    buttonDisabled: document.querySelector('.compare-button').disabled,
+    // The two blue buttons, each one found by what it is and not by the first element of a class
+    // (Stage 12 Part F, round 2): the paste button has the class "compare-button" too and comes
+    // first on the page, so the old selector read the paste button and called it Compare Files.
+    compareFiles: of('button.compare-button:not(.paste__button)'),
+    compareFilesDisabled: document.querySelector('button.compare-button:not(.paste__button)').disabled,
+    pasteButton: of('button.compare-button.paste__button'),
+    pasteButtonDisabled: document.querySelector('button.compare-button.paste__button')?.disabled,
     // The "Paste text instead" disclosure (Stage 12 Part F): its card, its summary, its label and
     // its button. The summary and the label have no colour of their own, so they are measured on
     // the card they are drawn on.
@@ -102,8 +109,8 @@ const MEASURE = () => {
       card: of('.paste'),
       summary: of('.paste__summary'),
       label: of('.paste__label'),
-      button: of('.paste__button'),
-      buttonDisabled: document.querySelector('.paste__button')?.disabled,
+      button: of('button.compare-button.paste__button'),
+      buttonDisabled: document.querySelector('button.compare-button.paste__button')?.disabled,
     },
     headline: {
       size: hs.fontSize, weight: hs.fontWeight, stroke: hs.webkitTextStrokeWidth,
@@ -137,14 +144,20 @@ try {
       const where = `${colour}, ${mode.name}`;
       console.log(`\n--- ${where}`);
       console.log(`  the badges: red ${m.redBadge.ink} on ${m.redBadge.background} = ${m.redBadge.ratio}:1; green ${m.greenBadge.ink} on ${m.greenBadge.background} = ${m.greenBadge.ratio}:1`);
-      console.log(`  the button: ${m.button.ink} on ${m.button.background} = ${m.button.ratio}:1 (opacity ${m.button.opacity}, disabled ${m.buttonDisabled})`);
+      console.log(`  the Compare Files button: ${m.compareFiles.ink} on ${m.compareFiles.background} = ${m.compareFiles.ratio}:1 (opacity ${m.compareFiles.opacity}, disabled ${m.compareFilesDisabled}, the button's own words: "${m.compareFiles.text}")`);
+      console.log(`  the Compare pasted text button: ${m.pasteButton.ink} on ${m.pasteButton.background} = ${m.pasteButton.ratio}:1 (opacity ${m.pasteButton.opacity}, disabled ${m.pasteButtonDisabled}, the button's own words: "${m.pasteButton.text}")`);
       console.log(`  the headline: ${m.headline.size}, weight ${m.headline.weight}, stroke ${m.headline.stroke} ${m.headline.strokeColour}, ${m.headline.lines} line(s), ${m.headline.width} px of ${m.headline.available} px`);
       console.log(`  the top bar: ${m.bar.join(' · ')}`);
       check(m.redBadge.ratio >= 4.5, `${where}: the ink of the old-version badge passes the contrast rule on its tint (${m.redBadge.ratio}:1)`);
       check(m.greenBadge.ratio >= 4.5, `${where}: the ink of the new-version badge passes the contrast rule on its tint (${m.greenBadge.ratio}:1)`);
-      check(m.button.ratio >= 4.5, `${where}: the words of the Compare Files button pass the contrast rule on its blue (${m.button.ratio}:1)`);
-      check(Number(m.button.opacity) === 1, `${where}: the Compare Files button is drawn solid (opacity ${m.button.opacity})`);
-      check(m.buttonDisabled === true, `${where}: the Compare Files button is a real disabled button before the files are chosen`);
+      check(m.compareFiles.text === 'Compare Files', `${where}: the measurement of the blue button read the Compare Files button ("${m.compareFiles.text}")`);
+      check(m.compareFiles.ratio >= 4.5, `${where}: the words of the Compare Files button pass the contrast rule on its blue (${m.compareFiles.ratio}:1)`);
+      check(Number(m.compareFiles.opacity) === 1, `${where}: the Compare Files button is drawn solid (opacity ${m.compareFiles.opacity})`);
+      check(m.compareFilesDisabled === true, `${where}: the Compare Files button is a real disabled button before the files are chosen`);
+      check(m.pasteButton.text === 'Compare pasted text', `${where}: the measurement of the paste button read the Compare pasted text button ("${m.pasteButton.text}")`);
+      check(m.pasteButton.ratio >= 4.5, `${where}: the words of the Compare pasted text button pass the contrast rule on its blue (${m.pasteButton.ratio}:1)`);
+      check(Number(m.pasteButton.opacity) === 1, `${where}: the Compare pasted text button is drawn solid (opacity ${m.pasteButton.opacity})`);
+      check(m.pasteButtonDisabled === true, `${where}: the Compare pasted text button is a real disabled button before the boxes hold text`);
       check(m.headline.lines === 1, `${where}: the headline is one line (${m.headline.lines})`);
       check(m.headline.width <= m.headline.available, `${where}: the headline fits (${m.headline.width} px of ${m.headline.available} px)`);
       check(m.scrollWidth <= mode.viewport.width, `${where}: the page has no sideways scroll (${m.scrollWidth} px)`);
