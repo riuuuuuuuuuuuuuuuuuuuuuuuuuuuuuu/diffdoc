@@ -43,6 +43,17 @@ const origin = `http://127.0.0.1:${port}`;
 let failed = false, passed = 0;
 const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); if (ok) passed++; else failed = true; };
 
+/** The contrast of two colours, as the check measures it: the ratio of their own luminances. */
+function ratioOfHexes(a, b) {
+  const rgb = (hex) => ({ r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16), b: parseInt(hex.slice(5, 7), 16) });
+  const lum = (c) => {
+    const f = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const l1 = lum(rgb(a)), l2 = lum(rgb(b));
+  return Number(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)).toFixed(2));
+}
+
 /** The colours and the sizes of the page, read in the page itself. */
 const MEASURE = () => {
   const parse = (value) => {
@@ -76,11 +87,24 @@ const MEASURE = () => {
   const lines = range.getClientRects().length;
   const hs = getComputedStyle(h1);
   const bar = document.querySelector('.topbar__actions');
+  /** The ratio of two colours, as the other checks measure it. */
+  const rgb = (hex) => ({ r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16), b: parseInt(hex.slice(5, 7), 16) });
+  const ratioOf = (a, b) => Number(ratio(rgb(a), rgb(b)).toFixed(2));
   return {
     redBadge: of('.upload-card .badge--red'),
     greenBadge: of('.upload-card .badge--green'),
     button: of('.compare-button'),
     buttonDisabled: document.querySelector('.compare-button').disabled,
+    // The "Paste text instead" disclosure (Stage 12 Part F): its card, its summary, its label and
+    // its button. The summary and the label have no colour of their own, so they are measured on
+    // the card they are drawn on.
+    paste: {
+      card: of('.paste'),
+      summary: of('.paste__summary'),
+      label: of('.paste__label'),
+      button: of('.paste__button'),
+      buttonDisabled: document.querySelector('.paste__button')?.disabled,
+    },
     headline: {
       size: hs.fontSize, weight: hs.fontWeight, stroke: hs.webkitTextStrokeWidth,
       strokeColour: hs.webkitTextStrokeColor, letterSpacing: hs.letterSpacing,
@@ -129,6 +153,49 @@ try {
       check(errors.length === 0, `${where}: the page has no console or page error${errors.length ? `: ${errors.join(' | ')}` : ''}`);
       if (SHOTS) await page.screenshot({ path: join(out, `home-${colour}-${mode.name}.png`), fullPage: false });
       await context.close();
+    }
+  }
+
+  // The "Paste text instead" disclosure (Stage 12 Part F), closed and open, in the light colour
+  // scheme and in the dark one, on a desktop of 1400 px and on a phone of 390 px.
+  for (const colour of ['light', 'dark']) {
+    for (const mode of [{ name: 'desktop', viewport: { width: 1400, height: 1000 } }, { name: 'phone', viewport: { width: 390, height: 844 } }]) {
+      for (const state of ['closed', 'open']) {
+        const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: 'reduce', colorScheme: colour });
+        const page = await context.newPage();
+        const errors = [];
+        page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+        page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+        await page.goto(origin + '/');
+        if (colour === 'dark') {
+          const dark = await page.evaluate(() => document.documentElement.dataset.theme === 'dark');
+          if (!dark) await page.getByRole('button', { name: /Switch to (dark|light) mode/ }).click();
+        }
+        await page.waitForSelector('.upload-card');
+        if (state === 'open') {
+          await page.getByText('Paste text instead').click();
+          await page.waitForSelector('#paste-old', { timeout: 60000 });
+          await page.waitForTimeout(200);
+        }
+        await page.evaluate(() => document.fonts?.ready).catch(() => {});
+        await page.waitForTimeout(300);
+        const m = await page.evaluate(MEASURE);
+        const where = `${colour}, ${mode.name}, paste ${state}`;
+        console.log(`\n--- ${where}`);
+        console.log(`  the paste card: ${m.paste.card.background}, the summary's ink ${m.paste.summary.ink}, the label's ink ${m.paste.label.ink}`);
+        console.log(`  the paste button: ${m.paste.button.ink} on ${m.paste.button.background} = ${m.paste.button.ratio}:1 (disabled ${m.paste.buttonDisabled})`);
+        const onTheCard = ratioOfHexes(m.paste.summary.ink, m.paste.card.background);
+        const labelOnTheCard = ratioOfHexes(m.paste.label.ink, m.paste.card.background);
+        console.log(`  the summary on the card: ${onTheCard}:1; the label on the card: ${labelOnTheCard}:1`);
+        check(onTheCard >= 4.5, `${where}: the words of the summary pass the contrast rule on the card (${onTheCard}:1)`);
+        check(labelOnTheCard >= 4.5, `${where}: the words of the label pass the contrast rule on the card (${labelOnTheCard}:1)`);
+        check(m.paste.button.ratio >= 4.5, `${where}: the words of the Compare pasted text button pass the contrast rule on its blue (${m.paste.button.ratio}:1)`);
+        check(m.paste.buttonDisabled === true, `${where}: the Compare pasted text button is a real disabled button before the boxes hold text`);
+        check(m.scrollWidth <= mode.viewport.width, `${where}: the page has no sideways scroll (${m.scrollWidth} px)`);
+        check(errors.length === 0, `${where}: the page has no console or page error${errors.length ? `: ${errors.join(' | ')}` : ''}`);
+        if (SHOTS) await page.screenshot({ path: join(out, `paste-${state}-${colour}-${mode.name}.png`), fullPage: false });
+        await context.close();
+      }
     }
   }
 

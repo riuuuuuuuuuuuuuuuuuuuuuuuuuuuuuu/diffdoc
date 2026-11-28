@@ -69,6 +69,20 @@ const SCREENS = [
       }
     },
   },
+  // The "Paste text instead" disclosure (Stage 12 Part F), closed and open: its summary, its two
+  // labels, its two text areas and its button are measured like every other text on the screen.
+  { name: 'paste-closed', dir: undefined, files: [] },
+  {
+    name: 'paste-open', dir: undefined, files: [],
+    prepare: async (page) => {
+      await page.getByText('Paste text instead').click();
+      await page.waitForSelector('#paste-old', { timeout: 60000 });
+      // The two boxes hold a text, so the words inside them are measured too.
+      await page.locator('#paste-old').fill('The old text of the pasted pair.');
+      await page.locator('#paste-new').fill('The new text of the pasted pair.');
+      await page.waitForTimeout(200);
+    },
+  },
   { name: 'about', dir: undefined, files: [], prepare: async (page) => { await page.locator('#about').scrollIntoViewIfNeeded(); } },
   { name: 'privacy', dir: undefined, files: [], prepare: async (page) => { await page.locator('#privacy').scrollIntoViewIfNeeded(); } },
   { name: 'document-side', dir: 'text-01-words-edited', files: ['old.txt', 'new.txt'], tab: 'side' },

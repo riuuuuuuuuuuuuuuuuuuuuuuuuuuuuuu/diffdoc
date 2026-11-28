@@ -53,6 +53,9 @@ const MODES = [
 
 const SCREENS = [
   { name: 'home', dir: undefined, files: [] },
+  // The home screen with the "Paste text instead" disclosure open (Stage 12 Part F): its summary,
+  // its two text areas and its button are controls of the page too.
+  { name: 'home paste', dir: undefined, files: [], paste: true },
   { name: 'document', dir: 'text-01-words-edited', files: ['old.txt', 'new.txt'] },
   { name: 'picture', dir: 'img-02-several-areas-edited', files: ['old.png', 'new.png'] },
   { name: 'svg', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'] },
@@ -219,7 +222,7 @@ window.__kbd = (() => {
 })();
 `;
 
-async function open(browser, dir, files, mode, menu) {
+async function open(browser, dir, files, mode, menu, paste) {
   const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: 'reduce' });
   const page = await context.newPage();
   const errors = [];
@@ -227,6 +230,16 @@ async function open(browser, dir, files, mode, menu) {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.addInitScript(HELPERS);
   await page.goto(origin + '/');
+  if (paste) {
+    // The "Paste text instead" disclosure (Stage 12 Part F), open: the two text areas and the
+    // button are on the screen, so the walk reaches them. The two boxes hold a text, so the
+    // button is on (a disabled button is not a stop of the walk, as it should be).
+    await page.getByText('Paste text instead').click();
+    await page.waitForSelector('#paste-old', { timeout: 60000 });
+    await page.locator('#paste-old').fill('The old text of the pasted pair.');
+    await page.locator('#paste-new').fill('The new text of the pasted pair.');
+    await page.waitForTimeout(200);
+  }
   if (dir) {
     for (const [k, name] of files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(pairs, dir, name));
     await page.getByRole('button', { name: 'Compare Files' }).click();
@@ -347,7 +360,7 @@ try {
   for (const mode of MODES) {
     for (const screen of SCREENS) {
       if (only && !screen.name.startsWith(only)) continue;
-      const run = await open(browser, screen.dir, screen.files, mode, screen.menu);
+      const run = await open(browser, screen.dir, screen.files, mode, screen.menu, screen.paste);
       const text = `${mode.name}, ${screen.name}`;
       const result = report(text, await walk(run.page));
       check(run.errors.length === 0, `${text}: no console or page error${run.errors.length ? `: ${run.errors.join(' | ')}` : ''}`);

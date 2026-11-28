@@ -52,12 +52,15 @@ const COLOURS = ['light', 'dark'];
 
 const SCREENS = [
   { name: 'home', dir: undefined, files: [] },
+  // The home screen with the "Paste text instead" disclosure open (Stage 12 Part F): its labels,
+  // its two text areas and its button are named and coloured like every other control.
+  { name: 'home paste', dir: undefined, files: [], paste: true },
   { name: 'document', dir: 'text-01-words-edited', files: ['old.txt', 'new.txt'] },
   { name: 'picture', dir: 'img-02-several-areas-edited', files: ['old.png', 'new.png'] },
   { name: 'svg', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'] },
 ];
 
-async function open(browser, dir, files, mode, colour) {
+async function open(browser, dir, files, mode, colour, paste) {
   const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: 'reduce', colorScheme: colour });
   const page = await context.newPage();
   const errors = [];
@@ -69,6 +72,15 @@ async function open(browser, dir, files, mode, colour) {
     // The site's own dark mode: the toggle in the top bar (the button's name follows the theme).
     const dark = await page.evaluate(() => document.documentElement.dataset.theme === 'dark');
     if (!dark) await page.getByRole('button', { name: /Switch to (dark|light) mode/ }).click();
+  }
+  if (paste) {
+    // The "Paste text instead" disclosure (Stage 12 Part F), open. The two boxes hold a text, so
+    // the button is on, as it is when the user has pasted something.
+    await page.getByText('Paste text instead').click();
+    await page.waitForSelector('#paste-old', { timeout: 60000 });
+    await page.locator('#paste-old').fill('The old text of the pasted pair.');
+    await page.locator('#paste-new').fill('The new text of the pasted pair.');
+    await page.waitForTimeout(200);
   }
   if (dir) {
     for (const [k, name] of files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(pairs, dir, name));
@@ -100,7 +112,7 @@ try {
     for (const colour of COLOURS) {
       for (const screen of SCREENS) {
         if (only && !screen.name.startsWith(only)) continue;
-        const run = await open(browser, screen.dir, screen.files, mode, colour);
+        const run = await open(browser, screen.dir, screen.files, mode, colour, screen.paste);
         const { page } = run;
         const text = `${mode.name}, ${colour}, ${screen.name}`;
         const result = await runAxe(page);

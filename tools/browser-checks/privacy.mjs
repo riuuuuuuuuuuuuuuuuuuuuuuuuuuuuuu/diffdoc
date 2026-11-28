@@ -10,6 +10,8 @@
 //    is shown that pdf.js, the standard fonts, the wasm fallbacks, the reading engine and its
 //    English model, and the report's font all came from our own site. The check also says which
 //    tools each format asked for, so a check that never loaded a format cannot pass quietly.
+//    The paste path (Stage 12 Part F) is watched the same way: two pasted texts, a comparison and
+//    all four exports, so the promise is proved for the pasted text too, and not only for files.
 //
 // 2. The self-test: a deliberate request to another origin must make the check fail. It is made
 //    inside the test page. The site's own policy stops the request before it leaves, and the
@@ -103,6 +105,34 @@ const PAIRS = [
   { format: 'SVG', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'] },
 ].filter((p) => !only || p.format.toLowerCase().includes(only.toLowerCase()));
 
+/**
+ * The two texts of the paste path (Stage 12 Part F): the old text and the new text, pasted into
+ * the two boxes of the "Paste text instead" disclosure. They are prose with a change in them, so
+ * the comparison has cards to show.
+ */
+const PASTE_OLD = [
+  'The Silver Tower stands at the harbour.',
+  'It was built in 1889, and it has been the',
+  'landmark of the town ever since.',
+  '',
+  'The clock on its north face was made in',
+  'Edinburgh, and it still keeps the time.',
+  '',
+  'Visitors can climb the stairs to the top',
+  'for the view over the docks.',
+].join('\n');
+const PASTE_NEW = [
+  'The Silver Tower stands at the harbour.',
+  'It was built in 1889, and it has been the',
+  'landmark of the town ever since.',
+  '',
+  'The clock on its north face was made in',
+  'Glasgow, and it still keeps the time.',
+  '',
+  'Visitors can climb the stairs to the top',
+  'for the view over the docks and the sea.',
+].join('\n');
+
 /** The tools the site loads, and how a URL of each one looks. */
 const TOOLS = [
   { name: "pdf.js (its module and its worker)", match: (p) => /^\/assets\/(pdf|pdf\.worker)[.-]/.test(p) },
@@ -121,6 +151,7 @@ const TOOLS = [
 const NEEDED = {
   PDF: ["pdf.js (its module and its worker)", "pdf.js's standard fonts", "the report's maker (jsPDF)", "the report's font (Noto Sans)"],
   'scanned PDF': ["pdf.js (its module and its worker)", 'the reading engine (tesseract.js)', 'the reading engine and its English model', "the report's maker (jsPDF)", "the report's font (Noto Sans)"],
+  'pasted text': ["the report's maker (jsPDF)", "the report's font (Noto Sans)"],
 };
 for (const format of ['TXT', 'MD', 'Word', 'PNG', 'JPG', 'WEBP', 'SVG']) {
   NEEDED[format] = ["the report's maker (jsPDF)", "the report's font (Noto Sans)"];
@@ -178,6 +209,21 @@ async function compare(page, dir, files) {
 }
 
 /**
+ * The paste path (Stage 12 Part F): the "Paste text instead" disclosure is opened, the two texts
+ * are pasted into the two boxes, and "Compare pasted text" is pressed. Nothing is chosen as a
+ * file, so every request the comparison makes is watched for a file that was never chosen.
+ */
+async function comparePasted(page, oldText = PASTE_OLD, newText = PASTE_NEW) {
+  await page.getByText('Paste text instead').click();
+  await page.waitForSelector('#paste-old', { timeout: COMPARE_WAIT });
+  await page.locator('#paste-old').fill(oldText);
+  await page.locator('#paste-new').fill(newText);
+  await page.getByRole('button', { name: 'Compare pasted text' }).click();
+  return page.waitForSelector('main.results, [role=alert]', { timeout: COMPARE_WAIT })
+    .then(() => true, (e) => { console.log(`     (the comparison did not finish: ${e.message.split('\n')[0]})`); return false; });
+}
+
+/**
  * The text of the first element with the selector, or nothing. The count is asked for first: a
  * locator that waits for an element that is not there would wait out its whole timeout.
  */
@@ -227,6 +273,25 @@ async function choose(page, id, limit, errors, failFast = false) {
 // 1. The request check
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * The four exports of a result, one after the other, with the check of each: the file the browser
+ * saves, its size, and (for the PDF report) that it is a PDF.
+ */
+async function makeExports(page, label, errors) {
+  for (const [id, name, limit] of [['json', 'JSON', EXPORT_WAIT], ['html', 'HTML', EXPORT_WAIT], ['png', 'PNG', EXPORT_WAIT], ['pdf', 'PDF report', PDF_WAIT]]) {
+    await openMenu(page);
+    const made = await choose(page, id, limit, errors);
+    if (made.file) {
+      const path = await made.file.path();
+      const size = path ? statSync(path).size : 0;
+      check(size > 0, `${label}: the ${name} export is saved (${made.file.suggestedFilename()}, ${size.toLocaleString('en')} bytes)`);
+      if (id === 'pdf') check(readFileSync(path).subarray(0, 4).toString('latin1') === '%PDF', `${label}: the PDF report is a PDF`);
+    } else {
+      check(false, `${label}: the ${name} export was not saved: ${made.error}`);
+    }
+  }
+}
+
 /** The URLs asked for, grouped by origin, and the tools among them. */
 function printOrigins(asked, outside) {
   const groups = new Map();
@@ -260,8 +325,12 @@ async function requestCheck(browser) {
   const asked = new Map();
   const outside = new Set();
   const notPlainGet = new Set();
-  for (const pair of PAIRS) {
-    const label = pair.format;
+
+  /**
+   * One case of the check: a comparison and all four exports, with every request watched (the
+   * page's and the workers'), the policy's own violations, and the console.
+   */
+  async function runCase(label, compared, compareFn, needed) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, acceptDownloads: true });
     const page = await context.newPage();
     const seen = watch(context, page);
@@ -274,37 +343,26 @@ async function requestCheck(browser) {
       document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
     });
     await page.goto(origin + '/');
-    const got = await compare(page, join(pairs, pair.dir), pair.files);
-    check(got, `${label}: the pair compares`);
+    const got = await compareFn(page);
+    check(got, `${label}: ${compared}`);
     if (got) {
       await page.waitForFunction(() => !document.querySelector('.pending'), undefined, { timeout: COMPARE_WAIT }).catch(() => {});
       const summary = (await summaryOf(page)) ?? '';
       console.log(`     ${label}: ${summary.replace(/\s+/g, ' ').trim()}`);
       // The four exports, one after the other.
-      for (const [id, name, limit] of [['json', 'JSON', EXPORT_WAIT], ['html', 'HTML', EXPORT_WAIT], ['png', 'PNG', EXPORT_WAIT], ['pdf', 'PDF report', PDF_WAIT]]) {
-        await openMenu(page);
-        const made = await choose(page, id, limit, errors);
-        if (made.file) {
-          const path = await made.file.path();
-          const size = path ? statSync(path).size : 0;
-          check(size > 0, `${label}: the ${name} export is saved (${made.file.suggestedFilename()}, ${size.toLocaleString('en')} bytes)`);
-          if (id === 'pdf') check(readFileSync(path).subarray(0, 4).toString('latin1') === '%PDF', `${label}: the PDF report is a PDF`);
-        } else {
-          check(false, `${label}: the ${name} export was not saved: ${made.error}`);
-        }
-      }
+      await makeExports(page, label, errors);
     }
     const violations = await violationsOf(page);
     check(!violations.length, `${label}: no policy violation${violations.length ? `: ${violations.join('; ')}` : ''}`);
     check(!seen.outside.size, `${label}: no request left our origin${seen.outside.size ? `: ${[...seen.outside].join(', ')}` : ''}`);
     check(!seen.notPlainGet.length, `${label}: every request is a GET and carries no body${seen.notPlainGet.length ? `: ${seen.notPlainGet.join(', ')}` : ''}`);
     check(!errors.length, `${label}: no console or page error${errors.length ? `: ${errors.join(' | ')}` : ''}`);
-    check(!failedRequests.length, `${label}: no request failed${failedRequests.length ? `: ${failedRequests.join(', ')}` : ''}`);
-    // The tools this format needed must have been asked for, and from our own origin: a check that
+    check(!failedRequests.length, `${label}: no request failed${failedRequests.length ? `: ${failedRequests.join(' | ')}` : ''}`);
+    // The tools this case needed must have been asked for, and from our own origin: a check that
     // never loaded a tool proves nothing (plan section 3).
     const paths = [...seen.asked.keys()].map((u) => pathOf(u));
-    const needed = TOOLS.filter((tool) => NEEDED[pair.format]?.includes(tool.name));
-    for (const tool of needed) {
+    const wanted = TOOLS.filter((tool) => needed?.includes(tool.name));
+    for (const tool of wanted) {
       const urls = paths.filter((tool.match));
       check(urls.length > 0, `${label}: ${tool.name} was asked for${urls.length ? ` (${urls.join(', ')})` : ' — it was not'}`);
     }
@@ -317,8 +375,19 @@ async function requestCheck(browser) {
     for (const request of seen.notPlainGet) notPlainGet.add(request);
     await context.close();
   }
+
+  for (const pair of PAIRS) {
+    await runCase(pair.format, 'the pair compares', (page) => compare(page, join(pairs, pair.dir), pair.files), NEEDED[pair.format]);
+  }
+  // The paste path (Stage 12 Part F): two pasted texts, a comparison and all four exports, with
+  // every request watched. No file is chosen here, so a request that carried a file would be a
+  // request that left our origin.
+  if (!only || only.toLowerCase().includes('paste')) {
+    await runCase('pasted text', 'the pasted texts compare', (page) => comparePasted(page), NEEDED['pasted text']);
+  }
   check(!outside.size, `no request left our origin in the whole run${outside.size ? `: ${[...outside].join(', ')}` : ''}`);
   check(!notPlainGet.size, `every request of the whole run is a GET and carries no body${notPlainGet.size ? `: ${[...notPlainGet].join(', ')}` : ''}`);
+
   // A tool that no pair needed: the check asks our own origin for it, so the proof covers it too.
   const askedPaths = [...asked.keys()].map(pathOf);
   const api = await request.newContext();
