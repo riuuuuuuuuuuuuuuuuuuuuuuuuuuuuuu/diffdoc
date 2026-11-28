@@ -1,5 +1,34 @@
 # Stage 12 plan: Text & Code
 
+**State (2026-11-28: Part G is built: the homepage's four cards.)** Branch `claude/s12-g` from master
+(`235950f`). **The owner's decision 4 of 2026-11-24 and the plan's section 9.** The "Supported
+formats" row has **four cards**: **Documents, Text & Code, Images, Vector**, in the mockup's own card
+style (the icon tile, the title and the small line of format names). **Documents lists only PDF and
+DOCX** (TXT and MD move to Text & Code); **Images** lists PNG, JPG, JPEG and WEBP; **Vector** lists
+SVG; **nothing says "coming soon"**. **Documents and Text & Code are real buttons** with
+`aria-expanded`: tapping one opens its groups under it, and a group (a real button with its own
+`aria-expanded`) opens all its formats as a plain list. **One level is open at a time**, tapping an
+open card closes it, and **opening never moves the focus**. The name of every button **starts with
+the words that are on it** (WCAG 2.5.3): "Documents PDF DOCX and more" and "Text & Code TXT MD JS
+and more". **The Text & Code groups and their formats are drawn from the engine's own catalogue**
+(`packages/engine/src/intake/codeFormats.ts`: its six groups and every one of its 156 entries), never
+written out by hand: the web test says that every entry of the catalogue is listed under its group
+exactly once, that **every listed format is one the engine accepts** (each one is run through
+`checkFiles`), and that **nothing is listed that the engine refuses**. **The display names of the
+catalogue are NOT changed in this part**: the table of every name (the name today and the one this
+part proposes) is in the report (`review-shots/s12-g.md`) for the owner to approve first. **The
+checks**: the home screen **269 checks**, the keyboard walk **126 checks in Chromium and in Firefox**
+(**WebKit cannot run on this machine**: the system library `libGLESv2` is missing and there is no
+`sudo`, so the WebKit run of the keyboard and names checks could not be made here), the names check
+**48 checks in Chromium and in Firefox**, the dark mode **162 checks in each colour scheme**, the
+forced-colours mode **31 controls on the home screen, every one of them with its ring**, the states
+**30 of 30**, the SVG site **151 ok**, the privacy check **143 checks**, the probe **15 of 15**, the
+web tests **419** (10 new) and the answer key **163 pairs at 0 missed changes and 0 false alarms**.
+**No expected.json changed, no golden file changed, no protected file changed, no new dependency,
+and the engine was not touched at all** (the catalogue is read by a relative path, so the engine's
+own files and its public surface are exactly as they were). **The report is `review-shots/s12-g.md`.**
+**Part H is next.**
+
 **State (2026-11-28: Part F is built: paste text instead.)** Branch `claude/s12-f` from master
 (`eb5a0f7`). **The owner's answers of 2026-11-24, questions 12.6 and 12.7, and the wording of
 2026-11-28.** **The disclosure** (`apps/web/src/Home.tsx`): a small **native `<details>`** under the
