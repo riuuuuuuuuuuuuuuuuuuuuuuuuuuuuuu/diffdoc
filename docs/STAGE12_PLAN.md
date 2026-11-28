@@ -1,5 +1,40 @@
 # Stage 12 plan: Text & Code
 
+**State (2026-11-28: Part F is built: paste text instead.)** Branch `claude/s12-f` from master
+(`eb5a0f7`). **The owner's answers of 2026-11-24, questions 12.6 and 12.7, and the wording of
+2026-11-28.** **The disclosure** (`apps/web/src/Home.tsx`): a small **native `<details>`** under the
+two upload boxes, worded **"Paste text instead"**, **closed by default**, in the site's own look
+(the Known limits' own disclosure). **The upload boxes stay the first thing on the screen and do
+not move**; the Compare Files button moves down by the height of the closed disclosure. Opened,
+it shows **two text areas**, labelled **"Old text"** and **"New text"** (the owner's wording of
+2026-11-28, real `<label>` elements), and the button **"Compare pasted text"**, a **real disabled
+button** (`disabled`) until **both** boxes hold at least one character (IN-7, the rule of the
+Compare Files button). **The limit**: each box's text is measured in **UTF-8 bytes**
+(`TextEncoder`), and a text over **`LIMITS.textBytes`** (10,000,000 bytes) is **refused before
+the comparison starts** (IN-5) with **the same message a file over the limit gets** ("This file is
+10.1 MB. DiffDoc compares files up to 10 MB."), the box is **flagged** the way a refused file is
+flagged, and the button is off. **The comparison**: the two texts become **two in-memory text
+files**, read by the **TXT reader** through the **same front desk** (`checkFiles`) and the **same
+worker**, exactly like two `.txt` files. **The names**: the front desk recognises a file by its
+ending (`packages/engine/src/intake/detect.ts:69`), so the two in-memory files are named
+**"Pasted old text.txt"** and **"Pasted new text.txt"**, and the site shows **"Pasted old text"**
+and **"Pasted new text"** on the result screen, in File details and in every export. **Nothing is
+sent anywhere**: the texts live in the page's memory and in the worker. **The privacy proof**
+(`tools/browser-checks/privacy.mjs`) watches the paste path too: a comparison of two pasted texts
+and their four exports, with every request watched; it **fails** when a request leaves our origin
+(the proof is in the report). **The checks**: the keyboard walk **84 checks in Chromium, in Firefox
+and in WebKit**, the names **40 checks in each**, the dark mode **138 checks in each** scheme, the
+home screen **89 checks**, the privacy check **143 checks**, the states **30 of 30**, the code view
+**85 checks**, the probe **15 of 15**, the answer key **163 pairs at 0 missed changes and 0 false
+alarms**, and the web tests **409** (8 new). **Two real faults were found and fixed**: the site's
+**blue buttons had no focus ring** (their own glow was a rule of the same weight as the site's
+ring: the keyboard walk found it on the first blue button it reached), and **WebKit does not
+scroll a focused text area into view** (the site scrolls the box the user is typing in into view
+itself). **No expected.json changed, no golden file changed, no protected file changed, no new
+dependency**, and the engine changed **only** by six MESSAGES entries (the four words of the
+disclosure and the two names). **The report is `review-shots/s12-f.md`.** **Part G (the homepage)
+is next.**
+
 **State (2026-11-27: Part E4 is built: the code family's limit and the colours' size rule.)** Branch
 `claude/s12-e4` from master (`9ca4a94`). **The owner's answer of 2026-11-27, question 12.15, word
 for word: "12.15 Files read by the line reader are compared up to 1 MB each (not 10 MB). The syntax
