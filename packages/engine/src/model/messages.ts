@@ -471,6 +471,26 @@ export const MESSAGES = {
   aboutCostHeading: 'What it costs' as const,
   aboutCost: 'Nothing. DiffDoc is free, there is no account, and there is nothing to sign up for.' as const,
   knownLimitsHeading: 'Known limits' as const,
+  /**
+   * The words of the "Paste text instead" disclosure (Stage 12 Part F, the owner's answers of
+   * 2026-11-24, questions 12.6 and 12.7).
+   *
+   * A small disclosure under the two upload boxes: two text areas, the old text and the new text,
+   * and a button that compares them as two plain text files. The words are the owner's, word for
+   * word: "Paste text instead" (the summary), "Old text" and "New text" (the labels of the two
+   * boxes, the owner's wording of 2026-11-28) and "Compare pasted text" (the button).
+   */
+  pasteInstead: 'Paste text instead' as const,
+  pasteOldLabel: 'Old text' as const,
+  pasteNewLabel: 'New text' as const,
+  pasteCompare: 'Compare pasted text' as const,
+  /**
+   * The names the result screen, the File details panel and every export show for a pasted pair
+   * (Stage 12 Part F). The two texts become two in-memory plain text files, and these are their
+   * names: there is no file on the disk, so the name is the label the site shows.
+   */
+  pastedOldName: 'Pasted old text' as const,
+  pastedNewName: 'Pasted new text' as const,
   privacyTitle: 'Privacy' as const,
   privacyPromise: 'Your files are not uploaded. The comparison happens in your own browser, on your own device. There is no account, and nothing about what you compare is tracked.' as const,
   privacyToolsHeading: 'What DiffDoc loads from its own site' as const,

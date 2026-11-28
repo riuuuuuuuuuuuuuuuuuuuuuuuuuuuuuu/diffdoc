@@ -1,7 +1,7 @@
 // The home screen from docs/mockup.jpg: two upload boxes, Compare Files, the
 // V1 format cards. Runs the front desk, then the comparison in the worker.
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { MESSAGES, checkFiles, detectFormat, readFile, type InputFile, type PagesProgress, type Refusal } from '@diffdoc/engine';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { LIMITS, MESSAGES, checkFiles, detectFormat, readFile, type InputFile, type PagesProgress, type Refusal } from '@diffdoc/engine';
 import { comparer, formatSize } from './comparer.ts';
 import { WORD_PICTURES_FROM, WORD_PICTURES_SHARE, QUICK_SHARE, comparisonFraction, pagesFraction, scansFraction, type PagesSeen } from './pageProgress.ts';
 import type { Shown } from './Result.tsx';
@@ -23,6 +23,20 @@ export interface Chosen {
 
 export type ChosenFiles = Readonly<Record<Side, Chosen | undefined>>;
 
+/**
+ * The two pasted texts (Stage 12 Part F): the old text and the new text, in the page's memory.
+ *
+ * They live here, in the page, and in the comparison worker: nothing is sent anywhere (PRV-1).
+ * The page holds them (not this screen), so Back keeps them and New Comparison empties them.
+ */
+export interface PastedTexts {
+  readonly old: string;
+  readonly new: string;
+}
+
+/** The two boxes of the paste path, empty. */
+export const NO_PASTED: PastedTexts = { old: '', new: '' };
+
 // UI-1: the mockup's format cards cut down to the eight V1 formats (locked decision 2).
 const FORMAT_CARDS: { title: string; formats: string[]; icon: ReactNode; tone: string }[] = [
   { title: 'Documents', formats: ['PDF', 'DOCX', 'TXT', 'MD'], icon: <FileIcon />, tone: 'red' },
@@ -38,6 +52,39 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return false;
   return true;
+}
+
+/**
+ * The bytes of a pasted text (Stage 12 Part F): UTF-8, the way the TXT reader reads a file's bytes
+ * (packages/engine/src/readers/txt/read.ts:16). The limit is a limit on bytes, not on characters,
+ * so a text of multi-byte characters is measured the same way a file is.
+ */
+const pastedBytes = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+/**
+ * The names of the two in-memory files of the paste path (Stage 12 Part F).
+ *
+ * The front desk recognises a file by its ending, and only by its ending for a text file
+ * (packages/engine/src/intake/detect.ts:69, `entryForFile(name, extensionOf(name))`), so the two
+ * in-memory files end in ".txt" and are read by the TXT reader, exactly like two .txt files. The
+ * site shows the name without the ending: "Pasted old text" and "Pasted new text" (the plan's
+ * section 8, and the owner's wording of 2026-11-28).
+ */
+const pastedFileName = (side: Side): string =>
+  `${side === 'old' ? MESSAGES.pastedOldName : MESSAGES.pastedNewName}.txt`;
+
+/**
+ * The names the result screen, the File details panel and every export show for a pasted pair
+ * (Stage 12 Part F): the name the owner chose, without the ending the front desk needed.
+ */
+function withPastedNames<T extends { readonly kind: 'result'; readonly fileDetails: { readonly old: { readonly name: string }; readonly new: { readonly name: string } } }>(outcome: T): T {
+  return {
+    ...outcome,
+    fileDetails: {
+      old: { ...outcome.fileDetails.old, name: MESSAGES.pastedOldName },
+      new: { ...outcome.fileDetails.new, name: MESSAGES.pastedNewName },
+    },
+  };
 }
 
 /** Why a comparison stopped: an engine MESSAGES string, and the file it is about. */
@@ -59,7 +106,11 @@ type Phase =
     readonly scans?: { readonly pages: number }; readonly scanReading?: string;
   }
   /** Every message shown here is an engine MESSAGES string, word for word. */
-  | { readonly kind: 'stopped'; readonly message: string; readonly file?: Side | 'both' };
+  | {
+    readonly kind: 'stopped'; readonly message: string; readonly file?: Side | 'both';
+    /** The paste path (Stage 12 Part F): the box of the pasted text the message is about. */
+    readonly paste?: Side;
+  };
 
 /** Reads a file the user picked, unless the front desk refuses it first (IN-5): a refused file is never loaded. */
 export async function readChosen(file: File, side: Side): Promise<Chosen | Refusal> {
@@ -160,9 +211,12 @@ function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
   );
 }
 
-export function Home({ files, setFiles, onResult, onStopped, stopped }: {
+export function Home({ files, setFiles, pasted, setPasted, onResult, onStopped, stopped }: {
   files: ChosenFiles;
   setFiles: (update: (files: ChosenFiles) => ChosenFiles) => void;
+  /** The two pasted texts (Stage 12 Part F). They live in the page, so Back keeps them. */
+  pasted: PastedTexts;
+  setPasted: (update: (pasted: PastedTexts) => PastedTexts) => void;
   /** `replaces`: the result this one updates (a PDF's result so far, Stage 6 Part E); see App. */
   onResult: (result: Shown, replaces?: Shown) => void;
   /** A PDF comparison stopped after its result so far was shown: back here, with the message. */
@@ -182,11 +236,45 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
   const ready = files.old !== undefined && files.new !== undefined && !busy && !refused;
   // A file removed or changed ends the refusal: the button may be pressed again.
   const seenFiles = useRef(files);
+  const seenPasted = useRef(pasted);
   useEffect(() => {
-    if (seenFiles.current === files) return;
+    if (seenFiles.current === files && seenPasted.current === pasted) return;
     seenFiles.current = files;
+    seenPasted.current = pasted;
     setRefused(false);
-  }, [files]);
+  }, [files, pasted]);
+
+  /**
+   * The paste path (Stage 12 Part F): the two texts, measured in UTF-8 bytes, and the limit they
+   * are held to (LIMITS.textBytes, the limit a .txt file has).
+   *
+   * The bytes are measured again only when the text changes, so a big pasted text is not measured
+   * on every keystroke of the other box.
+   */
+  const oldBytes = useMemo(() => pastedBytes(pasted.old), [pasted.old]);
+  const newBytes = useMemo(() => pastedBytes(pasted.new), [pasted.new]);
+  /** The box whose text is over the limit, and how big it is. */
+  const overLimit = (bytes: Uint8Array, side: Side) =>
+    bytes.length > LIMITS.textBytes ? { side, bytes: bytes.length } : undefined;
+  const tooBig = overLimit(oldBytes, 'old') ?? overLimit(newBytes, 'new');
+  /** The button is off until both boxes hold at least one character, and while a text is over the limit. */
+  const pasteReady = pasted.old.length > 0 && pasted.new.length > 0 && !tooBig && !busy;
+
+  /**
+   * A text is typed or pasted into a box (Stage 12 Part F). The limit is checked as the text is
+   * typed, so the button is off before a comparison could start, and the box over the limit is
+   * flagged the way a refused file is flagged.
+   */
+  const changePasted = (side: Side, text: string) => {
+    setPasted((p) => ({ ...p, [side]: text }));
+    const bytes = pastedBytes(text).length;
+    if (bytes > LIMITS.textBytes) {
+      setPhase({ kind: 'stopped', message: MESSAGES.fileTooLarge(bytes, LIMITS.textBytes), paste: side });
+    } else if (phase.kind === 'stopped' && phase.paste === side) {
+      // The text is back under the limit: the refusal is gone.
+      setPhase({ kind: 'idle' });
+    }
+  };
 
   const choose = async (side: Side, file: File) => {
     setPhase({ kind: 'reading' });
@@ -342,6 +430,54 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
     requestAnimationFrame(() => compareButton.current?.focus());
   };
 
+  /**
+   * Compares the two pasted texts (Stage 12 Part F).
+   *
+   * The two texts become two in-memory plain text files, and the comparison is the comparison of
+   * two .txt files: the same front desk (checkFiles), the same worker, the same TXT reader. The
+   * files are named "...Pasted old text.txt" and "...Pasted new text.txt" so the front desk reads
+   * them as text (the ending decides), and the site shows the name without the ending.
+   */
+  const comparePasted = async () => {
+    const oldFile: InputFile = { name: pastedFileName('old'), bytes: oldBytes };
+    const newFile: InputFile = { name: pastedFileName('new'), bytes: newBytes };
+    // The limit is checked before the comparison starts (IN-5): a text over it is refused with the
+    // same message a file over the limit gets, and the box is flagged the way a file is flagged.
+    if (tooBig) {
+      setPhase({ kind: 'stopped', message: MESSAGES.fileTooLarge(tooBig.bytes, LIMITS.textBytes), paste: tooBig.side });
+      return;
+    }
+    // The front desk runs first, on the page, so a refused pair is never copied to the worker.
+    const checked = checkFiles(oldFile, newFile);
+    if (checked.kind === 'refused') {
+      setPhase({ kind: 'stopped', message: checked.message, file: checked.file });
+      setRefused(true);
+      return;
+    }
+    setPhase({ kind: 'comparing', fraction: 0 });
+    const outcome = await comparer.compare(oldFile, newFile, {},
+      // The bar never goes back.
+      (fraction) => setPhase((p) => (p.kind === 'comparing' ? { ...p, fraction: Math.max(p.fraction, fraction) } : p)));
+    switch (outcome.kind) {
+      case 'result':
+        setPhase({ kind: 'idle' });
+        onResult(withPastedNames(outcome));
+        return;
+      case 'refused':
+        setPhase({ kind: 'stopped', message: outcome.message, file: outcome.file });
+        setRefused(true);
+        break;
+      case 'cancelled':
+        setPhase({ kind: 'stopped', message: MESSAGES.cancelled });
+        break;
+      case 'failed':
+        // The engine broke on this pair. The same messages the file path uses.
+        setPhase({ kind: 'stopped', message: outcome.load ? MESSAGES.partNotLoaded : MESSAGES.unsafe });
+        break;
+    }
+    requestAnimationFrame(() => compareButton.current?.focus());
+  };
+
   const swap = () => {
     setFiles((f) => ({ old: f.new, new: f.old }));
     setPhase({ kind: 'idle' });
@@ -354,6 +490,9 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
   );
 
   const flagged = (side: Side) => phase.kind === 'stopped' && (phase.file === side || phase.file === 'both');
+
+  /** The box of a pasted text that is over the limit (Stage 12 Part F): flagged, like a refused file. */
+  const pasteFlagged = (side: Side) => phase.kind === 'stopped' && phase.paste === side;
 
   return (
     <main className="home" id="main">
@@ -370,6 +509,35 @@ export function Home({ files, setFiles, onResult, onStopped, stopped }: {
         </button>
         {box('new')}
       </div>
+
+      {/* The "Paste text instead" disclosure (Stage 12 Part F, the owner's answer of 2026-11-24,
+          question 12.6): a small disclosure under the two upload boxes, closed by default, so the
+          upload boxes stay the first thing on the screen and do not move. It opens the two boxes
+          of the old text and the new text, and a button that compares them without any file. */}
+      <details className="paste" open={pasted.old.length > 0 || pasted.new.length > 0}>
+        <summary className="paste__summary">{MESSAGES.pasteInstead}</summary>
+        <div className="paste__body">
+          <div className="paste__fields">
+            <div className={`paste__field${pasteFlagged('old') ? ' paste__field--flagged' : ''}`}>
+              <label className="paste__label" htmlFor="paste-old">{MESSAGES.pasteOldLabel}</label>
+              <textarea id="paste-old" className="paste__box" rows={8} spellCheck={false}
+                value={pasted.old} onChange={(e) => changePasted('old', e.target.value)} />
+            </div>
+            <div className={`paste__field${pasteFlagged('new') ? ' paste__field--flagged' : ''}`}>
+              <label className="paste__label" htmlFor="paste-new">{MESSAGES.pasteNewLabel}</label>
+              <textarea id="paste-new" className="paste__box" rows={8} spellCheck={false}
+                value={pasted.new} onChange={(e) => changePasted('new', e.target.value)} />
+            </div>
+          </div>
+          {/* The button does nothing until both boxes hold at least one character, and it is off
+              while a text is over the limit: the disabled attribute is what a screen reader hears
+              (IN-7, the same rule as the Compare Files button). */}
+          <button type="button" className="compare-button paste__button" disabled={!pasteReady}
+            onClick={() => void comparePasted()}>
+            <SwapIcon /> {MESSAGES.pasteCompare}
+          </button>
+        </div>
+      </details>
 
       {/* UI-6: a plain indicator while a chosen file is read. */}
       {phase.kind === 'reading' && <p className="message" role="status">Reading file…</p>}

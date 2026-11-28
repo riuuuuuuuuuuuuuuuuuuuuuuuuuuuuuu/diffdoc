@@ -1,6 +1,6 @@
 // The two screens from docs/mockup.jpg: home and results.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Home, type ChosenFiles, type Stopped } from './Home.tsx';
+import { Home, NO_PASTED, type ChosenFiles, type PastedTexts, type Stopped } from './Home.tsx';
 import { Result, type Shown } from './Result.tsx';
 import { usePictureSources } from './pictureSources.ts';
 import { comparer } from './comparer.ts';
@@ -53,6 +53,12 @@ const NO_FILES: ChosenFiles = { old: undefined, new: undefined };
 
 export function App() {
   const [files, setFiles] = useState<ChosenFiles>(NO_FILES);
+  /**
+   * The two pasted texts (Stage 12 Part F). They live in the page, not in the home screen, so Back
+   * keeps them in their boxes and New Comparison empties them, as it releases the chosen files
+   * (PRV-6). Nothing is sent anywhere: the texts live in this page and in the comparison worker.
+   */
+  const [pasted, setPasted] = useState<PastedTexts>(NO_PASTED);
   const [result, setResult] = useState<Shown | undefined>(undefined);
   /** The comparison the result on screen belongs to: a new comparison starts a new one (Stage 9 Part F). */
   const [comparison, setComparison] = useState(0);
@@ -103,6 +109,8 @@ export function App() {
   const newComparison = () => {
     setResult(undefined);
     setFiles(NO_FILES);
+    // The pasted texts are released too (PRV-6): the page lets go of what it held.
+    setPasted(NO_PASTED);
   };
 
   if (!result) {
@@ -112,7 +120,9 @@ export function App() {
           <a className="pill" href="#about">About</a>
           <a className="pill" href="#privacy">Privacy</a>
         </Topbar>
-        <Home files={files} setFiles={(update) => setFiles(update)} onResult={show} onStopped={stop} stopped={stopped} />
+        <Home files={files} setFiles={(update) => setFiles(update)}
+          pasted={pasted} setPasted={(update) => setPasted(update)}
+          onResult={show} onStopped={stop} stopped={stopped} />
       </>
     );
   }

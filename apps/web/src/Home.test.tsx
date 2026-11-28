@@ -3,9 +3,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { MESSAGES, formatSize } from '@diffdoc/engine';
+import { LIMITS, MESSAGES, compareFiles, formatSize } from '@diffdoc/engine';
 import { App } from './App.tsx';
-import { Home, readChosen, type Chosen, type ChosenFiles } from './Home.tsx';
+import { Home, NO_PASTED, readChosen, type Chosen, type ChosenFiles, type PastedTexts } from './Home.tsx';
 
 type Outcome =
   | { kind: 'cancelled' }
@@ -42,7 +42,7 @@ async function chosen(name: string, body: string): Promise<Chosen> {
 
 async function run(oldBody: string, newBody: string) {
   const files = { old: await chosen('old.pdf', oldBody), new: await chosen('new.pdf', newBody) };
-  render(<Home files={files} setFiles={() => {}} onResult={() => {}} />);
+  render(<Home files={files} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
   await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
   return compare.mock.calls[0]!;
@@ -53,7 +53,7 @@ describe('Home: the Compare Files button (Stage 11 Part G3, decision 204)', () =
     /** A home screen that keeps the two files, as the site does. */
     function Harness() {
       const [state, setState] = useState<ChosenFiles>({ old: undefined, new: undefined });
-      return <Home files={state} setFiles={(update) => setState(update)} onResult={() => {}} />;
+      return <Home files={state} setFiles={(update) => setState(update)} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />;
     }
     const { container } = render(<Harness />);
     const button = screen.getByRole('button', { name: /Compare Files/ }) as HTMLButtonElement;
@@ -114,7 +114,7 @@ describe('the top bar (Stage 11 Part G3, decision 204)', () => {
 
 describe('Home: the name of the upload buttons (Stage 11 Part F, decision 201)', () => {
   it('the name a screen reader reads starts with the words that are on the button (WCAG 2.5.3)', () => {
-    render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
+    render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
     for (const [title, hint] of [['Old version', 'Old file (previous version)'], ['New version', 'New file (current version)']]) {
       const button = screen.getByRole('button', { name: `${title}: Click to upload or drag and drop ${hint}` });
       // The words on the button are the words in the name.
@@ -150,7 +150,7 @@ describe('Home: the reading of the scanned pages (Stage 7 Part E, decision 14)',
     compare.mockClear();
     compare.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
-    render(<Home files={files} setFiles={() => {}} onResult={() => {}} />);
+    render(<Home files={files} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
     await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
     const [, , , fraction, pdf] = compare.mock.calls[0]! as [unknown, unknown, unknown, (f: number) => void, {
@@ -238,7 +238,7 @@ describe('Home: a pair refused as a whole (Stage 7 polish)', () => {
   /** The two files of the pair, and a home screen that keeps them. */
   function Harness({ files }: { files: ChosenFiles }) {
     const [state, setState] = useState(files);
-    return <Home files={state} setFiles={(update) => setState(update)} onResult={() => {}} />;
+    return <Home files={state} setFiles={(update) => setState(update)} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />;
   }
 
   const button = () => screen.getByRole('button', { name: /Compare Files/ }) as HTMLButtonElement;
@@ -285,7 +285,7 @@ describe('Home: the page lets go of a PDF pair\'s bytes (Stage 10 Part E)', () =
   /** A home screen that keeps the two files, as the site does. */
   function Harness({ files, onFiles }: { files: ChosenFiles; onFiles?: (files: ChosenFiles) => void }) {
     const [state, setState] = useState(files);
-    return <Home files={state} setFiles={(update) => { setState((now) => { const next = update(now); onFiles?.(next); return next; }); }} onResult={() => {}} />;
+    return <Home files={state} setFiles={(update) => { setState((now) => { const next = update(now); onFiles?.(next); return next; }); }} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />;
   }
   const button = () => screen.getByRole('button', { name: /Compare Files/ }) as HTMLButtonElement;
 
@@ -352,7 +352,7 @@ describe('Home: a file that cannot be read any more (Stage 10 Part E2)', () => {
       old: { input: { name: 'old.pdf', bytes: new Uint8Array(0) }, file: unreadable('old.pdf'), type: 'PDF' } as Chosen,
       new: { input: { name: 'new.pdf', bytes: new Uint8Array(0) }, file: unreadable('new.pdf'), type: 'PDF' } as Chosen,
     };
-    render(<Home files={files} setFiles={() => {}} onResult={() => {}} />);
+    render(<Home files={files} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
     expect(await screen.findByText(MESSAGES.fileUnreadable)).toBeTruthy();
     // The file is not damaged: it says the file could not be read.
@@ -365,7 +365,7 @@ describe('Home: a file that cannot be read any more (Stage 10 Part E2)', () => {
   it('a file chosen and then taken away says the same, and its box is left empty', async () => {
     function Harness({ files }: { files: ChosenFiles }) {
       const [state, setState] = useState(files);
-      return <Home files={state} setFiles={(update) => setState(update)} onResult={() => {}} />;
+      return <Home files={state} setFiles={(update) => setState(update)} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />;
     }
     const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: undefined };
     const { container } = render(<Harness files={files} />);
@@ -390,7 +390,7 @@ describe('Home: a PDF pair whose pages are drawn as pictures (Stage 6 Part E, de
     });
     const shown: [unknown, unknown][] = [];
     const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
-    render(<Home files={files} setFiles={() => {}} onResult={(r, replaces) => shown.push([r, replaces])} />);
+    render(<Home files={files} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={(r, replaces) => shown.push([r, replaces])} />);
     fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
     await waitFor(() => expect(shown).toHaveLength(3));
     expect(shown[0]).toEqual([{ ...early, pending: { done: 0, pairs: 2 } }, undefined]);
@@ -408,7 +408,7 @@ describe('Home: a PDF pair whose pages are drawn as pictures (Stage 6 Part E, de
       });
       const stopped: unknown[] = [];
       const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
-      const { unmount } = render(<Home files={files} setFiles={() => {}} onResult={() => {}} onStopped={(why) => stopped.push(why)} />);
+      const { unmount } = render(<Home files={files} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} onStopped={(why) => stopped.push(why)} />);
       fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
       await waitFor(() => expect(compare).toHaveBeenCalled());
       await new Promise((r) => setTimeout(r, 20));
@@ -420,7 +420,7 @@ describe('Home: a PDF pair whose pages are drawn as pictures (Stage 6 Part E, de
 
   it('opens with the message of a comparison that stopped after its result so far', async () => {
     const files = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
-    render(<Home files={files} setFiles={() => {}} onResult={() => {}} stopped={{ message: MESSAGES.unsafe }} />);
+    render(<Home files={files} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} stopped={{ message: MESSAGES.unsafe }} />);
     expect(screen.getByRole('alert').textContent).toBe(MESSAGES.unsafe);
   });
 });
@@ -436,7 +436,7 @@ describe('Home: the progress line of a Word pair\'s picture step (decision 149 (
     let finish!: (outcome: { kind: 'cancelled' }) => void;
     compare.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     const files = { old: await txt('old.txt', 'One.'), new: await txt('new.txt', 'Two.') };
-    render(<Home files={files} setFiles={() => {}} onResult={() => {}} />);
+    render(<Home files={files} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
     await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
     const [, , , progress, more] = compare.mock.calls[0]! as [unknown, unknown, unknown, (f: number) => void, { onWordPictures: (p: { done: number; pairs: number }) => void }];
@@ -482,7 +482,7 @@ describe('Home: the progress line of a Word pair\'s picture step (decision 149 (
 
 describe('Home: the About page (Stage 7 Part F)', () => {
   it('lists every known limit of reading scanned pages, in plain words', () => {
-    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
+    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
     const about = container.querySelector('#about');
     expect(about).toBeTruthy();
     const lines = Array.from(about!.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '');
@@ -493,7 +493,7 @@ describe('Home: the About page (Stage 7 Part F)', () => {
   });
 
   it('shows the four headings, each one openable, with every line inside one of them (decision 198)', () => {
-    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
+    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
     const groups = Array.from(container.querySelectorAll('#about details'));
     // The four headings of the owner's answer (plan section 10 item 8).
     expect(groups.map((group) => group.querySelector('summary')?.textContent)).toEqual(['Scanned pages', 'Pictures', 'Files and sizes', 'Word']);
@@ -513,7 +513,7 @@ describe('Home: the About page (Stage 7 Part F)', () => {
   });
 
   it('the top bar\'s About link points at the section with the limits', () => {
-    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
+    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
     expect(container.querySelector('#about h2')?.textContent).toBe(MESSAGES.aboutTitle);
   });
 });
@@ -521,7 +521,7 @@ describe('Home: the About page (Stage 7 Part F)', () => {
 describe('the About and Privacy sections (Stage 11 Part C, decision 199)', () => {
   /** The home screen with the two sections, and no files chosen. */
   function sections() {
-    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} onResult={() => {}} />);
+    const { container } = render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
     const about = container.querySelector('#about');
     const privacy = container.querySelector('#privacy');
     expect(about).toBeTruthy();
@@ -612,7 +612,7 @@ describe('Home: a file of ours that could not be loaded (Stage 10 Part B, decisi
     const newer = await readChosen(new File([new TextEncoder().encode('Two.')], 'new.txt', { type: 'text/plain' }), 'new');
     if ('kind' in old || 'kind' in newer) throw new Error('the file was refused');
     const files = { old, new: newer };
-    render(<Home files={files} setFiles={() => {}} onResult={() => {}} />);
+    render(<Home files={files} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /Compare Files/ }));
     await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
   }
@@ -634,5 +634,183 @@ describe('Home: a file of ours that could not be loaded (Stage 10 Part B, decisi
     await compareWith({ kind: 'refused', file: 'old', message: MESSAGES.damaged });
     expect(screen.getByText(MESSAGES.damaged)).toBeTruthy();
     expect(screen.queryByText(MESSAGES.partNotLoaded)).toBeNull();
+  });
+});
+
+describe('Home: the paste path (Stage 12 Part F)', () => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+
+  /** The home screen with the two pasted texts, as the page keeps them (Back keeps them). */
+  function Harness({ onResult }: { onResult?: (result: unknown) => void }) {
+    const [pasted, setPasted] = useState<PastedTexts>(NO_PASTED);
+    return <Home files={{ old: undefined, new: undefined }} setFiles={() => {}}
+      pasted={pasted} setPasted={(update) => setPasted(update)}
+      onResult={(result) => onResult?.(result)} />;
+  }
+  /** The disclosure of the paste path. */
+  const disclosure = (container: HTMLElement) => container.querySelector('details.paste') as HTMLDetailsElement;
+  /** The two text areas, by the labels the owner chose (2026-11-28). */
+  const oldBox = () => screen.getByLabelText(MESSAGES.pasteOldLabel) as HTMLTextAreaElement;
+  const newBox = () => screen.getByLabelText(MESSAGES.pasteNewLabel) as HTMLTextAreaElement;
+  /** The button of the paste path. */
+  const pasteButton = () => screen.getByRole('button', { name: MESSAGES.pasteCompare }) as HTMLButtonElement;
+
+  it('the disclosure is closed by default, and the upload boxes are the first thing on the screen', () => {
+    const { container } = render(<Harness />);
+    const details = disclosure(container);
+    expect(details).toBeTruthy();
+    // A native disclosure, worded the owner's way, closed by default.
+    expect(details.querySelector('summary')?.tagName).toBe('SUMMARY');
+    expect(details.querySelector('summary')?.textContent).toBe(MESSAGES.pasteInstead);
+    expect(details.open).toBe(false);
+    // The upload boxes are before it, and they are the mockup's, unchanged.
+    const uploads = container.querySelector('.uploads')!;
+    expect(uploads.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const [title, hint] of [['Old version', 'Old file (previous version)'], ['New version', 'New file (current version)']]) {
+      expect(screen.getByRole('button', { name: `${title}: Click to upload or drag and drop ${hint}` })).toBeTruthy();
+    }
+    // The Compare Files button is where it was: after the two upload boxes.
+    const button = screen.getByRole('button', { name: /Compare Files/ });
+    expect(uploads.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('the button is off until both boxes hold at least one character, and a click on it does nothing', () => {
+    render(<Harness />);
+    const button = pasteButton();
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(compare).not.toHaveBeenCalled();
+    // Only the old box holds text: still off.
+    fireEvent.change(oldBox(), { target: { value: 'One.' } });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(compare).not.toHaveBeenCalled();
+    // Both boxes hold text: on.
+    fireEvent.change(newBox(), { target: { value: 'Two.' } });
+    expect(button.disabled).toBe(false);
+  });
+
+  it('a text over the limit is refused with the message a file over the limit gets', () => {
+    render(<Harness />);
+    // A euro sign is three bytes in UTF-8, so the bytes and the characters of this text differ:
+    // the limit is measured in bytes, not in characters.
+    const over = '€'.repeat(Math.floor(LIMITS.textBytes / 3) + 1);
+    expect(over.length).toBeLessThan(LIMITS.textBytes);
+    expect(encode(over).length).toBeGreaterThan(LIMITS.textBytes);
+    fireEvent.change(oldBox(), { target: { value: over } });
+    // The same message a file over the limit gets (it says "file": the report says so).
+    expect(screen.getByRole('alert').textContent).toBe(MESSAGES.fileTooLarge(encode(over).length, LIMITS.textBytes));
+    // The button is off, and the box is flagged the way a refused file is flagged.
+    expect(pasteButton().disabled).toBe(true);
+    expect(oldBox().closest('.paste__field')?.className).toContain('paste__field--flagged');
+    // And no comparison ran.
+    fireEvent.click(pasteButton());
+    expect(compare).not.toHaveBeenCalled();
+  });
+
+  it('a pasted pair gives the same cards as the same two texts saved as .txt files', async () => {
+    const oldText = 'The silver tower stands.\nThe clock tower fell in 1889.\n\nThe last line.\n';
+    const newText = 'The silver tower stands.\nThe clock tower fell in 1888.\nA new sentence.\n\nThe last line.\n';
+    // The engine's own answer for two .txt files...
+    const asFiles = await compareFiles({ name: 'old.txt', bytes: encode(oldText) }, { name: 'new.txt', bytes: encode(newText) });
+    // ...and for the two in-memory files of the paste path.
+    const asPasted = await compareFiles(
+      { name: `${MESSAGES.pastedOldName}.txt`, bytes: encode(oldText) },
+      { name: `${MESSAGES.pastedNewName}.txt`, bytes: encode(newText) });
+    expect(asFiles.kind).toBe('result');
+    expect(asPasted.kind).toBe('result');
+    if (asFiles.kind !== 'result' || asPasted.kind !== 'result') throw new Error('the engine gave no result');
+    // The same cards, and the same notices.
+    expect(asPasted.changes).toEqual(asFiles.changes);
+    expect(asPasted.notices).toEqual(asFiles.notices);
+    expect(asPasted.changes.length).toBeGreaterThan(0);
+    // And the site sends the worker exactly those bytes, under the names the front desk needs.
+    render(<Harness />);
+    fireEvent.change(oldBox(), { target: { value: oldText } });
+    fireEvent.change(newBox(), { target: { value: newText } });
+    fireEvent.click(pasteButton());
+    await waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
+    const [oldSent, newSent] = compare.mock.calls[0] as [{ name: string; bytes: Uint8Array }, { name: string; bytes: Uint8Array }];
+    expect(oldSent.name).toBe(`${MESSAGES.pastedOldName}.txt`);
+    expect(newSent.name).toBe(`${MESSAGES.pastedNewName}.txt`);
+    expect(Array.from(oldSent.bytes)).toEqual(Array.from(encode(oldText)));
+    expect(Array.from(newSent.bytes)).toEqual(Array.from(encode(newText)));
+  });
+
+  it('the result shows the names "Pasted old text" and "Pasted new text"', async () => {
+    // The outcome the engine gives for the two in-memory files: the names end in ".txt", because
+    // the front desk recognises a file by its ending.
+    const outcome = await compareFiles(
+      { name: `${MESSAGES.pastedOldName}.txt`, bytes: encode('One.') },
+      { name: `${MESSAGES.pastedNewName}.txt`, bytes: encode('Two.') });
+    if (outcome.kind !== 'result') throw new Error('the engine gave no result');
+    expect(outcome.fileDetails.old.name).toBe(`${MESSAGES.pastedOldName}.txt`);
+    compare.mockResolvedValueOnce(outcome as never);
+    const shown: { fileDetails: { old: { name: string }; new: { name: string } } }[] = [];
+    render(<Harness onResult={(result) => shown.push(result as never)} />);
+    fireEvent.change(oldBox(), { target: { value: 'One.' } });
+    fireEvent.change(newBox(), { target: { value: 'Two.' } });
+    fireEvent.click(pasteButton());
+    await waitFor(() => expect(shown).toHaveLength(1));
+    expect(shown[0]!.fileDetails.old.name).toBe('Pasted old text');
+    expect(shown[0]!.fileDetails.new.name).toBe('Pasted new text');
+  });
+
+  it('two identical texts give the same identical message a file pair gives', async () => {
+    const outcome = await compareFiles(
+      { name: `${MESSAGES.pastedOldName}.txt`, bytes: encode('One.') },
+      { name: `${MESSAGES.pastedNewName}.txt`, bytes: encode('One.') });
+    if (outcome.kind !== 'result') throw new Error('the engine gave no result');
+    compare.mockResolvedValueOnce(outcome as never);
+    const shown: { notices: readonly string[] }[] = [];
+    render(<Harness onResult={(result) => shown.push(result as never)} />);
+    fireEvent.change(oldBox(), { target: { value: 'One.' } });
+    fireEvent.change(newBox(), { target: { value: 'One.' } });
+    fireEvent.click(pasteButton());
+    await waitFor(() => expect(shown).toHaveLength(1));
+    expect(shown[0]!.notices).toEqual([MESSAGES.identical]);
+  });
+
+  it('Back keeps the two texts in their boxes', async () => {
+    compare.mockResolvedValueOnce({
+      kind: 'result', changes: [], notices: [],
+      fileDetails: {
+        old: { name: `${MESSAGES.pastedOldName}.txt`, sizeBytes: 4, format: 'txt' },
+        new: { name: `${MESSAGES.pastedNewName}.txt`, sizeBytes: 4, format: 'txt' },
+      },
+    } as never);
+    render(<App />);
+    fireEvent.change(screen.getByLabelText(MESSAGES.pasteOldLabel), { target: { value: 'One.' } });
+    fireEvent.change(screen.getByLabelText(MESSAGES.pasteNewLabel), { target: { value: 'Two.' } });
+    fireEvent.click(screen.getByRole('button', { name: MESSAGES.pasteCompare }));
+    await waitFor(() => expect(document.querySelector('main.results')).toBeTruthy());
+    // Back: the home screen, with the two texts in their boxes.
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your files' }));
+    await waitFor(() => expect(screen.getByLabelText(MESSAGES.pasteOldLabel)).toBeTruthy());
+    expect((screen.getByLabelText(MESSAGES.pasteOldLabel) as HTMLTextAreaElement).value).toBe('One.');
+    expect((screen.getByLabelText(MESSAGES.pasteNewLabel) as HTMLTextAreaElement).value).toBe('Two.');
+    // The disclosure is open, so the texts are on the screen.
+    expect((document.querySelector('details.paste') as HTMLDetailsElement).open).toBe(true);
+  });
+
+  it('New Comparison empties the two boxes', async () => {
+    compare.mockResolvedValueOnce({
+      kind: 'result', changes: [], notices: [],
+      fileDetails: {
+        old: { name: `${MESSAGES.pastedOldName}.txt`, sizeBytes: 4, format: 'txt' },
+        new: { name: `${MESSAGES.pastedNewName}.txt`, sizeBytes: 4, format: 'txt' },
+      },
+    } as never);
+    render(<App />);
+    fireEvent.change(screen.getByLabelText(MESSAGES.pasteOldLabel), { target: { value: 'One.' } });
+    fireEvent.change(screen.getByLabelText(MESSAGES.pasteNewLabel), { target: { value: 'Two.' } });
+    fireEvent.click(screen.getByRole('button', { name: MESSAGES.pasteCompare }));
+    await waitFor(() => expect(document.querySelector('main.results')).toBeTruthy());
+    // New Comparison: the texts are released, as the chosen files are (PRV-6).
+    fireEvent.click(screen.getByRole('button', { name: 'New Comparison' }));
+    await waitFor(() => expect(screen.getByLabelText(MESSAGES.pasteOldLabel)).toBeTruthy());
+    expect((screen.getByLabelText(MESSAGES.pasteOldLabel) as HTMLTextAreaElement).value).toBe('');
+    expect((screen.getByLabelText(MESSAGES.pasteNewLabel) as HTMLTextAreaElement).value).toBe('');
+    expect((document.querySelector('details.paste') as HTMLDetailsElement).open).toBe(false);
   });
 });

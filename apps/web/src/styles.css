@@ -311,6 +311,56 @@ button.dropzone:disabled { cursor: progress; }
   cursor: pointer;
 }
 
+/* The "Paste text instead" disclosure (Stage 12 Part F, the owner's answer of 2026-11-24, question
+   12.6): a small native disclosure under the two upload boxes, closed by default, in the site's own
+   look (the Known limits' own disclosure, in view/details.ts's shape). The upload boxes stay the
+   first thing on the screen and do not move. */
+.paste {
+  margin-top: 16px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.paste__summary {
+  padding: 12px 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.paste__summary:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 12px; }
+.paste__body { padding: 0 16px 16px; }
+.paste__fields { display: grid; gap: 14px; }
+@media (min-width: 640px) {
+  .paste__fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.paste__field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.paste__label { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.paste__box {
+  width: 100%;
+  min-height: 140px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  resize: vertical;
+}
+/* WebKit (not real Safari) does not paint a box-shadow on a form control that has the browser's own
+   look (Stage 11 Part F, decision 201), so the two text areas draw their ring with an outline,
+   which every browser paints, in the same colour and width as the ring everywhere else. */
+.paste__box:focus-visible {
+  outline: 3px solid var(--focus-colour);
+  outline-offset: 0;
+  box-shadow: none;
+}
+/* The box whose text is over the limit: flagged, the way a refused file is flagged. */
+.paste__field--flagged .paste__box { border-color: var(--red); }
+.paste__button { margin-top: 16px; padding: 12px 32px; font-size: 1rem; }
+
 .visually-hidden {
   position: absolute;
   width: 1px;
