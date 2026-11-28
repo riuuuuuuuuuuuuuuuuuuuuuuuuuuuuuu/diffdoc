@@ -418,6 +418,11 @@ button.dropzone:disabled { cursor: progress; }
    Its look is the mockup's: solid blue, with the white words on it (4.93:1 in this colour scheme
    and 6.70:1 in the dark one), whether or not the files are chosen (Stage 11 Part G3, decision 204). */
 .compare-button:disabled { cursor: not-allowed; }
+/* The blue buttons have a shadow of their own (the glow above), and a rule of the same weight
+   would take the site's focus ring away: the rule for the ring comes later, so the ring is drawn
+   with the button's own glow still there (Stage 12 Part F: the keyboard walk found that the first
+   blue button it reached had no ring at all). */
+.compare-button:focus-visible { outline: none; box-shadow: var(--focus), 0 8px 20px rgb(20 99 255 / 0.3); }
 
 .formats { margin-top: 36px; text-align: left; }
 .formats h2 { font-size: 0.9rem; font-weight: 500; color: var(--muted); }

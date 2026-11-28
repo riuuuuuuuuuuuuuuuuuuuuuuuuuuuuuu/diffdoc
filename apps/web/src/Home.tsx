@@ -63,7 +63,7 @@ const pastedBytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 
 /**
  * The names of the two in-memory files of the paste path (Stage 12 Part F).
- *
+
  * The front desk recognises a file by its ending, and only by its ending for a text file
  * (packages/engine/src/intake/detect.ts:69, `entryForFile(name, extensionOf(name))`), so the two
  * in-memory files end in ".txt" and are read by the TXT reader, exactly like two .txt files. The
@@ -89,6 +89,17 @@ function withPastedNames<T extends { readonly kind: 'result'; readonly fileDetai
 
 /** Why a comparison stopped: an engine MESSAGES string, and the file it is about. */
 export interface Stopped { readonly message: string; readonly file?: Side | 'both'; readonly refused?: true }
+
+/**
+ * Scrolls a box of the paste path into view when it takes the focus (Stage 12 Part F).
+ *
+ * WebKit does not scroll a focused text area into view: on a phone the box the user is typing in
+ * can be below the fold, with the caret out of sight. The site scrolls it into view itself, the
+ * least amount, so the box is on the screen in every browser.
+ */
+const showTheBox = (box: HTMLTextAreaElement): void => {
+  box.scrollIntoView?.({ block: 'nearest' });
+};
 
 type Phase =
   | { readonly kind: 'idle' }
@@ -521,12 +532,14 @@ export function Home({ files, setFiles, pasted, setPasted, onResult, onStopped, 
             <div className={`paste__field${pasteFlagged('old') ? ' paste__field--flagged' : ''}`}>
               <label className="paste__label" htmlFor="paste-old">{MESSAGES.pasteOldLabel}</label>
               <textarea id="paste-old" className="paste__box" rows={8} spellCheck={false}
-                value={pasted.old} onChange={(e) => changePasted('old', e.target.value)} />
+                value={pasted.old} onChange={(e) => changePasted('old', e.target.value)}
+                onFocus={(e) => showTheBox(e.currentTarget)} />
             </div>
             <div className={`paste__field${pasteFlagged('new') ? ' paste__field--flagged' : ''}`}>
               <label className="paste__label" htmlFor="paste-new">{MESSAGES.pasteNewLabel}</label>
               <textarea id="paste-new" className="paste__box" rows={8} spellCheck={false}
-                value={pasted.new} onChange={(e) => changePasted('new', e.target.value)} />
+                value={pasted.new} onChange={(e) => changePasted('new', e.target.value)}
+                onFocus={(e) => showTheBox(e.currentTarget)} />
             </div>
           </div>
           {/* The button does nothing until both boxes hold at least one character, and it is off
