@@ -429,6 +429,9 @@ button.dropzone:disabled { cursor: progress; }
 .formats__grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  /* The cards are as tall as their own content: an open card does not stretch the three
+     closed ones next to it (Stage 12 Part G). */
+  align-items: start;
   gap: 16px;
   margin: 10px 0 0;
   padding: 0;
@@ -436,14 +439,79 @@ button.dropzone:disabled { cursor: progress; }
 }
 .format-card {
   display: flex;
+  align-items: flex-start;
   gap: 14px;
   padding: 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
 }
+.format-card__body { flex: 1; min-width: 0; }
 .format-card h3 { font-size: 0.9rem; font-weight: 600; }
-.format-card p { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 0.8rem; color: var(--subtle); }
+/* The format names of a card: the mockup's own line of small names, with the gaps between them. */
+.format-card__formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--subtle);
+}
+
+/* The card that opens its groups (Stage 12 Part G, the plan's section 9): a real button with
+   aria-expanded, in the mockup's own card. The name of the button starts with the words that
+   are on it (WCAG 2.5.3), so a user who sees "Documents" hears "Documents". */
+.format-card__button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.format-card__button:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
+.format-card__name { grid-column: 1; grid-row: 1; font-size: 0.9rem; font-weight: 600; }
+.format-card__formats { grid-column: 1 / -1; grid-row: 2; }
+.format-card__more { grid-column: 1 / -1; grid-row: 3; font-size: 0.8rem; font-weight: 400; color: var(--subtle); }
+.format-card__chevron { grid-column: 2; grid-row: 1; justify-self: end; align-self: center; color: var(--subtle); display: inline-flex; }
+.format-card__button[aria-expanded='true'] .format-card__chevron,
+.format-card__group-button[aria-expanded='true'] .format-card__chevron { transform: rotate(180deg); }
+
+/* The groups under an open card, and the formats under an open group. */
+.format-card__groups { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.format-card__group-button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.format-card__group-button:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 6px; }
+.format-card__formats-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--subtle);
+}
 
 .tagline { margin-top: 40px; color: var(--subtle); font-size: 0.95rem; }
 

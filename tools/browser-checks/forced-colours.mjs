@@ -67,6 +67,11 @@ async function open(browser, dir, files, folder) {
   for (const summary of await page.locator('details > summary').all()) {
     await summary.click().catch(() => {});
   }
+  // The four cards of the "Supported formats" row (Stage 12 Part G): the card button and the
+  // group buttons are controls of the page too, so they are measured with their ring.
+  await page.getByRole('button', { name: /^Text & Code/ }).click().catch(() => {});
+  await page.getByRole('button', { name: 'Programming' }).click().catch(() => {});
+  await page.waitForTimeout(200);
   await page.waitForTimeout(200);
   await page.waitForTimeout(300);
   return { context, page };

@@ -55,12 +55,15 @@ const SCREENS = [
   // The home screen with the "Paste text instead" disclosure open (Stage 12 Part F): its labels,
   // its two text areas and its button are named and coloured like every other control.
   { name: 'home paste', dir: undefined, files: [], paste: true },
+  // The home screen with the four cards of the "Supported formats" row open (Stage 12 Part G): the
+  // card buttons, the group buttons and the list of an open group are named and coloured too.
+  { name: 'home cards', dir: undefined, files: [], cards: true },
   { name: 'document', dir: 'text-01-words-edited', files: ['old.txt', 'new.txt'] },
   { name: 'picture', dir: 'img-02-several-areas-edited', files: ['old.png', 'new.png'] },
   { name: 'svg', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'] },
 ];
 
-async function open(browser, dir, files, mode, colour, paste) {
+async function open(browser, dir, files, mode, colour, paste, cards) {
   const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: 'reduce', colorScheme: colour });
   const page = await context.newPage();
   const errors = [];
@@ -80,6 +83,14 @@ async function open(browser, dir, files, mode, colour, paste) {
     await page.waitForSelector('#paste-old', { timeout: 60000 });
     await page.locator('#paste-old').fill('The old text of the pasted pair.');
     await page.locator('#paste-new').fill('The new text of the pasted pair.');
+    await page.waitForTimeout(200);
+  }
+  if (cards) {
+    // The four cards of the "Supported formats" row (Stage 12 Part G): the card button, the
+    // group buttons and the list of an open group are on the screen, so axe sees them.
+    await page.getByRole('button', { name: /^Text & Code/ }).click();
+    await page.waitForTimeout(200);
+    await page.getByRole('button', { name: 'Programming' }).click();
     await page.waitForTimeout(200);
   }
   if (dir) {
@@ -112,7 +123,7 @@ try {
     for (const colour of COLOURS) {
       for (const screen of SCREENS) {
         if (only && !screen.name.startsWith(only)) continue;
-        const run = await open(browser, screen.dir, screen.files, mode, colour, screen.paste);
+        const run = await open(browser, screen.dir, screen.files, mode, colour, screen.paste, screen.cards);
         const { page } = run;
         const text = `${mode.name}, ${colour}, ${screen.name}`;
         const result = await runAxe(page);

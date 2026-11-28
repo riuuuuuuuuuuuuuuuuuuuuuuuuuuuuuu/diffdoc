@@ -5,7 +5,12 @@ import { LIMITS, MESSAGES, checkFiles, detectFormat, readFile, type InputFile, t
 import { comparer, formatSize } from './comparer.ts';
 import { WORD_PICTURES_FROM, WORD_PICTURES_SHARE, QUICK_SHARE, comparisonFraction, pagesFraction, scansFraction, type PagesSeen } from './pageProgress.ts';
 import type { Shown } from './Result.tsx';
-import { CloseIcon, FileIcon, ImageIcon, PenIcon, ShieldIcon, SwapIcon, UploadIcon } from './icons.tsx';
+import { ChevronDownIcon, CloseIcon, FileIcon, ImageIcon, PenIcon, ShieldIcon, SourceIcon, SwapIcon, UploadIcon } from './icons.tsx';
+// Stage 12 Part G: the catalogue of the Text & Code family is the ONE source of the home page's
+// list (the plan's section 9). It is read from the engine's own file, never written out by hand,
+// so a format that is not in the catalogue is never shown and a format that is in it is shown
+// once, under its own group.
+import { CODE_FORMATS, CODE_GROUPS } from '../../../packages/engine/src/intake/codeFormats.ts';
 
 export type Side = 'old' | 'new';
 
@@ -37,11 +42,65 @@ export interface PastedTexts {
 /** The two boxes of the paste path, empty. */
 export const NO_PASTED: PastedTexts = { old: '', new: '' };
 
-// UI-1: the mockup's format cards cut down to the eight V1 formats (locked decision 2).
-const FORMAT_CARDS: { title: string; formats: string[]; icon: ReactNode; tone: string }[] = [
-  { title: 'Documents', formats: ['PDF', 'DOCX', 'TXT', 'MD'], icon: <FileIcon />, tone: 'red' },
-  { title: 'Images', formats: ['PNG', 'JPG', 'JPEG', 'WEBP'], icon: <ImageIcon />, tone: 'blue' },
-  { title: 'Vector', formats: ['SVG'], icon: <PenIcon />, tone: 'blue' },
+/**
+ * A group of formats under a card (Stage 12 Part G, the plan's section 9).
+ */
+interface FormatGroup {
+  readonly id: string;
+  /** The name of the group, as the button shows it. */
+  readonly name: string;
+  /** The formats of the group, as the list writes them (the plan's section 9 sketch). */
+  readonly formats: readonly string[];
+}
+
+/**
+ * A card of the "Supported formats" row (Stage 12 Part G, the plan's section 9).
+ */
+interface FormatCard {
+  readonly id: string;
+  readonly title: string;
+  readonly icon: ReactNode;
+  readonly tone: string;
+  /** The few formats the closed card shows. */
+  readonly summary: readonly string[];
+  /** The groups under the card. A card with none opens nothing (Images and Vector). */
+  readonly groups: readonly FormatGroup[];
+}
+
+/**
+ * The groups of the Text & Code card: the six groups of the plan's section 4, with every format
+ * of the engine's own catalogue under its own group. The catalogue is the one source, so the list
+ * on the screen is the list the engine accepts.
+ */
+const CODE_GROUPS_OF_THE_CARD: readonly FormatGroup[] = CODE_GROUPS.map((group) => ({
+  id: `code-${group.id}`,
+  name: group.name,
+  formats: CODE_FORMATS.filter((entry) => entry.group === group.id).map((entry) => entry.label),
+}));
+
+/**
+ * The groups of the Documents card (the plan's section 9): "PDF" (PDF) and "Word documents" (DOCX).
+ *
+ * PDF is never listed under word-processing (the owner's decision 4), and only formats DiffDoc
+ * really compares are ever shown: nothing is marked "coming soon" (the owner's decision 4).
+ */
+const DOCUMENT_GROUPS_OF_THE_CARD: readonly FormatGroup[] = [
+  { id: 'document-pdf', name: 'PDF', formats: ['PDF'] },
+  { id: 'document-word', name: 'Word documents', formats: ['DOCX'] },
+];
+
+/**
+ * The four cards of the "Supported formats" row (Stage 12 Part G, the plan's section 9).
+ *
+ * Documents and Text & Code are real buttons with aria-expanded: they open their groups under
+ * them, and each group opens its own formats. Images and Vector have no second level: they are
+ * not buttons and they open nothing.
+ */
+const FORMAT_CARDS: readonly FormatCard[] = [
+  { id: 'documents', title: 'Documents', icon: <FileIcon />, tone: 'red', summary: ['PDF', 'DOCX'], groups: DOCUMENT_GROUPS_OF_THE_CARD },
+  { id: 'code', title: 'Text & Code', icon: <SourceIcon size={20} />, tone: 'blue', summary: ['TXT', 'MD', 'JS'], groups: CODE_GROUPS_OF_THE_CARD },
+  { id: 'images', title: 'Images', icon: <ImageIcon />, tone: 'blue', summary: ['PNG', 'JPG', 'JPEG', 'WEBP'], groups: [] },
+  { id: 'vector', title: 'Vector', icon: <PenIcon />, tone: 'blue', summary: ['SVG'], groups: [] },
 ];
 
 /** The site's folder of pdf.js files (fonts and fallbacks, SPEC Stage 6 decision 131), for the page workers. */
@@ -222,6 +281,84 @@ function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
   );
 }
 
+/**
+ * The "Supported formats" row (Stage 12 Part G, the plan's section 9): the four cards and the
+ * two-level list.
+ *
+ * A card with groups (Documents, Text & Code) is a real button with aria-expanded: it opens the
+ * groups under it, and each group is a real button with its own aria-expanded that opens the
+ * formats of that group. One level is open at a time, and tapping an open card closes it.
+ *
+ * The focus never moves: the buttons stay where they are and the lists are drawn under them.
+ */
+function FormatCards({ openCard, openGroup, onCard, onGroup }: {
+  openCard: string | undefined;
+  openGroup: string | undefined;
+  onCard: (id: string) => void;
+  onGroup: (id: string) => void;
+}) {
+  return (
+    <section className="formats" aria-labelledby="formats-title">
+      <h2 id="formats-title">Supported formats:</h2>
+      <ul className="formats__grid">
+        {FORMAT_CARDS.map((card) => {
+          const open = openCard === card.id;
+          const expandable = card.groups.length > 0;
+          return (
+            <li key={card.id} className="format-card">
+              <span className={`badge badge--${card.tone}`}>{card.icon}</span>
+              <div className="format-card__body">
+                {expandable ? (
+                  <h3 className="format-card__title">
+                    <button type="button" className="format-card__button" aria-expanded={open}
+                      aria-label={`${card.title} ${card.summary.join(' ')} and more`}
+                      onClick={() => onCard(card.id)}>
+                      <span className="format-card__name">{card.title} </span>
+                      <span className="format-card__formats">
+                        {card.summary.map((format) => <span key={format}>{format} </span>)}
+                      </span>
+                      <span className="format-card__more">and more</span>
+                      <span className="format-card__chevron" aria-hidden="true"><ChevronDownIcon /></span>
+                    </button>
+                  </h3>
+                ) : (
+                  <>
+                    <h3 className="format-card__title"><span className="format-card__name">{card.title}</span></h3>
+                    <p className="format-card__formats">
+                      {card.summary.map((format) => <span key={format}>{format} </span>)}
+                    </p>
+                  </>
+                )}
+                {open && (
+                  <ul className="format-card__groups">
+                    {card.groups.map((group) => {
+                      const groupOpen = openGroup === group.id;
+                      return (
+                        <li key={group.id} className="format-card__group">
+                          <button type="button" className="format-card__group-button" aria-expanded={groupOpen}
+                            onClick={() => onGroup(group.id)}>
+                            <span className="format-card__group-name">{group.name}</span>
+                            <span className="format-card__chevron" aria-hidden="true"><ChevronDownIcon /></span>
+                          </button>
+                          {groupOpen && (
+                            <ul className="format-card__formats-list">
+                              {group.formats.map((format) => <li key={format}>{format}</li>)}
+                            </ul>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function Home({ files, setFiles, pasted, setPasted, onResult, onStopped, stopped }: {
   files: ChosenFiles;
   setFiles: (update: (files: ChosenFiles) => ChosenFiles) => void;
@@ -242,6 +379,12 @@ export function Home({ files, setFiles, pasted, setPasted, onResult, onStopped, 
    * again, so pressing the button again would only repeat the message.
    */
   const [refused, setRefused] = useState(stopped?.refused === true);
+  /**
+   * The "Supported formats" row (Stage 12 Part G, the plan's section 9): the card whose groups are
+   * open and the group whose formats are open. One level is open at a time.
+   */
+  const [openCard, setOpenCard] = useState<string | undefined>(undefined);
+  const [openGroup, setOpenGroup] = useState<string | undefined>(undefined);
   const compareButton = useRef<HTMLButtonElement>(null);
   const busy = phase.kind === 'comparing' || phase.kind === 'reading';
   const ready = files.old !== undefined && files.new !== undefined && !busy && !refused;
@@ -494,6 +637,20 @@ export function Home({ files, setFiles, pasted, setPasted, onResult, onStopped, 
     setPhase({ kind: 'idle' });
   };
 
+  /**
+   * Tapping a card opens its groups, or closes it when it is open (the plan's section 9). Only
+   * one card is open at a time, so opening one closes the other and its groups.
+   */
+  const toggleCard = (id: string) => {
+    setOpenCard((now) => (now === id ? undefined : id));
+    setOpenGroup(undefined);
+  };
+
+  /** Tapping a group opens its formats, or closes them when they are open. */
+  const toggleGroup = (id: string) => {
+    setOpenGroup((now) => (now === id ? undefined : id));
+  };
+
   const box = (side: Side) => (
     <UploadBox side={side} chosen={files[side]} disabled={busy} flagged={flagged(side)}
       onChoose={(file) => void choose(side, file)}
@@ -583,20 +740,7 @@ export function Home({ files, setFiles, pasted, setPasted, onResult, onStopped, 
         </button>
       )}
 
-      <section className="formats" aria-labelledby="formats-title">
-        <h2 id="formats-title">Supported formats:</h2>
-        <ul className="formats__grid">
-          {FORMAT_CARDS.map((card) => (
-            <li key={card.title} className="format-card">
-              <span className={`badge badge--${card.tone}`}>{card.icon}</span>
-              <div>
-                <h3>{card.title}</h3>
-                <p>{card.formats.map((f) => <span key={f}>{f}</span>)}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <FormatCards openCard={openCard} openGroup={openGroup} onCard={toggleCard} onGroup={toggleGroup} />
 
       <p className="tagline">Fast. Private. Works with documents, images and SVG.</p>
 

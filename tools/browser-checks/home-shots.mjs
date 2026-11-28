@@ -1,6 +1,7 @@
-// The home screen after the owner's picks of Stage 11 Part G3 (SPEC decision 204).
+// The home screen after the owner's picks of Stage 11 Part G3 (SPEC decision 204), and with the
+// four cards of the "Supported formats" row of Stage 12 Part G.
 //
-// The tool takes the four shots of the home screen (light and dark, a desktop and a phone) and
+// The tool takes the shots of the home screen (light and dark, a desktop and a phone) and
 // measures what the owner's picks changed, in the built site and in the real browser:
 //
 //   1. the two badges: their tints, the ink on them and the contrast of the two;
@@ -10,6 +11,9 @@
 //      Privacy), and the order on the result screen (Home, New Comparison, then the moon);
 //   4. the Compare Files button: it is drawn solid blue before the files are chosen, and it is
 //      still a real disabled button (a click and an Enter do nothing).
+//   5. the four cards of the "Supported formats" row (Stage 12 Part G): closed, the Text & Code
+//      card open, one group open (Programming) and the Documents card open, with the contrast of
+//      every text of the row and no sideways scroll.
 //
 // Usage: node tools/browser-checks/home-shots.mjs [--out <dir>] [--browser chromium|firefox|webkit] [--shots]
 // Playwright is not a dependency of the repo: set PLAYWRIGHT to its index.mjs (README.md).
@@ -120,6 +124,33 @@ const MEASURE = () => {
     },
     bar: Array.from(bar.children).map((child) => child.getAttribute('aria-label') ?? child.textContent?.trim() ?? ''),
     scrollWidth: document.documentElement.scrollWidth,
+    // The four cards of the "Supported formats" row (Stage 12 Part G): every text of the row,
+    // with the ink it is drawn in and the background of the card it is drawn on.
+    formatTexts: (() => {
+      const rows = [];
+      for (const el of document.querySelectorAll('.formats .format-card__name, .formats .format-card__formats span, .formats .format-card__more, .formats .format-card__group-name, .formats .format-card__formats-list li')) {
+        const ink = parse(getComputedStyle(el).color);
+        const card = el.closest('.format-card');
+        const background = card ? parse(getComputedStyle(card).backgroundColor) : null;
+        if (!ink || !background) continue;
+        rows.push({
+          text: (el.textContent ?? '').replace(/\s+/g, ' ').trim(),
+          ink: hex(ink), background: hex(background),
+          ratio: Number(ratio(ink, background).toFixed(2)),
+        });
+      }
+      return rows;
+    })(),
+    // The four cards, their titles and whether each one opens something.
+    cards: Array.from(document.querySelectorAll('.format-card')).map((card) => ({
+      title: card.querySelector('.format-card__name')?.textContent?.trim() ?? '',
+      button: card.querySelector('.format-card__button')?.getAttribute('aria-label') ?? null,
+      expanded: card.querySelector('.format-card__button')?.getAttribute('aria-expanded') ?? null,
+      groups: Array.from(card.querySelectorAll('.format-card__group-button')).map((group) => ({
+        name: group.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+        expanded: group.getAttribute('aria-expanded'),
+      })),
+    })),
   };
 };
 
@@ -207,6 +238,69 @@ try {
         check(m.scrollWidth <= mode.viewport.width, `${where}: the page has no sideways scroll (${m.scrollWidth} px)`);
         check(errors.length === 0, `${where}: the page has no console or page error${errors.length ? `: ${errors.join(' | ')}` : ''}`);
         if (SHOTS) await page.screenshot({ path: join(out, `paste-${state}-${colour}-${mode.name}.png`), fullPage: false });
+        await context.close();
+      }
+    }
+  }
+
+  // The four cards of the "Supported formats" row (Stage 12 Part G): closed, the Text & Code card
+  // open, one group open (Programming) and the Documents card open, in the light colour scheme and
+  // in the dark one, on a desktop of 1400 px and on a phone of 390 px.
+  for (const colour of ['light', 'dark']) {
+    for (const mode of [{ name: 'desktop', viewport: { width: 1400, height: 1000 } }, { name: 'phone', viewport: { width: 390, height: 844 } }]) {
+      for (const state of ['closed', 'code', 'group', 'documents']) {
+        const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: 'reduce', colorScheme: colour });
+        const page = await context.newPage();
+        const errors = [];
+        page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+        page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+        await page.goto(origin + '/');
+        if (colour === 'dark') {
+          const dark = await page.evaluate(() => document.documentElement.dataset.theme === 'dark');
+          if (!dark) await page.getByRole('button', { name: /Switch to (dark|light) mode/ }).click();
+        }
+        await page.waitForSelector('.upload-card');
+        if (state === 'code' || state === 'group') {
+          await page.getByRole('button', { name: /^Text & Code/ }).click();
+          await page.waitForTimeout(150);
+        }
+        if (state === 'group') {
+          await page.getByRole('button', { name: 'Programming' }).click();
+          await page.waitForTimeout(150);
+        }
+        if (state === 'documents') {
+          await page.getByRole('button', { name: /^Documents/ }).click();
+          await page.waitForTimeout(150);
+        }
+        await page.evaluate(() => document.fonts?.ready).catch(() => {});
+        await page.waitForTimeout(300);
+        const m = await page.evaluate(MEASURE);
+        const where = `${colour}, ${mode.name}, the formats row ${state}`;
+        console.log(`\n--- ${where}`);
+        console.log(`  the cards: ${m.cards.map((c) => `${c.title}${c.button ? ` (a button, expanded ${c.expanded})` : ' (not a button)'}`).join(' · ')}`);
+        console.log(`  the texts of the row: ${m.formatTexts.length}`);
+        const under = m.formatTexts.filter((row) => row.ratio < 4.5);
+        for (const row of under) console.log(`  UNDER ${row.ratio}:1 ${row.ink} on ${row.background} — "${row.text}"`);
+        check(m.cards.length === 4, `${where}: the row has the four cards (${m.cards.map((c) => c.title).join(', ')})`);
+        check(m.cards[0]?.title === 'Documents' && m.cards[1]?.title === 'Text & Code' && m.cards[2]?.title === 'Images' && m.cards[3]?.title === 'Vector',
+          `${where}: the cards are in the order of the plan (${m.cards.map((c) => c.title).join(', ')})`);
+        check(m.cards[0]?.button === 'Documents PDF DOCX and more' && m.cards[1]?.button === 'Text & Code TXT MD JS and more',
+          `${where}: the two cards that open their groups are buttons whose names start with the words on them`);
+        check(m.cards[2]?.button === null && m.cards[3]?.button === null,
+          `${where}: the Images and Vector cards are not buttons and open nothing`);
+        check((m.cards[0]?.expanded === 'true') === (state === 'documents') && (m.cards[1]?.expanded === 'true') === (state === 'code' || state === 'group'),
+          `${where}: the card that is open is the one that was tapped (${m.cards.map((c) => `${c.title}: ${c.expanded}`).join(', ')})`);
+        check(state !== 'group' || (m.cards[1]?.groups ?? []).some((g) => g.name === 'Programming' && g.expanded === 'true'),
+          `${where}: the Programming group is ${(m.cards[1]?.groups ?? []).some((g) => g.name === 'Programming' && g.expanded === 'true') ? 'open' : 'closed'}`);
+        check((m.cards[1]?.groups ?? []).length === (state === 'code' || state === 'group' ? 6 : 0),
+          `${where}: the Text & Code card holds ${(m.cards[1]?.groups ?? []).length} groups (the six of the catalogue when it is open)`);
+        check(under.length === 0, `${where}: every text of the row passes the contrast rule (${m.formatTexts.length} texts, ${under.length} under it)`);
+        check(m.scrollWidth <= mode.viewport.width, `${where}: the page has no sideways scroll (${m.scrollWidth} px)`);
+        check(errors.length === 0, `${where}: the page has no console or page error${errors.length ? `: ${errors.join(' | ')}` : ''}`);
+        if (SHOTS) {
+          await page.locator('.formats').screenshot({ path: join(out, `formats-${state}-${colour}-${mode.name}.png`) });
+          await page.screenshot({ path: join(out, `formats-${state}-${colour}-${mode.name}-page.png`), fullPage: false });
+        }
         await context.close();
       }
     }

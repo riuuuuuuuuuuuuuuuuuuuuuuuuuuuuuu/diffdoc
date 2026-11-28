@@ -83,6 +83,32 @@ const SCREENS = [
       await page.waitForTimeout(200);
     },
   },
+  // The four cards of the "Supported formats" row (Stage 12 Part G): closed, the Text & Code card
+  // open, one group open (Programming) and the Documents card open. Every text of the row is
+  // measured like every other text on the screen.
+  { name: 'formats-closed', dir: undefined, files: [] },
+  {
+    name: 'formats-code-open', dir: undefined, files: [],
+    prepare: async (page) => {
+      await page.getByRole('button', { name: /^Text & Code/ }).click();
+      await page.waitForTimeout(200);
+    },
+  },
+  {
+    name: 'formats-group-open', dir: undefined, files: [],
+    prepare: async (page) => {
+      await page.getByRole('button', { name: /^Text & Code/ }).click();
+      await page.getByRole('button', { name: 'Programming' }).click();
+      await page.waitForTimeout(200);
+    },
+  },
+  {
+    name: 'formats-documents-open', dir: undefined, files: [],
+    prepare: async (page) => {
+      await page.getByRole('button', { name: /^Documents/ }).click();
+      await page.waitForTimeout(200);
+    },
+  },
   { name: 'about', dir: undefined, files: [], prepare: async (page) => { await page.locator('#about').scrollIntoViewIfNeeded(); } },
   { name: 'privacy', dir: undefined, files: [], prepare: async (page) => { await page.locator('#privacy').scrollIntoViewIfNeeded(); } },
   { name: 'document-side', dir: 'text-01-words-edited', files: ['old.txt', 'new.txt'], tab: 'side' },

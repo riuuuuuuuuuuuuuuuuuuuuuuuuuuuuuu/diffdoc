@@ -133,9 +133,9 @@ export const PagesIcon = () => (
   <Icon size={18}><rect x="7" y="3" width="13" height="16" rx="2" /><path d="M4 7v12a2 2 0 0 0 2 2h10" /></Icon>
 );
 
-/** The code of a file, for the Source tab of an SVG result (Stage 6 Part K2). */
-export const SourceIcon = () => (
-  <Icon size={18}><path d="M9 7l-5 5 5 5M15 7l5 5-5 5" /></Icon>
+/** The code of a file, for the Source tab of an SVG result (Stage 6 Part K2) and the Text & Code card (Stage 12 Part G). */
+export const SourceIcon = ({ size = 18 }: { size?: number | undefined }) => (
+  <Icon size={size}><path d="M9 7l-5 5 5 5M15 7l5 5-5 5" /></Icon>
 );
 
 /** A plain table, for the Raw Changes tab of a document result (Stage 8 Part E3, VIEW-4). */

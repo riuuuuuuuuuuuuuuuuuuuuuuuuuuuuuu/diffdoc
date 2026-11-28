@@ -3,7 +3,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { LIMITS, MESSAGES, compareFiles, formatSize } from '@diffdoc/engine';
+import { LIMITS, MESSAGES, checkFiles, compareFiles, formatSize } from '@diffdoc/engine';
+// The catalogue of the Text & Code family (Stage 12 Part G): the list on the screen is this table.
+import { CODE_FORMATS, CODE_GROUPS } from '../../../packages/engine/src/intake/codeFormats.ts';
 import { App } from './App.tsx';
 import { Home, NO_PASTED, readChosen, type Chosen, type ChosenFiles, type PastedTexts } from './Home.tsx';
 
@@ -121,6 +123,175 @@ describe('Home: the name of the upload buttons (Stage 11 Part F, decision 201)',
       const shown = button.textContent!.replace(/\s+/g, ' ').trim();
       expect(shown).toBe('Click to upload or drag and drop ' + hint);
       expect(button.getAttribute('aria-label')!.replace(/^[^:]+: /, '')).toContain(shown);
+    }
+  });
+});
+
+describe('Home: the four cards of the "Supported formats" row (Stage 12 Part G)', () => {
+  /** The home screen with no files chosen. */
+  function home() {
+    return render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
+  }
+  /** The title of every card, in the order they are in the row. */
+  const titles = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('.format-card')).map((card) => card.querySelector('.format-card__name')?.textContent?.trim() ?? '');
+
+  it('the four cards are on the screen, in the order of the plan (section 9)', () => {
+    const { container } = home();
+    expect(titles(container)).toEqual(['Documents', 'Text & Code', 'Images', 'Vector']);
+  });
+
+  it('Documents shows only PDF and DOCX: TXT and MD are under Text & Code', () => {
+    home();
+    const documents = screen.getByRole('button', { name: 'Documents PDF DOCX and more' });
+    expect(documents.textContent!.replace(/\s+/g, ' ').trim()).toBe('Documents PDF DOCX and more');
+    // TXT and MD are nowhere on the closed Documents card.
+    expect(documents.textContent).not.toContain('TXT');
+    expect(documents.textContent).not.toContain('MD');
+  });
+
+  it('the two cards that open their groups are real buttons with aria-expanded, and their names start with the words on them', () => {
+    home();
+    for (const name of ['Documents PDF DOCX and more', 'Text & Code TXT MD JS and more']) {
+      const button = screen.getByRole('button', { name });
+      expect(button.tagName).toBe('BUTTON');
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      // The name starts with the words that are on the card (WCAG 2.5.3).
+      expect(name.startsWith(button.textContent!.replace(/\s+/g, ' ').trim())).toBe(true);
+    }
+  });
+
+  it('Images and Vector are not buttons: they open nothing', () => {
+    const { container } = home();
+    expect(screen.queryByRole('button', { name: /Images/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Vector/ })).toBeNull();
+    // Their formats are on the card, and there is no second level under them.
+    const images = container.querySelectorAll('.format-card')[2]!;
+    expect(Array.from(images.querySelectorAll('.format-card__formats span')).map((span) => span.textContent?.trim()))
+      .toEqual(['PNG', 'JPG', 'JPEG', 'WEBP']);
+    expect(images.querySelector('.format-card__groups')).toBeNull();
+    expect(images.querySelector('button')).toBeNull();
+  });
+
+  it('one level is open at a time, and tapping an open card closes it', () => {
+    home();
+    const documents = screen.getByRole('button', { name: /^Documents/ });
+    const code = screen.getByRole('button', { name: /^Text & Code/ });
+    fireEvent.click(documents);
+    expect(documents.getAttribute('aria-expanded')).toBe('true');
+    // The other card opens: the first one closes.
+    fireEvent.click(code);
+    expect(code.getAttribute('aria-expanded')).toBe('true');
+    expect(documents.getAttribute('aria-expanded')).toBe('false');
+    // Tapping the open card closes it.
+    fireEvent.click(code);
+    expect(code.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Programming' })).toBeNull();
+  });
+
+  it('one group is open at a time inside a card', () => {
+    home();
+    fireEvent.click(screen.getByRole('button', { name: /^Text & Code/ }));
+    const programming = screen.getByRole('button', { name: 'Programming' });
+    const markup = screen.getByRole('button', { name: 'Web and markup' });
+    expect(programming.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(programming);
+    expect(programming.getAttribute('aria-expanded')).toBe('true');
+    expect(markup.getAttribute('aria-expanded')).toBe('false');
+    // The group button is a real button with its own aria-expanded.
+    expect(programming.tagName).toBe('BUTTON');
+    // Another group opens: the first one closes.
+    fireEvent.click(markup);
+    expect(markup.getAttribute('aria-expanded')).toBe('true');
+    expect(programming.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('the focus does not move when a card is opened', () => {
+    home();
+    const code = screen.getByRole('button', { name: /^Text & Code/ });
+    code.focus();
+    expect(document.activeElement).toBe(code);
+    fireEvent.click(code);
+    // The button is still the one that has the focus: opening the list does not move it.
+    expect(document.activeElement).toBe(code);
+    expect(code.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('the Documents card opens the groups PDF and Word documents', () => {
+    home();
+    fireEvent.click(screen.getByRole('button', { name: /^Documents/ }));
+    const pdf = screen.getByRole('button', { name: 'PDF' });
+    const word = screen.getByRole('button', { name: 'Word documents' });
+    fireEvent.click(pdf);
+    const formats = Array.from(pdf.closest('.format-card__group')!.querySelectorAll('.format-card__formats-list li'))
+      .map((li) => li.textContent?.trim() ?? '');
+    expect(formats).toEqual(['PDF']);
+    fireEvent.click(word);
+    const wordFormats = Array.from(word.closest('.format-card__group')!.querySelectorAll('.format-card__formats-list li'))
+      .map((li) => li.textContent?.trim() ?? '');
+    expect(wordFormats).toEqual(['DOCX']);
+  });
+});
+
+describe('Home: the list of formats is the engine\'s own catalogue (Stage 12 Part G)', () => {
+  /** The home screen with no files chosen. */
+  function home() {
+    return render(<Home files={{ old: undefined, new: undefined }} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
+  }
+
+  /**
+   * The groups of the open Text & Code card, with the formats each one shows: the list on the
+   * screen, read from the page itself.
+   */
+  function theListOnScreen(): Map<string, string[]> {
+    home();
+    fireEvent.click(screen.getByRole('button', { name: /^Text & Code/ }));
+    const list = new Map<string, string[]>();
+    for (const group of screen.getAllByRole('button').filter((button) => button.className === 'format-card__group-button')) {
+      const name = group.textContent!.replace(/\s+/g, ' ').trim();
+      fireEvent.click(group);
+      const formats = Array.from(group.closest('.format-card__group')!.querySelectorAll('.format-card__formats-list li'))
+        .map((li) => li.textContent?.trim() ?? '');
+      list.set(name, formats);
+    }
+    return list;
+  }
+
+  it('every entry of the catalogue is listed under its own group, exactly once', () => {
+    const onScreen = theListOnScreen();
+    // The six groups of the plan's section 4, in the catalogue's own order.
+    expect([...onScreen.keys()]).toEqual(CODE_GROUPS.map((group) => group.name));
+    for (const group of CODE_GROUPS) {
+      const own = CODE_FORMATS.filter((entry) => entry.group === group.id).map((entry) => entry.label);
+      expect(onScreen.get(group.name)).toEqual(own);
+      // Every entry of the catalogue is listed once, and only once.
+      expect(new Set(onScreen.get(group.name)).size).toBe(onScreen.get(group.name)!.length);
+    }
+    // And the whole list is the whole catalogue: no entry is left out.
+    const listed = [...onScreen.values()].flat();
+    expect(listed.length).toBe(CODE_FORMATS.length);
+    expect(new Set(listed).size).toBe(CODE_FORMATS.length);
+  });
+
+  it('every format listed is one the engine accepts, and nothing listed is refused', () => {
+    const onScreen = theListOnScreen();
+    const bytes = new TextEncoder().encode('One line.\nTwo lines.\n');
+    for (const entry of CODE_FORMATS) {
+      // The name a file of that format has: the ending, the whole name, or the tail of a name.
+      const name = entry.key === 'ending' ? `old.${entry.ending}`
+        : entry.key === 'name' ? entry.name
+        : `old${entry.suffix}`;
+      const checked = checkFiles({ name, bytes }, { name, bytes });
+      // The engine accepts every format the catalogue holds.
+      expect(checked.kind, `${entry.label} (${name})`).toBe('accepted');
+      // And the list on the screen holds it.
+      const listed = [...onScreen.values()].flat();
+      expect(listed, entry.label).toContain(entry.label);
+    }
+    // Nothing is listed that the engine refuses: every name on the screen is a catalogue entry.
+    const labels = new Set(CODE_FORMATS.map((entry) => entry.label));
+    for (const group of onScreen.values()) {
+      for (const format of group) expect(labels.has(format), format).toBe(true);
     }
   });
 });

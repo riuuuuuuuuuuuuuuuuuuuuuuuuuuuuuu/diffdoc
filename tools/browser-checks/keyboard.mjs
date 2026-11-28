@@ -56,6 +56,11 @@ const SCREENS = [
   // The home screen with the "Paste text instead" disclosure open (Stage 12 Part F): its summary,
   // its two text areas and its button are controls of the page too.
   { name: 'home paste', dir: undefined, files: [], paste: true },
+  // The home screen with the four cards of the "Supported formats" row (Stage 12 Part G): the
+  // card buttons, the group buttons and the formats of an open group are controls of the page too.
+  { name: 'home cards', dir: undefined, files: [], cards: 'code' },
+  { name: 'home cards group', dir: undefined, files: [], cards: 'group' },
+  { name: 'home cards documents', dir: undefined, files: [], cards: 'documents' },
   { name: 'document', dir: 'text-01-words-edited', files: ['old.txt', 'new.txt'] },
   { name: 'picture', dir: 'img-02-several-areas-edited', files: ['old.png', 'new.png'] },
   { name: 'svg', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'] },
@@ -222,7 +227,7 @@ window.__kbd = (() => {
 })();
 `;
 
-async function open(browser, dir, files, mode, menu, paste) {
+async function open(browser, dir, files, mode, menu, paste, cards) {
   const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: 'reduce' });
   const page = await context.newPage();
   const errors = [];
@@ -230,6 +235,22 @@ async function open(browser, dir, files, mode, menu, paste) {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.addInitScript(HELPERS);
   await page.goto(origin + '/');
+  if (cards) {
+    // The four cards of the "Supported formats" row (Stage 12 Part G): the card buttons, the
+    // group buttons and the list of an open group are on the screen, so the walk reaches them.
+    if (cards === 'code' || cards === 'group') {
+      await page.getByRole('button', { name: /^Text & Code/ }).click();
+      await page.waitForTimeout(200);
+    }
+    if (cards === 'group') {
+      await page.getByRole('button', { name: 'Programming' }).click();
+      await page.waitForTimeout(200);
+    }
+    if (cards === 'documents') {
+      await page.getByRole('button', { name: /^Documents/ }).click();
+      await page.waitForTimeout(200);
+    }
+  }
   if (paste) {
     // The "Paste text instead" disclosure (Stage 12 Part F), open: the two text areas and the
     // button are on the screen, so the walk reaches them. The two boxes hold a text, so the
@@ -360,7 +381,7 @@ try {
   for (const mode of MODES) {
     for (const screen of SCREENS) {
       if (only && !screen.name.startsWith(only)) continue;
-      const run = await open(browser, screen.dir, screen.files, mode, screen.menu, screen.paste);
+      const run = await open(browser, screen.dir, screen.files, mode, screen.menu, screen.paste, screen.cards);
       const text = `${mode.name}, ${screen.name}`;
       const result = report(text, await walk(run.page));
       check(run.errors.length === 0, `${text}: no console or page error${run.errors.length ? `: ${run.errors.join(' | ')}` : ''}`);
