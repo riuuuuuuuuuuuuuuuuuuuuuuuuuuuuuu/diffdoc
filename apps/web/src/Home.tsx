@@ -295,6 +295,9 @@ const WIDE_PANEL_FROM = 968;
 /** The id of the panel's heading (the name of the group that is open). */
 const PANEL_HEADING_ID = 'formats-panel-heading';
 
+/** The id of a group's button, so that the list of its formats can be tied to it. */
+const groupButtonId = (group: FormatGroup): string => `format-group-${group.id}`;
+
 /**
  * Whether the page is wide enough for the panel (the owner's answer of 2026-11-29, question 12.17).
  *
@@ -328,7 +331,7 @@ function FormatGroupButton({ group, open, onClick }: {
   group: FormatGroup; open: boolean; onClick: () => void;
 }) {
   return (
-    <button type="button" className="format-card__group-button" aria-expanded={open} onClick={onClick}>
+    <button type="button" id={groupButtonId(group)} className="format-card__group-button" aria-expanded={open} onClick={onClick}>
       <span className="format-card__chevron" aria-hidden="true"><ChevronDownIcon /></span>
       <span className="format-card__group-name">{group.name}</span>
     </button>
@@ -360,7 +363,7 @@ function FormatGroupsInCard({ card, openGroup, onGroup }: {
         return (
           <li key={group.id} className="format-card__group">
             <FormatGroupButton group={group} open={open} onClick={() => onGroup(group.id)} />
-            {open && <FormatList group={group} />}
+            {open && <FormatList group={group} labelledBy={groupButtonId(group)} />}
           </li>
         );
       })}

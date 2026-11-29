@@ -6,6 +6,9 @@ import { useState } from 'react';
 import { LIMITS, MESSAGES, checkFiles, compareFiles, formatSize } from '@diffdoc/engine';
 // The catalogue of the Text & Code family (Stage 12 Part G): the list on the screen is this table.
 import { CODE_FORMATS, CODE_GROUPS } from '../../../packages/engine/src/intake/codeFormats.ts';
+
+/** The id of the Programming group, looked up by its name in the catalogue (not by a number). */
+const PROGRAMMING = CODE_GROUPS.find((group) => group.name === 'Programming')!.id;
 import { App } from './App.tsx';
 import { Home, NO_PASTED, readChosen, type Chosen, type ChosenFiles, type PastedTexts } from './Home.tsx';
 
@@ -305,7 +308,7 @@ describe('Home: the four cards of the "Supported formats" row (Stage 12 Part G)'
     expect(list?.getAttribute('aria-labelledby')).toBe(heading?.id);
     expect(heading?.id).toBeTruthy();
     // And the formats are there.
-    expect(theFormatsOnScreen().length).toBe(CODE_FORMATS.filter((entry) => entry.group === 3).length);
+    expect(theFormatsOnScreen().length).toBe(CODE_FORMATS.filter((entry) => entry.group === PROGRAMMING).length);
   });
 
   it('on a phone (390 px) the groups open inside the card, and there is no panel', () => {
@@ -318,9 +321,14 @@ describe('Home: the four cards of the "Supported formats" row (Stage 12 Part G)'
     // The six groups of the catalogue are inside the card that was tapped.
     expect(card.querySelectorAll('.format-card__group-button').length).toBe(6);
     // And the formats of the open group are inside the card too.
-    fireEvent.click(screen.getByRole('button', { name: 'Programming' }));
+    const programming = screen.getByRole('button', { name: 'Programming' });
+    fireEvent.click(programming);
     expect(card.querySelectorAll('.format-card__formats-list li').length)
-      .toBe(CODE_FORMATS.filter((entry) => entry.group === 3).length);
+      .toBe(CODE_FORMATS.filter((entry) => entry.group === PROGRAMMING).length);
+    // The list is tied to the group's own button, so a screen reader says whose formats it reads.
+    const list = card.querySelector('.format-card__formats-list');
+    expect(list?.getAttribute('aria-labelledby')).toBe(programming.id);
+    expect(programming.id).toBeTruthy();
   });
 });
 

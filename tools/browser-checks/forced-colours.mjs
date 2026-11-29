@@ -42,6 +42,16 @@ const origin = `http://127.0.0.1:${port}`;
 let failed = false, passed = 0;
 const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); if (ok) passed++; else failed = true; };
 
+/** The six groups of the Text & Code card (Stage 12 Part G): the buttons of the open card. */
+const GROUP_NAMES = [
+  'Plain text and writing',
+  'Markdown, prompts and instructions',
+  'Programming',
+  'Web and markup',
+  'Data, settings and API',
+  'Shell and project files',
+];
+
 const SCREENS = [
   { name: 'home', dir: undefined, files: [] },
   { name: 'document', dir: 'text-01-words-edited', files: ['old.txt', 'new.txt'] },
@@ -51,7 +61,7 @@ const SCREENS = [
   { name: 'picture', dir: 'img-02-several-areas-edited', files: ['old.png', 'new.png'] },
 ];
 
-async function open(browser, dir, files, folder) {
+async function open(browser, dir, files, folder, isHome) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
   await page.emulateMedia({ forcedColors: 'active' });
@@ -67,18 +77,16 @@ async function open(browser, dir, files, folder) {
   for (const summary of await page.locator('details > summary').all()) {
     await summary.click().catch(() => {});
   }
-  // The "Supported formats" row (Stage 12 Part G): the card buttons and the group buttons in the
-  // panel are controls of the page too, so they are measured with their ring.
-  await page.getByRole('button', { name: /^Text & Code/ }).click().catch(() => {});
-  await page.getByRole('button', { name: 'Programming' }).click().catch(() => {});
-  await page.waitForTimeout(200);
-  // The four cards of the "Supported formats" row (Stage 12 Part G): the card button and the
-  // group buttons are controls of the page too, so they are measured with their ring.
-  await page.getByRole('button', { name: /^Text & Code/ }).click().catch(() => {});
-  await page.getByRole('button', { name: 'Programming' }).click().catch(() => {});
-  await page.waitForTimeout(200);
-  await page.waitForTimeout(200);
-  await page.waitForTimeout(300);
+  // The "Supported formats" row (Stage 12 Part G): on the HOME screen the card button and the
+  // group buttons of the open card are controls of the page too, so they are measured with their
+  // ring. A click that fails must fail the check: there is no catch here, on purpose (the
+  // reviewer's correction of 2026-11-29). The card is opened once: a second tap on it would close
+  // it again. The result screens have no card, so nothing is clicked there.
+  if (isHome) {
+    await page.getByRole('button', { name: /^Text & Code/ }).click();
+    await page.getByRole('button', { name: 'Programming' }).click();
+    await page.waitForTimeout(300);
+  }
   return { context, page };
 }
 
@@ -101,6 +109,18 @@ const MEASURE = () => {
       if (el.classList.contains('visually-hidden')) return false;
       return shown(el);
     });
+  const role = (el) => {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'a') return 'link';
+    if (tag === 'button' || tag === 'summary') return 'button';
+    if (tag === 'input') {
+      const type = (el.getAttribute('type') || 'text').toLowerCase();
+      return type === 'checkbox' ? 'checkbox' : type === 'radio' ? 'radio' : type === 'file' ? 'file input' : 'textbox';
+    }
+    if (tag === 'textarea') return 'textbox';
+    if (tag === 'select') return 'combobox';
+    return tag;
+  };
   const name = (el) => {
     const label = el.getAttribute('aria-label');
     if (label) return label.trim();
@@ -131,7 +151,7 @@ const MEASURE = () => {
     el.focus();
     const focused = ringOf(el);
     return {
-      tag: el.tagName.toLowerCase(), name: name(el), cls: el.className,
+      tag: el.tagName.toLowerCase(), role: role(el), name: name(el), cls: el.className,
       ring, border, focusRing: focused,
     };
   });
@@ -155,7 +175,7 @@ try {
   }
   for (const screen of SCREENS) {
     if (only && !screen.name.startsWith(only)) continue;
-    const run = await open(browser, screen.dir, screen.files, screen.folder);
+    const run = await open(browser, screen.dir, screen.files, screen.folder, screen.name === 'home');
     const { page } = run;
     const controls = await page.evaluate(MEASURE);
     console.log(`\n--- ${screen.name}: ${controls.length} controls, in Chromium's forced-colours mode ---`);
@@ -167,12 +187,29 @@ try {
       if (!ring.outline && !ring.shadow) withoutRing.push({ ...control, ring });
       if (!control.border.drawn) withoutBorder.push(control);
     }
-    for (const c of withoutRing) console.log(`  NO RING   ${c.tag} "${c.name}" (${c.cls})`);
-    for (const c of withoutBorder) console.log(`  NO BORDER ${c.tag} "${c.name}" (${c.cls})`);
+    // Every measured control is printed (the reviewer's correction of 2026-11-29): the list is
+    // the proof that the controls that were meant to be measured really were.
+    for (const c of controls) {
+      const ring = c.focusRing;
+      const hasRing = ring && (ring.outline || ring.shadow);
+      console.log(`  ${hasRing ? 'with a ring' : 'NO RING  '}  ${c.role} "${c.name}" (${c.cls})`);
+    }
+    for (const c of withoutRing) console.log(`  NO RING   ${c.role} "${c.name}" (${c.cls})`);
+    for (const c of withoutBorder) console.log(`  NO BORDER ${c.role} "${c.name}" (${c.cls})`);
     // The fix of Stage 11 Part G (decision 202): every control keeps a ring in this mode.
     check(withoutRing.length === 0,
       `${screen.name}: every one of the ${controls.length} controls keeps its focus ring in Chromium's forced-colours mode`
       + `${withoutRing.length ? ` (${withoutRing.length} without one, listed above)` : ''}`);
+    // The six group buttons of the open card (Stage 12 Part G): every one of them must be among
+    // the controls that were measured, and every one of them must have a ring.
+    if (screen.name === 'home') {
+      const groups = controls.filter((c) => GROUP_NAMES.includes(c.name));
+      const withRing = groups.filter((c) => c.focusRing && (c.focusRing.outline || c.focusRing.shadow));
+      check(groups.length === GROUP_NAMES.length,
+        `${screen.name}: the six group buttons of the open card are among the measured controls (${groups.length} of 6)`);
+      check(withRing.length === GROUP_NAMES.length,
+        `${screen.name}: every one of the six group buttons keeps its focus ring (${withRing.length} of 6)`);
+    }
     // The controls without a border of their own are listed, not failed: a link has no border by
     // design, and the mode paints the text of a link in the system's own colours.
     // A screenshot of the screen with a control focused, so the owner can see it.
