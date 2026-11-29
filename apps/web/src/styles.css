@@ -447,12 +447,20 @@ button.dropzone:disabled { cursor: progress; }
   border-radius: 12px;
 }
 .format-card__body { flex: 1; min-width: 0; }
+/* The card that is open: a visible mark in the site's own style (its own blue border and its own
+   blue title), so that the user sees which card the panel belongs to (layout B). */
+.format-card--open { border-color: var(--primary); }
+.format-card--open .format-card__name { color: var(--link); }
 .format-card h3 { font-size: 0.9rem; font-weight: 600; }
-/* The format names of a card: the mockup's own line of small names, with the gaps between them. */
+/* The format names of a card: the mockup's own line of small names, with the gaps between them.
+   The gap is 10 px, so that the four cards of the row hold their names on ONE line at 1400 px and
+   at 1024 px: the names of the Images card need 115 px and the gaps three times 10 px, and the
+   card's own body is 152 px wide at 1400 px and 148 px at 1024 px (the reviewer's correction of
+   2026-11-29). */
 .format-card__formats {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px 10px;
   margin-top: 6px;
   font-size: 0.8rem;
   font-weight: 400;
@@ -483,29 +491,65 @@ button.dropzone:disabled { cursor: progress; }
 .format-card__button[aria-expanded='true'] .format-card__chevron,
 .format-card__group-button[aria-expanded='true'] .format-card__chevron { transform: rotate(180deg); }
 
+/* The panel of layout B: one panel under the whole row of cards, with the groups in it as buttons
+   and the formats of the group that is open under them, in a wide grid. */
+.formats__panel {
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.formats__panel .format-card__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 2px 24px;
+}
+/* The formats of the group that is open: a flowing, wrapping line across the panel, packed as
+   tightly as the same list inside a card (the reviewer's correction of 2026-11-29). */
+.formats__panel .format-card__formats-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 4px 0 0;
+}
+/* The heading of the group that is open, in the site's own quiet heading style (the About
+   section's headings): it says whose formats are below it. */
+.formats__panel-heading {
+  margin-top: 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 /* The groups under an open card, and the formats under an open group. */
 .format-card__groups { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; }
 .format-card__group-button {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 6px;
+  display: block;
   width: 100%;
   padding: 4px 0;
   border: 0;
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
 }
 .format-card__group-button:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 6px; }
+/* The name of a group, and its arrow. The arrow floats to the right of the group's FIRST line, so
+   it is in the SAME place for every group, whatever the length of the name; the name's own lines
+   after the first use the whole width of the button. */
+.format-card__group-name { line-height: 1.35; }
+.format-card__group-button .format-card__chevron {
+  float: right;
+  margin: 1px 0 0 6px;
+}
 .format-card__formats-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 4px 10px;
   margin: 4px 0 8px;
   padding: 0;
   list-style: none;

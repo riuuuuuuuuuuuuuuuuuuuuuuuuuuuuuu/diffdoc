@@ -1,6 +1,6 @@
 // Home's choice of path for a PDF pair (Stage 6 Part C2 round 3): the Files go to the page workers, except when
 // the two files are byte-identical, where nothing needs reading page by page. The worker client is mocked.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { LIMITS, MESSAGES, checkFiles, compareFiles, formatSize } from '@diffdoc/engine';
@@ -31,7 +31,52 @@ vi.mock('./comparer.ts', () => ({ formatSize, comparer: {
   release: () => {},
 } }));
 
-afterEach(() => { cleanup(); compare.mockClear(); });
+/**
+ * The page's own matchMedia, before the tests give it one (the test screen, jsdom, has none).
+ */
+const ownMatchMedia = window.matchMedia;
+
+afterEach(() => {
+  cleanup();
+  compare.mockClear();
+  // The page's own width and its own matchMedia go back to what they were.
+  window.innerWidth = 1024;
+  if (ownMatchMedia) window.matchMedia = ownMatchMedia;
+  else delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+});
+
+/**
+ * The width the page pretends to be, and the matchMedia the site's own hook reads.
+ *
+ * The home screen measures the page's width to know whether the four cards sit in one row (a
+ * desktop, where the groups open in one panel under the row) or one per row (a phone, where they
+ * open inside the card): the owner's answer of 2026-11-29, question 12.17.
+ */
+function atWidth(width: number): void {
+  window.innerWidth = width;
+  window.matchMedia = ((query: string) => ({
+    matches: /min-width:\s*(\d+)px/.test(query) ? width >= Number(/min-width:\s*(\d+)px/.exec(query)![1]) : false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
+
+/**
+ * The formats the open group shows, read from the page: in the panel (a desktop) or inside the
+ * card (a phone).
+ */
+function theFormatsOnScreen(): string[] {
+  const panel = document.querySelector('.formats__panel');
+  const list = panel
+    ? panel.querySelector('.format-card__formats-list')
+    : document.querySelector('.format-card__group .format-card__formats-list');
+  return list ? Array.from(list.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '') : [];
+}
 
 /** A tiny PDF's bytes: enough for the front desk, which looks only at the header. */
 const pdfBytes = (body: string) => new TextEncoder().encode(`%PDF-1.7\n${body}\n%%EOF\n`);
@@ -136,6 +181,10 @@ describe('Home: the four cards of the "Supported formats" row (Stage 12 Part G)'
   const titles = (container: HTMLElement) =>
     Array.from(container.querySelectorAll('.format-card')).map((card) => card.querySelector('.format-card__name')?.textContent?.trim() ?? '');
 
+  // The tests of this block are on a desktop (1400 px), where the four cards sit in one row and
+  // the groups open in one panel under the row (the owner's answer of 2026-11-29, question 12.17).
+  beforeEach(() => atWidth(1400));
+
   it('the four cards are on the screen, in the order of the plan (section 9)', () => {
     const { container } = home();
     expect(titles(container)).toEqual(['Documents', 'Text & Code', 'Images', 'Vector']);
@@ -189,7 +238,7 @@ describe('Home: the four cards of the "Supported formats" row (Stage 12 Part G)'
     expect(screen.queryByRole('button', { name: 'Programming' })).toBeNull();
   });
 
-  it('one group is open at a time inside a card', () => {
+  it('one group is open at a time', () => {
     home();
     fireEvent.click(screen.getByRole('button', { name: /^Text & Code/ }));
     const programming = screen.getByRole('button', { name: 'Programming' });
@@ -220,16 +269,58 @@ describe('Home: the four cards of the "Supported formats" row (Stage 12 Part G)'
   it('the Documents card opens the groups PDF and Word documents', () => {
     home();
     fireEvent.click(screen.getByRole('button', { name: /^Documents/ }));
-    const pdf = screen.getByRole('button', { name: 'PDF' });
-    const word = screen.getByRole('button', { name: 'Word documents' });
-    fireEvent.click(pdf);
-    const formats = Array.from(pdf.closest('.format-card__group')!.querySelectorAll('.format-card__formats-list li'))
-      .map((li) => li.textContent?.trim() ?? '');
-    expect(formats).toEqual(['PDF']);
-    fireEvent.click(word);
-    const wordFormats = Array.from(word.closest('.format-card__group')!.querySelectorAll('.format-card__formats-list li'))
-      .map((li) => li.textContent?.trim() ?? '');
-    expect(wordFormats).toEqual(['DOCX']);
+    fireEvent.click(screen.getByRole('button', { name: 'PDF' }));
+    expect(theFormatsOnScreen()).toEqual(['PDF']);
+    fireEvent.click(screen.getByRole('button', { name: 'Word documents' }));
+    expect(theFormatsOnScreen()).toEqual(['DOCX']);
+  });
+
+  it('on a desktop the groups open in ONE panel under the whole row of cards', () => {
+    const { container } = home();
+    fireEvent.click(screen.getByRole('button', { name: /^Text & Code/ }));
+    const panel = container.querySelector('.formats__panel');
+    expect(panel).toBeTruthy();
+    // The six groups of the catalogue are in the panel.
+    expect(panel!.querySelectorAll('.format-card__group-button').length).toBe(6);
+    // The four cards stay one even row: the groups are NOT inside a card.
+    expect(container.querySelector('.format-card .format-card__groups')).toBeNull();
+    // The panel comes after the row of cards, so the keyboard follows the screen.
+    const grid = container.querySelector('.formats__grid')!;
+    expect(grid.compareDocumentPosition(panel!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The card that is open says so: aria-expanded, and the site's own mark.
+    const code = screen.getByRole('button', { name: /^Text & Code/ });
+    expect(code.getAttribute('aria-expanded')).toBe('true');
+    expect(code.closest('.format-card')!.className).toContain('format-card--open');
+  });
+
+  it('the open group has a heading with its name, and its list of formats is tied to it', () => {
+    const { container } = home();
+    fireEvent.click(screen.getByRole('button', { name: /^Text & Code/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Programming' }));
+    const heading = container.querySelector('.formats__panel-heading');
+    // The heading says whose formats are below it.
+    expect(heading?.textContent?.trim()).toBe('Programming');
+    // The list is tied to that heading, so a screen reader says which group's formats it reads.
+    const list = container.querySelector('.formats__panel .format-card__formats-list');
+    expect(list?.getAttribute('aria-labelledby')).toBe(heading?.id);
+    expect(heading?.id).toBeTruthy();
+    // And the formats are there.
+    expect(theFormatsOnScreen().length).toBe(CODE_FORMATS.filter((entry) => entry.group === 3).length);
+  });
+
+  it('on a phone (390 px) the groups open inside the card, and there is no panel', () => {
+    atWidth(390);
+    const { container } = home();
+    fireEvent.click(screen.getByRole('button', { name: /^Text & Code/ }));
+    // No panel on a phone: the list opens inside the card.
+    expect(container.querySelector('.formats__panel')).toBeNull();
+    const card = screen.getByRole('button', { name: /^Text & Code/ }).closest('.format-card')!;
+    // The six groups of the catalogue are inside the card that was tapped.
+    expect(card.querySelectorAll('.format-card__group-button').length).toBe(6);
+    // And the formats of the open group are inside the card too.
+    fireEvent.click(screen.getByRole('button', { name: 'Programming' }));
+    expect(card.querySelectorAll('.format-card__formats-list li').length)
+      .toBe(CODE_FORMATS.filter((entry) => entry.group === 3).length);
   });
 });
 
@@ -242,23 +333,25 @@ describe('Home: the list of formats is the engine\'s own catalogue (Stage 12 Par
   /**
    * The groups of the open Text & Code card, with the formats each one shows: the list on the
    * screen, read from the page itself.
+   *
+   * `width` chooses the layout: a desktop (1400 px) opens the groups in the panel under the row,
+   * a phone (390 px) opens them inside the card.
    */
-  function theListOnScreen(): Map<string, string[]> {
+  function theListOnScreen(width: number): Map<string, string[]> {
+    atWidth(width);
     home();
     fireEvent.click(screen.getByRole('button', { name: /^Text & Code/ }));
     const list = new Map<string, string[]>();
     for (const group of screen.getAllByRole('button').filter((button) => button.className === 'format-card__group-button')) {
       const name = group.textContent!.replace(/\s+/g, ' ').trim();
       fireEvent.click(group);
-      const formats = Array.from(group.closest('.format-card__group')!.querySelectorAll('.format-card__formats-list li'))
-        .map((li) => li.textContent?.trim() ?? '');
-      list.set(name, formats);
+      list.set(name, theFormatsOnScreen());
     }
     return list;
   }
 
-  it('every entry of the catalogue is listed under its own group, exactly once', () => {
-    const onScreen = theListOnScreen();
+  /** The list on the screen is the whole catalogue, group by group. */
+  function expectTheWholeCatalogue(onScreen: Map<string, string[]>) {
     // The six groups of the plan's section 4, in the catalogue's own order.
     expect([...onScreen.keys()]).toEqual(CODE_GROUPS.map((group) => group.name));
     for (const group of CODE_GROUPS) {
@@ -271,10 +364,14 @@ describe('Home: the list of formats is the engine\'s own catalogue (Stage 12 Par
     const listed = [...onScreen.values()].flat();
     expect(listed.length).toBe(CODE_FORMATS.length);
     expect(new Set(listed).size).toBe(CODE_FORMATS.length);
+  }
+
+  it('every entry of the catalogue is listed under its own group, exactly once', () => {
+    expectTheWholeCatalogue(theListOnScreen(1400));
   });
 
   it('every format listed is one the engine accepts, and nothing listed is refused', () => {
-    const onScreen = theListOnScreen();
+    const onScreen = theListOnScreen(1400);
     const bytes = new TextEncoder().encode('One line.\nTwo lines.\n');
     for (const entry of CODE_FORMATS) {
       // The name a file of that format has: the ending, the whole name, or the tail of a name.
@@ -293,6 +390,10 @@ describe('Home: the list of formats is the engine\'s own catalogue (Stage 12 Par
     for (const group of onScreen.values()) {
       for (const format of group) expect(labels.has(format), format).toBe(true);
     }
+  });
+
+  it('the same list is inside the card on a phone (390 px)', () => {
+    expectTheWholeCatalogue(theListOnScreen(390));
   });
 });
 

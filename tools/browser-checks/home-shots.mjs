@@ -128,7 +128,7 @@ const MEASURE = () => {
     // with the ink it is drawn in and the background of the card it is drawn on.
     formatTexts: (() => {
       const rows = [];
-      for (const el of document.querySelectorAll('.formats .format-card__name, .formats .format-card__formats span, .formats .format-card__more, .formats .format-card__group-name, .formats .format-card__formats-list li')) {
+      for (const el of document.querySelectorAll('.formats .format-card__name, .formats .format-card__formats span, .formats .format-card__more, .formats .format-card__group-name, .formats .format-card__formats-list li, .formats .formats__panel-heading')) {
         const ink = parse(getComputedStyle(el).color);
         const card = el.closest('.format-card');
         const background = card ? parse(getComputedStyle(card).backgroundColor) : null;
@@ -141,6 +141,12 @@ const MEASURE = () => {
       }
       return rows;
     })(),
+    // The groups of the open card: inside the card (layout A) or in the panel under the row
+    // (layout B). The check looks at the page, not at one of the two layouts.
+    panelGroups: Array.from(document.querySelectorAll('.formats__panel .format-card__group-button')).map((group) => ({
+      name: group.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+      expanded: group.getAttribute('aria-expanded'),
+    })),
     // The four cards, their titles and whether each one opens something.
     cards: Array.from(document.querySelectorAll('.format-card')).map((card) => ({
       title: card.querySelector('.format-card__name')?.textContent?.trim() ?? '',
@@ -290,10 +296,14 @@ try {
           `${where}: the Images and Vector cards are not buttons and open nothing`);
         check((m.cards[0]?.expanded === 'true') === (state === 'documents') && (m.cards[1]?.expanded === 'true') === (state === 'code' || state === 'group'),
           `${where}: the card that is open is the one that was tapped (${m.cards.map((c) => `${c.title}: ${c.expanded}`).join(', ')})`);
-        check(state !== 'group' || (m.cards[1]?.groups ?? []).some((g) => g.name === 'Programming' && g.expanded === 'true'),
-          `${where}: the Programming group is ${(m.cards[1]?.groups ?? []).some((g) => g.name === 'Programming' && g.expanded === 'true') ? 'open' : 'closed'}`);
-        check((m.cards[1]?.groups ?? []).length === (state === 'code' || state === 'group' ? 6 : 0),
-          `${where}: the Text & Code card holds ${(m.cards[1]?.groups ?? []).length} groups (the six of the catalogue when it is open)`);
+        const openCard = m.cards.find((c) => c.expanded === 'true');
+        const groups = m.panelGroups.length ? m.panelGroups : (openCard?.groups ?? []);
+        const programmingOpen = groups.some((g) => g.name === 'Programming' && g.expanded === 'true');
+        check(state !== 'group' || programmingOpen,
+          `${where}: the Programming group is ${programmingOpen ? 'open' : 'closed'}`);
+        const wanted = state === 'documents' ? 2 : (state === 'code' || state === 'group' ? 6 : 0);
+        check(groups.length === wanted,
+          `${where}: the open card holds ${groups.length} groups (${wanted} in this state)`);
         check(under.length === 0, `${where}: every text of the row passes the contrast rule (${m.formatTexts.length} texts, ${under.length} under it)`);
         check(m.scrollWidth <= mode.viewport.width, `${where}: the page has no sideways scroll (${m.scrollWidth} px)`);
         check(errors.length === 0, `${where}: the page has no console or page error${errors.length ? `: ${errors.join(' | ')}` : ''}`);

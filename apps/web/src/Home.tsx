@@ -282,6 +282,124 @@ function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
 }
 
 /**
+ * The width from which the four cards sit in one row (the plan's sketch).
+ *
+ * Below it the groups open INSIDE the card (layout A); from it they open in ONE panel under the
+ * whole row (layout B), and the four cards stay one even row. The width is the one where the row
+ * of cards fits in four columns: each column is at least 220 px and the gap is 16 px, so four
+ * columns need 928 px of the page's own width, which is 968 px of the screen (the page's own
+ * padding is 20 px on each side).
+ */
+const WIDE_PANEL_FROM = 968;
+
+/** The id of the panel's heading (the name of the group that is open). */
+const PANEL_HEADING_ID = 'formats-panel-heading';
+
+/**
+ * Whether the page is wide enough for the panel (the owner's answer of 2026-11-29, question 12.17).
+ *
+ * On a desktop, opening Documents or Text & Code opens one full-width panel under the whole row of
+ * cards, and the four cards stay one even row. On a phone (one card per row) the list opens inside
+ * the card. The page is measured, not guessed: the row of cards is a grid, and the width where it
+ * holds four cards is the width where the panel can be one panel under the whole row.
+ */
+function useWidePanel(): boolean {
+  // The test screen (jsdom) has no matchMedia: there, the groups open inside the card.
+  const [wide, setWide] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&
+    window.matchMedia(`(min-width: ${WIDE_PANEL_FROM}px)`).matches);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia(`(min-width: ${WIDE_PANEL_FROM}px)`);
+    const update = () => setWide(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return wide;
+}
+
+/**
+ * The button of a group: its name and its arrow.
+ *
+ * The arrow is always in the same place: at the right end of the group's first line, whatever the
+ * length of the name (the reviewer's correction of 2026-11-29).
+ */
+function FormatGroupButton({ group, open, onClick }: {
+  group: FormatGroup; open: boolean; onClick: () => void;
+}) {
+  return (
+    <button type="button" className="format-card__group-button" aria-expanded={open} onClick={onClick}>
+      <span className="format-card__chevron" aria-hidden="true"><ChevronDownIcon /></span>
+      <span className="format-card__group-name">{group.name}</span>
+    </button>
+  );
+}
+
+/**
+ * The formats of a group: a plain list.
+ *
+ * `labelledBy` ties the list to the heading above it (the panel's heading with the group's name),
+ * so a screen reader says which group's formats it is reading.
+ */
+function FormatList({ group, labelledBy }: { group: FormatGroup; labelledBy?: string | undefined }) {
+  return (
+    <ul className="format-card__formats-list" aria-labelledby={labelledBy}>
+      {group.formats.map((format) => <li key={format}>{format}</li>)}
+    </ul>
+  );
+}
+
+/** The groups of a card, inside the card (layout A). */
+function FormatGroupsInCard({ card, openGroup, onGroup }: {
+  card: FormatCard; openGroup: string | undefined; onGroup: (id: string) => void;
+}) {
+  return (
+    <ul className="format-card__groups">
+      {card.groups.map((group) => {
+        const open = openGroup === group.id;
+        return (
+          <li key={group.id} className="format-card__group">
+            <FormatGroupButton group={group} open={open} onClick={() => onGroup(group.id)} />
+            {open && <FormatList group={group} />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * The groups of a card, in the panel under the whole row (the owner's answer of 2026-11-29,
+ * question 12.17).
+ *
+ * The groups are buttons in the panel, and the group that is open shows its formats under them,
+ * under a heading with the group's name. The list is tied to that heading (aria-labelledby), so a
+ * screen reader says which group's formats it is reading.
+ */
+function FormatGroupsInPanel({ card, openGroup, onGroup }: {
+  card: FormatCard; openGroup: string | undefined; onGroup: (id: string) => void;
+}) {
+  const open = card.groups.find((group) => group.id === openGroup);
+  return (
+    <div className="formats__panel">
+      <ul className="format-card__groups">
+        {card.groups.map((group) => (
+          <li key={group.id} className="format-card__group">
+            <FormatGroupButton group={group} open={group.id === openGroup} onClick={() => onGroup(group.id)} />
+          </li>
+        ))}
+      </ul>
+      {open && (
+        <>
+          <h3 className="formats__panel-heading" id={PANEL_HEADING_ID}>{open.name}</h3>
+          <FormatList group={open} labelledBy={PANEL_HEADING_ID} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
  * The "Supported formats" row (Stage 12 Part G, the plan's section 9): the four cards and the
  * two-level list.
  *
@@ -290,6 +408,11 @@ function UploadBox({ side, chosen, disabled, flagged, onChoose, onClear }: {
  * formats of that group. One level is open at a time, and tapping an open card closes it.
  *
  * The focus never moves: the buttons stay where they are and the lists are drawn under them.
+ *
+ * On a desktop (from the width where the four cards sit in one row) the groups open in ONE panel
+ * under the whole row, so the four cards stay one even row; the panel's buttons come right after
+ * the row of cards, so the keyboard follows the screen. On a phone (one card per row) the groups
+ * open inside the card (the owner's answer of 2026-11-29, question 12.17).
  */
 function FormatCards({ openCard, openGroup, onCard, onGroup }: {
   openCard: string | undefined;
@@ -297,6 +420,8 @@ function FormatCards({ openCard, openGroup, onCard, onGroup }: {
   onCard: (id: string) => void;
   onGroup: (id: string) => void;
 }) {
+  const wide = useWidePanel();
+  const opened = FORMAT_CARDS.find((card) => card.id === openCard);
   return (
     <section className="formats" aria-labelledby="formats-title">
       <h2 id="formats-title">Supported formats:</h2>
@@ -305,7 +430,7 @@ function FormatCards({ openCard, openGroup, onCard, onGroup }: {
           const open = openCard === card.id;
           const expandable = card.groups.length > 0;
           return (
-            <li key={card.id} className="format-card">
+            <li key={card.id} className={`format-card${open ? ' format-card--open' : ''}`}>
               <span className={`badge badge--${card.tone}`}>{card.icon}</span>
               <div className="format-card__body">
                 {expandable ? (
@@ -329,32 +454,17 @@ function FormatCards({ openCard, openGroup, onCard, onGroup }: {
                     </p>
                   </>
                 )}
-                {open && (
-                  <ul className="format-card__groups">
-                    {card.groups.map((group) => {
-                      const groupOpen = openGroup === group.id;
-                      return (
-                        <li key={group.id} className="format-card__group">
-                          <button type="button" className="format-card__group-button" aria-expanded={groupOpen}
-                            onClick={() => onGroup(group.id)}>
-                            <span className="format-card__group-name">{group.name}</span>
-                            <span className="format-card__chevron" aria-hidden="true"><ChevronDownIcon /></span>
-                          </button>
-                          {groupOpen && (
-                            <ul className="format-card__formats-list">
-                              {group.formats.map((format) => <li key={format}>{format}</li>)}
-                            </ul>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                {!wide && open && (
+                  <FormatGroupsInCard card={card} openGroup={openGroup} onGroup={onGroup} />
                 )}
               </div>
             </li>
           );
         })}
       </ul>
+      {wide && opened && (
+        <FormatGroupsInPanel card={opened} openGroup={openGroup} onGroup={onGroup} />
+      )}
     </section>
   );
 }
