@@ -10,7 +10,10 @@ SVG; **nothing says "coming soon"**. **Documents and Text & Code are real button
 `aria-expanded`) opens all its formats as a plain list. **One level is open at a time**, tapping an
 open card closes it, and **opening never moves the focus**. The name of every button **starts with
 the words that are on it** (WCAG 2.5.3): "Documents PDF DOCX and more" and "Text & Code TXT MD JS
-and more". **The Text & Code groups and their formats are drawn from the engine's own catalogue**
+and more". **On a desktop the groups open in ONE full-width panel under the whole row of cards** (the owner's
+answer 12.17 of 2026-11-29; the four cards stay one even row, the formats of the group that is
+open have a heading with the group's name, and on a phone the list opens inside the card), and
+**The Text & Code groups and their formats are drawn from the engine's own catalogue**
 (`packages/engine/src/intake/codeFormats.ts`: its six groups and every one of its 156 entries), never
 written out by hand: the web test says that every entry of the catalogue is listed under its group
 exactly once, that **every listed format is one the engine accepts** (each one is run through
@@ -423,6 +426,22 @@ stays where Part F put it, **under the two upload boxes and above Compare Files*
 Compare Files button moves down while the paste is open. Nothing in the site's code moves in this
 round; the round is the two checks that read the wrong button (the report:
 `review-shots/s12-f.md`, the section "Round 2").
+
+**12.17 The homepage's panel (the owner's answer of 2026-11-29, after Part G round 2).**
+"12.17 On a desktop, opening Documents or Text & Code opens one full-width panel under the whole
+row of cards (layout B of Part G round 2); the four cards stay one even row. The open group's
+formats have a heading with the group's name and are packed as tightly as inside a card. On a
+phone, the list opens inside the card."
+
+**What it settles:** the layout of the home screen is **the owner's decision**, word for word: on a
+desktop the groups open in **one full-width panel under the whole row of cards**, and the four
+cards stay one even row; the formats of the group that is open have **a heading with the group's
+name** (tied to the list with `aria-labelledby`, so a screen reader says whose formats it reads)
+and are **packed as tightly as inside a card** (the same 10 px gap, as a flowing line); and **on a
+phone the list opens inside the card**. The width where the panel appears is the width where the
+four cards sit in one row (968 px of screen: the row is a grid of columns of at least 220 px with a
+16 px gap, so four columns need 928 px of the page's own width). Built in **Part G round 3**
+(the report: `review-shots/s12-g.md`, the section "Round 3").
 
 ---
 
