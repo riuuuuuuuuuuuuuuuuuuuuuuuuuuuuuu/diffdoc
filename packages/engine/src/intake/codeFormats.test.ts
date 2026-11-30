@@ -19,7 +19,7 @@ import { compareFiles } from '../compare.ts';
 
 const PLAN = new URL('../../../../docs/STAGE12_PLAN.md', import.meta.url);
 const bytes = (s: string) => new TextEncoder().encode(s);
-const COMPARES = 'It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG.';
+const COMPARES = 'It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files.';
 
 // ------------------------------------------------------------------ the plan's section 4
 

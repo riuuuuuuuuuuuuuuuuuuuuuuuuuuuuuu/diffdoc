@@ -851,14 +851,14 @@ describe('the About and Privacy sections (Stage 11 Part C, decision 199)', () =>
     expect(text).toContain(MESSAGES.privacyInternet);
   });
 
-  it('the About section says what DiffDoc does, the eight formats and what it costs', () => {
+  it('the About section says what DiffDoc does, the formats it compares and what it costs', () => {
     const { about } = sections();
     const text = about.textContent ?? '';
     expect(text).toContain(MESSAGES.aboutWhat);
     expect(text).toContain(MESSAGES.aboutFormats);
     expect(text).toContain(MESSAGES.aboutCost);
-    // The eight formats, by name.
-    for (const format of ['PDF', 'DOCX', 'TXT', 'MD', 'PNG', 'JPG', 'WEBP', 'SVG']) {
+    // The formats, by name (Stage 12 Part H, the owner's answer 12.21).
+    for (const format of ['PDF', 'DOCX', 'plain text', 'Markdown', 'PNG', 'JPG', 'WEBP', 'SVG']) {
       expect(MESSAGES.aboutFormats).toContain(format);
     }
     // The button the user presses is named.
@@ -970,7 +970,7 @@ describe('Home: the paste path (Stage 12 Part F)', () => {
     expect(button.disabled).toBe(false);
   });
 
-  it('a text over the limit is refused with the message a file over the limit gets', () => {
+  it('a text over the limit is refused with the message of a pasted text over its limit', () => {
     render(<Harness />);
     // A euro sign is three bytes in UTF-8, so the bytes and the characters of this text differ:
     // the limit is measured in bytes, not in characters.
@@ -978,8 +978,9 @@ describe('Home: the paste path (Stage 12 Part F)', () => {
     expect(over.length).toBeLessThan(LIMITS.textBytes);
     expect(encode(over).length).toBeGreaterThan(LIMITS.textBytes);
     fireEvent.change(oldBox(), { target: { value: over } });
-    // The same message a file over the limit gets (it says "file": the report says so).
-    expect(screen.getByRole('alert').textContent).toBe(MESSAGES.fileTooLarge(encode(over).length, LIMITS.textBytes));
+    // The message of a pasted text over its limit (Stage 12 Part H, the owner's answer 12.22):
+    // it says "text", because there is no file.
+    expect(screen.getByRole('alert').textContent).toBe(MESSAGES.pastedTextTooLarge(encode(over).length, LIMITS.textBytes));
     // The button is off, and the box is flagged the way a refused file is flagged.
     expect(pasteButton().disabled).toBe(true);
     expect(oldBox().closest('.paste__field')?.className).toContain('paste__field--flagged');

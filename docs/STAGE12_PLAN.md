@@ -494,13 +494,41 @@ images and SVG.'"
 **What it settles:** the tagline under the "Supported formats" row names the Text & Code family
 too.
 
-**12.24 The type shown for a chosen file.** "12.24 The type shown for a chosen file: the owner sees
-all four options first (round 2's sheet), then decides."
+**12.24 The type shown for a chosen file.** "12.24 The type shown for a chosen file: option A, the
+file's own name from the catalogue's display names (Python, Dockerfile, MD; a mixed pair shows
+each file's own name, for example TXT | Python), in the upload box, the File details panel and the
+HTML export."
 
-**What it settles:** the wording of the type a chosen file is shown with is **not decided in this
-round**. The four options (the file's own name, the card it belongs to, its ending as written, and
-today's reader's family) are built in a throwaway copy, each on its own built site, and put in one
-sheet (`review-shots/s12-h2/SHEET-types.png`) for the owner to look at.
+**What it settles:** the type a chosen file is shown with is **the file's own name, from the
+catalogue's display names** — the option A of the sheet the owner looked at
+(`review-shots/s12-h2/SHEET-types.png`). It is shown in the **upload box** (under the file's name
+and size), in the **File details panel** of the result screen, and in the **HTML export** (which
+prints the same panel). A mixed pair shows **each file's own name** (a `.txt` with a `.py` reads
+"TXT | Python"), and a pasted pair reads "TXT" (its file is a plain TXT file). The name comes from
+**the catalogue's own lookup** (the ending first, then the whole name, then the suffix), so the
+rules are never written twice.
+
+**12.25 The answer key.** "12.25 The answer key: the message of
+answer-key/pairs/unsafe-02-wrong-extension/expected.json, and the generator's MSG_CANT_PAIR with
+it, change to the new pairing sentence of 12.19. Only that message; nothing else in the answer key
+changes."
+
+**What it settles:** the owner's answer **12.19** changes the pairing refusal, and the answer key
+holds the exact wording of every refusal, so **one** `expected.json` and **one** constant of the
+generator change with it (the generator writes the same sentence, so the file and the generator
+agree). **Nothing else in the answer key changes**, and the other 162 pairs stay at 0 / 0. This is
+the shape of the change the owner pre-approved in Stage 11 Part B (the message of the pairs that
+expected the old wording, and only the message in them).
+
+**12.26 The display names.** "12.26 The display names: the rule of round 2 (with the same-format
+fix: .text is TXT and .markdown is MD) and all 33 changes are approved. The entries that were not
+sure and are not among the 33 keep the name they have today."
+
+**What it settles:** the display-name rule is **approved**, with the reviewer's fix of 2026-11-30
+(**two endings of the same format carry the same name**, so `.text` is "TXT" like `.txt` and
+`.markdown` is "MD" like `.md`). **All 33 changes are approved.** The entries the reviewer was not
+sure about and that are not among the 33 keep the name they have today (the table of every one of
+the 156: `review-shots/s12-h2/display-names-optionA.md`).
 
 ---
 

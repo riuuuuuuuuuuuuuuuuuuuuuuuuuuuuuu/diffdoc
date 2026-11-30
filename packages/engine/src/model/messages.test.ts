@@ -87,9 +87,9 @@ test('the Known limits are four groups of lines (Stage 11 Part B, decision 198)'
     assert.ok(after.some((line) => line.includes('any file up to 60 MB')));
     assert.ok(after.some((line) => line.includes('up to 400 pages')));
     assert.ok(after.some((line) => line.includes('a picture up to 60 megapixels')));
-    assert.ok(after.some((line) => line.includes('a plain text file up to 20 MB')));
+    assert.ok(after.some((line) => line.includes('Two TXT files are compared up to 20 MB each')));
     assert.ok(after.some((line) => line.includes('an SVG file up to 20 MB')));
-    assert.ok(after.some((line) => line.includes('Markdown and code files are compared up to 2 MB.')));
+    assert.ok(after.some((line) => line.includes('every other text or code file is compared up to 2 MB.')));
     // Only the two lines that hold a number changed with the limits.
     assert.equal(after.filter((line, i) => line !== lines[i]).length, 2);
   } finally {
@@ -108,9 +108,9 @@ test('the Known limits lines of Stage 10 Part F2 (decision 195) are one line eac
     'A small real change in a picture can be missed. Move the sensitivity slider to find it.',
     'When a picture was moved and is a different sharpness, the result can show many small areas instead of the change.',
     'DiffDoc does not show where the lines and pages fall in a Word file.',
-    `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / 1_000_000} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels, a plain text file up to ${LIMITS.textBytes / 1_000_000} MB and an SVG file up to ${LIMITS.svgBytes / 1_000_000} MB. Markdown and code files are compared up to ${LIMITS.codeBytes / 1_000_000} MB.`,
+    `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / 1_000_000} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels and an SVG file up to ${LIMITS.svgBytes / 1_000_000} MB. Two TXT files are compared up to ${LIMITS.textBytes / 1_000_000} MB each; every other text or code file is compared up to ${LIMITS.codeBytes / 1_000_000} MB.`,
     'Reading a scanned page on a phone is slow, and a scan of many pages can take a long time.',
-    'Text files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
+    'Text and code files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
     'Sizes use 1 KB = 1,000 bytes, as macOS, Android and iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the same file.',
   ];
   for (const line of expected) assert.ok(limits.includes(line), `the line is there: ${line}`);
@@ -128,25 +128,52 @@ test('the Known limits lines of Stage 10 Part F2 (decision 195) are one line eac
     assert.ok(MESSAGES.knownLimits.some((line) => line.includes('any file up to 60 MB')));
     assert.ok(MESSAGES.knownLimits.some((line) => line.includes('up to 400 pages')));
     assert.ok(MESSAGES.knownLimits.some((line) => line.includes('up to 60 megapixels')));
-    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('plain text file up to 20 MB')));
+    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('Two TXT files are compared up to 20 MB each')));
     assert.ok(MESSAGES.knownLimits.some((line) => line.includes('SVG file up to 20 MB')));
-    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('Markdown and code files are compared up to 2 MB.')));
+    assert.ok(MESSAGES.knownLimits.some((line) => line.includes('every other text or code file is compared up to 2 MB.')));
   } finally {
     Object.assign(limitsTable, saved);
   }
 });
 
-test('the limits line names the code family and the Markdown family with one number (decision 12.15)', () => {
-  // The owner's sentence of 2026-11-27: "Markdown and code files are compared up to 1 MB."
-  const sentence = `Markdown and code files are compared up to ${LIMITS.codeBytes / 1_000_000} MB.`;
-  const line = MESSAGES.knownLimits.find((l) => l.includes('Markdown and code files are compared up to'))!;
+test('the limits line names the text files and the code family with their own numbers (decision 12.18)', () => {
+  // The owner's sentence of 2026-11-30, question 12.18: "Two TXT files are compared up to 10 MB
+  // each; every other text or code file is compared up to 1 MB."
+  const sentence = `Two TXT files are compared up to ${LIMITS.textBytes / 1_000_000} MB each; every other text or code file is compared up to ${LIMITS.codeBytes / 1_000_000} MB.`;
+  const line = MESSAGES.knownLimits.find((l) => l.includes('Two TXT files are compared up to'))!;
   assert.ok(line.endsWith(sentence), `the limits line ends with the owner's sentence: ${line}`);
-  // The old sentence is gone: the line says "Markdown and code files", not "Markdown files".
-  assert.ok(!MESSAGES.knownLimits.some((l) => l.includes('Markdown files are compared up to')));
-  // The one number in the sentence is true of both families, so the two limits are the same one.
+  // The sentences of the earlier decisions are gone: the line names the TXT files and the code
+  // family, not "a plain text file" and not "Markdown and code files".
+  assert.ok(!MESSAGES.knownLimits.some((l) => l.includes('Markdown and code files are compared up to')));
+  assert.ok(!MESSAGES.knownLimits.some((l) => l.includes('a plain text file up to')));
+  // The two numbers are the two limits, and the code limit is the Markdown limit too.
   assert.equal(LIMITS.codeBytes, LIMITS.mdBytes);
+  assert.notEqual(LIMITS.codeBytes, LIMITS.textBytes);
   // The quiet line of the colours, word for word (decision 12.15).
   assert.equal(MESSAGES.coloursOff, 'Colours are off for files over 100 KB, so the view stays fast.');
+});
+
+test("the wording of Stage 12 Part H (the owner's answers of 2026-11-30, 12.19 to 12.22)", () => {
+  // 12.19: the pairing refusal names every pair the engine really compares, and no other: a PDF
+  // with a Word file is refused, so the sentence must never invite it.
+  assert.equal(MESSAGES.cannotPair,
+    "These two files can't be compared with each other. Choose two PDF files, two Word files, two text or code files, two images, or two SVG files.");
+  // 12.20: the sentence the two refusals carry.
+  assert.equal(MESSAGES.unsupportedFormat('pptx'),
+    "DiffDoc doesn't support .pptx files. It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files.");
+  assert.equal(MESSAGES.unsupportedKind,
+    "DiffDoc doesn't support this kind of file. It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files.");
+  // 12.21: the About section's sentence.
+  assert.equal(MESSAGES.aboutFormats,
+    'It compares PDF and Word (DOCX) files, text and code files (plain text, Markdown, and many kinds of code, settings and project files), images (PNG, JPG, WEBP) and SVG files.');
+  // 12.22: a pasted text over its limit is a text and not a file.
+  assert.equal(MESSAGES.pastedTextTooLarge(10_000_001, LIMITS.textBytes),
+    'This text is 10.1 MB. DiffDoc compares pasted text up to 10 MB.');
+  // A file over its limit keeps saying "file".
+  assert.equal(MESSAGES.fileTooLarge(10_000_001, LIMITS.textBytes),
+    'This file is 10.1 MB. DiffDoc compares files up to 10 MB.');
+  // The old sentences are gone.
+  assert.ok(!Object.values(MESSAGES).some((m) => typeof m === 'string' && m.includes('Choose two documents of the same type')));
 });
 
 test('a page drawn smaller than its full size says so (Stage 10 Part F2, decision 195)', () => {

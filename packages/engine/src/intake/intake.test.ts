@@ -46,14 +46,14 @@ test('any raster image pairs with any other (locked decision 6)', () => {
 test('refuses unsupported formats with the section 8 wording', () => {
   const deck = bytes('PK\x03\x04ppt/slides/slide1.xml');
   assert.deepEqual(checkFiles({ name: 'deck.pptx', bytes: deck }, { name: 'b.txt', bytes: bytes('b') }),
-    { kind: 'refused', file: 'old', message: "DiffDoc doesn't support .pptx files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." });
+    { kind: 'refused', file: 'old', message: "DiffDoc doesn't support .pptx files. It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files." });
 });
 
 test('the Text & Code family endings count as text; an ending that is not ours is still refused (Stage 12 Part D)', () => {
   const refusal = (name: string) => checkFiles({ name, bytes: bytes('a,b\n1,2') }, { name: 'b.txt', bytes: bytes('b') });
   // .csv is Stage 14's, and it is not in the table yet: it is still refused.
   assert.deepEqual(refusal('data.csv'), { kind: 'refused', file: 'old',
-    message: `DiffDoc doesn't support .csv files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG.` });
+    message: `DiffDoc doesn't support .csv files. It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files.` });
   // .json, .html and .log are ours (Stage 12): they are read by the line reader.
   for (const extension of ['json', 'html', 'log']) {
     assert.deepEqual(refusal(`data.${extension}`), { kind: 'accepted', old: 'code', new: 'code' }, extension);
@@ -81,7 +81,7 @@ test('a file with no extension and no known type never gets a dot before its nam
   const zip = bytes('PK\x03\x04hello.txt');
   const r = checkFiles({ name: 'a.txt', bytes: bytes('a') }, { name: 'README', bytes: zip });
   assert.deepEqual(r, { kind: 'refused', file: 'new',
-    message: "DiffDoc doesn't support this kind of file. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." });
+    message: "DiffDoc doesn't support this kind of file. It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files." });
   // Plain text with no extension is not text either: only the name says a file is text.
   assert.deepEqual(checkFiles({ name: 'README', bytes: bytes('hello') }, { name: 'b.txt', bytes: bytes('b') }),
     { kind: 'refused', file: 'old', message: MESSAGES.unsupportedKind });

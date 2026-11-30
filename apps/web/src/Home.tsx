@@ -536,7 +536,9 @@ export function Home({ files, setFiles, pasted, setPasted, onResult, onStopped, 
     setPasted((p) => ({ ...p, [side]: text }));
     const bytes = pastedBytes(text).length;
     if (bytes > LIMITS.textBytes) {
-      setPhase({ kind: 'stopped', message: MESSAGES.fileTooLarge(bytes, LIMITS.textBytes), paste: side });
+      // Stage 12 Part H, the owner's answer of 2026-11-30, 12.22: a pasted text over its limit
+      // is a text and not a file, so it says so.
+      setPhase({ kind: 'stopped', message: MESSAGES.pastedTextTooLarge(bytes, LIMITS.textBytes), paste: side });
     } else if (phase.kind === 'stopped' && phase.paste === side) {
       // The text is back under the limit: the refusal is gone.
       setPhase({ kind: 'idle' });
@@ -709,9 +711,10 @@ export function Home({ files, setFiles, pasted, setPasted, onResult, onStopped, 
     const oldFile: InputFile = { name: pastedFileName('old'), bytes: oldBytes };
     const newFile: InputFile = { name: pastedFileName('new'), bytes: newBytes };
     // The limit is checked before the comparison starts (IN-5): a text over it is refused with the
-    // same message a file over the limit gets, and the box is flagged the way a file is flagged.
+    // message of a pasted text over its limit (Stage 12 Part H, the owner's answer 12.22), and the
+    // box is flagged the way a file is flagged.
     if (tooBig) {
-      setPhase({ kind: 'stopped', message: MESSAGES.fileTooLarge(tooBig.bytes, LIMITS.textBytes), paste: tooBig.side });
+      setPhase({ kind: 'stopped', message: MESSAGES.pastedTextTooLarge(tooBig.bytes, LIMITS.textBytes), paste: tooBig.side });
       return;
     }
     // The front desk runs first, on the page, so a refused pair is never copied to the worker.
@@ -855,7 +858,7 @@ export function Home({ files, setFiles, pasted, setPasted, onResult, onStopped, 
 
       <FormatCards openCard={openCard} openGroup={openGroup} onCard={toggleCard} onGroup={toggleGroup} />
 
-      <p className="tagline">Fast. Private. Works with documents, images and SVG.</p>
+      <p className="tagline">Fast. Private. Works with documents, text and code, images and SVG.</p>
 
       {/* The About section (Stage 11 Part C, decision 199): what DiffDoc does, what it costs,
           and the Known limits in plain words. Stage 11 Part B (decision 198): the lines are

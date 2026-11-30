@@ -428,15 +428,20 @@ These come from locked decision 5. They are checked before a comparison starts, 
 | Scanned pages read by OCR | 50 pages a file. A file with more is refused before any page is read, with "This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages." (Stage 7 Part F, decision 161) |
 | Images | 50 megapixels. Larger images are compared at reduced size, and DiffDoc says so |
 | Images, ceiling | Above 120 megapixels, an image is refused as "This picture is 400 megapixels. DiffDoc opens pictures up to 120 megapixels.", from its header, before it is decoded (Stage 5 decision 94; the wording of Stage 11 Part B, decision 198 (c)) |
-| Text | 10 MB |
+| Text | 10 MB, when both files of the pair are plain TXT files |
+| Text and code | 1 MB on both sides for every other text or code pair: a Markdown file, a code file, and the other endings and whole names the plain text reader reads (`.text`, `.rst`, `.adoc`, `.asciidoc`, `.org`, `.tex`, `.bib`, `.mdx`, `.cursorrules` and `CMakeLists.txt`) (Stage 12 Part H, the owner's answer 12.18) |
 | Markdown | 1 MB, and 60 seconds of reading (Stage 10 decision 188) |
 | SVG | 10 MB, and at most 100,000 elements. Deeper than 256 levels is refused as unsafe (Stage 6 decision 151) |
-| Phones | A warning before anything above about 100 pages or 25 megapixels, with Continue and Cancel |
 
 **MB means 1,000,000 bytes and KB means 1,000 bytes** everywhere in DiffDoc, in the limits and in
 every message. The 50 MB limit is 50,000,000 bytes. Windows counts 1 KB as 1,024 bytes, so a
 file's size there reads slightly smaller than it does here; the site's Known limits section says
 so in one line.
+
+**Removed on 2026-11-30 (Stage 12 Part H): the row of the warning for a heavy job on a phone.**
+The row said "A warning before anything above about 100 pages or 25 megapixels, with Continue and
+Cancel". The owner removed that warning on 2026-11-22 (Stage 11 Part G3, decision 204) and the row
+was left behind by mistake. There is no phone warning in V1.
 
 ---
 
@@ -447,12 +452,13 @@ Plain, specific, and never blaming the user. Each message says what happened and
 | Situation | Message |
 | --- | --- |
 | File too large | "This file is 82 MB. DiffDoc compares files up to 50 MB." |
-| A Markdown file over its limit | "This file is 1.1 MB. DiffDoc compares files up to 1 MB." (Stage 10 decision 188) |
+| A text or code file over its limit | "This file is 1.1 MB. DiffDoc compares files up to 1 MB." (Stage 10 decision 188; the wording of Stage 12 Part H, the owner's answer 12.18: it is the message of a Markdown file, a code file and every other text or code file) |
+| Pasted text over its limit | "This text is 10.1 MB. DiffDoc compares pasted text up to 10 MB." (Stage 12 Part H, the owner's answer 12.22: a pasted text is not a file, so it says "text") |
 | A Markdown file the reading of which takes too long | "This Markdown file is too complex for DiffDoc to read, so DiffDoc stopped." (Stage 10 decision 188) |
 | Too many pages | "This PDF has 412 pages. DiffDoc compares up to 300 pages." |
 | Too many pages in a Word file | "This Word file has 412 pages. DiffDoc compares up to 300 pages." (Stage 4 decision 38) |
-| Files can't be paired | "These two files can't be compared with each other. Choose two documents of the same type, two images, or two SVG files." |
-| Unsupported format | "DiffDoc doesn't support .pptx files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." |
+| Files can't be paired | "These two files can't be compared with each other. Choose two PDF files, two Word files, two text or code files, two images, or two SVG files." (Stage 12 Part H, the owner's answer 12.19) |
+| Unsupported format | "DiffDoc doesn't support .pptx files. It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files." (Stage 12 Part H, the owner's answer 12.20) |
 | Password-protected PDF | "This PDF is password-protected, so DiffDoc can't open it. Remove the password and try again." |
 | Password-protected Word file | "This Word file is password-protected, so DiffDoc can't open it. Remove the password and try again." (Stage 4 decision 47) |
 | Damaged file | "This file is damaged and couldn't be opened." |

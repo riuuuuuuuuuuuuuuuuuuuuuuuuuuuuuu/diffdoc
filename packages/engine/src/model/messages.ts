@@ -7,8 +7,14 @@ import { LIMITS } from './limits.ts';
 const MB = 1_000_000; // SPEC section 7
 const MEGAPIXEL = 1_000_000; // a megapixel is 1,000,000 pixels (SPEC decision 94)
 
-/** The formats every unsupported-format message lists. */
-const COMPARES = 'It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG.';
+/**
+ * The formats every unsupported-format message lists.
+ *
+ * Stage 12 Part H, the owner's answer of 2026-11-30, 12.20: the sentence names the four kinds
+ * of file the site shows ("Documents", "Text & Code", "Images", "Vector") and the three image
+ * formats by name. It names only what DiffDoc really compares.
+ */
+const COMPARES = 'It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files.';
 
 /**
  * A size over a limit, in whole MB. When rounding would make it look no bigger
@@ -101,10 +107,14 @@ function knownLimitGroups(): readonly KnownLimitGroup[] {
         // answer of 2026-11-27, decision 12.15): the second sentence now names the code family
         // too, and the code limit (LIMITS.codeBytes) is the number it gives: the Markdown limit
         // and the code limit are the same number (the test says so), so one number is true of
-        // both.
-        `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / MB} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels, a plain text file up to ${LIMITS.textBytes / MB} MB and an SVG file up to ${LIMITS.svgBytes / MB} MB. Markdown and code files are compared up to ${LIMITS.codeBytes / MB} MB.`,
-        // Stage 10 Part F2 (SPEC decision 195), (h): the encoding of a text file.
-        'Text files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
+        // both. Stage 12 Part H (the owner's answer of 2026-11-30, 12.18): only two plain TXT
+        // files keep the 10 MB; every other text or code file is held to the code limit (1 MB),
+        // and every number still comes from LIMITS.
+        `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / MB} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels and an SVG file up to ${LIMITS.svgBytes / MB} MB. Two TXT files are compared up to ${LIMITS.textBytes / MB} MB each; every other text or code file is compared up to ${LIMITS.codeBytes / MB} MB.`,
+        // Stage 10 Part F2 (SPEC decision 195), (h): the encoding of a text file. Stage 12 Part
+        // H (the owner's answer of 2026-11-30): the line names the code files too, because the
+        // line reader reads them with the same decodeText.
+        'Text and code files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
         // Stage 10 Part F2 (SPEC decision 195), (i): the file sizes, in the owner's words.
         'Sizes use 1 KB = 1,000 bytes, as macOS, Android and iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the same file.',
       ],
@@ -123,13 +133,26 @@ export const MESSAGES = {
   /** Section 8 shows the 50 MB case; the same wording names the limit that applies (section 7). */
   fileTooLarge: (bytes: number, limitBytes: number) =>
     `This file is ${sizeOverLimit(bytes, limitBytes)} MB. DiffDoc compares files up to ${Math.round(limitBytes / MB)} MB.` as const,
+  /**
+   * Stage 12 Part H, the owner's answer of 2026-11-30, 12.22: a pasted text over its limit is
+   * a text and not a file, so it has its own message. The numbers come from LIMITS and the
+   * rounding is the one of fileTooLarge.
+   */
+  pastedTextTooLarge: (bytes: number, limitBytes: number) =>
+    `This text is ${sizeOverLimit(bytes, limitBytes)} MB. DiffDoc compares pasted text up to ${Math.round(limitBytes / MB)} MB.` as const,
   tooManyPages: (pages: number) =>
     `This PDF has ${pages} pages. DiffDoc compares up to ${LIMITS.documentPages} pages.` as const,
   /** The section 8 page message, for a Word file (SPEC Stage 4 decision 38). */
   tooManyPagesWord: (pages: number) =>
     `This Word file has ${pages} pages. DiffDoc compares up to ${LIMITS.documentPages} pages.` as const,
+  /**
+   * Stage 12 Part H, the owner's answer of 2026-11-30, 12.19: the sentence names every pair
+   * the engine really compares, and no other: two PDF files, two Word files, two text or code
+   * files (any two of them, by the pairing rule of 12.1), two images, or two SVG files. It
+   * never invites a PDF with a Word file, which the engine refuses.
+   */
   cannotPair:
-    "These two files can't be compared with each other. Choose two documents of the same type, two images, or two SVG files.",
+    "These two files can't be compared with each other. Choose two PDF files, two Word files, two text or code files, two images, or two SVG files.",
   /** `extension` is a real extension, without its dot. */
   unsupportedFormat: (extension: string) => `DiffDoc doesn't support .${extension} files. ${COMPARES}` as const,
   /** For a file with no extension whose bytes are no known type (SPEC "Stage 3 decisions" 27). */
@@ -467,7 +490,7 @@ export const MESSAGES = {
   aboutTitle: 'About DiffDoc' as const,
   aboutWhatHeading: 'What DiffDoc does' as const,
   aboutWhat: 'DiffDoc compares two versions of a file. You choose an old file and a new file, press Compare Files, and DiffDoc shows you exactly what changed: the words that were added, removed or changed, the pictures that are different, and where each change is.' as const,
-  aboutFormats: 'It compares PDF, Word (DOCX), plain text (TXT), Markdown (MD), PNG, JPG, WEBP and SVG files.' as const,
+  aboutFormats: 'It compares PDF and Word (DOCX) files, text and code files (plain text, Markdown, and many kinds of code, settings and project files), images (PNG, JPG, WEBP) and SVG files.' as const,
   aboutCostHeading: 'What it costs' as const,
   aboutCost: 'Nothing. DiffDoc is free, there is no account, and there is nothing to sign up for.' as const,
   knownLimitsHeading: 'Known limits' as const,
