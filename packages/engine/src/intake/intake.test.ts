@@ -232,12 +232,23 @@ test('only two plain TXT files are compared up to 10 MB (12.18)', () => {
   assert.equal(checkFiles(at(10_000_000, 'a.txt'), at(1, 'b.txt')).kind, 'accepted');
   assert.deepEqual(checkFiles(at(10_000_001, 'a.txt'), at(1, 'b.txt')),
     { kind: 'refused', file: 'old', message: 'This file is 10.1 MB. DiffDoc compares files up to 10 MB.' });
-  // The other endings the TXT reader reads, and the whole names, are held to 1 MB on their own.
+  // The other endings the TXT reader reads, and the whole name with no ending, are held to 1 MB
+  // on their own.
   for (const name of ['a.text', 'a.rst', 'a.tex', 'a.bib', 'a.org', 'a.adoc', 'a.asciidoc', 'a.mdx',
-    '.cursorrules', 'CMakeLists.txt']) {
+    '.cursorrules']) {
     assert.deepEqual(checkFiles(at(2_000_000, name), at(1, 'b.txt')),
       { kind: 'refused', file: 'old', message: 'This file is 2 MB. DiffDoc compares files up to 1 MB.' }, name);
   }
+  // A CMakeLists.txt is a .txt file: the ending decides, so it keeps the 10 MB (the review of
+  // round 3 found this: the first reading of the rule held it to 1 MB, which contradicted the
+  // Known limits line and the owner's answer 12.18).
+  assert.equal(checkFiles(at(2_000_000, 'CMakeLists.txt'), at(2_000_000, 'CMakeLists.txt')).kind, 'accepted');
+  assert.equal(checkFiles(at(2_000_000, 'CMakeLists.txt'), at(2_000_000, 'b.txt')).kind, 'accepted');
+  // But a pair that is not two plain TXT files is held to 1 MB on both sides.
+  assert.deepEqual(checkFiles(at(2_000_000, 'CMakeLists.txt'), at(1, 'b.py')),
+    { kind: 'refused', file: 'old', message: 'This file is 2 MB. DiffDoc compares files up to 1 MB.' });
+  assert.deepEqual(checkFiles(at(2_000_000, 'CMakeLists.txt'), at(2_000_000, 'b.py')),
+    { kind: 'refused', file: 'new', message: 'This file is 2 MB. DiffDoc compares files up to 1 MB.' });
   // A .txt of 2 MB with a .rst is refused: the pair is not two plain TXT files.
   assert.deepEqual(checkFiles(at(2_000_000, 'a.txt'), at(1, 'b.rst')),
     { kind: 'refused', file: 'old', message: 'This file is 2 MB. DiffDoc compares files up to 1 MB.' });

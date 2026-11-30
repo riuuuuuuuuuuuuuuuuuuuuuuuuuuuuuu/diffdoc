@@ -429,7 +429,7 @@ These come from locked decision 5. They are checked before a comparison starts, 
 | Images | 50 megapixels. Larger images are compared at reduced size, and DiffDoc says so |
 | Images, ceiling | Above 120 megapixels, an image is refused as "This picture is 400 megapixels. DiffDoc opens pictures up to 120 megapixels.", from its header, before it is decoded (Stage 5 decision 94; the wording of Stage 11 Part B, decision 198 (c)) |
 | Text | 10 MB, when both files of the pair are plain TXT files |
-| Text and code | 1 MB on both sides for every other text or code pair: a Markdown file, a code file, and the other endings and whole names the plain text reader reads (`.text`, `.rst`, `.adoc`, `.asciidoc`, `.org`, `.tex`, `.bib`, `.mdx`, `.cursorrules` and `CMakeLists.txt`) (Stage 12 Part H, the owner's answer 12.18) |
+| Text and code | 1 MB on both sides for every other text or code pair: a Markdown file, a code file, and the other endings and whole names the plain text reader reads (`.text`, `.rst`, `.adoc`, `.asciidoc`, `.org`, `.tex`, `.bib`, `.mdx` and `.cursorrules`) (Stage 12 Part H, the owner's answer 12.18) |
 | Markdown | 1 MB, and 60 seconds of reading (Stage 10 decision 188) |
 | SVG | 10 MB, and at most 100,000 elements. Deeper than 256 levels is refused as unsafe (Stage 6 decision 151) |
 

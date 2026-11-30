@@ -336,15 +336,20 @@ export function pairReader(a: CodeReader, b: CodeReader): CodeReader {
 }
 
 /**
- * Whether a file is a plain text file: the catalogue's 'txt' entry, and not one of the
- * catalogue's whole names (Stage 12 Part H, the owner's answer of 2026-11-30, 12.18).
+ * Whether a file is a plain text file (Stage 12 Part H, the owner's answer of 2026-11-30, 12.18).
+ *
+ * **The ending decides**, exactly as the front desk's lookup decides (the ending first, then
+ * the whole name, then the suffix): a file whose ending is 'txt' is the catalogue's 'txt' entry
+ * and is read by the TXT reader, whatever its whole name is — **CMakeLists.txt is a .txt file**.
  *
  * Only such a file is compared up to LIMITS.textBytes (10 MB). Every other file of the Text &
  * Code family is held to LIMITS.codeBytes (1 MB): the other endings the TXT reader reads
- * (.text, .rst, .adoc, .asciidoc, .org, .tex, .bib, .mdx), the whole names (.cursorrules and
- * CMakeLists.txt, which is a project file that ends in .txt), and every code file. The reader
- * does not change: a .rst file is still read by the TXT reader.
+ * (.text, .rst, .adoc, .asciidoc, .org, .tex, .bib, .mdx), the whole name .cursorrules (which has
+ * no ending), the Markdown files and every code file. The reader does not change: a .rst file is
+ * still read by the TXT reader.
  */
 export function isPlainTxt(name: string, ending: string): boolean {
-  return ending === 'txt' && !entryByName(name);
+  const entry = entryForFile(name, ending);
+  if (!entry || entry.key !== 'ending') return false;
+  return entry.ending === 'txt';
 }

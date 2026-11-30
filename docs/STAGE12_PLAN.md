@@ -451,12 +451,14 @@ or code pair is compared up to 1 MB."
 **What it settles:** the **10 MB** of `LIMITS.textBytes` is for **two plain TXT files** and for
 nothing else. Every other text or code pair is held to **`LIMITS.codeBytes` (1 MB) on both sides**:
 the other endings the TXT reader reads (`.text`, `.rst`, `.adoc`, `.asciidoc`, `.org`, `.tex`,
-`.bib`, `.mdx`), the whole names (`.cursorrules` and `CMakeLists.txt`, which is a project file that
-ends in `.txt`), the Markdown files and the code files. **The reader does not change**: a `.rst`
-pair is still read by the TXT reader. The pasted texts are two `.txt` files, so a paste keeps the
-10 MB. The refusal is the one every other size refusal uses: "This file is 1.1 MB. DiffDoc compares
-files up to 1 MB." Built in **Part H round 2** (the report: `review-shots/s12-h.md`, the section
-"Round 2").
+`.bib`, `.mdx`), the whole name `.cursorrules` (which has no ending), the Markdown files and the
+code files. **The ending decides**, as the front desk's lookup decides: a file whose ending is
+`.txt` is a TXT file, **whatever its whole name is** (`CMakeLists.txt` is a `.txt` file and keeps
+the 10 MB; the review of round 3 found and fixed the first reading of this rule). **The reader
+does not change**: a `.rst` pair is still read by the TXT reader. The pasted texts are two `.txt`
+files, so a paste keeps the 10 MB. The refusal is the one every other size refusal uses: "This
+file is 1.1 MB. DiffDoc compares files up to 1 MB." Built in **Part H round 2** (the report:
+`review-shots/s12-h.md`, the section "Round 2").
 
 **12.19 The pairing refusal.** "12.19 The pairing refusal: 'These two files can't be compared with
 each other. Choose two PDF files, two Word files, two text or code files, two images, or two SVG
