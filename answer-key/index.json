@@ -1,10 +1,10 @@
 {
-  "specSection": "SPEC.md section 10 (79 of the 192 pairs); the other 113 are in no section 10 row",
-  "pairCount": 192,
+  "specSection": "SPEC.md section 10 (79 of the 196 pairs); the other 117 are in no section 10 row",
+  "pairCount": 196,
   "kinds": {
     "find-it": 116,
     "leave-alone": 32,
-    "safety": 44
+    "safety": 48
   },
   "pairs": [
     {
@@ -1926,6 +1926,46 @@
       "new": "pairs/mix-04-py-vs-js/new.js",
       "expected": "pairs/mix-04-py-vs-js/expected.json",
       "changeCount": 0
+    },
+    {
+      "id": "unsafe-41-binary-named-py",
+      "category": "Difficult and unsafe files",
+      "specRow": "A binary file named .py",
+      "kind": "safety",
+      "old": "pairs/unsafe-41-binary-named-py/old.py",
+      "new": "pairs/unsafe-41-binary-named-py/new.py",
+      "expected": "pairs/unsafe-41-binary-named-py/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-43-deep-json",
+      "category": "Difficult and unsafe files",
+      "specRow": "A JSON file nested 10,000 levels deep",
+      "kind": "safety",
+      "old": "pairs/unsafe-43-deep-json/old.json",
+      "new": "pairs/unsafe-43-deep-json/new.json",
+      "expected": "pairs/unsafe-43-deep-json/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-44-deep-xml",
+      "category": "Difficult and unsafe files",
+      "specRow": "An XML file nested 10,000 levels deep",
+      "kind": "safety",
+      "old": "pairs/unsafe-44-deep-xml/old.xml",
+      "new": "pairs/unsafe-44-deep-xml/new.xml",
+      "expected": "pairs/unsafe-44-deep-xml/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-45-script-file",
+      "category": "Difficult and unsafe files",
+      "specRow": "A script file",
+      "kind": "safety",
+      "old": "pairs/unsafe-45-script-file/old.sh",
+      "new": "pairs/unsafe-45-script-file/new.sh",
+      "expected": "pairs/unsafe-45-script-file/expected.json",
+      "changeCount": 1
     }
   ]
 }

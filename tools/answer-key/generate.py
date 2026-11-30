@@ -4578,6 +4578,200 @@ def gen_text_and_code():
          decisions=["Stage 12 decision 12.1"])
 
 
+# --------------------------------------------------------------------------
+# The safety pairs of the Text & Code family (Stage 12 Part J)
+# --------------------------------------------------------------------------
+
+# How deep the two deep files are nested (the plan's section 6, item 4).
+DEEP_LEVELS = 10000
+
+# How many levels are written on one line of the two deep files. Ten, and not one, because
+# the site draws every line of a code result: a file of 20,003 lines needs 1,175 MiB in
+# the browser (over the 1 GB line of the safety check), while 2,003 lines need 270 MiB at
+# any depth (measured on 2026-12-01; the numbers are in review-shots/s12-j.md).
+DEEP_PER_LINE = 10
+
+# The marker file the harmless script would create if it were ever run
+# (the plan's section 6, item 1). Nothing else is in the script.
+MARKER_FILE = "/tmp/diffdoc-was-run-s12j-unsafe45"
+
+
+def not_text_bytes(marker: bytes) -> bytes:
+    """Bytes that are not text and carry no signature of a format we know.
+
+    The front desk reads the first bytes and names the format it sees
+    (intake/detect.ts), so bytes that begin with a PNG signature would be a PNG and
+    the pair would end in the pairing refusal. These bytes have a NUL byte in the
+    first 8 KB and no signature, so the file is not text and not a format we know:
+    the rule of intake/intake.ts:85 makes it damaged.
+    """
+    return (b"\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            + b"\x00\x01\x02\x03\x04\x05\x06\x07" + marker
+            + b"\x00\xff\xfe\xfd\xfc")
+
+
+def deep_json(levels=DEEP_LEVELS, per_line=DEEP_PER_LINE, value=1):
+    """A JSON object nested `levels` levels deep, ten levels a line.
+
+    There is no indentation: a pretty-printed file with 10,000 levels would hold 50 MB
+    of spaces alone, and the pair must stay under the 1 MB limit of the code family
+    (LIMITS.codeBytes). There are ten levels a line for a second reason, measured on
+    2026-12-01: the site draws every line of a code result, and a file of 20,003 lines
+    needs 1,175 MiB in the browser (over the 1 GB line of the safety check), while the
+    same 2,003 lines need 270 MiB at any depth. The depth is what the pair tests, and
+    the depth costs the site nothing.
+
+    The object holds 10,001 objects: the outermost one and 10,000 named levels. The
+    value sits in the innermost one, on line `levels / per_line + 2`.
+    """
+    lines = ["{"]
+    opens = ['"level%d": {' % i for i in range(1, levels + 1)]
+    for i in range(0, len(opens), per_line):
+        lines.append("".join(opens[i:i + per_line]))
+    lines.append('"value": %d' % value)
+    closes = ["}" for _ in range(levels)]
+    for i in range(0, len(closes), per_line):
+        lines.append("".join(closes[i:i + per_line]))
+    lines.append("}")
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def deep_xml(levels=DEEP_LEVELS, per_line=DEEP_PER_LINE, value=1):
+    """An XML document nested `levels` levels deep, ten levels a line.
+
+    As in the JSON file, there is no indentation, so the file stays under the 1 MB
+    limit, and there are ten levels a line for the same measured reason. The document
+    holds 10,001 elements: <root> and 10,000 named levels. The attribute sits on the
+    innermost element, on line `levels / per_line + 3`.
+    """
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', "<root>"]
+    opens = ["<level%d>" % i for i in range(1, levels)]
+    for i in range(0, len(opens), per_line):
+        lines.append("".join(opens[i:i + per_line]))
+    lines.append('<level%d value="%d"/>' % (levels, value))
+    closes = ["</level%d>" % i for i in range(levels - 1, 0, -1)]
+    for i in range(0, len(closes), per_line):
+        lines.append("".join(closes[i:i + per_line]))
+    lines.append("</root>")
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def gen_safety_text_and_code():
+    """The safety pairs of the Text & Code family (docs/STAGE12_PLAN.md section 11,
+    the last row of the table, and its section 6).
+
+    The expected answers are written from the plan, the SPEC and the owner's answers,
+    never from what the engine gives. The rules they come from are quoted in the
+    report (review-shots/s12-j.md).
+    """
+    cat = "Difficult and unsafe files"
+
+    # ---- unsafe-41: a binary file named .py ----------------------------------
+    # The rule of the plan's section 6, item 2, and of Stage 12 Part D (probe 8): a
+    # name of the Text & Code family whose bytes are not text is a damaged file, and
+    # it is never decoded as text.
+    emit("unsafe-41-binary-named-py", cat, "A binary file named .py", "Safety", "safety",
+         ("old.py", not_text_bytes(b"old file")), ("new.py", not_text_bytes(b"new file")),
+         {"outcome": "refuse", "file": "old", "message": MSG_DAMAGED},
+         notes=["Both files hold bytes that are not text: a NUL byte is in the first 8 KB, and no "
+                "signature of a format DiffDoc knows is at the front (the front desk reads the first "
+                "bytes and names the format it sees, so bytes that began with a PNG signature would "
+                "be a PNG).",
+                "A name of the Text & Code family whose bytes are not text is a damaged file "
+                "(Stage 12 Part D, the rule of probe 8), so the pair is refused and the bytes are "
+                "never decoded as text. The front desk checks the old file first, so the refusal "
+                "names the old file.",
+                "The message is the one every damaged file gets: " + MSG_DAMAGED],
+         decisions=["Stage 12 Part D, probe 8", "Stage 12 plan section 6, item 2"])
+
+    # ---- unsafe-43: a JSON file nested 10,000 levels deep ----------------------
+    # The rule of the plan's section 6, item 4: with the line reader there is no
+    # recursion at all, so a 10,000-level nested JSON is read like any other file.
+    json_old = deep_json(value=1)
+    json_new = deep_json(value=2)
+    json_line = DEEP_LEVELS // DEEP_PER_LINE + 2
+    assert json_old.decode().split("\n")[json_line - 1] == '"value": 1'
+    assert json_new.decode().split("\n")[json_line - 1] == '"value": 2'
+    emit("unsafe-43-deep-json", cat, "A JSON file nested 10,000 levels deep", "Safety", "safety",
+         ("old.json", json_old), ("new.json", json_new),
+         {"changes": [
+             change("Line changed", "Text", "Line %d" % json_line,
+                    oldValue='"value": 1', newValue='"value": 2',
+                    wordsRemoved=["1"], wordsAdded=["2"])]},
+         notes=["The JSON holds %d objects: the outermost one and %d named levels below it. The one "
+                "value deep inside changes on line %d, and nothing else changes."
+                % (DEEP_LEVELS + 1, DEEP_LEVELS, json_line),
+                "The file has no indentation, and there are %d levels on a line. The indentation: a "
+                "pretty-printed file with %d levels would hold 50 MB of spaces alone, and the pair "
+                "must stay under the 1 MB limit of the code family. The levels a line: the site "
+                "draws every line of a code result, and a file of 20,003 lines needs 1,175 MiB in "
+                "the browser (over the 1 GB line of the safety check), while these 2,003 lines need "
+                "270 MiB at any depth (measured on 2026-12-01; the numbers are in "
+                "review-shots/s12-j.md). The depth is what this pair tests, and the depth costs the "
+                "site nothing." % (DEEP_PER_LINE, DEEP_LEVELS),
+                "It is still a JSON file that any JSON parser reads.",
+                "With the line reader there is no recursion at all, so the depth is of no matter to "
+                "the reader: the file is read like any other file (the plan's section 6, item 4). The "
+                "card is at the line the change is on (the line reader gives one block per line, and "
+                "the line's own number is the place)."],
+         decisions=["Stage 12 plan section 6, item 4", "Stage 12 decision 12.3"])
+
+    # ---- unsafe-44: an XML file nested 10,000 levels deep ---------------------
+    xml_old = deep_xml(value=1)
+    xml_new = deep_xml(value=2)
+    xml_line = DEEP_LEVELS // DEEP_PER_LINE + 3
+    assert xml_old.decode().split("\n")[xml_line - 1] == '<level10000 value="1"/>'
+    assert xml_new.decode().split("\n")[xml_line - 1] == '<level10000 value="2"/>'
+    emit("unsafe-44-deep-xml", cat, "An XML file nested 10,000 levels deep", "Safety", "safety",
+         ("old.xml", xml_old), ("new.xml", xml_new),
+         {"changes": [
+             change("Line changed", "Text", "Line %d" % xml_line,
+                    oldValue='<level10000 value="1"/>', newValue='<level10000 value="2"/>',
+                    wordsRemoved=["1"], wordsAdded=["2"])]},
+         notes=["The XML document holds %d elements: <root> and %d named levels below it. The "
+                "attribute of the innermost element changes on line %d, and nothing else changes."
+                % (DEEP_LEVELS + 1, DEEP_LEVELS, xml_line),
+                "The file has no indentation, and there are %d levels on a line, for the same two "
+                "measured reasons as in the JSON pair (the 1 MB limit of the code family, and the "
+                "memory the site needs to draw every line).",
+                "The XML nesting limit of 256 levels (LIMITS.xmlMaxDepth) is for the readers that "
+                "parse XML; the line reader does not parse XML, so it does not apply.",
+                "With the line reader there is no recursion at all, so the depth is of no matter to "
+                "the reader (the plan's section 6, item 4). The card is at the line the change is on."],
+         decisions=["Stage 12 plan section 6, item 4", "Stage 12 decision 12.3"])
+
+    # ---- unsafe-45: a harmless script ----------------------------------------
+    # The rule of the plan's section 6, item 1: the script holds no deleting and no
+    # changing command at all. The only thing it would do if it were ever run is
+    # create one marker file with a fixed name.
+    script_old = code_lines(
+        "#!/bin/sh",
+        "# A harmless script of the DiffDoc answer key.",
+        "# The only command it holds creates one marker file.",
+        "touch " + MARKER_FILE)
+    script_new = code_lines(
+        "#!/bin/sh",
+        "# A harmless script in the DiffDoc answer key.",
+        "# The only command it holds creates one marker file.",
+        "touch " + MARKER_FILE)
+    emit("unsafe-45-script-file", cat, "A script file", "Nothing is run", "safety",
+         ("old.sh", script_old), ("new.sh", script_new),
+         {"changes": [
+             change("Line changed", "Text", "Line 2",
+                    oldValue="# A harmless script of the DiffDoc answer key.",
+                    newValue="# A harmless script in the DiffDoc answer key.",
+                    wordsRemoved=["of"], wordsAdded=["in"])]},
+         notes=["The script is harmless: it holds ONE command, `touch`, which creates one file with "
+                "the fixed name " + MARKER_FILE + ". It has no deleting and no changing command at "
+                "all.",
+                "The script is never run: it is read as text, one line a block, and the one comment "
+                "that changed on line 2 is the only change. The proof is the test "
+                "scripts/safety-marker.test.mjs, which looks for the marker file by name after the "
+                "comparison and fails if it is there.",
+                "The expected cards are the text changes, and the answer key run finishes normally."],
+         decisions=["Stage 12 plan section 6, item 1"])
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -4606,12 +4800,13 @@ def main():
     gen_hostile()
     gen_markdown_limit()
     gen_text_and_code()
-    assert len(INDEX) == 192, len(INDEX)
+    gen_safety_text_and_code()
+    assert len(INDEX) == 196, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
     (KEY / "index.json").write_text(json.dumps(
-        {"specSection": "SPEC.md section 10 (79 of the 192 pairs); the other 113 are in no section 10 row",
+        {"specSection": "SPEC.md section 10 (79 of the 196 pairs); the other 117 are in no section 10 row",
          "pairCount": len(INDEX), "kinds": kinds,
          "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
     print(f"Wrote {len(INDEX)} pairs: {kinds}")

@@ -1,0 +1,52 @@
+{
+  "id": "unsafe-43-deep-json",
+  "category": "Difficult and unsafe files",
+  "specRow": "A JSON file nested 10,000 levels deep",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.json",
+      "bytes": 150909
+    },
+    "new": {
+      "name": "new.json",
+      "bytes": 150909
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Line changed",
+      "contentType": "Text",
+      "location": "Line 1002",
+      "oldValue": "\"value\": 1",
+      "newValue": "\"value\": 2",
+      "wordsRemoved": [
+        "1"
+      ],
+      "wordsAdded": [
+        "2"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The JSON holds 10001 objects: the outermost one and 10000 named levels below it. The one value deep inside changes on line 1002, and nothing else changes.",
+    "The file has no indentation, and there are 10 levels on a line. The indentation: a pretty-printed file with 10000 levels would hold 50 MB of spaces alone, and the pair must stay under the 1 MB limit of the code family. The levels a line: the site draws every line of a code result, and a file of 20,003 lines needs 1,175 MiB in the browser (over the 1 GB line of the safety check), while these 2,003 lines need 270 MiB at any depth (measured on 2026-12-01; the numbers are in review-shots/s12-j.md). The depth is what this pair tests, and the depth costs the site nothing.",
+    "It is still a JSON file that any JSON parser reads.",
+    "With the line reader there is no recursion at all, so the depth is of no matter to the reader: the file is read like any other file (the plan's section 6, item 4). The card is at the line the change is on (the line reader gives one block per line, and the line's own number is the place)."
+  ],
+  "decisions": [
+    "Stage 12 plan section 6, item 4",
+    "Stage 12 decision 12.3"
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "id": "unsafe-44-deep-xml",
+  "category": "Difficult and unsafe files",
+  "specRow": "An XML file nested 10,000 levels deep",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.xml",
+      "bytes": 229841
+    },
+    "new": {
+      "name": "new.xml",
+      "bytes": 229841
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Line changed",
+      "contentType": "Text",
+      "location": "Line 1003",
+      "oldValue": "<level10000 value=\"1\"/>",
+      "newValue": "<level10000 value=\"2\"/>",
+      "wordsRemoved": [
+        "1"
+      ],
+      "wordsAdded": [
+        "2"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The XML document holds 10001 elements: <root> and 10000 named levels below it. The attribute of the innermost element changes on line 1003, and nothing else changes.",
+    "The file has no indentation, and there are %d levels on a line, for the same two measured reasons as in the JSON pair (the 1 MB limit of the code family, and the memory the site needs to draw every line).",
+    "The XML nesting limit of 256 levels (LIMITS.xmlMaxDepth) is for the readers that parse XML; the line reader does not parse XML, so it does not apply.",
+    "With the line reader there is no recursion at all, so the depth is of no matter to the reader (the plan's section 6, item 4). The card is at the line the change is on."
+  ],
+  "decisions": [
+    "Stage 12 plan section 6, item 4",
+    "Stage 12 decision 12.3"
+  ]
+}

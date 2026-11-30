@@ -32,7 +32,7 @@ The browser mode needs the built site and Playwright (not a dependency of the re
 | --- | --- |
 | `--mode node` / `--mode browser` | Which half to run |
 | `--seed <number>` | The seed of the random cases (default 20261118). The seed is printed with every run |
-| `--only <format>` | One format only: `txt`, `md`, `word`, `pdf`, `png`, `jpg`, `webp`, `svg` |
+| `--only <format>` | One format only: `txt`, `md`, `word`, `pdf`, `png`, `jpg`, `webp`, `svg`, `code` (the answer key's own safety pairs) |
 | `--seconds <n>` | The time limit of a case (default 120) |
 | `--minutes <n>` | Keep making new cases from the seed until n minutes have passed (0, the default, is the fixed set of cases). The number of cases is printed with the summary |
 | `--cases <dir>` | Where the cases are written (default `/tmp/dd-test/stress-cases`) |
@@ -55,6 +55,13 @@ Every case is a **mutation** of a small valid file of the answer key (`text-01-w
 | `random` | The file is random bytes |
 
 Three cases of every mutation of every format: 168 cases.
+
+**The answer key's own safety pairs (Stage 12 Part J).** Four of them are run as they are, not
+mutated: `unsafe-41-binary-named-py`, `unsafe-43-deep-json`, `unsafe-44-deep-xml` and
+`unsafe-45-script-file`. They are the Text & Code family's own hostile files, and each one must
+end in a message of ours or in a correct result, inside the same limits as every other case.
+The script pair is harmless: its only command is `touch`, and it is never run (the plan's
+section 6).
 
 **The extra cases (`--minutes`).** After the fixed ones, the suite keeps making new cases from
 the same seed: the same mutations, but more of them (one to 64 bytes flipped, a part repeated

@@ -1,0 +1,32 @@
+{
+  "id": "unsafe-41-binary-named-py",
+  "category": "Difficult and unsafe files",
+  "specRow": "A binary file named .py",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.py",
+      "bytes": 38
+    },
+    "new": {
+      "name": "new.py",
+      "bytes": 38
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Both files hold bytes that are not text: a NUL byte is in the first 8 KB, and no signature of a format DiffDoc knows is at the front (the front desk reads the first bytes and names the format it sees, so bytes that began with a PNG signature would be a PNG).",
+    "A name of the Text & Code family whose bytes are not text is a damaged file (Stage 12 Part D, the rule of probe 8), so the pair is refused and the bytes are never decoded as text. The front desk checks the old file first, so the refusal names the old file.",
+    "The message is the one every damaged file gets: This file is damaged and couldn't be opened."
+  ],
+  "decisions": [
+    "Stage 12 Part D, probe 8",
+    "Stage 12 plan section 6, item 2"
+  ]
+}

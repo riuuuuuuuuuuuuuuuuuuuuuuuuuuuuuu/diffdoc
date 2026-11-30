@@ -172,7 +172,20 @@ function extraCase(random, index) {
   };
 }
 
-/** The cases: every format, every mutation, three of each. */
+/**
+ * The answer key's safety pairs of the Text & Code family (Stage 12 Part J). They are run as
+ * they are, not mutated: each one must end in a clear message of ours or in a correct result,
+ * inside the same time and memory limits as every other case. The script pair is harmless: it
+ * holds one command, `touch`, and it is never run (the plan's section 6).
+ */
+const KEY_CASES = [
+  { id: 'unsafe-41-binary-named-py', old: 'old.py', new: 'new.py' },
+  { id: 'unsafe-43-deep-json', old: 'old.json', new: 'new.json' },
+  { id: 'unsafe-44-deep-xml', old: 'old.xml', new: 'new.xml' },
+  { id: 'unsafe-45-script-file', old: 'old.sh', new: 'new.sh' },
+];
+
+/** The cases: every format, every mutation, three of each, and the answer key's own pairs. */
 function buildCases() {
   const random = rng(seed);
   const cases = [];
@@ -205,6 +218,16 @@ function buildCases() {
         });
       }
     }
+  }
+  // The answer key's safety pairs of the Text & Code family, as they are.
+  for (const c of KEY_CASES) {
+    const dir = join(keyPairs, c.id);
+    if (!existsSync(dir)) { console.log(`(no answer key pair for ${c.id})`); continue; }
+    cases.push({
+      name: c.id, format: 'Code', mutation: `answer-key-${c.id}`,
+      oldPath: join(dir, c.old), oldName: c.old,
+      newPath: join(dir, c.new), newName: c.new,
+    });
   }
   return cases;
 }

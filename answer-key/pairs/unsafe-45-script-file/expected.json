@@ -1,0 +1,50 @@
+{
+  "id": "unsafe-45-script-file",
+  "category": "Difficult and unsafe files",
+  "specRow": "A script file",
+  "tests": "Nothing is run",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.sh",
+      "bytes": 151
+    },
+    "new": {
+      "name": "new.sh",
+      "bytes": 151
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Line changed",
+      "contentType": "Text",
+      "location": "Line 2",
+      "oldValue": "# A harmless script of the DiffDoc answer key.",
+      "newValue": "# A harmless script in the DiffDoc answer key.",
+      "wordsRemoved": [
+        "of"
+      ],
+      "wordsAdded": [
+        "in"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The script is harmless: it holds ONE command, `touch`, which creates one file with the fixed name /tmp/diffdoc-was-run-s12j-unsafe45. It has no deleting and no changing command at all.",
+    "The script is never run: it is read as text, one line a block, and the one comment that changed on line 2 is the only change. The proof is the test scripts/safety-marker.test.mjs, which looks for the marker file by name after the comparison and fails if it is there.",
+    "The expected cards are the text changes, and the answer key run finishes normally."
+  ],
+  "decisions": [
+    "Stage 12 plan section 6, item 1"
+  ]
+}

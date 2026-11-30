@@ -188,6 +188,10 @@
     "mix-01-txt-vs-py",
     "mix-02-md-vs-txt",
     "mix-03-json-vs-txt",
-    "mix-04-py-vs-js"
+    "mix-04-py-vs-js",
+    "unsafe-41-binary-named-py",
+    "unsafe-43-deep-json",
+    "unsafe-44-deep-xml",
+    "unsafe-45-script-file"
   ]
 }

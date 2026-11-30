@@ -1,10 +1,10 @@
 # Answer key
 
-The 192 file pairs of the answer key: 116 find-it, 32 leave-alone and
-44 safety. **79 of them trace to a row of SPEC.md section 10** (77 by their
-`specRow` field, 2 named in parentheses inside a row); the other 113 were added
-later, in Stages 4 to 10, Part R, Stage 10 Part F and Stage 12 Part I, and are in no
-section 10 row. The 49 of
+The 196 file pairs of the answer key: 116 find-it, 32 leave-alone and
+48 safety. **79 of them trace to a row of SPEC.md section 10** (77 by their
+`specRow` field, 2 named in parentheses inside a row); the other 117 were added
+later, in Stages 4 to 10, Part R, Stage 10 Part F, Stage 12 Part I and Stage 12
+Part J, and are in no section 10 row. The 49 of
 Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
 `pdf-real-01` and `pdf-real-02`, added in Stage 4, `img-14-resolution-changed`,
@@ -81,7 +81,17 @@ areas are a view onto it, so the answer key is the same before and after.
 `mix-02-md-vs-txt`, `mix-03-json-vs-txt` and `mix-04-py-vs-js`, added in Stage 12
 Part I (`docs/STAGE12_PLAN.md` section 11): the Text & Code family. **25 pairs**
 (18 find-it and 7 leave-alone); the five safety pairs of section 11
-(`unsafe-41` to `unsafe-45`) are Stage 12 Part J. The pairs of the code family
+(`unsafe-41` to `unsafe-45`) are Stage 12 Part J. Four of them are built and
+scored in that part: `unsafe-41-binary-named-py` (a binary file named `.py`:
+refused as damaged, never decoded as text), `unsafe-43-deep-json` and
+`unsafe-44-deep-xml` (a JSON and an XML file nested 10,000 levels deep, read
+like any other file, because the line reader has no recursion) and
+`unsafe-45-script-file` (a harmless script: the only thing it would do if it
+were ever run is create one marker file, and the test
+`scripts/safety-marker.test.mjs` proves the marker file does not exist after the
+comparison). The fifth, `unsafe-42-huge-single-line`, is measured only
+(`review-shots/s12-j.md`): its expected answer is the owner's decision. The
+pairs of the code family
 are read by the **line reader**, so their cards are "Line added", "Line removed", "Line
 changed" and "Line moved" (the owner's answers of 2026-11-24, question 12.3, and of
 2026-11-26, question 12.11), and a **mixed pair** (a `.txt` against a `.py`, a `.md`
@@ -93,11 +103,12 @@ the generator makes and from the plan's rules, never from what the engine gives.
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 188 of the 192 (2026-11-30; the
+- `scored.json` lists the pairs `npm run eval` must score: 192 of the 196 (2026-12-01; the
   12 Stage 8 pairs are scored since Part C2, the switches are built, the
   27 hostile pairs of Stage 10 Part C are scored since Part C1, the
   four pairs of the labels at Low are scored since Stage 10 Part F, the
-  25 Text & Code pairs of Stage 12 Part I are scored since that part, and
+  25 Text & Code pairs of Stage 12 Part I are scored since that part, the
+  four safety pairs of Stage 12 Part J are scored since that part, and
   `pdf-31`, `img-22` and the two slow Markdown pairs are below). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
