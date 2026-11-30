@@ -1,0 +1,36 @@
+{
+  "id": "web-04-html-words-only",
+  "category": "Text and Code",
+  "specRow": "The same words, the spacing changed",
+  "tests": "Ignore spacing",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.html",
+      "bytes": 184
+    },
+    "new": {
+      "name": "new.html",
+      "bytes": 201
+    }
+  },
+  "options": {
+    "ignoreSpacing": true
+  },
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same words in every line, with the indentation and one space inside a tag changed. With the ignore-spacing switch on the lines are the same, so there is no change at all.",
+    "Without the switch the file would give one minor card for the line with the space inside the tag."
+  ],
+  "decisions": [
+    "Stage 12 decision 12.3"
+  ]
+}

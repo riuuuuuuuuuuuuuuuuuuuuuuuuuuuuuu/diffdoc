@@ -1,0 +1,49 @@
+{
+  "id": "mix-03-json-vs-txt",
+  "category": "Text and Code",
+  "specRow": "A .json against a .txt",
+  "tests": "The pairing rule",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.json",
+      "bytes": 40
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 40
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Line changed",
+      "contentType": "Text",
+      "location": "Line 3",
+      "oldValue": "  \"port\": 8080",
+      "newValue": "  \"port\": 9090",
+      "wordsRemoved": [
+        "8080"
+      ],
+      "wordsAdded": [
+        "9090"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The old file would be read by the line reader and the new file by the TXT reader, so the two would use different readers and BOTH are read by the line reader (the owner's answer of 2026-11-24, question 12.1)."
+  ],
+  "decisions": [
+    "Stage 12 decision 12.1",
+    "Stage 12 decision 12.3"
+  ]
+}

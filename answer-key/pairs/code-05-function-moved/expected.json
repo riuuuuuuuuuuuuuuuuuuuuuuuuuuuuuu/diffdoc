@@ -1,0 +1,45 @@
+{
+  "id": "code-05-function-moved",
+  "category": "Text and Code",
+  "specRow": "A function moved",
+  "tests": "Move detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.py",
+      "bytes": 127
+    },
+    "new": {
+      "name": "new.py",
+      "bytes": 127
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Line moved",
+      "contentType": "Text",
+      "location": "Line 6",
+      "oldLocation": "Line 2",
+      "newLocation": "Line 6",
+      "oldValue": "def greet(name): return \"Hello \" + name",
+      "newValue": "def greet(name): return \"Hello \" + name"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The one-line function is moved from line 2 to line 6, and nothing else changes. Moved content is modified and never an addition plus a removal (locked decision 1), and the code family's label for it is Line moved (the owner's answer of 2026-11-26, question 12.11): one card, with the old place and the new place linked.",
+    "The line is the same in both files, so the card names no words."
+  ],
+  "decisions": [
+    "Stage 12 decision 12.11"
+  ]
+}

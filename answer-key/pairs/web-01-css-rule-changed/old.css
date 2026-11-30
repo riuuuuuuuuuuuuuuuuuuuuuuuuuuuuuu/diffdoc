@@ -1,0 +1,9 @@
+:root {
+  --brand: #1463ff;
+  --ink: #101828;
+}
+.button {
+  color: #ffffff;
+  background: var(--brand);
+  border-radius: 4px;
+}

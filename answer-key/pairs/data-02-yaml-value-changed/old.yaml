@@ -1,0 +1,8 @@
+name: diffdoc
+version: 1.0.0
+server:
+  host: localhost
+  port: 8080
+features:
+  - compare
+  - export

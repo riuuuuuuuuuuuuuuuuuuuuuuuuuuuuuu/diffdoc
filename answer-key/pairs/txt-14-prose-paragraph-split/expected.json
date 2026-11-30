@@ -1,0 +1,51 @@
+{
+  "id": "txt-14-prose-paragraph-split",
+  "category": "Text and Markdown",
+  "specRow": "A blank line added",
+  "tests": "Word-level detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 31
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 32
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Line 1",
+      "newValue": "Alpha line one."
+    },
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 3",
+      "oldValue": "Alpha line one.\nBeta line two.",
+      "newValue": "Beta line two."
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 1,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Probe 1 of the plan's section 3, kept so the behaviour is frozen on purpose. A blank line added between two lines splits one paragraph into two, so the answer is a Paragraph added and a Text changed, and not one Text changed.",
+    "The word list is left out: the removed run holds a full stop and a line break, and the spec does not settle where the word diff cuts a run."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 12 plan section 3, probe 1"
+  ]
+}

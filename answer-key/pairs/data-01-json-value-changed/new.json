@@ -1,0 +1,6 @@
+{
+  "name": "diffdoc",
+  "version": "1.0.0",
+  "port": 9090,
+  "private": true
+}

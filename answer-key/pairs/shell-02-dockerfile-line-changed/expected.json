@@ -1,0 +1,49 @@
+{
+  "id": "shell-02-dockerfile-line-changed",
+  "category": "Text and Code",
+  "specRow": "A Dockerfile line changed",
+  "tests": "Line-level detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "Dockerfile",
+      "bytes": 72
+    },
+    "new": {
+      "name": "dockerfile",
+      "bytes": 73
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Line changed",
+      "contentType": "Text",
+      "location": "Line 5",
+      "oldValue": "CMD [\"node\", \"server.js\"]",
+      "newValue": "CMD [\"node\", \"server.mjs\"]",
+      "wordsRemoved": [
+        "js"
+      ],
+      "wordsAdded": [
+        "mjs"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "One line of the Dockerfile changed, on line 5, and nothing else changed. The two files hold the same whole name in two cases, Dockerfile and dockerfile, because the catalogue's whole names ignore upper and lower case (the owner's answer of 2026-11-24, question 12.8); both are read by the line reader."
+  ],
+  "decisions": [
+    "Stage 12 decision 12.3",
+    "Stage 12 decision 12.8"
+  ]
+}

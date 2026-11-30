@@ -1,0 +1,34 @@
+{
+  "id": "txt-15-crlf-vs-lf",
+  "category": "Text and Markdown",
+  "specRow": "CRLF against LF",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 33
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 31
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "Probe 5 of the plan's section 3: the line endings make no change. CRLF and CR become a newline before anything else, so the two files hold the same text."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 12 plan section 3, probe 5"
+  ]
+}

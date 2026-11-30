@@ -1,0 +1,48 @@
+{
+  "id": "shell-01-sh-line-changed",
+  "category": "Text and Code",
+  "specRow": "A shell line changed",
+  "tests": "Line-level detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.sh",
+      "bytes": 62
+    },
+    "new": {
+      "name": "new.sh",
+      "bytes": 66
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Line changed",
+      "contentType": "Text",
+      "location": "Line 3",
+      "oldValue": "ROOT=/tmp/diffdoc",
+      "newValue": "ROOT=/var/tmp/diffdoc",
+      "wordsRemoved": [],
+      "wordsAdded": [
+        "var",
+        "/"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "One value changed, on line 3, and nothing else changed. The file is read as text and is never run (the plan's section 6).",
+    "The edit puts \"var/\" after \"ROOT=/\", so the text it adds is the word \"var\" and the mark \"/\" (the new line has one slash more than the old one), and that is what the card names."
+  ],
+  "decisions": [
+    "Stage 12 decision 12.3"
+  ]
+}

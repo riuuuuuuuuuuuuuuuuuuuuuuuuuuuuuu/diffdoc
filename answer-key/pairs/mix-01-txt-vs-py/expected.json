@@ -1,0 +1,50 @@
+{
+  "id": "mix-01-txt-vs-py",
+  "category": "Text and Code",
+  "specRow": "A .txt against a .py",
+  "tests": "The pairing rule",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 49
+    },
+    "new": {
+      "name": "new.py",
+      "bytes": 49
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Line changed",
+      "contentType": "Text",
+      "location": "Line 3",
+      "oldValue": "print(add(1, 2))",
+      "newValue": "print(add(1, 3))",
+      "wordsRemoved": [
+        "2"
+      ],
+      "wordsAdded": [
+        "3"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The old file would be read by the TXT reader and the new file by the line reader, so the two would use different readers and BOTH are read by the line reader (the owner's answer of 2026-11-24, question 12.1).",
+    "One number changed, on line 3, so there is one card, and it is a Line changed."
+  ],
+  "decisions": [
+    "Stage 12 decision 12.1",
+    "Stage 12 decision 12.3"
+  ]
+}

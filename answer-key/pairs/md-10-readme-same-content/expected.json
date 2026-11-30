@@ -1,0 +1,34 @@
+{
+  "id": "md-10-readme-same-content",
+  "category": "Text and Markdown",
+  "specRow": "The same README under two names",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "README.md",
+      "bytes": 142
+    },
+    "new": {
+      "name": "README-new.md",
+      "bytes": 142
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same README under two names, and the names are not part of the comparison: the two files hold the same text, so there is no change."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 12 plan section 11"
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "id": "code-01-js-word-changed",
+  "category": "Text and Code",
+  "specRow": "A word changed in a line",
+  "tests": "Line-level detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.js",
+      "bytes": 446
+    },
+    "new": {
+      "name": "new.js",
+      "bytes": 448
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Line changed",
+      "contentType": "Text",
+      "location": "Line 12",
+      "oldValue": "export const greeting = 'Hello';",
+      "newValue": "export const greeting = 'Goodbye';",
+      "wordsRemoved": [
+        "Hello"
+      ],
+      "wordsAdded": [
+        "Goodbye"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Probe 7 of the plan's section 3, in the code family: one word changed on line 12, and the card is at line 12. Read as prose the same file would say line 11, because lines 11 and 12 are one paragraph there; the line reader gives one block per line, so the card names the line the change is on.",
+    "The file is 15 lines and only line 12 differs."
+  ],
+  "decisions": [
+    "Stage 12 plan section 3, probe 7",
+    "Stage 12 decision 12.3"
+  ]
+}

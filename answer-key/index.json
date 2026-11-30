@@ -1,9 +1,9 @@
 {
-  "specSection": "SPEC.md section 10 (79 of the 167 pairs); the other 88 are in no section 10 row",
-  "pairCount": 167,
+  "specSection": "SPEC.md section 10 (79 of the 192 pairs); the other 113 are in no section 10 row",
+  "pairCount": 192,
   "kinds": {
-    "find-it": 98,
-    "leave-alone": 25,
+    "find-it": 116,
+    "leave-alone": 32,
     "safety": 44
   },
   "pairs": [
@@ -1676,6 +1676,256 @@
       "new": "pairs/md-08-one-mb/new.md",
       "expected": "pairs/md-08-one-mb/expected.json",
       "changeCount": 1
+    },
+    {
+      "id": "txt-14-prose-paragraph-split",
+      "category": "Text and Markdown",
+      "specRow": "A blank line added",
+      "kind": "find-it",
+      "old": "pairs/txt-14-prose-paragraph-split/old.txt",
+      "new": "pairs/txt-14-prose-paragraph-split/new.txt",
+      "expected": "pairs/txt-14-prose-paragraph-split/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "txt-15-crlf-vs-lf",
+      "category": "Text and Markdown",
+      "specRow": "CRLF against LF",
+      "kind": "leave-alone",
+      "old": "pairs/txt-15-crlf-vs-lf/old.txt",
+      "new": "pairs/txt-15-crlf-vs-lf/new.txt",
+      "expected": "pairs/txt-15-crlf-vs-lf/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "md-09-prompt-file-edited",
+      "category": "Text and Markdown",
+      "specRow": "A prompt file edited",
+      "kind": "find-it",
+      "old": "pairs/md-09-prompt-file-edited/old.prompt.md",
+      "new": "pairs/md-09-prompt-file-edited/new.prompt.md",
+      "expected": "pairs/md-09-prompt-file-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "md-10-readme-same-content",
+      "category": "Text and Markdown",
+      "specRow": "The same README under two names",
+      "kind": "leave-alone",
+      "old": "pairs/md-10-readme-same-content/README.md",
+      "new": "pairs/md-10-readme-same-content/README-new.md",
+      "expected": "pairs/md-10-readme-same-content/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "code-01-js-word-changed",
+      "category": "Text and Code",
+      "specRow": "A word changed in a line",
+      "kind": "find-it",
+      "old": "pairs/code-01-js-word-changed/old.js",
+      "new": "pairs/code-01-js-word-changed/new.js",
+      "expected": "pairs/code-01-js-word-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "code-02-py-indent-changed",
+      "category": "Text and Code",
+      "specRow": "An indentation changed",
+      "kind": "find-it",
+      "old": "pairs/code-02-py-indent-changed/old.py",
+      "new": "pairs/code-02-py-indent-changed/new.py",
+      "expected": "pairs/code-02-py-indent-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "code-03-line-added",
+      "category": "Text and Code",
+      "specRow": "A line added",
+      "kind": "find-it",
+      "old": "pairs/code-03-line-added/old.js",
+      "new": "pairs/code-03-line-added/new.js",
+      "expected": "pairs/code-03-line-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "code-04-line-removed",
+      "category": "Text and Code",
+      "specRow": "A line removed",
+      "kind": "find-it",
+      "old": "pairs/code-04-line-removed/old.js",
+      "new": "pairs/code-04-line-removed/new.js",
+      "expected": "pairs/code-04-line-removed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "code-05-function-moved",
+      "category": "Text and Code",
+      "specRow": "A function moved",
+      "kind": "find-it",
+      "old": "pairs/code-05-function-moved/old.py",
+      "new": "pairs/code-05-function-moved/new.py",
+      "expected": "pairs/code-05-function-moved/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "code-06-tab-vs-spaces",
+      "category": "Text and Code",
+      "specRow": "A tab against four spaces",
+      "kind": "leave-alone",
+      "old": "pairs/code-06-tab-vs-spaces/old.py",
+      "new": "pairs/code-06-tab-vs-spaces/new.py",
+      "expected": "pairs/code-06-tab-vs-spaces/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "web-01-css-rule-changed",
+      "category": "Text and Code",
+      "specRow": "A CSS rule changed",
+      "kind": "find-it",
+      "old": "pairs/web-01-css-rule-changed/old.css",
+      "new": "pairs/web-01-css-rule-changed/new.css",
+      "expected": "pairs/web-01-css-rule-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "web-02-html-tag-changed",
+      "category": "Text and Code",
+      "specRow": "An HTML tag changed",
+      "kind": "find-it",
+      "old": "pairs/web-02-html-tag-changed/old.html",
+      "new": "pairs/web-02-html-tag-changed/new.html",
+      "expected": "pairs/web-02-html-tag-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "web-03-xml-attribute-changed",
+      "category": "Text and Code",
+      "specRow": "An XML attribute changed",
+      "kind": "find-it",
+      "old": "pairs/web-03-xml-attribute-changed/old.xml",
+      "new": "pairs/web-03-xml-attribute-changed/new.xml",
+      "expected": "pairs/web-03-xml-attribute-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "web-04-html-words-only",
+      "category": "Text and Code",
+      "specRow": "The same words, the spacing changed",
+      "kind": "leave-alone",
+      "old": "pairs/web-04-html-words-only/old.html",
+      "new": "pairs/web-04-html-words-only/new.html",
+      "expected": "pairs/web-04-html-words-only/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "data-01-json-value-changed",
+      "category": "Text and Code",
+      "specRow": "A JSON value changed",
+      "kind": "find-it",
+      "old": "pairs/data-01-json-value-changed/old.json",
+      "new": "pairs/data-01-json-value-changed/new.json",
+      "expected": "pairs/data-01-json-value-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "data-02-yaml-value-changed",
+      "category": "Text and Code",
+      "specRow": "A YAML value changed",
+      "kind": "find-it",
+      "old": "pairs/data-02-yaml-value-changed/old.yaml",
+      "new": "pairs/data-02-yaml-value-changed/new.yaml",
+      "expected": "pairs/data-02-yaml-value-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "data-03-toml-value-changed",
+      "category": "Text and Code",
+      "specRow": "A TOML value changed",
+      "kind": "find-it",
+      "old": "pairs/data-03-toml-value-changed/old.toml",
+      "new": "pairs/data-03-toml-value-changed/new.toml",
+      "expected": "pairs/data-03-toml-value-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "data-04-package-json-same",
+      "category": "Text and Code",
+      "specRow": "The same bytes under two names",
+      "kind": "leave-alone",
+      "old": "pairs/data-04-package-json-same/package.json",
+      "new": "pairs/data-04-package-json-same/package-lock.json",
+      "expected": "pairs/data-04-package-json-same/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "shell-01-sh-line-changed",
+      "category": "Text and Code",
+      "specRow": "A shell line changed",
+      "kind": "find-it",
+      "old": "pairs/shell-01-sh-line-changed/old.sh",
+      "new": "pairs/shell-01-sh-line-changed/new.sh",
+      "expected": "pairs/shell-01-sh-line-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "shell-02-dockerfile-line-changed",
+      "category": "Text and Code",
+      "specRow": "A Dockerfile line changed",
+      "kind": "find-it",
+      "old": "pairs/shell-02-dockerfile-line-changed/Dockerfile",
+      "new": "pairs/shell-02-dockerfile-line-changed/dockerfile",
+      "expected": "pairs/shell-02-dockerfile-line-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "shell-03-makefile-same",
+      "category": "Text and Code",
+      "specRow": "The same Makefile under two names",
+      "kind": "leave-alone",
+      "old": "pairs/shell-03-makefile-same/Makefile",
+      "new": "pairs/shell-03-makefile-same/makefile",
+      "expected": "pairs/shell-03-makefile-same/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "mix-01-txt-vs-py",
+      "category": "Text and Code",
+      "specRow": "A .txt against a .py",
+      "kind": "find-it",
+      "old": "pairs/mix-01-txt-vs-py/old.txt",
+      "new": "pairs/mix-01-txt-vs-py/new.py",
+      "expected": "pairs/mix-01-txt-vs-py/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "mix-02-md-vs-txt",
+      "category": "Text and Code",
+      "specRow": "A .md against a .txt",
+      "kind": "find-it",
+      "old": "pairs/mix-02-md-vs-txt/old.md",
+      "new": "pairs/mix-02-md-vs-txt/new.txt",
+      "expected": "pairs/mix-02-md-vs-txt/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "mix-03-json-vs-txt",
+      "category": "Text and Code",
+      "specRow": "A .json against a .txt",
+      "kind": "find-it",
+      "old": "pairs/mix-03-json-vs-txt/old.json",
+      "new": "pairs/mix-03-json-vs-txt/new.txt",
+      "expected": "pairs/mix-03-json-vs-txt/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "mix-04-py-vs-js",
+      "category": "Text and Code",
+      "specRow": "A .py against a .js",
+      "kind": "leave-alone",
+      "old": "pairs/mix-04-py-vs-js/old.py",
+      "new": "pairs/mix-04-py-vs-js/new.js",
+      "expected": "pairs/mix-04-py-vs-js/expected.json",
+      "changeCount": 0
     }
   ]
 }

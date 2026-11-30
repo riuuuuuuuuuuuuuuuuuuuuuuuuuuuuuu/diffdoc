@@ -48,10 +48,15 @@ const keyDir = join(root, 'answer-key');
 const CHANGE_TYPES = {
   Added: ['Paragraph added', 'Heading added', 'List item added', 'Table added',
     'Table row added', 'Image added', 'Page added', 'Header added', 'Footer added',
-    'Area added', 'Element added'],
+    'Area added', 'Element added',
+    // The code family (Stage 12 Part D): "Line added", the owner's answer of
+    // 2026-11-24, question 12.3.
+    'Line added'],
   Removed: ['Paragraph removed', 'Heading removed', 'List item removed', 'Table removed',
     'Table row removed', 'Image removed', 'Page removed', 'Header removed',
-    'Footer removed', 'Area removed', 'Element removed'],
+    'Footer removed', 'Area removed', 'Element removed',
+    // The code family (Stage 12 Part D): "Line removed", question 12.3.
+    'Line removed'],
   Modified: ['Text changed', 'Paragraph moved', 'Heading changed', 'Heading moved',
     'List item changed', 'List item moved', 'Formatting changed', 'Style changed',
     'Table row changed', 'Table row moved', 'Image changed', 'Image moved',
@@ -59,7 +64,10 @@ const CHANGE_TYPES = {
     'Header changed', 'Footer changed', 'Document property changed',
     'Area changed', 'Image shifted', 'Image scaled', 'Image rotated',
     'Dimensions changed', 'Resolution changed', 'Format changed', 'Metadata changed',
-    'Element changed', 'Element moved'],
+    'Element changed', 'Element moved',
+    // The code family (Stage 12 Part D): "Line changed" and "Line moved", the owner's
+    // answers of 2026-11-24, question 12.3, and of 2026-11-26, question 12.11.
+    'Line changed', 'Line moved'],
 };
 const LABEL_TYPE = new Map(
   Object.entries(CHANGE_TYPES).flatMap(([type, labels]) => labels.map((l) => [l, type])),
@@ -198,7 +206,9 @@ const FOR_LATER = {
   // digits kept), so the other seven are scored too.
 };
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
-const READ = ['txt', 'md', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg'];
+// 'code' is the code family (Stage 12 Part D): the files of the Text & Code family that
+// the line reader reads, and the files of a pair the pairing rule sends to it.
+const READ = ['txt', 'md', 'code', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg'];
 
 const stageFor = (id) => Object.entries(FOR_LATER)
   .filter(([prefix]) => id.startsWith(prefix))

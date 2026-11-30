@@ -1,0 +1,42 @@
+{
+  "id": "code-03-line-added",
+  "category": "Text and Code",
+  "specRow": "A line added",
+  "tests": "Line-level detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.js",
+      "bytes": 162
+    },
+    "new": {
+      "name": "new.js",
+      "bytes": 187
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Line added",
+      "contentType": "Text",
+      "location": "Line 3",
+      "newValue": "const encoding = 'utf8';"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "One line is added, at line 3, and nothing else changes. The card is at the line the added line is on, in the new file, and it holds the line's own text.",
+    "The lines after it keep their own text and move down by one, so their numbers are the new file's."
+  ],
+  "decisions": [
+    "Stage 12 decision 12.3"
+  ]
+}

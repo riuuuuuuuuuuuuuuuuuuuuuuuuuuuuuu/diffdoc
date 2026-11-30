@@ -67,6 +67,10 @@ def msg_picture_too_large(width, height):
 CATALOGUE = {
     "Paragraph added": "Added", "Paragraph removed": "Removed",
     "Text changed": "Modified", "Paragraph moved": "Modified",
+    # The code family (Stage 12 Part D): the labels of the owner's answer of 2026-11-24,
+    # question 12.3, and of 2026-11-26, question 12.11.
+    "Line added": "Added", "Line removed": "Removed",
+    "Line changed": "Modified", "Line moved": "Modified",
     "Heading added": "Added", "Heading removed": "Removed",
     "Heading changed": "Modified", "Heading moved": "Modified",
     "List item added": "Added", "List item removed": "Removed",
@@ -4076,6 +4080,504 @@ def gen_markdown_limit():
          decisions=["Stage 10 decision 188"], built_by=HOSTILE_BUILDER, oq6=False)
 
 
+# --------------------------------------------------------------------------
+# Text & Code (Stage 12 Part I): the pairs of the plan's section 11
+# --------------------------------------------------------------------------
+
+def code_lines(*lines):
+    """A file of lines: one line each, with a newline at the end of the last."""
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def gen_text_and_code():
+    """The Text & Code family's pairs (docs/STAGE12_PLAN.md section 11).
+
+    The expected answers are written from the plan, the SPEC and the owner's
+    answers, never from what the engine gives. The rules they come from are
+    quoted in the report (review-shots/s12-i.md).
+    """
+    tcat = "Text and Markdown"
+    ccat = "Text and Code"
+
+    # --- Plain text and writing ------------------------------------------------
+
+    # txt-14: a blank line added between two lines: the two cards of probe 1.
+    emit("txt-14-prose-paragraph-split", tcat, "A blank line added", "Word-level detection",
+         "find-it",
+         ("old.txt", code_lines("Alpha line one.", "Beta line two.")),
+         ("new.txt", code_lines("Alpha line one.", "", "Beta line two.")),
+         {"changes": [
+             change("Paragraph added", "Text", "Line 1", newValue="Alpha line one."),
+             change("Text changed", "Text", "Line 3",
+                    oldValue="Alpha line one.\nBeta line two.", newValue="Beta line two.")]},
+         notes=["Probe 1 of the plan's section 3, kept so the behaviour is frozen on purpose. A blank "
+                "line added between two lines splits one paragraph into two, so the answer is a Paragraph "
+                "added and a Text changed, and not one Text changed.",
+                "The word list is left out: the removed run holds a full stop and a line break, and the "
+                "spec does not settle where the word diff cuts a run."],
+         decisions=["Stage 12 plan section 3, probe 1"])
+
+    # txt-15: the same text with CRLF and with LF: no changes (probe 5).
+    emit("txt-15-crlf-vs-lf", tcat, "CRLF against LF", "Leave it alone", "leave-alone",
+         ("old.txt", code_lines("Alpha line one.", "Beta line two.").replace(b"\n", b"\r\n")),
+         ("new.txt", code_lines("Alpha line one.", "Beta line two.")),
+         {},
+         notes=["Probe 5 of the plan's section 3: the line endings make no change. CRLF and CR become a "
+                "newline before anything else, so the two files hold the same text."],
+         decisions=["Stage 12 plan section 3, probe 5"])
+
+    # --- Markdown, prompts and instructions ------------------------------------
+
+    # md-09: a .prompt.md file with one word changed.
+    prompt_old = "# Review request\n\nPlease review the pull request and leave comments.\n"
+    prompt_new = "# Review request\n\nPlease review the merge request and leave comments.\n"
+    emit("md-09-prompt-file-edited", tcat, "A prompt file edited", "Word-level detection", "find-it",
+         ("old.prompt.md", prompt_old.encode()), ("new.prompt.md", prompt_new.encode()),
+         {"changes": [
+             change("Text changed", "Text", "Line 3",
+                    oldValue="Please review the pull request and leave comments.",
+                    newValue="Please review the merge request and leave comments.",
+                    wordsRemoved=["pull"], wordsAdded=["merge"])]},
+         notes=["A prompt file is compared as the file type it is in (the owner's decision 6): the ending "
+                ".md decides, so the Markdown reader reads it. One word changed in the paragraph on line 3, "
+                "so there is one card, and it is at the line the paragraph starts on."],
+         decisions=["Stage 12 plan section 4, group 2"])
+
+    # md-10: the same README under two names: no changes.
+    readme = ("# DiffDoc\n\nDiffDoc compares two files and shows what changed.\n\n"
+              "## How to use\n\nChoose the old file and the new file, then press Compare Files.\n")
+    emit("md-10-readme-same-content", tcat, "The same README under two names", "Leave it alone",
+         "leave-alone",
+         ("README.md", readme.encode()), ("README-new.md", readme.encode()),
+         {},
+         notes=["The same README under two names, and the names are not part of the comparison: the two "
+                "files hold the same text, so there is no change."],
+         decisions=["Stage 12 plan section 11"])
+
+    # --- Programming ------------------------------------------------------------
+
+    # code-01: one word changed in a JavaScript file: one card, at the line itself.
+    js_lines = [
+        "// The greeting module of the answer key.",
+        "import { formatName } from './names.js';",
+        "const DEFAULT_NAME = 'world';",
+        "export function greet(name = DEFAULT_NAME) {",
+        "  const who = formatName(name);",
+        "  return `Hello, ${who}!`;",
+        "}",
+        "export const farewell = 'Goodbye';",
+        "export const farewellMessage = `Goodbye, ${DEFAULT_NAME}!`;",
+        "",
+        "// The default greeting.",
+        "export const greeting = 'Hello';",
+        "export default greet;",
+        "export { DEFAULT_NAME };",
+        "// The end of the module.",
+    ]
+    assert len(js_lines) == 15 and js_lines[11] == "export const greeting = 'Hello';"
+    js_new = list(js_lines)
+    js_new[11] = "export const greeting = 'Goodbye';"
+    emit("code-01-js-word-changed", ccat, "A word changed in a line", "Line-level detection", "find-it",
+         ("old.js", code_lines(*js_lines)), ("new.js", code_lines(*js_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 12",
+                    oldValue="export const greeting = 'Hello';",
+                    newValue="export const greeting = 'Goodbye';",
+                    wordsRemoved=["Hello"], wordsAdded=["Goodbye"])]},
+         notes=["Probe 7 of the plan's section 3, in the code family: one word changed on line 12, and the "
+                "card is at line 12. Read as prose the same file would say line 11, because lines 11 and 12 "
+                "are one paragraph there; the line reader gives one block per line, so the card names the "
+                "line the change is on.",
+                "The file is 15 lines and only line 12 differs."],
+         decisions=["Stage 12 plan section 3, probe 7", "Stage 12 decision 12.3"])
+
+    # code-02: two spaces become four: one card, and it is minor.
+    py_old = ["def add(a, b):", "  return a + b"]
+    py_new = ["def add(a, b):", "    return a + b"]
+    emit("code-02-py-indent-changed", ccat, "An indentation changed", "Line-level detection", "find-it",
+         ("old.py", code_lines(*py_old)), ("new.py", code_lines(*py_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 2",
+                    oldValue="  return a + b", newValue="    return a + b")]},
+         notes=["Two spaces become four on line 2: one card, and it is minor, because only the spacing "
+                "differs (SPEC section 4). The words of the line are the same, so the word list is empty "
+                "and is left out.",
+                "An indentation change is a real change in a program, and it is not hidden by any switch "
+                "here."],
+         decisions=["Stage 12 decision 12.3"])
+
+    # code-03: one line added.
+    add_old = ["import { readFile } from 'node:fs';",
+               "const root = '/tmp/diffdoc';",
+               "const name = 'notes.txt';",
+               "const text = readFile(`${root}/${name}`, 'utf8');",
+               "export default text;"]
+    add_new = ["import { readFile } from 'node:fs';",
+               "const root = '/tmp/diffdoc';",
+               "const encoding = 'utf8';",
+               "const name = 'notes.txt';",
+               "const text = readFile(`${root}/${name}`, 'utf8');",
+               "export default text;"]
+    assert add_new[2] == "const encoding = 'utf8';"
+    emit("code-03-line-added", ccat, "A line added", "Line-level detection", "find-it",
+         ("old.js", code_lines(*add_old)), ("new.js", code_lines(*add_new)),
+         {"changes": [
+             change("Line added", "Text", "Line 3", newValue="const encoding = 'utf8';")]},
+         notes=["One line is added, at line 3, and nothing else changes. The card is at the line the added "
+                "line is on, in the new file, and it holds the line's own text.",
+                "The lines after it keep their own text and move down by one, so their numbers are the "
+                "new file's."],
+         decisions=["Stage 12 decision 12.3"])
+
+    # code-04: one line removed.
+    rem_old = add_old + ["export { root, name };"]
+    rem_new = list(add_old)
+    emit("code-04-line-removed", ccat, "A line removed", "Line-level detection", "find-it",
+         ("old.js", code_lines(*rem_old)), ("new.js", code_lines(*rem_new)),
+         {"changes": [
+             change("Line removed", "Text", "Line 6", oldValue="export { root, name };")]},
+         notes=["The last line of the old file is gone, and nothing else changes. The card is at line 6, "
+                "the line the removed line was on in the old file: removed content points into the old "
+                "file."],
+         decisions=["Stage 12 decision 12.3"])
+
+    # code-05: a function moved to the end of the file.
+    mv_old = ["import sys",
+              "def greet(name): return \"Hello \" + name",
+              "def main():",
+              "    print(greet(\"world\"))",
+              "if __name__ == \"__main__\":",
+              "    main()"]
+    mv_new = ["import sys",
+              "def main():",
+              "    print(greet(\"world\"))",
+              "if __name__ == \"__main__\":",
+              "    main()",
+              "def greet(name): return \"Hello \" + name"]
+    assert mv_old[1] == mv_new[5]
+    emit("code-05-function-moved", ccat, "A function moved", "Move detection", "find-it",
+         ("old.py", code_lines(*mv_old)), ("new.py", code_lines(*mv_new)),
+         {"changes": [
+             change("Line moved", "Text", "Line 6", oldLocation="Line 2", newLocation="Line 6",
+                    oldValue="def greet(name): return \"Hello \" + name",
+                    newValue="def greet(name): return \"Hello \" + name")]},
+         notes=["The one-line function is moved from line 2 to line 6, and nothing else changes. Moved "
+                "content is modified and never an addition plus a removal (locked decision 1), and the "
+                "code family's label for it is Line moved (the owner's answer of 2026-11-26, question "
+                "12.11): one card, with the old place and the new place linked.",
+                "The line is the same in both files, so the card names no words."],
+         decisions=["Stage 12 decision 12.11"])
+
+    # code-06: a tab against four spaces, with the ignore-spacing switch on.
+    tab_old = ["def add(a, b):", "\treturn a + b", "print(add(1, 2))"]
+    tab_new = ["def add(a, b):", "    return a + b", "print(add(1, 2))"]
+    emit("code-06-tab-vs-spaces", ccat, "A tab against four spaces", "Ignore spacing", "leave-alone",
+         ("old.py", code_lines(*tab_old)), ("new.py", code_lines(*tab_new)),
+         {},
+         options={"ignoreSpacing": True},
+         notes=["A tab against four spaces, and nothing else changes. With the ignore-spacing switch on the "
+                "two lines are the same, so there is no change at all.",
+                "The switch is the one a code result shows (the owner's answer of 2026-11-24, question "
+                "12.10)."],
+         decisions=["Stage 12 decision 12.3", "Stage 12 decision 12.10"])
+
+    # --- Web and markup ---------------------------------------------------------
+
+    # web-01: a CSS rule changed.
+    css_old = [":root {",
+               "  --brand: #1463ff;",
+               "  --ink: #101828;",
+               "}",
+               ".button {",
+               "  color: #ffffff;",
+               "  background: var(--brand);",
+               "  border-radius: 4px;",
+               "}"]
+    css_new = list(css_old)
+    css_new[7] = "  border-radius: 6px;"
+    emit("web-01-css-rule-changed", ccat, "A CSS rule changed", "Line-level detection", "find-it",
+         ("old.css", code_lines(*css_old)), ("new.css", code_lines(*css_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 8",
+                    oldValue="  border-radius: 4px;", newValue="  border-radius: 6px;",
+                    wordsRemoved=["4px"], wordsAdded=["6px"])]},
+         notes=["One declaration changed, on line 8, and nothing else changed. CSS is read by the line "
+                "reader, never parsed and never drawn."],
+         decisions=["Stage 12 decision 12.3"])
+
+    # web-02: an HTML tag changed.
+    html_old = ["<!doctype html>",
+                "<html lang=\"en\">",
+                "<head>",
+                "  <meta charset=\"utf-8\">",
+                "  <title>DiffDoc</title>",
+                "</head>",
+                "<body>",
+                "  <h1>DiffDoc</h1>",
+                "  <p>Compare two files.</p>",
+                "</body>",
+                "</html>"]
+    html_new = list(html_old)
+    html_new[8] = "  <div>Compare two files.</div>"
+    emit("web-02-html-tag-changed", ccat, "An HTML tag changed", "Line-level detection", "find-it",
+         ("old.html", code_lines(*html_old)), ("new.html", code_lines(*html_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 9",
+                    oldValue="  <p>Compare two files.</p>",
+                    newValue="  <div>Compare two files.</div>")]},
+         notes=["The tag of line 9 changed, from p to div, and the words of the line are the same. HTML is "
+                "read by the line reader and is never parsed, never run and never drawn.",
+                "The word list is left out: the changed tokens are tags, and the spec does not settle how "
+                "the word list of a markup line is cut."],
+         decisions=["Stage 12 decision 12.3"])
+
+    # web-03: an XML attribute changed.
+    xml_old = ["<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+               "<settings>",
+               "  <server host=\"localhost\" port=\"8080\"/>",
+               "  <timeout seconds=\"30\"/>",
+               "</settings>"]
+    xml_new = list(xml_old)
+    xml_new[2] = "  <server host=\"localhost\" port=\"9090\"/>"
+    emit("web-03-xml-attribute-changed", ccat, "An XML attribute changed", "Line-level detection",
+         "find-it",
+         ("old.xml", code_lines(*xml_old)), ("new.xml", code_lines(*xml_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 3",
+                    oldValue="  <server host=\"localhost\" port=\"8080\"/>",
+                    newValue="  <server host=\"localhost\" port=\"9090\"/>",
+                    wordsRemoved=["8080"], wordsAdded=["9090"])]},
+         notes=["One attribute value changed, on line 3, and nothing else changed. XML is read by the line "
+                "reader in Stage 12: there is no XML element reader yet (the owner's answer of 2026-11-24, "
+                "question 12.4)."],
+         decisions=["Stage 12 decision 12.3", "Stage 12 decision 12.4"])
+
+    # web-04: the same words with the markup's spacing changed, ignore spacing on.
+    ws_old = ["<!doctype html>",
+              "<html lang=\"en\">",
+              "  <head>",
+              "    <meta charset=\"utf-8\">",
+              "    <title>DiffDoc</title>",
+              "  </head>",
+              "  <body>",
+              "    <h1>DiffDoc</h1>",
+              "    <p>Compare two files.</p>",
+              "  </body>",
+              "</html>"]
+    ws_new = ["<!doctype html>",
+              "<html  lang=\"en\">",
+              "    <head>",
+              "      <meta charset=\"utf-8\">",
+              "      <title>DiffDoc</title>",
+              "    </head>",
+              "    <body>",
+              "      <h1>DiffDoc</h1>",
+              "      <p>Compare two files.</p>",
+              "    </body>",
+              "</html>"]
+    emit("web-04-html-words-only", ccat, "The same words, the spacing changed", "Ignore spacing",
+         "leave-alone",
+         ("old.html", code_lines(*ws_old)), ("new.html", code_lines(*ws_new)),
+         {},
+         options={"ignoreSpacing": True},
+         notes=["The same words in every line, with the indentation and one space inside a tag changed. "
+                "With the ignore-spacing switch on the lines are the same, so there is no change at all.",
+                "Without the switch the file would give one minor card for the line with the space "
+                "inside the tag."],
+         decisions=["Stage 12 decision 12.3"])
+
+    # --- Data, settings and API -------------------------------------------------
+
+    # data-01: a JSON value changed.
+    json_old = ["{",
+                "  \"name\": \"diffdoc\",",
+                "  \"version\": \"1.0.0\",",
+                "  \"port\": 8080,",
+                "  \"private\": true",
+                "}"]
+    json_new = list(json_old)
+    json_new[3] = "  \"port\": 9090,"
+    emit("data-01-json-value-changed", ccat, "A JSON value changed", "Line-level detection", "find-it",
+         ("old.json", code_lines(*json_old)), ("new.json", code_lines(*json_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 4",
+                    oldValue="  \"port\": 8080,", newValue="  \"port\": 9090,",
+                    wordsRemoved=["8080"], wordsAdded=["9090"])]},
+         notes=["One value changed, on line 4, and nothing else changed. JSON is read by the line reader in "
+                "Stage 12: there is no JSON path engine yet (the owner's answer of 2026-11-24, question "
+                "12.4)."],
+         decisions=["Stage 12 decision 12.3", "Stage 12 decision 12.4"])
+
+    # data-02: a YAML value changed.
+    yaml_old = ["name: diffdoc",
+                "version: 1.0.0",
+                "server:",
+                "  host: localhost",
+                "  port: 8080",
+                "features:",
+                "  - compare",
+                "  - export"]
+    yaml_new = list(yaml_old)
+    yaml_new[4] = "  port: 9090"
+    emit("data-02-yaml-value-changed", ccat, "A YAML value changed", "Line-level detection", "find-it",
+         ("old.yaml", code_lines(*yaml_old)), ("new.yaml", code_lines(*yaml_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 5",
+                    oldValue="  port: 8080", newValue="  port: 9090",
+                    wordsRemoved=["8080"], wordsAdded=["9090"])]},
+         notes=["One value changed, on line 5, and nothing else changed. YAML is read by the line reader."],
+         decisions=["Stage 12 decision 12.3"])
+
+    # data-03: a TOML value changed.
+    toml_old = ["title = \"DiffDoc\"",
+                "version = \"1.0.0\"",
+                "",
+                "[server]",
+                "host = \"localhost\"",
+                "port = 8080"]
+    toml_new = list(toml_old)
+    toml_new[5] = "port = 9090"
+    emit("data-03-toml-value-changed", ccat, "A TOML value changed", "Line-level detection", "find-it",
+         ("old.toml", code_lines(*toml_old)), ("new.toml", code_lines(*toml_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 6",
+                    oldValue="port = 8080", newValue="port = 9090",
+                    wordsRemoved=["8080"], wordsAdded=["9090"])]},
+         notes=["One value changed, on line 6, and nothing else changed. TOML is read by the line reader."],
+         decisions=["Stage 12 decision 12.3"])
+
+    # data-04: the same bytes under two names.
+    package = "{\n  \"name\": \"diffdoc\",\n  \"version\": \"1.0.0\",\n  \"private\": true\n}\n"
+    emit("data-04-package-json-same", ccat, "The same bytes under two names", "Leave it alone",
+         "leave-alone",
+         ("package.json", package.encode()), ("package-lock.json", package.encode()),
+         {},
+         notes=["The same bytes under two names, and the names are not part of the comparison: there is no "
+                "change at all."],
+         decisions=["Stage 12 plan section 11"])
+
+    # --- Shell and project files ------------------------------------------------
+
+    # shell-01: a shell line changed.
+    sh_old = ["#!/bin/sh",
+              "set -eu",
+              "ROOT=/tmp/diffdoc",
+              "mkdir -p $ROOT",
+              "echo ready"]
+    sh_new = list(sh_old)
+    sh_new[2] = "ROOT=/var/tmp/diffdoc"
+    emit("shell-01-sh-line-changed", ccat, "A shell line changed", "Line-level detection", "find-it",
+         ("old.sh", code_lines(*sh_old)), ("new.sh", code_lines(*sh_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 3",
+                    oldValue="ROOT=/tmp/diffdoc", newValue="ROOT=/var/tmp/diffdoc",
+                    wordsRemoved=[], wordsAdded=["var", "/"])]},
+         notes=["One value changed, on line 3, and nothing else changed. The file is read as text and is "
+                "never run (the plan's section 6).",
+                "The edit puts \"var/\" after \"ROOT=/\", so the text it adds is the word \"var\" and the "
+                "mark \"/\" (the new line has one slash more than the old one), and that is what the card "
+                "names."],
+         decisions=["Stage 12 decision 12.3"])
+
+    # shell-02: a Dockerfile line changed.
+    docker_old = ["FROM node:22",
+                  "WORKDIR /app",
+                  "COPY . .",
+                  "RUN npm ci",
+                  "CMD [\"node\", \"server.js\"]"]
+    docker_new = list(docker_old)
+    docker_new[4] = "CMD [\"node\", \"server.mjs\"]"
+    emit("shell-02-dockerfile-line-changed", ccat, "A Dockerfile line changed", "Line-level detection",
+         "find-it",
+         ("Dockerfile", code_lines(*docker_old)), ("dockerfile", code_lines(*docker_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 5",
+                    oldValue="CMD [\"node\", \"server.js\"]",
+                    newValue="CMD [\"node\", \"server.mjs\"]",
+                    wordsRemoved=["js"], wordsAdded=["mjs"])]},
+         notes=["One line of the Dockerfile changed, on line 5, and nothing else changed. The two files "
+                "hold the same whole name in two cases, Dockerfile and dockerfile, because the catalogue's "
+                "whole names ignore upper and lower case (the owner's answer of 2026-11-24, question 12.8); "
+                "both are read by the line reader."],
+         decisions=["Stage 12 decision 12.3", "Stage 12 decision 12.8"])
+
+    # shell-03: the same Makefile under two names.
+    makefile = ("# A tiny makefile for the answer key.\n"
+                "all: check\n"
+                "check:\n"
+                "\tnode check.js\n"
+                "test:\n"
+                "\tnode test.js\n")
+    emit("shell-03-makefile-same", ccat, "The same Makefile under two names", "Leave it alone",
+         "leave-alone",
+         ("Makefile", makefile.encode()), ("makefile", makefile.encode()),
+         {},
+         notes=["The same Makefile under two names, Makefile and makefile, and the names are not part of "
+                "the comparison: there is no change at all."],
+         decisions=["Stage 12 decision 12.8"])
+
+    # --- Mixed pairs (the pairing rule of the owner's answer of 2026-11-24) -----
+
+    # mix-01: a .txt against a .py: the line reader for both.
+    mix1_old = ["def add(a, b):", "    return a + b", "print(add(1, 2))"]
+    mix1_new = list(mix1_old)
+    mix1_new[2] = "print(add(1, 3))"
+    emit("mix-01-txt-vs-py", ccat, "A .txt against a .py", "The pairing rule", "find-it",
+         ("old.txt", code_lines(*mix1_old)), ("new.py", code_lines(*mix1_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 3",
+                    oldValue="print(add(1, 2))", newValue="print(add(1, 3))",
+                    wordsRemoved=["2"], wordsAdded=["3"])]},
+         notes=["The old file would be read by the TXT reader and the new file by the line reader, so the "
+                "two would use different readers and BOTH are read by the line reader (the owner's answer "
+                "of 2026-11-24, question 12.1).",
+                "One number changed, on line 3, so there is one card, and it is a Line changed."],
+         decisions=["Stage 12 decision 12.1", "Stage 12 decision 12.3"])
+
+    # mix-02: a .md against a .txt: the line reader for both.
+    mix2_old = ["# The runbook", "", "Restart the service after the deploy."]
+    mix2_new = list(mix2_old)
+    mix2_new[2] = "Restart the service after the deployment."
+    emit("mix-02-md-vs-txt", ccat, "A .md against a .txt", "The pairing rule", "find-it",
+         ("old.md", code_lines(*mix2_old)), ("new.txt", code_lines(*mix2_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 3",
+                    oldValue="Restart the service after the deploy.",
+                    newValue="Restart the service after the deployment.",
+                    wordsRemoved=["deploy"], wordsAdded=["deployment"])]},
+         notes=["The old file would be read by the Markdown reader and the new file by the TXT reader, so "
+                "the two would use different readers and BOTH are read by the line reader (the owner's "
+                "answer of 2026-11-24, question 12.1).",
+                "The Markdown file is therefore not parsed here: its lines are its lines, and the empty "
+                "line on line 2 is a line of its own."],
+         decisions=["Stage 12 decision 12.1", "Stage 12 decision 12.3"])
+
+    # mix-03: a .json against a .txt: the line reader for both.
+    mix3_old = ["{", "  \"name\": \"diffdoc\",", "  \"port\": 8080", "}"]
+    mix3_new = list(mix3_old)
+    mix3_new[2] = "  \"port\": 9090"
+    emit("mix-03-json-vs-txt", ccat, "A .json against a .txt", "The pairing rule", "find-it",
+         ("old.json", code_lines(*mix3_old)), ("new.txt", code_lines(*mix3_new)),
+         {"changes": [
+             change("Line changed", "Text", "Line 3",
+                    oldValue="  \"port\": 8080", newValue="  \"port\": 9090",
+                    wordsRemoved=["8080"], wordsAdded=["9090"])]},
+         notes=["The old file would be read by the line reader and the new file by the TXT reader, so the "
+                "two would use different readers and BOTH are read by the line reader (the owner's answer "
+                "of 2026-11-24, question 12.1)."],
+         decisions=["Stage 12 decision 12.1", "Stage 12 decision 12.3"])
+
+    # mix-04: a .py against a .js: the line reader for both, the same reader.
+    mix4 = ["first = 1", "second = 2"]
+    emit("mix-04-py-vs-js", ccat, "A .py against a .js", "The pairing rule", "leave-alone",
+         ("old.py", code_lines(*mix4)), ("new.js", code_lines(*mix4)),
+         {},
+         notes=["A .py file and a .js file are both read by the line reader, so the pair keeps it (the "
+                "owner's answer of 2026-11-24, question 12.1).",
+                "The two files hold the same lines, so there is no change at all."],
+         decisions=["Stage 12 decision 12.1"])
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -4103,12 +4605,13 @@ def main():
     gen_stage8()
     gen_hostile()
     gen_markdown_limit()
-    assert len(INDEX) == 167, len(INDEX)
+    gen_text_and_code()
+    assert len(INDEX) == 192, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
     (KEY / "index.json").write_text(json.dumps(
-        {"specSection": "SPEC.md section 10 (79 of the 167 pairs); the other 88 are in no section 10 row",
+        {"specSection": "SPEC.md section 10 (79 of the 192 pairs); the other 113 are in no section 10 row",
          "pairCount": len(INDEX), "kinds": kinds,
          "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
     print(f"Wrote {len(INDEX)} pairs: {kinds}")

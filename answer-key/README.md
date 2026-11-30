@@ -1,10 +1,10 @@
 # Answer key
 
-The 167 file pairs of the answer key: 98 find-it, 25 leave-alone and
+The 192 file pairs of the answer key: 116 find-it, 32 leave-alone and
 44 safety. **79 of them trace to a row of SPEC.md section 10** (77 by their
-`specRow` field, 2 named in parentheses inside a row); the other 88 were added
-later, in Stages 4 to 10, Part R and Stage 10 Part F, and are in no section 10
-row. The 49 of
+`specRow` field, 2 named in parentheses inside a row); the other 113 were added
+later, in Stages 4 to 10, Part R, Stage 10 Part F and Stage 12 Part I, and are in no
+section 10 row. The 49 of
 Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
 `pdf-real-01` and `pdf-real-02`, added in Stage 4, `img-14-resolution-changed`,
@@ -69,14 +69,36 @@ in Stage 6 Part K1 (SPEC decision 153), when the SVG is drawn. Every SVG pair is
 scored, and no `expected.json` changed in Stage 6 Part K2 (SPEC decision 154),
 when SVG came to the site: the source answer is the count, and the picture
 areas are a view onto it, so the answer key is the same before and after.
+`txt-14-prose-paragraph-split`, `txt-15-crlf-vs-lf`, `md-09-prompt-file-edited`,
+`md-10-readme-same-content`, `code-01-js-word-changed`,
+`code-02-py-indent-changed`, `code-03-line-added`, `code-04-line-removed`,
+`code-05-function-moved`, `code-06-tab-vs-spaces`, `web-01-css-rule-changed`,
+`web-02-html-tag-changed`, `web-03-xml-attribute-changed`,
+`web-04-html-words-only`, `data-01-json-value-changed`,
+`data-02-yaml-value-changed`, `data-03-toml-value-changed`,
+`data-04-package-json-same`, `shell-01-sh-line-changed`,
+`shell-02-dockerfile-line-changed`, `shell-03-makefile-same`, `mix-01-txt-vs-py`,
+`mix-02-md-vs-txt`, `mix-03-json-vs-txt` and `mix-04-py-vs-js`, added in Stage 12
+Part I (`docs/STAGE12_PLAN.md` section 11): the Text & Code family. **25 pairs**,
+not the 27 the task named: the table of section 11 names 25 pairs outside its safety
+row (18 find-it and 7 leave-alone), and the five safety pairs of that row
+(`unsafe-41` to `unsafe-45`) are Part J. The pairs of the code family are read by
+the **line reader**, so their cards are "Line added", "Line removed", "Line
+changed" and "Line moved" (the owner's answers of 2026-11-24, question 12.3, and of
+2026-11-26, question 12.11), and a **mixed pair** (a `.txt` against a `.py`, a `.md`
+against a `.txt`, a `.json` against a `.txt`) is read by the line reader on both
+sides, because the two files would use different readers (the owner's answer of
+2026-11-24, question 12.1). Their `expected.json` files are written from the edit
+the generator makes and from the plan's rules, never from what the engine gives.
 `npm run eval` runs them all and reports missed changes and
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 163 of the 167 (2026-11-19; the
+- `scored.json` lists the pairs `npm run eval` must score: 188 of the 192 (2026-11-30; the
   12 Stage 8 pairs are scored since Part C2, the switches are built, the
   27 hostile pairs of Stage 10 Part C are scored since Part C1, the
-  four pairs of the labels at Low are scored since Stage 10 Part F, and
+  four pairs of the labels at Low are scored since Stage 10 Part F, the
+  25 Text & Code pairs of Stage 12 Part I are scored since that part, and
   `pdf-31`, `img-22` and the two slow Markdown pairs are below). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
@@ -387,7 +409,11 @@ Approved by the user:
 
 | ID | Decision | Pairs |
 | --- | --- | --- |
-| OQ-6 | TXT: words edited, add/remove, moved, spacing, capitals. MD: list reordered, heading to paragraph, bold added | All 8 `text-*` and `md-*` |
+| OQ-6 | TXT: words edited, add/remove, moved, spacing, capitals. MD: list reordered, heading to paragraph, bold added | All `text-*` and `md-*` pairs |
 | OQ-8 | Footer page numbers: identical documents whose footer PAGE field caches a different number | `docx-07-footer-page-numbers` |
 | OQ-14 | SVG shape moved: picture side unscored | `svg-05-shape-moved`, `svg-08-moved-and-changed` |
 | OQ-15 | Wrong extension: a PNG named `.pdf` next to a real PDF, so the pairing message | `unsafe-02-wrong-extension` |
+| OQ-16 | Text & Code: a line card's location is the line itself: the new line for a change, an addition and a move, and the old line for a removal. Removed content points into the old file | `code-01` to `code-06`, `web-01` to `web-04`, `data-01` to `data-04`, `shell-01` to `shell-03`, `mix-01` to `mix-04` |
+| OQ-17 | Text & Code: a mixed pair's two files are read by the reader the pairing rule of 12.1 gives (the line reader for both when the two would use different readers), and each pair's notes name the reader of each side | `mix-01` to `mix-04` |
+| OQ-18 | Text & Code: a line card's old and new values are the two lines themselves, and the words it names are the tokens of the text the edit adds or takes away (a word, a single mark, a run of spaces). Where the run holds a mark or a run of spaces, the expected cards leave the word list out, because the spec does not settle where the word diff cuts such a run | `txt-14`, `web-02`, `code-02` |
+| OQ-19 | Text & Code: a whole-name pair holds the same whole name in two cases (`Dockerfile` and `dockerfile`, `Makefile` and `makefile`), because the catalogue's whole names ignore upper and lower case (12.8) and the pair's folder holds one file of each name | `shell-02`, `shell-03` |

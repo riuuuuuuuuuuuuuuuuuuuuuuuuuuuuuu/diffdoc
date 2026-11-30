@@ -1,0 +1,49 @@
+{
+  "id": "web-03-xml-attribute-changed",
+  "category": "Text and Code",
+  "specRow": "An XML attribute changed",
+  "tests": "Line-level detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.xml",
+      "bytes": 129
+    },
+    "new": {
+      "name": "new.xml",
+      "bytes": 129
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Line changed",
+      "contentType": "Text",
+      "location": "Line 3",
+      "oldValue": "  <server host=\"localhost\" port=\"8080\"/>",
+      "newValue": "  <server host=\"localhost\" port=\"9090\"/>",
+      "wordsRemoved": [
+        "8080"
+      ],
+      "wordsAdded": [
+        "9090"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "One attribute value changed, on line 3, and nothing else changed. XML is read by the line reader in Stage 12: there is no XML element reader yet (the owner's answer of 2026-11-24, question 12.4)."
+  ],
+  "decisions": [
+    "Stage 12 decision 12.3",
+    "Stage 12 decision 12.4"
+  ]
+}

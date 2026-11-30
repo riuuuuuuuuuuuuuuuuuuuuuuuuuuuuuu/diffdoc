@@ -1,0 +1,37 @@
+{
+  "id": "code-06-tab-vs-spaces",
+  "category": "Text and Code",
+  "specRow": "A tab against four spaces",
+  "tests": "Ignore spacing",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.py",
+      "bytes": 46
+    },
+    "new": {
+      "name": "new.py",
+      "bytes": 49
+    }
+  },
+  "options": {
+    "ignoreSpacing": true
+  },
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "A tab against four spaces, and nothing else changes. With the ignore-spacing switch on the two lines are the same, so there is no change at all.",
+    "The switch is the one a code result shows (the owner's answer of 2026-11-24, question 12.10)."
+  ],
+  "decisions": [
+    "Stage 12 decision 12.3",
+    "Stage 12 decision 12.10"
+  ]
+}

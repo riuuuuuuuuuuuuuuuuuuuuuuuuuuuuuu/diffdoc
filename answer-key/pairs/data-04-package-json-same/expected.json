@@ -1,0 +1,33 @@
+{
+  "id": "data-04-package-json-same",
+  "category": "Text and Code",
+  "specRow": "The same bytes under two names",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "package.json",
+      "bytes": 65
+    },
+    "new": {
+      "name": "package-lock.json",
+      "bytes": 65
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same bytes under two names, and the names are not part of the comparison: there is no change at all."
+  ],
+  "decisions": [
+    "Stage 12 plan section 11"
+  ]
+}

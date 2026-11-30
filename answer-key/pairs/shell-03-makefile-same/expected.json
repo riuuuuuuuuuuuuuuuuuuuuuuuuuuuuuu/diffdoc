@@ -1,0 +1,33 @@
+{
+  "id": "shell-03-makefile-same",
+  "category": "Text and Code",
+  "specRow": "The same Makefile under two names",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "Makefile",
+      "bytes": 91
+    },
+    "new": {
+      "name": "makefile",
+      "bytes": 91
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same Makefile under two names, Makefile and makefile, and the names are not part of the comparison: there is no change at all."
+  ],
+  "decisions": [
+    "Stage 12 decision 12.8"
+  ]
+}

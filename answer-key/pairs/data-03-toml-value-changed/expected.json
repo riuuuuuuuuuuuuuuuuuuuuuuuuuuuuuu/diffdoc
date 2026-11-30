@@ -1,0 +1,48 @@
+{
+  "id": "data-03-toml-value-changed",
+  "category": "Text and Code",
+  "specRow": "A TOML value changed",
+  "tests": "Line-level detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.toml",
+      "bytes": 77
+    },
+    "new": {
+      "name": "new.toml",
+      "bytes": 77
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Line changed",
+      "contentType": "Text",
+      "location": "Line 6",
+      "oldValue": "port = 8080",
+      "newValue": "port = 9090",
+      "wordsRemoved": [
+        "8080"
+      ],
+      "wordsAdded": [
+        "9090"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "One value changed, on line 6, and nothing else changed. TOML is read by the line reader."
+  ],
+  "decisions": [
+    "Stage 12 decision 12.3"
+  ]
+}

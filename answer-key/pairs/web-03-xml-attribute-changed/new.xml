@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings>
+  <server host="localhost" port="9090"/>
+  <timeout seconds="30"/>
+</settings>

@@ -1,0 +1,49 @@
+{
+  "id": "md-09-prompt-file-edited",
+  "category": "Text and Markdown",
+  "specRow": "A prompt file edited",
+  "tests": "Word-level detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.prompt.md",
+      "bytes": 69
+    },
+    "new": {
+      "name": "new.prompt.md",
+      "bytes": 70
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Line 3",
+      "oldValue": "Please review the pull request and leave comments.",
+      "newValue": "Please review the merge request and leave comments.",
+      "wordsRemoved": [
+        "pull"
+      ],
+      "wordsAdded": [
+        "merge"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "A prompt file is compared as the file type it is in (the owner's decision 6): the ending .md decides, so the Markdown reader reads it. One word changed in the paragraph on line 3, so there is one card, and it is at the line the paragraph starts on."
+  ],
+  "decisions": [
+    "OQ-6",
+    "Stage 12 plan section 4, group 2"
+  ]
+}
