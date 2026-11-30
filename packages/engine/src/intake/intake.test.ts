@@ -221,3 +221,42 @@ test('the pair the line reader reads is held to 1 MB on both sides (decision 12.
   assert.deepEqual(checkFiles(md(1_000_001), md(1)),
     { kind: 'refused', file: 'old', message: 'This file is 1.1 MB. DiffDoc compares files up to 1 MB.' });
 });
+
+// Stage 12 Part H, the owner's answer of 2026-11-30, 12.18: only two plain TXT files are
+// compared up to LIMITS.textBytes (10 MB). Every other text or code pair is held to
+// LIMITS.codeBytes (1 MB) on both sides, and the reader does not change.
+test('only two plain TXT files are compared up to 10 MB (12.18)', () => {
+  const at = (n: number, name: string) => ({ name, bytes: new Uint8Array(n).fill(97) });
+  // A .txt pair keeps the 10 MB.
+  assert.equal(checkFiles(at(2_000_000, 'a.txt'), at(2_000_000, 'b.txt')).kind, 'accepted');
+  assert.equal(checkFiles(at(10_000_000, 'a.txt'), at(1, 'b.txt')).kind, 'accepted');
+  assert.deepEqual(checkFiles(at(10_000_001, 'a.txt'), at(1, 'b.txt')),
+    { kind: 'refused', file: 'old', message: 'This file is 10.1 MB. DiffDoc compares files up to 10 MB.' });
+  // The other endings the TXT reader reads, and the whole names, are held to 1 MB on their own.
+  for (const name of ['a.text', 'a.rst', 'a.tex', 'a.bib', 'a.org', 'a.adoc', 'a.asciidoc', 'a.mdx',
+    '.cursorrules', 'CMakeLists.txt']) {
+    assert.deepEqual(checkFiles(at(2_000_000, name), at(1, 'b.txt')),
+      { kind: 'refused', file: 'old', message: 'This file is 2 MB. DiffDoc compares files up to 1 MB.' }, name);
+  }
+  // A .txt of 2 MB with a .rst is refused: the pair is not two plain TXT files.
+  assert.deepEqual(checkFiles(at(2_000_000, 'a.txt'), at(1, 'b.rst')),
+    { kind: 'refused', file: 'old', message: 'This file is 2 MB. DiffDoc compares files up to 1 MB.' });
+  assert.deepEqual(checkFiles(at(1, 'a.rst'), at(2_000_000, 'b.txt')),
+    { kind: 'refused', file: 'new', message: 'This file is 2 MB. DiffDoc compares files up to 1 MB.' });
+  // A .md and a .py pair: unchanged.
+  assert.deepEqual(checkFiles(at(2_000_000, 'a.md'), at(1, 'b.py')),
+    { kind: 'refused', file: 'old', message: 'This file is 2 MB. DiffDoc compares files up to 1 MB.' });
+  assert.equal(checkFiles(at(1_000_000, 'a.py'), at(1, 'b.py')).kind, 'accepted');
+  // The boundary of the 1 MB limit: exactly 1,000,000 bytes is compared, 1,000,001 is not.
+  for (const name of ['a.py', 'a.rst', 'a.text', 'a.md']) {
+    assert.equal(checkFiles(at(1_000_000, name), at(1, 'b.txt')).kind, 'accepted', name);
+    assert.deepEqual(checkFiles(at(1_000_001, name), at(1, 'b.txt')),
+      { kind: 'refused', file: 'old', message: 'This file is 1.1 MB. DiffDoc compares files up to 1 MB.' }, name);
+  }
+  // The reader of a .rst pair does not change: it is still the TXT reader.
+  assert.deepEqual(checkFiles(at(10, 'a.rst'), at(10, 'b.rst')), { kind: 'accepted', old: 'txt', new: 'txt' });
+  // The pasted texts are two plain TXT files, so a paste keeps the 10 MB.
+  assert.equal(checkFiles(at(10_000_000, 'Pasted old text.txt'), at(1, 'Pasted new text.txt')).kind, 'accepted');
+  assert.deepEqual(checkFiles(at(10_000_001, 'Pasted old text.txt'), at(1, 'Pasted new text.txt')),
+    { kind: 'refused', file: 'old', message: 'This file is 10.1 MB. DiffDoc compares files up to 10 MB.' });
+});

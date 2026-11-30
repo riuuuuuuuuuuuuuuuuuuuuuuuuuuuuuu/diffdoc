@@ -443,6 +443,65 @@ four cards sit in one row (968 px of screen: the row is a grid of columns of at 
 16 px gap, so four columns need 928 px of the page's own width). Built in **Part G round 3**
 (the report: `review-shots/s12-g.md`, the section "Round 3").
 
+### The owner's answers of 2026-11-30 (Part H, round 2)
+
+**12.18 The text limits.** "12.18 The text limits: only two .txt files get 10 MB; every other text
+or code pair is compared up to 1 MB."
+
+**What it settles:** the **10 MB** of `LIMITS.textBytes` is for **two plain TXT files** and for
+nothing else. Every other text or code pair is held to **`LIMITS.codeBytes` (1 MB) on both sides**:
+the other endings the TXT reader reads (`.text`, `.rst`, `.adoc`, `.asciidoc`, `.org`, `.tex`,
+`.bib`, `.mdx`), the whole names (`.cursorrules` and `CMakeLists.txt`, which is a project file that
+ends in `.txt`), the Markdown files and the code files. **The reader does not change**: a `.rst`
+pair is still read by the TXT reader. The pasted texts are two `.txt` files, so a paste keeps the
+10 MB. The refusal is the one every other size refusal uses: "This file is 1.1 MB. DiffDoc compares
+files up to 1 MB." Built in **Part H round 2** (the report: `review-shots/s12-h.md`, the section
+"Round 2").
+
+**12.19 The pairing refusal.** "12.19 The pairing refusal: 'These two files can't be compared with
+each other. Choose two PDF files, two Word files, two text or code files, two images, or two SVG
+files.'"
+
+**What it settles:** the refusal names **every pair the engine really compares, and no other**: two
+PDF files, two Word files, two text or code files (any two of them, by the pairing rule of 12.1),
+two images, or two SVG files. It never invites a PDF with a Word file, which the engine refuses
+(locked decision 6; `intake.ts`'s `canPair`).
+
+**12.20 The unsupported-format sentence.** "12.20 The unsupported-format sentence: 'It compares PDF
+and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files.'"
+
+**What it settles:** the sentence every unsupported-format message carries (the `COMPARES` constant
+of `messages.ts`) names the four kinds of file the site shows and the three image formats by name.
+It names only what DiffDoc really compares.
+
+**12.21 The About section's sentence.** "12.21 The About section's sentence: 'It compares PDF and
+Word (DOCX) files, text and code files (plain text, Markdown, and many kinds of code, settings and
+project files), images (PNG, JPG, WEBP) and SVG files.'"
+
+**What it settles:** the About section's format sentence says the same thing as the refusal, with
+the Text & Code family named in plain words.
+
+**12.22 Pasted text over its limit.** "12.22 Pasted text over its limit: 'This text is 10.1 MB.
+DiffDoc compares pasted text up to 10 MB.'"
+
+**What it settles:** a pasted text over its limit is **a text and not a file**, so it has its own
+message. The numbers come from `LIMITS` and the rounding is the one of `fileTooLarge`. A **file**
+over its limit keeps saying "This file is…".
+
+**12.23 The tagline.** "12.23 The tagline: 'Fast. Private. Works with documents, text and code,
+images and SVG.'"
+
+**What it settles:** the tagline under the "Supported formats" row names the Text & Code family
+too.
+
+**12.24 The type shown for a chosen file.** "12.24 The type shown for a chosen file: the owner sees
+all four options first (round 2's sheet), then decides."
+
+**What it settles:** the wording of the type a chosen file is shown with is **not decided in this
+round**. The four options (the file's own name, the card it belongs to, its ending as written, and
+today's reader's family) are built in a throwaway copy, each on its own built site, and put in one
+sheet (`review-shots/s12-h2/SHEET-types.png`) for the owner to look at.
+
 ---
 
 ## 2. What exists today (checked in the code on 2026-11-24)

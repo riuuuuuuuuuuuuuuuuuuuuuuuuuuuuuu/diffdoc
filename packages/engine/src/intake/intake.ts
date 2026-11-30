@@ -8,7 +8,7 @@ import { MESSAGES, type RefusalMessage } from '../model/messages.ts';
 import type { FileFormat } from '../model/file.ts';
 import type { Refusal } from '../model/result.ts';
 import { HEAD_BYTES, detectFormat, extensionOf, isZip, looksBinary, type Detection } from './detect.ts';
-import { entryForFile, FORMAT_OF_READER, pairReader, type CodeFormat } from './codeFormats.ts';
+import { entryForFile, FORMAT_OF_READER, isPlainTxt, pairReader, type CodeFormat } from './codeFormats.ts';
 import { hasEncryptedPackage, isCompoundFile } from './cfb.ts';
 import { ZIP_TAIL_BYTES, entryNames, findCentralDirectory, isWordListing } from './zip.ts';
 
@@ -42,8 +42,18 @@ export function canPair(a: FileFormat, b: FileFormat): boolean {
   return a === b;
 }
 
-function formatLimit(format: FileFormat): number {
-  if (format === 'txt') return LIMITS.textBytes;
+/**
+ * The limit of one file, read from LIMITS.
+ *
+ * Stage 12 Part H, the owner's answer of 2026-11-30, 12.18: **only a plain TXT file** is
+ * compared up to LIMITS.textBytes (10 MB). Every other file of the Text & Code family is held
+ * to LIMITS.codeBytes (1 MB): the other endings the TXT reader reads (.text, .rst, .adoc,
+ * .asciidoc, .org, .tex, .bib, .mdx), the whole names (.cursorrules and CMakeLists.txt, which
+ * is a project file that ends in .txt), the code files and the Markdown files. The reader does
+ * not change: a .rst file is still read by the TXT reader.
+ */
+function formatLimit(format: FileFormat, name: string): number {
+  if (format === 'txt') return isPlainTxt(name, extensionOf(name)) ? LIMITS.textBytes : LIMITS.codeBytes;
   // The code family (the line reader) has its own limit, 1 MB (Stage 12 Part E4, the owner's
   // answer of 2026-11-27, decision 12.15). It is the same number as the Markdown limit, and
   // the same byte rule (MB means 1,000,000 bytes).
@@ -89,7 +99,7 @@ function checkStart(name: string, size: number, bytes: Uint8Array, side: 'old' |
   if (size > LIMITS.anyFileBytes) return refuse(MESSAGES.fileTooLarge(size, LIMITS.anyFileBytes));
   const detected = detectFormat(bytes, name);
   if (detected.supported) {
-    const limit = formatLimit(detected.format);
+    const limit = formatLimit(detected.format, name);
     if (size > limit) return refuse(MESSAGES.fileTooLarge(size, limit));
   } else if (bytes.length < size && waitsForMore(name, bytes)) {
     // Decided by readFile, which reads what it needs.
@@ -196,6 +206,15 @@ function pairTooBig(oldBytes: number, newBytes: number): Refusal | undefined {
   return undefined;
 }
 
+/**
+ * Whether both files of a pair are plain TXT files (Stage 12 Part H, the owner's answer of
+ * 2026-11-30, 12.18). Only such a pair is compared up to LIMITS.textBytes (10 MB); every
+ * other text or code pair is held to LIMITS.codeBytes (1 MB) on both sides.
+ */
+function bothPlainTxt(a: InputFile, b: InputFile): boolean {
+  return isPlainTxt(a.name, extensionOf(a.name)) && isPlainTxt(b.name, extensionOf(b.name));
+}
+
 /** Run every check that can be made before reading the files. */
 export function checkFiles(oldFile: InputFile, newFile: InputFile): Accepted | Refusal {
   const o = checkOne(oldFile, 'old');
@@ -208,10 +227,12 @@ export function checkFiles(oldFile: InputFile, newFile: InputFile): Accepted | R
   if (o.code && n.code) {
     // Stage 12 Part D: the line reader exists, so the pair is read instead of refused.
     const reader = pairReader(o.code.reader, n.code.reader);
-    // Stage 12 Part E4, the owner's answer of 2026-11-27, decision 12.15: a pair the line
-    // reader reads is compared up to LIMITS.codeBytes on BOTH sides. So a .txt of 2 MB is
-    // refused against a .md, even though a .txt on its own may be 10 MB.
-    if (reader === 'line') {
+    // Stage 12 Part H, the owner's answer of 2026-11-30, 12.18: only two plain TXT files are
+    // compared up to LIMITS.textBytes (10 MB). Every other text or code pair is held to
+    // LIMITS.codeBytes (1 MB) on BOTH sides, whatever the two files' own endings are: a .txt of
+    // 2 MB is refused against a .md, a .rst or a .py, even though a .txt of 2 MB against a .txt
+    // is compared. The refusal names the file that is over the limit.
+    if (!bothPlainTxt(oldFile, newFile)) {
       const tooBig = pairTooBig(oldFile.bytes.length, newFile.bytes.length);
       if (tooBig) return tooBig;
     }

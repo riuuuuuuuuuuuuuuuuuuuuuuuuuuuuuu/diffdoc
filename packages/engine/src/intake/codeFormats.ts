@@ -334,3 +334,17 @@ export function entryForFile(name: string, ending: string): CodeFormat | undefin
 export function pairReader(a: CodeReader, b: CodeReader): CodeReader {
   return a === b ? a : 'line';
 }
+
+/**
+ * Whether a file is a plain text file: the catalogue's 'txt' entry, and not one of the
+ * catalogue's whole names (Stage 12 Part H, the owner's answer of 2026-11-30, 12.18).
+ *
+ * Only such a file is compared up to LIMITS.textBytes (10 MB). Every other file of the Text &
+ * Code family is held to LIMITS.codeBytes (1 MB): the other endings the TXT reader reads
+ * (.text, .rst, .adoc, .asciidoc, .org, .tex, .bib, .mdx), the whole names (.cursorrules and
+ * CMakeLists.txt, which is a project file that ends in .txt), and every code file. The reader
+ * does not change: a .rst file is still read by the TXT reader.
+ */
+export function isPlainTxt(name: string, ending: string): boolean {
+  return ending === 'txt' && !entryByName(name);
+}
