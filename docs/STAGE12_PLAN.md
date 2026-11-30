@@ -532,6 +532,41 @@ sure and are not among the 33 keep the name they have today."
 sure about and that are not among the 33 keep the name they have today (the table of every one of
 the 156: `review-shots/s12-h2/display-names-optionA.md`).
 
+### The owner's answers of 2026-12-01 (Part J, round 2)
+
+**12.27 Code files with many lines: try a real fix first (a throwaway copy that draws only the
+lines on the screen), measure it, then the owner decides whether to build it.**
+
+**What it settles:** a code result with many lines is **not** a lost cause, and the answer is
+**not** a new limit: the first attempt is a **real fix**, built in a throwaway copy (a
+`git worktree` that is never committed to), **measured** the same way as the pairs that need it,
+and **then the owner decides** whether to build it. The fix that is tried first is a
+**windowed list**: the document views draw only the lines near the screen (the rows in view
+plus a margin), and everything the views must keep (jumping to a change, the search's places,
+the line numbers, the keyboard walk, the screen reader's names, the dark mode, the switches and
+the exports) must keep working.
+
+**12.28 A file that is one huge line: try a real fix first (a throwaway copy that compares only
+the part of the line that differs, and draws a very long line shorter), measure it, then the
+owner decides.**
+
+**What it settles:** a file that is **one huge line** is not answered with a refusal either: the
+first attempt is a **real fix**, built in a throwaway copy and **measured**, and **then the owner
+decides**. The fix has two halves: the **engine** takes off the common start and the common end
+of the two blocks before the word diff (cut back to a token boundary) and puts the result back
+together, and the **views** draw a very long line **shorter, around its changes**, with one
+quiet line above the view saying so. The engine half must give **exactly** the same cards as
+today for every pair of the answer key and every combination of the switches.
+
+**12.29 The two deep pairs (unsafe-43, unsafe-44) use the normal form, one level a line; they
+change together with the fix of 12.27.**
+
+**What it settles:** the two deep pairs of Part J are **not** written with ten levels a line to
+make the safety check pass: **a check that fails on a real-shaped file is reported, not
+reshaped**, and the files are written in the **normal form, one level a line** (20,003 and
+20,004 lines). The pairs **change together with the fix of 12.27**, so the nightly never goes
+red in between.
+
 ---
 
 ## 2. What exists today (checked in the code on 2026-11-24)
