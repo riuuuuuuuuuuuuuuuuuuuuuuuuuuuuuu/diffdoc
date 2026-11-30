@@ -79,11 +79,10 @@ areas are a view onto it, so the answer key is the same before and after.
 `data-04-package-json-same`, `shell-01-sh-line-changed`,
 `shell-02-dockerfile-line-changed`, `shell-03-makefile-same`, `mix-01-txt-vs-py`,
 `mix-02-md-vs-txt`, `mix-03-json-vs-txt` and `mix-04-py-vs-js`, added in Stage 12
-Part I (`docs/STAGE12_PLAN.md` section 11): the Text & Code family. **25 pairs**,
-not the 27 the task named: the table of section 11 names 25 pairs outside its safety
-row (18 find-it and 7 leave-alone), and the five safety pairs of that row
-(`unsafe-41` to `unsafe-45`) are Part J. The pairs of the code family are read by
-the **line reader**, so their cards are "Line added", "Line removed", "Line
+Part I (`docs/STAGE12_PLAN.md` section 11): the Text & Code family. **25 pairs**
+(18 find-it and 7 leave-alone); the five safety pairs of section 11
+(`unsafe-41` to `unsafe-45`) are Stage 12 Part J. The pairs of the code family
+are read by the **line reader**, so their cards are "Line added", "Line removed", "Line
 changed" and "Line moved" (the owner's answers of 2026-11-24, question 12.3, and of
 2026-11-26, question 12.11), and a **mixed pair** (a `.txt` against a `.py`, a `.md`
 against a `.txt`, a `.json` against a `.txt`) is read by the line reader on both
