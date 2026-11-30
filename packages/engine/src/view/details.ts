@@ -4,6 +4,7 @@
 
 import type { FileDetails } from '../model/file.ts';
 import { resolutionText, sizeText } from '../compare/picture.ts';
+import { displayNameOf } from '../intake/displayName.ts';
 
 /** File sizes as the mockup writes them ("452 KB"): bytes under 1,000, then whole KB, then MB with one decimal (Stage 3 decision 20). */
 export function formatSize(bytes: number): string {
@@ -33,7 +34,7 @@ export function fileDetailRows(oldFile: FileDetails, newFile: FileDetails): Deta
   const rows: DetailRow[] = [
     { label: 'File name', old: oldFile.name, new: newFile.name },
     { label: 'File size', old: formatSize(oldFile.sizeBytes), new: formatSize(newFile.sizeBytes) },
-    { label: 'Format', old: oldFile.format.toUpperCase(), new: newFile.format.toUpperCase() },
+    { label: 'Format', old: displayNameOf(oldFile.name, oldFile.format), new: displayNameOf(newFile.name, newFile.format) },
   ];
   if (PAGED.has(oldFile.format) || PAGED.has(newFile.format)) {
     const pages = (d: FileDetails) => (d.pageCount !== undefined ? String(d.pageCount) : 'Unknown');

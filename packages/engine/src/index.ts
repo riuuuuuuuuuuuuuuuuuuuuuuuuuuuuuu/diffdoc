@@ -15,6 +15,7 @@ export * from './model/result.ts';
 export { compareFiles, SWITCHES, type CompareHooks, type HiddenCounts, type Switch } from './compare.ts';
 export { checkFiles, canPair, readFile, type InputFile, type Accepted, type FileSource, type ReadFile } from './intake/intake.ts';
 export { detectFormat, extensionOf, type Detection } from './intake/detect.ts';
+export { displayNameOf } from './intake/displayName.ts';
 export { normalizeText, type CompareOptions } from './compare/options.ts';
 export { SENSITIVITY, SENSITIVITY_MIN, SENSITIVITY_MAX } from './compare/pictures/settings.ts';
 export { changedWords } from './compare/words.ts';

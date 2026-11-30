@@ -917,6 +917,36 @@ describe('Home: a file of ours that could not be loaded (Stage 10 Part B, decisi
   });
 });
 
+describe('Home: the type shown for a chosen file (Stage 12 Part H, the owner\'s answer 12.24)', () => {
+  /** A chosen file, read the way the site reads it. */
+  const textFile = async (name: string, body: string): Promise<Chosen> => {
+    const read = await readChosen(new File([body], name), name.startsWith('old') ? 'old' : 'new');
+    if ('kind' in read) throw new Error(read.message);
+    return read;
+  };
+
+  it('the upload box shows the file\'s own name: a .py file reads Python', async () => {
+    const files = { old: await textFile('old.py', 'def add(a, b):\n    return a + b\n'), new: await textFile('new.py', 'def add(a, b):\n    return a + c\n') };
+    const size = formatSize(files.old!.file.size);
+    render(<Home files={files} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
+    // "32 bytes · Python": the file's own name, not the family's.
+    expect(screen.getByRole('button', { name: `Old version: old.py ${size} · Python. Click to choose a different file or drag and drop.` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: `New version: new.py ${size} · Python. Click to choose a different file or drag and drop.` })).toBeTruthy();
+  });
+
+  it('a plain text file still reads TXT, and a PDF still reads PDF', async () => {
+    const text = { old: await textFile('old.txt', 'one\ntwo\n'), new: await textFile('new.txt', 'one\nthree\n') };
+    const size = formatSize(text.old!.file.size);
+    render(<Home files={text} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
+    expect(screen.getByRole('button', { name: `Old version: old.txt ${size} · TXT. Click to choose a different file or drag and drop.` })).toBeTruthy();
+    cleanup();
+    const pdf = { old: await chosen('old.pdf', '1 0 obj << >> endobj'), new: await chosen('new.pdf', '2 0 obj << >> endobj') };
+    const pdfSize = formatSize(pdf.old!.file.size);
+    render(<Home files={pdf} setFiles={() => {}} pasted={NO_PASTED} setPasted={() => {}} onResult={() => {}} />);
+    expect(screen.getByRole('button', { name: `Old version: old.pdf ${pdfSize} · PDF. Click to choose a different file or drag and drop.` })).toBeTruthy();
+  });
+});
+
 describe('Home: the paste path (Stage 12 Part F)', () => {
   const encode = (text: string) => new TextEncoder().encode(text);
 

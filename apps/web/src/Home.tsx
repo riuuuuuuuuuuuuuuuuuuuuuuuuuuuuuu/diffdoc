@@ -1,7 +1,7 @@
 // The home screen from docs/mockup.jpg: two upload boxes, Compare Files, the
 // V1 format cards. Runs the front desk, then the comparison in the worker.
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { LIMITS, MESSAGES, checkFiles, detectFormat, readFile, type InputFile, type PagesProgress, type Refusal } from '@diffdoc/engine';
+import { LIMITS, MESSAGES, checkFiles, detectFormat, displayNameOf, readFile, type InputFile, type PagesProgress, type Refusal } from '@diffdoc/engine';
 import { comparer, formatSize } from './comparer.ts';
 import { WORD_PICTURES_FROM, WORD_PICTURES_SHARE, QUICK_SHARE, comparisonFraction, pagesFraction, scansFraction, type PagesSeen } from './pageProgress.ts';
 import type { Shown } from './Result.tsx';
@@ -187,7 +187,9 @@ export async function readChosen(file: File, side: Side): Promise<Chosen | Refus
   const read = await readFile(file, side);
   if (read.kind === 'refused') return read;
   const detected = detectFormat(read.file.bytes, read.file.name);
-  return { input: read.file, file, type: detected.supported ? detected.format.toUpperCase() : undefined };
+  // The type under the file's name is the file's own name (Stage 12 Part H, the owner's answer
+  // 12.24): "Python" for a .py file, "TXT" for a .txt file, "PDF" for a PDF.
+  return { input: read.file, file, type: detected.supported ? displayNameOf(read.file.name, detected.format) : undefined };
 }
 
 /**

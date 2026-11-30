@@ -262,6 +262,21 @@ describe('File details panel (decision 84)', () => {
     expect(rowsOf().map((r) => r[0])).toEqual(['File name', 'File size', 'Format']);
   });
 
+  it('a code pair shows each file\'s own name (Stage 12 Part H, 12.24)', async () => {
+    show(await real('old.py', 'def add(a, b):\n    return a + b\n', 'new.py', 'def add(a, b):\n    return a + c\n'));
+    expect(rowsOf().find((r) => r[0] === 'Format')?.slice(1)).toEqual(['Python', 'Python']);
+  });
+
+  it('a mixed pair shows each file\'s own name (Stage 12 Part H, 12.24)', async () => {
+    show(await real('old.txt', 'alpha\nbeta\n', 'new.py', 'alpha\ngamma\n'));
+    expect(rowsOf().find((r) => r[0] === 'Format')?.slice(1)).toEqual(['TXT', 'Python']);
+  });
+
+  it('a pasted pair shows TXT (Stage 12 Part H, 12.24)', async () => {
+    show(await real('Pasted old text.txt', 'alpha\nbeta\n', 'Pasted new text.txt', 'alpha\ngamma\n'));
+    expect(rowsOf().find((r) => r[0] === 'Format')?.slice(1)).toEqual(['TXT', 'TXT']);
+  });
+
   it('a byte-identical pair does not show the panel', async () => {
     show(await real('old.txt', 'Same.\n', 'new.txt', 'Same.\n'));
     expect(screen.getByText(MESSAGES.identical)).toBeTruthy();
