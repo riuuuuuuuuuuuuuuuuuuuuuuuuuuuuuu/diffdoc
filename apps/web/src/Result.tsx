@@ -19,6 +19,7 @@ import { cardPage, changesPerRow, firstChangedRow, isPageOnly, rowBoxes, rowOf, 
 import { SVG_AREA_ID, svgAreaBoxes, svgRowId, svgRowOf, useSvgPicture } from './svgViews.ts';
 import { SvgSourceView } from './SvgSourceView.tsx';
 import { Highlight, SearchQuery, Words, spacingOnly } from './words.tsx';
+import { LONG_LINE_CHARS, changePlaces, shortText, shortWords } from './shortLine.ts';
 import { CodeContext, type CodeLanguages, type Highlighter } from './codeContext.ts';
 import { coloursAllowed } from './codeSize.ts';
 import { CodeLine } from './codeTokens.tsx';
@@ -384,9 +385,24 @@ const elementId = (p: ViewParagraph, side: 'old' | 'new') => p.id ?? `${side}-${
 /** A move's other place: "Line 12" for text, the card's own location wording for Word. */
 const otherPlace = (p: ViewParagraph) => p.otherPlace ?? lineName(p.otherLine ?? 0);
 
-function Paragraph({ p, side, current, oldLine = false, markers = [] }: {
+/**
+ * The paragraph as it is drawn: a very long line is drawn shorter, around its change (Stage 12
+ * Part J, round 3, the owner's answer 12.32).
+ */
+function shortened(p: ViewParagraph, side: 'old' | 'new'): ViewParagraph {
+  // The common case: the line is short, and nothing is cut.
+  if (p.text.length <= LONG_LINE_CHARS) return p;
+  const places = changePlaces(p.words);
+  const text = shortText(p.text, side === 'old' ? places.removed : places.added);
+  const words = p.words ? shortWords(p.words) : undefined;
+  if (!text.cut && !words?.cut) return p;
+  return words?.words ? { ...p, text: text.text, words: words.words } : { ...p, text: text.text };
+}
+
+function Paragraph({ p: given, side, current, oldLine = false, markers = [] }: {
   p: ViewParagraph; side: 'old' | 'new'; current: number | undefined; oldLine?: boolean; markers?: readonly Marker[];
 }) {
+  const p = shortened(given, side);
   // Stage 12 Part E2: a code pair is drawn with the syntax colours, inside the views that already
   // exist (no new tab). The colours are class names (apps/web/src/styles.css), and the change marks
   // are the site's own (.del and .ins).
@@ -433,7 +449,8 @@ function Paragraph({ p, side, current, oldLine = false, markers = [] }: {
 }
 
 /** Redline: a Text changed paragraph drawn once, with every word in place. */
-function RedlineParagraph({ p, current, markers = [] }: { p: ViewParagraph; current: number | undefined; markers?: readonly Marker[] }) {
+function RedlineParagraph({ p: given, current, markers = [] }: { p: ViewParagraph; current: number | undefined; markers?: readonly Marker[] }) {
+  const p = shortened(given, 'new');
   if (p.mark !== 'changed' || p.picture) return <Paragraph p={p} side="new" current={current} markers={markers} />;
   const isCurrent = current !== undefined && p.changes.includes(current);
   // Stage 12 Part E2: the unified view of a code line, with the syntax colours.
@@ -731,8 +748,11 @@ function ChangeGroup({ first, members, changes, current, go, options }: {
 
 
 /** A value of the table: the full text, which wraps and is never cut, and a dash for none. */
-function RawValue({ value }: { value: string | undefined }) {
-  return value === undefined || value === '' ? <span className="raw__none" aria-label="none">—</span> : <span title={value}>{value}</span>;
+function RawValue({ value, at }: { value: string | undefined; at?: number | undefined }) {
+  if (value === undefined || value === '') return <span className="raw__none" aria-label="none">—</span>;
+  // A very long value is drawn shorter, around the change (Stage 12 Part J, round 3, 12.32).
+  const short = shortText(value, at);
+  return <span title={short.text}>{short.text}</span>;
 }
 
 /**
@@ -770,8 +790,8 @@ function RawChanges({ changes, order, current, onPick, empty }: {
                 <td>{card.label}</td>
                 <td>{whereLine(card)}</td>
                 <td>{card.contentType}</td>
-                <td className="raw__value"><RawValue value={card.oldValue} /></td>
-                <td className="raw__value"><RawValue value={card.newValue} /></td>
+                <td className="raw__value"><RawValue value={card.oldValue} at={card.detail && 'words' in card.detail ? changePlaces(card.detail.words).removed : undefined} /></td>
+                <td className="raw__value"><RawValue value={card.newValue} at={card.detail && 'words' in card.detail ? changePlaces(card.detail.words).added : undefined} /></td>
                 <td>{card.markers?.length ? card.markers.join(', ') : <RawValue value={undefined} />}</td>
               </tr>
             );
@@ -1013,6 +1033,8 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
   // A PDF with nothing changed shows no text views (RES-5), but still opens its pages, as a picture pair does (decision 126(a)).
   const pdfNothing = isPdf && shown.changes.length === 0;
   const tabs = isSvg ? SVG_TABS : isPicture ? PICTURE_TABS : pdfNothing ? PDF_TABS.slice(DOCUMENT_TABS.length) : isPdf ? PDF_TABS : DOCUMENT_TABS;
+  // Stage 12 Part J, round 3, 12.32: is a line of this result too long to draw whole?
+  const longLine = changes.some((c) => (c.oldValue?.length ?? 0) > LONG_LINE_CHARS || (c.newValue?.length ?? 0) > LONG_LINE_CHARS);
   // An SVG opens on its source view: the count comes from the source comparison (SPEC 3.9).
   const [chosenTab, setTab] = useState<Tab>(isSvg ? 'source' : 'side');
   // A tab the row does not have (Side by Side of a PDF with nothing changed) is the row's first.
@@ -1598,6 +1620,10 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
                 this quiet line says so, above the view, in the site's own quiet-line style (the
                 same one as the "page drawn smaller" line). */}
             {isCode && !coloursOn && <p className="page-wait" role="status">{MESSAGES.coloursOff}</p>}
+
+            {/* Stage 12 Part J, round 3, the owner's answer 12.32: a very long line is drawn
+                shorter, around its change, and the quiet line says so. */}
+            {longLine && <p className="page-wait" role="status">{MESSAGES.lineDrawnShorter}</p>}
 
             <div id="view-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className={`view${isCode ? ' view--code' : ''}`}>
               <SearchQuery.Provider value={q}>

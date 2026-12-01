@@ -130,6 +130,11 @@ function knownLimitGroups(): readonly KnownLimitGroup[] {
 }
 
 export const MESSAGES = {
+  /**
+   * A very long line is drawn shorter, around its change (Stage 12 Part J, round 3, the owner's
+   * answer of 2026-12-01, 12.32). A quiet line above the view.
+   */
+  lineDrawnShorter: 'This line is very long, so only the part around the change is shown.',
   /** Section 8 shows the 50 MB case; the same wording names the limit that applies (section 7). */
   fileTooLarge: (bytes: number, limitBytes: number) =>
     `This file is ${sizeOverLimit(bytes, limitBytes)} MB. DiffDoc compares files up to ${Math.round(limitBytes / MB)} MB.` as const,

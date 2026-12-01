@@ -36,6 +36,15 @@ export const LIMITS = {
    * Markdown reading only: no other format and no other stage has a time limit.
    */
   mdReadSeconds: 60,
+  /**
+   * How many characters of one line are drawn in the views (Stage 12 Part J, round 3, the owner's
+   * answer of 2026-12-01, 12.32). A file that is one huge line is one row in the views, and the
+   * browser lays out millions of characters in one row: a 5 MB line needs 1.9 GB and 16 seconds
+   * in the Raw Changes table alone (the measurements are in review-shots/s12-j.md). So a line
+   * longer than this is drawn shorter, around its change: the change and this many characters on
+   * each side of it, cut at a token boundary.
+   */
+  longLineChars: 1_000,
   svgBytes: 10_000_000,
   /**
    * The elements one SVG file may hold (SPEC Stage 6 decision 151). More than

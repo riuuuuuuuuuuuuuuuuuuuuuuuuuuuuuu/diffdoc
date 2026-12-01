@@ -15,6 +15,7 @@ import { CELL_SEPARATOR } from './cardText.ts';
 import { Highlight, Words, spacingOnly } from './words.tsx';
 import { CodeContext } from './codeContext.ts';
 import { CodeLine } from './codeTokens.tsx';
+import { LONG_LINE_CHARS, changePlaces, shortText, shortWords } from './shortLine.ts';
 
 type Row = ViewRow | ViewTable | ViewBand;
 
@@ -128,7 +129,22 @@ export function textLines(rows: readonly Row[]): TextLine[] {
   return out;
 }
 
-function Content({ line, query }: { line: TextLine; query: string | undefined }): ReactNode {
+/**
+ * The line as it is drawn: a very long line is drawn shorter, around its change (Stage 12 Part J,
+ * round 3, the owner's answer 12.32).
+ */
+function shortenedLine(line: TextLine): TextLine {
+  // The common case: the line is short, and nothing is cut.
+  if (line.text.length <= LONG_LINE_CHARS) return line;
+  const places = changePlaces(line.words);
+  const text = shortText(line.text, places.added);
+  const words = line.words ? shortWords(line.words) : undefined;
+  if (!text.cut && !words?.cut) return line;
+  return words?.words ? { ...line, text: text.text, words: words.words } : { ...line, text: text.text };
+}
+
+function Content({ line: given, query }: { line: TextLine; query: string | undefined }): ReactNode {
+  const line = shortenedLine(given);
   // Stage 12 Part E2: a code line is drawn with the syntax colours, inside the view that already
   // exists. The marks are the site's own (.del and .ins), and the search's blue mark is in the
   // coloured line too.

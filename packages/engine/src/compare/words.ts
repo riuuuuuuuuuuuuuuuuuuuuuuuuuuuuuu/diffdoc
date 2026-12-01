@@ -62,15 +62,21 @@ function isBoundary(text: string, at: number): boolean {
   return true;
 }
 
-/** The start of the token that ends at `at`. */
-function tokenStart(text: string, at: number): number {
+/**
+ * The start of the token that ends at `at`. The site uses it to cut a very long line at a token
+ * boundary (Stage 12 Part J, round 3, the owner's answer 12.32).
+ */
+export function tokenStart(text: string, at: number): number {
   let b = at;
   while (b > 0 && !isBoundary(text, b)) b -= 1;
   return b;
 }
 
-/** The end of the token that starts at `at`. */
-function tokenEnd(text: string, at: number): number {
+/**
+ * The end of the token that starts at `at`. The site uses it to cut a very long line at a token
+ * boundary (Stage 12 Part J, round 3, the owner's answer 12.32).
+ */
+export function tokenEnd(text: string, at: number): number {
   let b = at + 1;
   while (b < text.length && !isBoundary(text, b)) b += 1;
   return b;

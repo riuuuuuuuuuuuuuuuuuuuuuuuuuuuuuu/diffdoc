@@ -478,6 +478,7 @@ Plain, specific, and never blaming the user. Each message says what happened and
 | Cancelled | "Comparison cancelled. Nothing was uploaded." |
 | A PDF page can't be drawn for the page views | "This page couldn’t be drawn." Shown in the page pane; a file that can't be read any more shows "DiffDoc couldn't read a file. It may have been changed or moved. Please choose it again." instead (Stage 6 decision 148) |
 | A PDF page drawn smaller than its full size (the 4,000 px cap) | "This page was drawn smaller, so very small changes may not show." A quiet line under the page, only on a page the cap made smaller (Stage 10 decision 195) |
+| A very long line drawn shorter (the 1,000-character cap) | "This line is very long, so only the part around the change is shown." A quiet line above the view, on a result with a line longer than `LIMITS.longLineChars`; the line is drawn around its change, cut at a token boundary (Stage 12 Part J, round 3, the owner's answer 12.32) |
 
 **Removed on 2026-11-22 (Stage 11 Part G3, decision 204): the row of a heavy job on a phone.** The
 warning for a big comparison on a phone was in the shared language and **was never shown**: nothing
