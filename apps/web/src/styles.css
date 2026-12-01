@@ -1383,3 +1383,9 @@ mark.hit { background: var(--blue-bg); color: inherit; outline: 1px solid var(--
 mark.hit--current { background: var(--primary-solid); color: var(--primary-text); }
 .search__field input:focus, .search__field input:focus-visible { outline: none; box-shadow: none; }
 @media (max-width: 480px) { .text-view__line { grid-template-columns: 3.6em minmax(0, 1fr); } .text-view__gutter { white-space: nowrap; } }
+
+/* The windowed list (Stage 12 Part J, round 3, the owner's answer 12.30): the two spacers that
+   keep the height of the document. Their height comes from the variables the view sets on the
+   document's root, so that no element of the view carries a style attribute. */
+.window__space--top { height: var(--dd-window-top, 0px); }
+.window__space--bottom { height: var(--dd-window-bottom, 0px); }

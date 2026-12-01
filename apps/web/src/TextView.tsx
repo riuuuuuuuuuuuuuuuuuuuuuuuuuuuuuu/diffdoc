@@ -16,6 +16,7 @@ import { Highlight, Words, spacingOnly } from './words.tsx';
 import { CodeContext } from './codeContext.ts';
 import { CodeLine } from './codeTokens.tsx';
 import { LONG_LINE_CHARS, changePlaces, shortText, shortWords } from './shortLine.ts';
+import { WindowedRows, rowsWithText } from './window.tsx';
 
 type Row = ViewRow | ViewTable | ViewBand;
 
@@ -190,12 +191,20 @@ const Line = memo(function Line({ line, isCurrent, query }: { line: TextLine; is
 export function TextView({ rows, current, query }: { rows: readonly Row[]; current: number | undefined; query?: string | undefined }) {
   const lines = useMemo(() => textLines(rows), [rows]);
   const absent = current !== undefined && !lines.some((line) => line.changes.includes(current));
+  // The rows that are drawn whatever the screen shows (Stage 12 Part J, round 3, 12.30): the
+  // line of the current change, and the lines that hold the search text, so the search's places
+  // stay on the screen.
+  const pinned: number[] = [];
+  lines.forEach((line, k) => { if (current !== undefined && line.changes.includes(current)) pinned.push(k); });
+  for (const k of rowsWithText(lines.map((line) => line.text), query ?? '')) if (!pinned.includes(k)) pinned.push(k);
   return (
     <div className="text-view">
       {absent && <p className="text-view__absent" role="status">{MESSAGES.textViewAbsent}</p>}
-      {lines.map((line, k) => (
-        <Line key={line.id ?? `l${k}`} line={line} query={query} isCurrent={current !== undefined && line.changes.includes(current)} />
-      ))}
+      <WindowedRows count={lines.length} pinned={pinned} rowSelector=".text-view__line">
+        {(start, end) => lines.slice(start, end).map((line, k) => (
+          <Line key={line.id ?? `l${start + k}`} line={line} query={query} isCurrent={current !== undefined && line.changes.includes(current)} />
+        ))}
+      </WindowedRows>
     </div>
   );
 }

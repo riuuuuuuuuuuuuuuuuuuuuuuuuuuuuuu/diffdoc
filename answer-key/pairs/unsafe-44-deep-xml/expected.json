@@ -7,11 +7,11 @@
   "files": {
     "old": {
       "name": "old.xml",
-      "bytes": 229841
+      "bytes": 90069
     },
     "new": {
       "name": "new.xml",
-      "bytes": 229841
+      "bytes": 90069
     }
   },
   "options": {},
@@ -20,9 +20,9 @@
       "type": "Modified",
       "label": "Line changed",
       "contentType": "Text",
-      "location": "Line 1003",
-      "oldValue": "<level10000 value=\"1\"/>",
-      "newValue": "<level10000 value=\"2\"/>",
+      "location": "Line 10003",
+      "oldValue": "<a value=\"1\"/>",
+      "newValue": "<a value=\"2\"/>",
       "wordsRemoved": [
         "1"
       ],
@@ -40,8 +40,8 @@
     "modified": 1
   },
   "notes": [
-    "The XML document holds 10001 elements: <root> and 10000 named levels below it. The attribute of the innermost element changes on line 1003, and nothing else changes.",
-    "The file has no indentation, and there are %d levels on a line, for the same two measured reasons as in the JSON pair (the 1 MB limit of the code family, and the memory the site needs to draw every line).",
+    "The XML document holds 10001 elements: <root> and 10000 nested ones below it. The attribute of the innermost element changes on line 10003, and nothing else changes.",
+    "The file has no indentation, and the levels are one a line: the normal form (the owner's answer of 2026-12-01, 12.29), so the file has 20,004 lines. The indentation: as in the JSON pair, a pretty-printed file with 10000 levels would hold 50 MB of spaces alone.",
     "The XML nesting limit of 256 levels (LIMITS.xmlMaxDepth) is for the readers that parse XML; the line reader does not parse XML, so it does not apply.",
     "With the line reader there is no recursion at all, so the depth is of no matter to the reader (the plan's section 6, item 4). The card is at the line the change is on."
   ],

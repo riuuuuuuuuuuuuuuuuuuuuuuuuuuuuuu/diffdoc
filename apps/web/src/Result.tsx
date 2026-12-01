@@ -20,6 +20,7 @@ import { SVG_AREA_ID, svgAreaBoxes, svgRowId, svgRowOf, useSvgPicture } from './
 import { SvgSourceView } from './SvgSourceView.tsx';
 import { Highlight, SearchQuery, Words, spacingOnly } from './words.tsx';
 import { LONG_LINE_CHARS, changePlaces, shortText, shortWords } from './shortLine.ts';
+import { WindowedRows, rowsWithText } from './window.tsx';
 import { CodeContext, type CodeLanguages, type Highlighter } from './codeContext.ts';
 import { coloursAllowed } from './codeSize.ts';
 import { CodeLine } from './codeTokens.tsx';
@@ -537,6 +538,25 @@ function touches(row: Row, current: number | undefined): boolean {
   return (row.kind !== 'new' && row.old.changes.includes(current)) || (row.kind !== 'old' && row.new.changes.includes(current));
 }
 
+/**
+ * The rows that are drawn whatever the screen shows (Stage 12 Part J, round 3, 12.30): the row
+ * of the current change, so the jump to a change still works, and the rows that hold the search
+ * text, so the search's places stay on the screen.
+ */
+function pinnedRows(rows: readonly Row[], current: number | undefined, query: string): number[] {
+  const out: number[] = [];
+  for (let k = 0; k < rows.length; k++) if (touches(rows[k]!, current)) out.push(k);
+  const texts = rows.map((row) => {
+    if (row.kind === 'band') return `${row.old?.text ?? ''}\n${row.new?.text ?? ''}`;
+    if (row.kind === 'table') {
+      return row.rows.map((r) => `${r.kind !== 'new' ? r.old.cells.map((c) => c.text).join(' ') : ''} ${r.kind !== 'old' ? r.new.cells.map((c) => c.text).join(' ') : ''}`).join('\n');
+    }
+    return `${row.kind !== 'new' ? row.old.text : ''}\n${row.kind !== 'old' ? row.new.text : ''}`;
+  });
+  for (const k of rowsWithText(texts, query)) if (!out.includes(k)) out.push(k);
+  return out;
+}
+
 /** One row of Side by Side; drawn again only when the row or its current change changes. */
 const SbsRow = memo(function SbsRow({ row, current, changes }: { row: Row; current: number | undefined; changes: readonly ChangeCard[] }) {
   if (row.kind === 'band') {
@@ -576,6 +596,7 @@ const rowKey = (row: Row, k: number) => (row.kind === 'band' ? `band-${k}` : row
 
 function SideBySide({ rows, current, shown }: { rows: readonly Row[]; current: number | undefined; shown: Shown }) {
   const { old: o, new: n } = shown.fileDetails;
+  const query = useContext(SearchQuery);
   return (
     // VIEW-1: one row per change, so the two sides always scroll together.
     <div className="sbs">
@@ -589,7 +610,9 @@ function SideBySide({ rows, current, shown }: { rows: readonly Row[]; current: n
           <div><p className="pane-head__title pane-head__title--new">New Version</p><p className="pane-head__file">{n.name} • {formatSize(n.sizeBytes)}</p></div>
         </div>
       </div>
-      {rows.map((row, k) => <SbsRow key={rowKey(row, k)} row={row} current={touches(row, current) ? current : undefined} changes={shown.changes} />)}
+      <WindowedRows count={rows.length} pinned={pinnedRows(rows, current, query)} rowSelector=".sbs__row">
+        {(start, end) => rows.slice(start, end).map((row, k) => <SbsRow key={rowKey(row, start + k)} row={row} current={touches(row, current) ? current : undefined} changes={shown.changes} />)}
+      </WindowedRows>
     </div>
   );
 }
@@ -631,16 +654,19 @@ const RedlineRow = memo(function RedlineRow({ row, current, changes }: { row: Ro
 });
 
 function Redline({ rows, current, changes }: { rows: readonly Row[]; current: number | undefined; changes: readonly ChangeCard[] }) {
+  const query = useContext(SearchQuery);
   // VIEW-2: one column, in row order. An edit shows once, with every word in place. Line numbers are
   // the new file's; a paragraph only the old file has is labelled "old line N". A table is one grid in
   // the new order, with a removed row in a dashed box marked "old row N".
   return (
     <div className="redline">
-      {rows.map((row, k) => (
-        <RedlineRow key={row.kind === 'band' ? `band-${k}` : row.kind === 'table' ? `table-${k}`
+      <WindowedRows count={rows.length} pinned={pinnedRows(rows, current, query)} rowSelector=".redline > *">
+        {(start, end) => rows.slice(start, end).map((row, k) => (
+        <RedlineRow key={row.kind === 'band' ? `band-${start + k}` : row.kind === 'table' ? `table-${start + k}`
           : row.kind === 'old' ? `o${elementId(row.old, 'old')}` : row.kind === 'pair' && row.new.picture && row.new.mark === 'changed' ? `p${elementId(row.new, 'new')}` : `n${elementId(row.new, 'new')}`}
           row={row} current={touches(row, current) ? current : undefined} changes={changes} />
       ))}
+      </WindowedRows>
     </div>
   );
 }

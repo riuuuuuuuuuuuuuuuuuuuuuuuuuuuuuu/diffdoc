@@ -4585,11 +4585,9 @@ def gen_text_and_code():
 # How deep the two deep files are nested (the plan's section 6, item 4).
 DEEP_LEVELS = 10000
 
-# How many levels are written on one line of the two deep files. Ten, and not one, because
-# the site draws every line of a code result: a file of 20,003 lines needs 1,175 MiB in
-# the browser (over the 1 GB line of the safety check), while 2,003 lines need 270 MiB at
-# any depth (measured on 2026-12-01; the numbers are in review-shots/s12-j.md).
-DEEP_PER_LINE = 10
+# How many levels are written on one line of the two deep files: one, the normal form (the
+# owner's answer of 2026-12-01, 12.29). The two files are 20,003 and 20,004 lines.
+DEEP_PER_LINE = 1
 
 # The marker file the harmless script would create if it were ever run
 # (the plan's section 6, item 1). Nothing else is in the script.
@@ -4637,19 +4635,21 @@ def deep_json(levels=DEEP_LEVELS, per_line=DEEP_PER_LINE, value=1):
 
 
 def deep_xml(levels=DEEP_LEVELS, per_line=DEEP_PER_LINE, value=1):
-    """An XML document nested `levels` levels deep, ten levels a line.
+    """An XML document nested `levels` levels deep, one level a line.
 
-    As in the JSON file, there is no indentation, so the file stays under the 1 MB
-    limit, and there are ten levels a line for the same measured reason. The document
-    holds 10,001 elements: <root> and 10,000 named levels. The attribute sits on the
-    innermost element, on line `levels / per_line + 3`.
+    As in the JSON file, there is no indentation, so the file stays under the 1 MB limit,
+    and the levels are one a line: the normal form (the owner's answer of 2026-12-01,
+    12.29), so the file has 20,004 lines.
+
+    The document holds 10,001 elements: <root> and 10,000 nested ones. The attribute sits
+    on the innermost one, on line `levels / per_line + 3` (10,003).
     """
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', "<root>"]
-    opens = ["<level%d>" % i for i in range(1, levels)]
+    opens = ["<a>" for _ in range(levels)]
     for i in range(0, len(opens), per_line):
         lines.append("".join(opens[i:i + per_line]))
-    lines.append('<level%d value="%d"/>' % (levels, value))
-    closes = ["</level%d>" % i for i in range(levels - 1, 0, -1)]
+    lines.append('<a value="%d"/>' % value)
+    closes = ["</a>" for _ in range(levels)]
     for i in range(0, len(closes), per_line):
         lines.append("".join(closes[i:i + per_line]))
     lines.append("</root>")
@@ -4701,14 +4701,11 @@ def gen_safety_text_and_code():
          notes=["The JSON holds %d objects: the outermost one and %d named levels below it. The one "
                 "value deep inside changes on line %d, and nothing else changes."
                 % (DEEP_LEVELS + 1, DEEP_LEVELS, json_line),
-                "The file has no indentation, and there are %d levels on a line. The indentation: a "
-                "pretty-printed file with %d levels would hold 50 MB of spaces alone, and the pair "
-                "must stay under the 1 MB limit of the code family. The levels a line: the site "
-                "draws every line of a code result, and a file of 20,003 lines needs 1,175 MiB in "
-                "the browser (over the 1 GB line of the safety check), while these 2,003 lines need "
-                "270 MiB at any depth (measured on 2026-12-01; the numbers are in "
-                "review-shots/s12-j.md). The depth is what this pair tests, and the depth costs the "
-                "site nothing." % (DEEP_PER_LINE, DEEP_LEVELS),
+                "The file has no indentation, and the levels are one a line: the normal form (the "
+                "owner's answer of 2026-12-01, 12.29), so the file has 20,003 lines. The "
+                "indentation: a pretty-printed file with %d levels would hold 50 MB of spaces "
+                "alone, and the pair must stay under the 1 MB limit of the code family."
+                % DEEP_LEVELS,
                 "It is still a JSON file that any JSON parser reads.",
                 "With the line reader there is no recursion at all, so the depth is of no matter to "
                 "the reader: the file is read like any other file (the plan's section 6, item 4). The "
@@ -4720,20 +4717,21 @@ def gen_safety_text_and_code():
     xml_old = deep_xml(value=1)
     xml_new = deep_xml(value=2)
     xml_line = DEEP_LEVELS // DEEP_PER_LINE + 3
-    assert xml_old.decode().split("\n")[xml_line - 1] == '<level10000 value="1"/>'
-    assert xml_new.decode().split("\n")[xml_line - 1] == '<level10000 value="2"/>'
+    assert xml_old.decode().split("\n")[xml_line - 1] == '<a value="1"/>'
+    assert xml_new.decode().split("\n")[xml_line - 1] == '<a value="2"/>'
     emit("unsafe-44-deep-xml", cat, "An XML file nested 10,000 levels deep", "Safety", "safety",
          ("old.xml", xml_old), ("new.xml", xml_new),
          {"changes": [
              change("Line changed", "Text", "Line %d" % xml_line,
-                    oldValue='<level10000 value="1"/>', newValue='<level10000 value="2"/>',
+                    oldValue='<a value="1"/>', newValue='<a value="2"/>',
                     wordsRemoved=["1"], wordsAdded=["2"])]},
-         notes=["The XML document holds %d elements: <root> and %d named levels below it. The "
+         notes=["The XML document holds %d elements: <root> and %d nested ones below it. The "
                 "attribute of the innermost element changes on line %d, and nothing else changes."
                 % (DEEP_LEVELS + 1, DEEP_LEVELS, xml_line),
-                "The file has no indentation, and there are %d levels on a line, for the same two "
-                "measured reasons as in the JSON pair (the 1 MB limit of the code family, and the "
-                "memory the site needs to draw every line).",
+                "The file has no indentation, and the levels are one a line: the normal form (the "
+                "owner's answer of 2026-12-01, 12.29), so the file has 20,004 lines. The "
+                "indentation: as in the JSON pair, a pretty-printed file with %d levels would hold "
+                "50 MB of spaces alone." % DEEP_LEVELS,
                 "The XML nesting limit of 256 levels (LIMITS.xmlMaxDepth) is for the readers that "
                 "parse XML; the line reader does not parse XML, so it does not apply.",
                 "With the line reader there is no recursion at all, so the depth is of no matter to "
