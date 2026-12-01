@@ -40,14 +40,69 @@ function items(text: string, options: CompareOptions): Item[] {
   });
 }
 
+
+/** Whether the character is a word character (a letter or a number), as the tokenizer sees it. */
+const isWordChar = (c: string) => /[\p{L}\p{N}]/u.test(c);
+/** Whether the character is white space, as the tokenizer sees it. */
+const isSpaceChar = (c: string) => /\s/u.test(c);
+
 /**
- * The words of two texts, marked as removed, added and the same.
- *
- * `signal`: when the comparison is stopped (a Cancel, or a newer comparison again, SPEC decision
- * 170 (e)), the diff stops at the next change instead of at its end. The check costs a boolean read
- * per change.
+ * Whether the place at `at` is a token boundary of the text: the characters around it are not in
+ * one token. The tokenizer's rules: a run of white space, a run of letters and numbers (with an
+ * apostrophe inside), or a single mark.
  */
-export function diffWords(oldText: string, newText: string, options: CompareOptions, signal?: AbortSignal): WordPart[] {
+function isBoundary(text: string, at: number): boolean {
+  if (at <= 0 || at >= text.length) return true;
+  const before = text[at - 1]!;
+  const after = text[at]!;
+  if (isSpaceChar(before) && isSpaceChar(after)) return false;
+  if (isWordChar(before) && isWordChar(after)) return false;
+  if ((after === "'" || after === '\u2019') && isWordChar(before) && at + 1 < text.length && isWordChar(text[at + 1]!)) return false;
+  if ((before === "'" || before === '\u2019') && isWordChar(after) && at >= 2 && isWordChar(text[at - 2]!)) return false;
+  return true;
+}
+
+/** The start of the token that ends at `at`. */
+function tokenStart(text: string, at: number): number {
+  let b = at;
+  while (b > 0 && !isBoundary(text, b)) b -= 1;
+  return b;
+}
+
+/** The end of the token that starts at `at`. */
+function tokenEnd(text: string, at: number): number {
+  let b = at + 1;
+  while (b < text.length && !isBoundary(text, b)) b += 1;
+  return b;
+}
+
+/**
+ * The part of two texts that differs: the common start and the common end are taken off, cut back
+ * to a token boundary, so that only the middle is diffed (Stage 12 Part J, round 3, the owner's
+ * answer 12.31). The cut is at the same place in both texts, because it must be a token boundary
+ * in both, and the common parts are the same characters in both.
+ */
+export function commonMiddle(oldText: string, newText: string): { start: number; endOld: number; endNew: number } {
+  const shortest = Math.min(oldText.length, newText.length);
+  let prefix = 0;
+  while (prefix < shortest && oldText[prefix] === newText[prefix]) prefix += 1;
+  let suffix = 0;
+  while (suffix < shortest - prefix && oldText[oldText.length - 1 - suffix] === newText[newText.length - 1 - suffix]) suffix += 1;
+  // The cut at the start: the largest place at or before the common start that is a token
+  // boundary in both texts.
+  let start = prefix;
+  while (start > 0 && !(isBoundary(oldText, start) && isBoundary(newText, start))) start -= 1;
+  // The cut at the end: the largest common end that is a token boundary in both texts.
+  let end = suffix;
+  while (end > 0 && !(isBoundary(oldText, oldText.length - end) && isBoundary(newText, newText.length - end))) end -= 1;
+  return { start, endOld: oldText.length - end, endNew: newText.length - end };
+}
+
+/**
+ * The words of two texts, marked as removed, added and the same: the whole text is diffed, as
+ * the engine has always done.
+ */
+function wholeDiff(oldText: string, newText: string, options: CompareOptions, signal?: AbortSignal): WordPart[] {
   const parts: WordPart[] = [];
   for (const change of diffArrays(items(oldText, options), items(newText, options), { comparator: (a, b) => a.key === b.key })) {
     signal?.throwIfAborted(); // the comparison can be stopped between the changes (Stage 10 Part D)
@@ -56,6 +111,59 @@ export function diffWords(oldText: string, newText: string, options: CompareOpti
     const last = parts.at(-1);
     if (last && last.op === op) parts[parts.length - 1] = { op, text: last.text + text };
     else parts.push({ op, text });
+  }
+  for (let k = 0; k < parts.length; k++) if (parts[k]!.op !== 'same') parts[k] = alignToLines(parts, k);
+  return parts.filter((p) => p.text !== '');
+}
+
+/**
+ * The words of two texts, marked as removed, added and the same.
+ *
+ * Stage 12 Part J, round 3 (the owner's answer 12.31): the common start and the common end of
+ * the two texts are taken off before the diff, cut back to a token boundary, so that a file
+ * that is one huge line is not diffed word by word from its first word to its last. One token of
+ * context is kept on each side, so that the first and the last token of the middle are keyed as
+ * they are in the whole text (the mark between two digits needs its neighbours). The two parts
+ * are put back afterwards, so the result is the same parts as before.
+ *
+ * **The trim is only used when it cannot change the parts.** The diff of a part and the diff of
+ * the whole can word one change differently when the part has a word in common (the two diffs
+ * match the words around it in a different order), and the cards must be exactly the same as
+ * before. So the trim is used only when the part that was diffed has **no** word in common; in
+ * every other case the whole text is diffed, as the engine has always done.
+ */
+export function diffWords(oldText: string, newText: string, options: CompareOptions, signal?: AbortSignal): WordPart[] {
+  const { start, endOld, endNew } = commonMiddle(oldText, newText);
+  const ctxStart = start > 0 ? tokenStart(oldText, start) : 0;
+  const ctxEndOld = endOld < oldText.length ? tokenEnd(oldText, endOld) : oldText.length;
+  const ctxEndNew = endNew < newText.length ? tokenEnd(newText, endNew) : newText.length;
+  const oldItems = items(oldText.slice(ctxStart, ctxEndOld), options);
+  const newItems = items(newText.slice(ctxStart, ctxEndNew), options);
+  const oldHead = start > ctxStart ? 1 : 0;
+  const newHead = start > ctxStart ? 1 : 0;
+  const oldTail = ctxEndOld > endOld ? 1 : 0;
+  const newTail = ctxEndNew > endNew ? 1 : 0;
+  const middleOld = oldItems.slice(oldHead, oldItems.length - oldTail);
+  const middleNew = newItems.slice(newHead, newItems.length - newTail);
+  const middle: WordPart[] = [];
+  for (const change of diffArrays(middleOld, middleNew, { comparator: (a, b) => a.key === b.key })) {
+    signal?.throwIfAborted(); // the comparison can be stopped between the changes (Stage 10 Part D)
+    const op = change.added ? 'added' : change.removed ? 'removed' : 'same';
+    const text = change.value.map((item) => item.token).join('');
+    const last = middle.at(-1);
+    if (last && last.op === op) middle[middle.length - 1] = { op, text: last.text + text };
+    else middle.push({ op, text });
+  }
+  // The trim is only used when it cannot change the parts (see above).
+  if (middle.some((p) => p.op === 'same')) return wholeDiff(oldText, newText, options, signal);
+  const parts: WordPart[] = [];
+  if (start > 0) parts.push({ op: 'same', text: oldText.slice(0, start) });
+  parts.push(...middle);
+  if (endOld < oldText.length) {
+    const text = oldText.slice(endOld);
+    const last = parts.at(-1);
+    if (last && last.op === 'same') parts[parts.length - 1] = { op: 'same', text: last.text + text };
+    else parts.push({ op: 'same', text });
   }
   for (let k = 0; k < parts.length; k++) if (parts[k]!.op !== 'same') parts[k] = alignToLines(parts, k);
   return parts.filter((p) => p.text !== '');
