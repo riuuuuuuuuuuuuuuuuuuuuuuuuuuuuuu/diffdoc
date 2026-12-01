@@ -567,6 +567,47 @@ reshaped**, and the files are written in the **normal form, one level a line** (
 20,004 lines). The pairs **change together with the fix of 12.27**, so the nightly never goes
 red in between.
 
+### The owner's answers of 2026-12-01 (Part J, round 3)
+
+**12.30 The windowed list is built for big results only: above a size measured and justified in
+Part J round 3, the document views draw only the lines near the screen; every smaller result is
+drawn whole, exactly as today.**
+
+**What it settles:** the windowed list of 12.27 is **not** for every result: it is for the
+**big** ones only. **Above a size measured in Part J round 3** (the number is in `LIMITS`), the
+document views draw only the lines near the screen; **every smaller result is drawn whole,
+exactly as today**, so the browser's own Ctrl+F finds a line in a small file as it does now,
+and the site's own tests are untouched.
+
+**12.31 The engine's trim is built: before the word diff of two blocks, the common start and
+end are taken off and only the middle is diffed; the cards are exactly the same.**
+
+**What it settles:** the trim of 12.28 is **built for real**: the common start and the common
+end of the two blocks are taken off before the word diff (cut back to a token boundary), only
+the middle is diffed, and the two parts are put back together. **The cards are exactly the
+same** as before, for every text, Markdown, code and Word pair of the answer key and every
+combination of the switches (the proof is the hand-run script
+`scripts/check-trim-same.mjs`).
+
+**12.32 A very long line is drawn shorter, around its change, with one quiet line above the
+view: 'This line is very long, so only the part around the change is shown.'**
+
+**What it settles:** a file that is one huge line is **not** drawn whole: the line is drawn
+**shorter, around its change**, and **one quiet line above the view** says so, word for word:
+**"This line is very long, so only the part around the change is shown."** The cut is at 1,000
+characters (the change and 500 characters on each side of it), cut at a token boundary, and the
+number is in `LIMITS`. It applies in Side by Side, in Redline, in Text View and in the Raw
+Changes values.
+
+**12.33 The plain .txt limit: measured at 2, 3, 5 and 10 MB after the fixes of 12.30 to 12.32,
+then the owner picks the size.**
+
+**What it settles:** the limit of a plain text file (`LIMITS.textBytes`) is **not** decided by
+a rule but by a **measurement**: plain `.txt` pairs at 2, 3, 5 and 10 MB, each in three shapes
+(one line, many short paragraphs, many short lines), are measured **after** the fixes of 12.30
+to 12.32, and **then the owner picks the size**. **No limit is changed by the measurement
+itself.**
+
 ---
 
 ## 2. What exists today (checked in the code on 2026-11-24)
