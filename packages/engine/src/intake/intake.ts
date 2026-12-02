@@ -46,7 +46,7 @@ export function canPair(a: FileFormat, b: FileFormat): boolean {
  * The limit of one file, read from LIMITS.
  *
  * Stage 12 Part H, the owner's answer of 2026-11-30, 12.18: **only a plain TXT file** is
- * compared up to LIMITS.textBytes (10 MB). Every other file of the Text & Code family is held
+ * compared up to LIMITS.textBytes (2 MB). Every other file of the Text & Code family is held
  * to LIMITS.codeBytes (1 MB): the other endings the TXT reader reads (.text, .rst, .adoc,
  * .asciidoc, .org, .tex, .bib, .mdx), the whole names (.cursorrules and CMakeLists.txt, which
  * is a project file that ends in .txt), the code files and the Markdown files. The reader does
@@ -208,7 +208,8 @@ function pairTooBig(oldBytes: number, newBytes: number): Refusal | undefined {
 
 /**
  * Whether both files of a pair are plain TXT files (Stage 12 Part H, the owner's answer of
- * 2026-11-30, 12.18). Only such a pair is compared up to LIMITS.textBytes (10 MB); every
+ * 2026-11-30, 12.18, and the owner's answer of 2026-12-02, 12.35). Only such a pair is compared
+ * up to LIMITS.textBytes (2 MB); every
  * other text or code pair is held to LIMITS.codeBytes (1 MB) on both sides.
  */
 function bothPlainTxt(a: InputFile, b: InputFile): boolean {
@@ -228,7 +229,7 @@ export function checkFiles(oldFile: InputFile, newFile: InputFile): Accepted | R
     // Stage 12 Part D: the line reader exists, so the pair is read instead of refused.
     const reader = pairReader(o.code.reader, n.code.reader);
     // Stage 12 Part H, the owner's answer of 2026-11-30, 12.18: only two plain TXT files are
-    // compared up to LIMITS.textBytes (10 MB). Every other text or code pair is held to
+    // compared up to LIMITS.textBytes (2 MB). Every other text or code pair is held to
     // LIMITS.codeBytes (1 MB) on BOTH sides, whatever the two files' own endings are: a .txt of
     // 2 MB is refused against a .md, a .rst or a .py, even though a .txt of 2 MB against a .txt
     // is compared. The refusal names the file that is over the limit.

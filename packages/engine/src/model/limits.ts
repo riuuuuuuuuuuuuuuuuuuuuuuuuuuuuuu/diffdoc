@@ -11,7 +11,7 @@ export const LIMITS = {
    * is decoded (SPEC Stage 5 decision 94). A megapixel is 1,000,000 pixels.
    */
   imageCeilingMegapixels: 120,
-  textBytes: 10_000_000,
+  textBytes: 2_000_000,
   /**
    * A Markdown file is compared up to this many bytes (SPEC Stage 10 decision 188). It is
    * smaller than the text limit, because the CommonMark parser costs the site about three

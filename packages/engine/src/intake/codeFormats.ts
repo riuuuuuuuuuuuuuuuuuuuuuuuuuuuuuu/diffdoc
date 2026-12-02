@@ -342,7 +342,7 @@ export function pairReader(a: CodeReader, b: CodeReader): CodeReader {
  * the whole name, then the suffix): a file whose ending is 'txt' is the catalogue's 'txt' entry
  * and is read by the TXT reader, whatever its whole name is — **CMakeLists.txt is a .txt file**.
  *
- * Only such a file is compared up to LIMITS.textBytes (10 MB). Every other file of the Text &
+ * Only such a file is compared up to LIMITS.textBytes (2 MB). Every other file of the Text &
  * Code family is held to LIMITS.codeBytes (1 MB): the other endings the TXT reader reads
  * (.text, .rst, .adoc, .asciidoc, .org, .tex, .bib, .mdx), the whole name .cursorrules (which has
  * no ending), the Markdown files and every code file. The reader does not change: a .rst file is

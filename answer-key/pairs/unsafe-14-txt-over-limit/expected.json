@@ -18,11 +18,11 @@
   "options": {},
   "outcome": "refuse",
   "file": "new",
-  "message": "This file is 10.1 MB. DiffDoc compares files up to 10 MB.",
+  "message": "This file is 2.1 MB. DiffDoc compares files up to 2 MB.",
   "changes": [],
   "unscored": [],
   "notes": [
-    "new.txt is not stored. It is built on demand by scripts/build-hostile-files.mjs: 10,100,000 bytes, over the 10 MB text limit. The size check runs before any byte of the file is read (IN-5)."
+    "new.txt is not stored. It is built on demand by scripts/build-hostile-files.mjs: 2,100,000 bytes, over the 2 MB text limit (the owner's answer of 2026-12-02, 12.35). The size check runs before any byte of the file is read (IN-5)."
   ],
   "decisions": []
 }

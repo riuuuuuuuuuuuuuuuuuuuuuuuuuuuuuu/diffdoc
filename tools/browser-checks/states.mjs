@@ -46,11 +46,11 @@ const CASES = [
     expect: /This file is .* MB\. DiffDoc compares files up to 50 MB\./,
   },
   {
-    id: '01b-text-file-over-10-mb',
-    what: 'A plain text file over 10 MB',
+    id: '01b-text-file-over-2-mb',
+    what: 'A plain text file over 2 MB',
     old: null,
     new: f('unsafe-14-txt-over-limit', 'new.txt'),
-    expect: /This file is .* MB\. DiffDoc compares files up to 10 MB\./,
+    expect: /This file is .* MB\. DiffDoc compares files up to 2 MB\./,
   },
   {
     id: '02-markdown-over-limit',

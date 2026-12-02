@@ -8,7 +8,7 @@
 //   node scripts/build-hostile-files.mjs
 //
 // The list of files is the "script" rows of review-shots/s10-c0.md:
-//   unsafe-14-txt-over-limit             10.1 MB of text (over the 10 MB text limit)
+//   unsafe-14-txt-over-limit             2.1 MB of text (over the 2 MB text limit, 12.35)
 //   unsafe-17-md-over-limit              10.1 MB of Markdown (over the same limit)
 //   unsafe-19-md-deep-nesting-at-limit   the 1,000-deep nesting, as near 10 MB as it fits
 //   unsafe-21-docx-over-limit            a Word file of 51 MB (over the 50 MB file limit)
@@ -31,7 +31,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pairs = join(root, 'answer-key/pairs');
 
 /** The sizes the messages name (SPEC section 7: MB means 1,000,000 bytes). */
-const OVER_TEXT_BYTES = 10_100_000;
+const OVER_TEXT_BYTES = 2_100_000;
+// The Markdown pair is over the 1 MB Markdown limit, which is not the text limit: its size does
+// not change with 12.35.
+const OVER_MD_BYTES = 10_100_000;
 const OVER_ANY_BYTES = 51_000_000;
 const DEEP_MD_BYTES = 9_900_000;
 const OVER_SVG_BYTES = 10_100_000;
@@ -274,7 +277,7 @@ export function ensureHostileFiles() {
       textFile(OVER_TEXT_BYTES, 'The harbour bridge inspection is on Friday.\n'), OVER_TEXT_BYTES)]);
   built.push(['unsafe-17-md-over-limit/new.md',
     write('unsafe-17-md-over-limit/new.md',
-      textFile(OVER_TEXT_BYTES, '# Notes\n\nThe harbour bridge inspection is on Friday.\n'), OVER_TEXT_BYTES)]);
+      textFile(OVER_MD_BYTES, '# Notes\n\nThe harbour bridge inspection is on Friday.\n'), OVER_MD_BYTES)]);
   built.push(['unsafe-19-md-deep-nesting-at-limit/new.md',
     write('unsafe-19-md-deep-nesting-at-limit/new.md', deepMarkdown(DEEP_MD_BYTES), DEEP_MD_BYTES)]);
   built.push(['unsafe-21-docx-over-limit/new.docx',

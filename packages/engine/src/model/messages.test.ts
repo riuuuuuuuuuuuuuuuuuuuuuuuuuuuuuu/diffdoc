@@ -137,7 +137,8 @@ test('the Known limits lines of Stage 10 Part F2 (decision 195) are one line eac
 });
 
 test('the limits line names the text files and the code family with their own numbers (decision 12.18)', () => {
-  // The owner's sentence of 2026-11-30, question 12.18: "Two TXT files are compared up to 10 MB
+  // The owner's sentence of 2026-11-30, question 12.18 (and the owner's answer of 2026-12-02,
+  // 12.35, which made the text limit 2 MB): "Two TXT files are compared up to 2 MB
   // each; every other text or code file is compared up to 1 MB."
   const sentence = `Two TXT files are compared up to ${LIMITS.textBytes / 1_000_000} MB each; every other text or code file is compared up to ${LIMITS.codeBytes / 1_000_000} MB.`;
   const line = MESSAGES.knownLimits.find((l) => l.includes('Two TXT files are compared up to'))!;
@@ -167,11 +168,11 @@ test("the wording of Stage 12 Part H (the owner's answers of 2026-11-30, 12.19 t
   assert.equal(MESSAGES.aboutFormats,
     'It compares PDF and Word (DOCX) files, text and code files (plain text, Markdown, and many kinds of code, settings and project files), images (PNG, JPG, WEBP) and SVG files.');
   // 12.22: a pasted text over its limit is a text and not a file.
-  assert.equal(MESSAGES.pastedTextTooLarge(10_000_001, LIMITS.textBytes),
-    'This text is 10.1 MB. DiffDoc compares pasted text up to 10 MB.');
+  assert.equal(MESSAGES.pastedTextTooLarge(2_000_001, LIMITS.textBytes),
+    'This text is 2.1 MB. DiffDoc compares pasted text up to 2 MB.');
   // A file over its limit keeps saying "file".
-  assert.equal(MESSAGES.fileTooLarge(10_000_001, LIMITS.textBytes),
-    'This file is 10.1 MB. DiffDoc compares files up to 10 MB.');
+  assert.equal(MESSAGES.fileTooLarge(2_000_001, LIMITS.textBytes),
+    'This file is 2.1 MB. DiffDoc compares files up to 2 MB.');
   // The old sentences are gone.
   assert.ok(!Object.values(MESSAGES).some((m) => typeof m === 'string' && m.includes('Choose two documents of the same type')));
 });

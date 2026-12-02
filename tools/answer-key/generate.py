@@ -3763,10 +3763,10 @@ def gen_hostile():
     emit("unsafe-14-txt-over-limit", cat, "Text file over the text limit", "Limits", "safety",
          ("old.txt", TXT_OLD), ("new.txt", None),
          {"outcome": "refuse", "file": "new",
-          "message": "This file is 10.1 MB. DiffDoc compares files up to 10 MB."},
+          "message": "This file is 2.1 MB. DiffDoc compares files up to 2 MB."},
          notes=["new.txt is not stored. It is built on demand by " + HOSTILE_BUILDER +
-                ": 10,100,000 bytes, over the 10 MB text limit. The size check runs before any "
-                "byte of the file is read (IN-5)."],
+                ": 2,100,000 bytes, over the 2 MB text limit (the owner's answer of 2026-12-02, "
+                "12.35). The size check runs before any byte of the file is read (IN-5)."],
          built_by=HOSTILE_BUILDER)
 
     emit("unsafe-15-txt-not-text", cat, "Text file that is not text", "Safety", "safety",
@@ -3802,7 +3802,7 @@ def gen_hostile():
           "message": "This file is 10 MB. DiffDoc compares files up to 1 MB."},
          notes=["new.md is not stored. It is built on demand by " + HOSTILE_BUILDER +
                 ": 10,100,000 bytes, over the 1 MB Markdown limit (SPEC Stage 10 decision 188). "
-                "A text file is still compared up to 10 MB."],
+                "A text file is still compared up to 2 MB (12.35)."],
          decisions=["Stage 10 decision 188"], built_by=HOSTILE_BUILDER)
 
     emit("unsafe-18-md-deep-nesting", cat, "Markdown nested deeper than the limit", "Safety", "safety",

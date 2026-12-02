@@ -18,7 +18,7 @@ const COMPARES = 'It compares PDF and Word files, text and code files, images (P
 
 /**
  * A size over a limit, in whole MB. When rounding would make it look no bigger
- * than the limit ("10 MB ... up to 10 MB"), one decimal, rounded up: "10.1".
+ * than the limit ("2 MB ... up to 2 MB"), one decimal, rounded up: "2.1".
  * SPEC "Stage 3 decisions".
  */
 function sizeOverLimit(bytes: number, limitBytes: number): string {
@@ -108,7 +108,7 @@ function knownLimitGroups(): readonly KnownLimitGroup[] {
         // too, and the code limit (LIMITS.codeBytes) is the number it gives: the Markdown limit
         // and the code limit are the same number (the test says so), so one number is true of
         // both. Stage 12 Part H (the owner's answer of 2026-11-30, 12.18): only two plain TXT
-        // files keep the 10 MB; every other text or code file is held to the code limit (1 MB),
+        // files keep the 2 MB (12.35); every other text or code file is held to the code limit (1 MB),
         // and every number still comes from LIMITS.
         `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / MB} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels and an SVG file up to ${LIMITS.svgBytes / MB} MB. Two TXT files are compared up to ${LIMITS.textBytes / MB} MB each; every other text or code file is compared up to ${LIMITS.codeBytes / MB} MB.`,
         // Stage 10 Part F2 (SPEC decision 195), (h): the encoding of a text file. Stage 12 Part

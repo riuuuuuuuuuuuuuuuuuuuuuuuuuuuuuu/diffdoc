@@ -144,7 +144,8 @@ changed, not Area added. The engine was not touched.
 5. Limits, all in one settings file, checked before comparing: any file
    50 MB; PDF and Word 300 pages; OCR 50 scanned pages; images 50 megapixels
    (larger compared at reduced size, with a notice) and at most 120 megapixels
-   (above that the file is refused before a pixel is decoded); TXT and MD 10 MB;
+   (above that the file is refused before a pixel is decoded); TXT 2 MB (the owner's answer of
+  2026-12-02, 12.35; it was 10 MB) and MD 1 MB;
    SVG 10 MB, at most 100,000 elements in one file and at most 256 levels of
    nesting; phone warning above about 100 pages or 25 megapixels.
 6. Pairing: PDF with PDF, DOCX with DOCX, TXT with TXT, MD with MD; PNG, JPG
