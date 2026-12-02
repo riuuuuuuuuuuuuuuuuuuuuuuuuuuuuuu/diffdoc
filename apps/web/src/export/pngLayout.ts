@@ -166,6 +166,11 @@ export interface PngLayoutInput {
   readonly date: string;
   /** The "Left out of this export" block, as the export model holds it. */
   readonly leftOut: readonly string[];
+  /**
+   * The quiet line about a very long line drawn shorter (Stage 12 Part J, round 4, the owner's
+   * answer 12.34): the same words the screen shows above its view.
+   */
+  readonly quiet?: string | undefined;
   /** The pairs of pictures to draw. */
   readonly pairs: readonly PngPair[];
   /** The changes shown as boxes, in list order: the key under the pictures. */
@@ -276,7 +281,8 @@ export function layoutPng(input: PngLayoutInput): PngLayout {
   // The top block: the title, the files, the date and the "Left out" block. The cut-off line is
   // counted in from the start, so the room for it is never taken from the changes.
   const leftOutLines = Math.max(1, input.leftOut.length) + 1;
-  const topHeight = TITLE_H + SUBTITLE_H + DATE_H + 20 + HEADING_H + leftOutLines * SMALL_H + 24;
+  const quietHeight = input.quiet ? SMALL_H : 0;
+  const topHeight = TITLE_H + SUBTITLE_H + DATE_H + 20 + quietHeight + HEADING_H + leftOutLines * SMALL_H + 24;
   const footHeight = SMALL_H + 24;
 
   // The room the key and the changed places may take.
@@ -326,6 +332,11 @@ export function layoutPng(input: PngLayoutInput): PngLayout {
   y += SUBTITLE_H;
   text(PNG_MARGIN, y, input.date, pngFont(DATE), PNG_COLOURS.subtle);
   y += DATE_H + 20;
+  // The quiet line about a very long line drawn shorter (12.34), under the date.
+  if (input.quiet) {
+    text(PNG_MARGIN, y, input.quiet, pngFont(SMALL), PNG_COLOURS.muted);
+    y += SMALL_H;
+  }
 
   text(PNG_MARGIN, y, 'Left out of this export', pngFont(HEADING, true), PNG_COLOURS.text);
   y += HEADING_H;

@@ -28,6 +28,7 @@ import type { Shown } from '../Result.tsx';
 import { exportModel, type ExportInput } from './model.ts';
 import { layoutPng, PNG_COLOURS, PNG_COLUMN, PNG_MAX_PIXELS, pngPictureSize, pngSymbol, pngSymbolColours, type PngLayout, type PngMeasure } from './pngLayout.ts';
 import { pngViews, type PictureSources, type PngViews } from './pngViews.ts';
+import { LONG_LINE_CHARS, hasLongLine } from '../shortLine.ts';
 
 // JPEG and WebP are decoded by the browser on the site; in Node, sharp stands in, as in the answer key (decision 89).
 useDecoder(sharpDecoder);
@@ -138,7 +139,64 @@ async function layoutFor(c: Case): Promise<{ layout: PngLayout; shown: Shown; to
   return { layout, shown, total: views.total, views };
 }
 
+/**
+ * The layout of the picture of a pair whose one line is longer than LIMITS.longLineChars
+ * (Stage 12 Part J, round 4, the owner's answer 12.34): the changed place is drawn shorter,
+ * around its change, and the picture carries the quiet line.
+ */
+async function layoutOfLongLine(): Promise<{ layout: PngLayout; views: PngViews }> {
+  const words = Array.from({ length: 400 }, (_, k) => `word${k}`);
+  const oldText = words.join(' ');
+  const newWords = [...words];
+  newWords[200] = 'changed';
+  const bytes = (text: string) => new TextEncoder().encode(`${text}\n`);
+  const oldFile: InputFile = { name: 'old.txt', bytes: bytes(oldText) };
+  const newFile: InputFile = { name: 'new.txt', bytes: bytes(newWords.join(' ')) };
+  let docs: [DocumentModel, DocumentModel] | undefined;
+  const outcome = await compareFiles(oldFile, newFile, {}, { onDocuments: (o, n) => { docs = [o, n]; } });
+  if (outcome.kind !== 'result') throw new Error(`refused: ${outcome.message}`);
+  const view = docs ? buildDocumentView(docs[0], docs[1], outcome.changes, {}) : undefined;
+  const shown = { ...outcome, ...(view ? { view } : {}) } as Shown;
+  const input = inputOf(shown, { name: 'long-line', dir: 'long-line', ext: ['txt', 'txt'], switches: TEXT });
+  const model = exportModel(input);
+  const views = await pngViews({ shown, model, order: input.order });
+  const layout = layoutPng({
+    title: model.files.new.name,
+    subtitle: `Old: ${model.files.old.name} · New: ${model.files.new.name}`,
+    date: 'Exported at 2026-11-15 21:00 (UTC+01:00)',
+    leftOut: model.leftOut.lines,
+    quiet: hasLongLine(model.changes) ? MESSAGES.lineDrawnShorter : undefined,
+    pairs: views.pairs,
+    key: views.key,
+    rows: views.rows,
+    total: views.total,
+    cutLine: MESSAGES.pngMoreChanges,
+    measure,
+  });
+  return { layout, views };
+}
+
 describe('the layout of the PNG export (Stage 9 Part D, decision 6)', () => {
+  it('a very long line is drawn shorter, around its change, and the quiet line says so (12.34)', async () => {
+    const { layout, views } = await layoutOfLongLine();
+    // The changed place: the words are cut around the change, with an ellipsis at both ends.
+    const row = views.rows[0]!;
+    const old = row.old?.map((p) => p.text).join('') ?? '';
+    const newer = row.new?.map((p) => p.text).join('') ?? '';
+    expect(old.length).toBeLessThan(LONG_LINE_CHARS + 40);
+    expect(newer.length).toBeLessThan(LONG_LINE_CHARS + 40);
+    expect(old.startsWith('…')).toBe(true);
+    expect(old.endsWith('…')).toBe(true);
+    expect(newer.startsWith('…')).toBe(true);
+    expect(newer.endsWith('…')).toBe(true);
+    // The change is in the part that is drawn.
+    expect(newer).toContain('changed');
+    // The quiet line, word for word.
+    const texts = layout.ops.filter((op) => op.kind === 'text').map((op) => (op.kind === 'text' ? op.text : ''));
+    expect(texts).toContain(MESSAGES.lineDrawnShorter);
+    expect(MESSAGES.lineDrawnShorter).toBe('This line is very long, so only the part around the change is shown.');
+  });
+
   it('text-07: the cut-off line is at the top and at the foot, and the changes add up', async () => {
     const { layout, total } = await layoutFor(CASES[0]!);
     expect(total).toBe(100);

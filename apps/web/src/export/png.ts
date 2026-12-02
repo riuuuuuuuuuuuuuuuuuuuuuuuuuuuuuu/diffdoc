@@ -19,6 +19,7 @@ import { rasterBitmap, textBitmap, urlBitmap } from './pngPictures.ts';
 import type { PngSource, PngViews } from './pngViews.ts';
 import type { ExportInput, ExportModel } from './model.ts';
 import { readableLocal, zoneOffsetOf } from './model.ts';
+import { hasLongLine } from '../shortLine.ts';
 import type { ExportRun } from './run.ts';
 import { noRun } from './run.ts';
 
@@ -137,6 +138,9 @@ export async function pngBlob(model: ExportModel, input: ExportInput, views: Png
     subtitle: `Old: ${model.files.old.name} · New: ${model.files.new.name}`,
     date: dates.join(' · '),
     leftOut: model.leftOut.lines,
+    // The quiet line about a very long line drawn shorter (12.34), the same words the screen
+    // shows above its view.
+    quiet: hasLongLine(model.changes) ? MESSAGES.lineDrawnShorter : undefined,
     pairs: views.pairs,
     key: views.key,
     rows: views.rows,

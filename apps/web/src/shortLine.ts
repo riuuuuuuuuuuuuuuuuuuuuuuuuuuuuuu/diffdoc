@@ -15,6 +15,14 @@ export const LONG_LINE_CHARS = LIMITS.longLineChars;
 export const MARGIN = Math.floor(LONG_LINE_CHARS / 2);
 
 /**
+ * Whether a result holds a line that is too long to draw whole. The screen and the PNG export
+ * use the same rule (Stage 12 Part J, round 4, the owner's answer 12.34).
+ */
+export function hasLongLine(changes: readonly { readonly oldValue?: string | undefined; readonly newValue?: string | undefined }[]): boolean {
+  return changes.some((c) => (c.oldValue?.length ?? 0) > LONG_LINE_CHARS || (c.newValue?.length ?? 0) > LONG_LINE_CHARS);
+}
+
+/**
  * Where the change is in the two texts: the start of the first removed word and of the first
  * added word.
  */
@@ -60,17 +68,17 @@ export function shortWords(words: readonly WordPart[]): { words: readonly WordPa
     return { words: [{ op: 'same', text: `${text.slice(0, to)}…` }], cut: true };
   }
   const last = words.findLastIndex((w) => w.op !== 'same');
-  const head = words[first - 1];
-  const tail = words[last + 1];
   const out = words.slice(first, last + 1);
-  const headText = head?.text ?? '';
-  const tailText = tail?.text ?? '';
+  // Every word before the first change and every word after the last one: they are the context
+  // around the change, and they are kept (cut back to the margin) so that the line still reads.
+  const headText = words.slice(0, first).map((w) => w.text).join('');
+  const tailText = words.slice(last + 1).map((w) => w.text).join('');
   // The words before the change: the margin, cut back to a token boundary.
   const headFrom = headText.length > MARGIN ? tokenStart(headText, headText.length - MARGIN) : 0;
   const tailTo = tailText.length > MARGIN ? tokenEnd(tailText, MARGIN) : tailText.length;
   const cutHead = headText.length > MARGIN;
   const cutTail = tailText.length > MARGIN;
-  if (head) out.unshift({ op: 'same', text: cutHead ? `…${headText.slice(headFrom)}` : headText });
-  if (tail) out.push({ op: 'same', text: cutTail ? `${tailText.slice(0, tailTo)}…` : tailText });
+  if (headText) out.unshift({ op: 'same', text: cutHead ? `…${headText.slice(headFrom)}` : headText });
+  if (tailText) out.push({ op: 'same', text: cutTail ? `${tailText.slice(0, tailTo)}…` : tailText });
   return { words: out, cut: cutHead || cutTail };
 }

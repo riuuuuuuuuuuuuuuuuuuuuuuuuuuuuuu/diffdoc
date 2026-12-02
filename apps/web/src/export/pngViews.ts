@@ -14,6 +14,7 @@ import { MESSAGES, type AreaCard, type ChangeCard, type Raster, type Size, type 
 import type { PictureBox, PictureSource } from '../PictureView.tsx';
 import type { Shown } from '../Result.tsx';
 import { cardPage, drawPagePair, isPageOnly, rowBoxes, rowName, rowOf } from '../pdfPages.ts';
+import { shortText, shortWords } from '../shortLine.ts';
 import { svgAreaBoxes } from '../svgViews.ts';
 import { tableRowWords } from '../cardText.ts';
 import type { ExportChange, ExportModel } from './model.ts';
@@ -54,21 +55,31 @@ const PICTURE_BUDGET = 5000;
 const boxesOf = (boxes: readonly PictureBox[], side: 'old' | 'new'): PngBox[] =>
   boxes.filter((b) => b.side === side).map((b) => ({ number: b.number, type: b.type, box: b.box }));
 
-/** The pieces of a line of words: the words both files have, the old ones and the new ones. */
+/**
+ * The pieces of a line of words: the words both files have, the old ones and the new ones.
+ *
+ * A very long line is drawn shorter, around its change, with the SAME cut as the screen
+ * (Stage 12 Part J, round 4, the owner's answer 12.34): the same function, never a second copy
+ * of the rules.
+ */
 export function partsOfWords(words: readonly WordPart[], side: 'old' | 'new'): PngTextPart[] {
-  return words.flatMap<PngTextPart>((w) => {
+  return shortWords(words).words.flatMap<PngTextPart>((w) => {
     if (w.op === 'same') return [{ text: w.text, op: 'same' as const }];
     if (w.op === 'removed') return side === 'old' ? [{ text: w.text, op: 'old' as const }] : [];
     return side === 'new' ? [{ text: w.text, op: 'new' as const }] : [];
   });
 }
 
-/** The pieces of a changed place: the words both files have, the old ones and the new ones. */
+/**
+ * The pieces of a changed place: the words both files have, the old ones and the new ones. A
+ * place with no words (a block added or removed as a whole) is cut the same way.
+ */
 export function partsOf(paragraph: ViewParagraph, side: 'old' | 'new'): PngTextPart[] {
   if (paragraph.words?.length) return partsOfWords(paragraph.words, side);
-  if (paragraph.mark === 'removed' || paragraph.mark === 'movedFrom') return [{ text: paragraph.text, op: 'old' }];
-  if (paragraph.mark === 'added' || paragraph.mark === 'movedTo') return [{ text: paragraph.text, op: 'new' }];
-  return [{ text: paragraph.text, op: 'same' }];
+  const text = shortText(paragraph.text, undefined).text;
+  if (paragraph.mark === 'removed' || paragraph.mark === 'movedFrom') return [{ text, op: 'old' }];
+  if (paragraph.mark === 'added' || paragraph.mark === 'movedTo') return [{ text, op: 'new' }];
+  return [{ text, op: 'same' }];
 }
 
 /** The note about a changed place: a move's other place, or a change of spacing only. */

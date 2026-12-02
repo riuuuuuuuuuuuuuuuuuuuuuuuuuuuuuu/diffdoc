@@ -19,7 +19,7 @@ import { cardPage, changesPerRow, firstChangedRow, isPageOnly, rowBoxes, rowOf, 
 import { SVG_AREA_ID, svgAreaBoxes, svgRowId, svgRowOf, useSvgPicture } from './svgViews.ts';
 import { SvgSourceView } from './SvgSourceView.tsx';
 import { Highlight, SearchQuery, Words, spacingOnly } from './words.tsx';
-import { LONG_LINE_CHARS, changePlaces, shortText, shortWords } from './shortLine.ts';
+import { LONG_LINE_CHARS, changePlaces, hasLongLine, shortText, shortWords } from './shortLine.ts';
 import { WindowedRows, rowsWithText } from './window.tsx';
 import { CodeContext, type CodeLanguages, type Highlighter } from './codeContext.ts';
 import { coloursAllowed } from './codeSize.ts';
@@ -1059,8 +1059,9 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
   // A PDF with nothing changed shows no text views (RES-5), but still opens its pages, as a picture pair does (decision 126(a)).
   const pdfNothing = isPdf && shown.changes.length === 0;
   const tabs = isSvg ? SVG_TABS : isPicture ? PICTURE_TABS : pdfNothing ? PDF_TABS.slice(DOCUMENT_TABS.length) : isPdf ? PDF_TABS : DOCUMENT_TABS;
-  // Stage 12 Part J, round 3, 12.32: is a line of this result too long to draw whole?
-  const longLine = changes.some((c) => (c.oldValue?.length ?? 0) > LONG_LINE_CHARS || (c.newValue?.length ?? 0) > LONG_LINE_CHARS);
+  // Stage 12 Part J, round 3, 12.32: is a line of this result too long to draw whole? (the same
+  // rule the PNG export uses, 12.34).
+  const longLine = hasLongLine(changes);
   // An SVG opens on its source view: the count comes from the source comparison (SPEC 3.9).
   const [chosenTab, setTab] = useState<Tab>(isSvg ? 'source' : 'side');
   // A tab the row does not have (Side by Side of a PDF with nothing changed) is the row's first.
