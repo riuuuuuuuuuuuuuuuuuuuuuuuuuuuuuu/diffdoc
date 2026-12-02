@@ -117,6 +117,9 @@ function knownLimitGroups(): readonly KnownLimitGroup[] {
         'Text and code files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
         // Stage 10 Part F2 (SPEC decision 195), (i): the file sizes, in the owner's words.
         'Sizes use 1 KB = 1,000 bytes, as macOS, Android and iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the same file.',
+        // Stage 12 Part J, round 4 (the owner's answer of 2026-12-02, 12.36): what a very big result
+        // loses, in the owner's words. The window of 12.30 draws only the part near the screen.
+        'In a very big result, only the part near the screen is drawn, so the browser\'s own search (Ctrl+F) can\'t find lines further away. Use DiffDoc\'s search box instead.',
       ],
     },
     {

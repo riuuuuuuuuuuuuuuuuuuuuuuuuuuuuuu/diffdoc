@@ -44,7 +44,9 @@ test('the refusal of a file with too many scanned pages (Stage 7 Part F)', () =>
 
 test('the known limits of reading scanned pages are one line each, and name the limit (Stage 7 Part F)', () => {
   const limits = MESSAGES.knownLimits;
-  assert.equal(limits.length, 22);
+  // 23 lines since Stage 12 Part J, round 4 (the owner's answer 12.36 added the line about a
+  // very big result).
+  assert.equal(limits.length, 23);
   assert.ok(limits.every((line) => line.length > 0 && line.endsWith('.')));
   assert.ok(limits.some((line) => line.includes(`${LIMITS.scannedPages} scanned pages`)));
   // The plain words of the plan's section 7, in its order.
@@ -57,9 +59,10 @@ test('the Known limits are four groups of lines (Stage 11 Part B, decision 198)'
   // The four headings of the owner's answer (plan section 10 item 8).
   assert.deepEqual(groups.map((group) => group.heading), ['Scanned pages', 'Pictures', 'Files and sizes', 'Word']);
   const lines = groups.flatMap((group) => group.lines);
-  // 22 lines in 4 groups (15, 3, 3 and 1).
-  assert.deepEqual(groups.map((group) => group.lines.length), [15, 3, 3, 1]);
-  assert.equal(lines.length, 22);
+  // 23 lines in 4 groups (15, 3, 4 and 1) since the owner's answer 12.36 (the new line is in
+  // the "Files and sizes" group).
+  assert.deepEqual(groups.map((group) => group.lines.length), [15, 3, 4, 1]);
+  assert.equal(lines.length, 23);
   // No line is lost: the flat list is the one the section has always shown.
   assert.deepEqual(lines, [...MESSAGES.knownLimits]);
   // No line is written twice.

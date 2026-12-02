@@ -767,7 +767,9 @@ describe('Home: the About page (Stage 7 Part F)', () => {
     expect(about).toBeTruthy();
     const lines = Array.from(about!.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '');
     expect(lines).toEqual([...MESSAGES.knownLimits]);
-    expect(lines.length).toBe(22);
+    // 23 lines since Stage 12 Part J, round 4 (the owner's answer 12.36 added the line about a
+    // very big result).
+    expect(lines.length).toBe(23);
     // No line is written twice (Stage 10 Part F2, decision 195).
     expect(new Set(lines).size).toBe(lines.length);
   });
@@ -784,7 +786,9 @@ describe('Home: the About page (Stage 7 Part F)', () => {
     // Every line is inside exactly one group, and no line is lost.
     const lines = Array.from(container.querySelectorAll('#about li')).map((li) => li.textContent?.trim() ?? '');
     expect(lines).toEqual([...MESSAGES.knownLimits]);
-    expect(lines.length).toBe(22);
+    // 23 lines since Stage 12 Part J, round 4 (the owner's answer 12.36 added the line about a
+    // very big result).
+    expect(lines.length).toBe(23);
     for (const group of groups) {
       const own = Array.from(group.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '');
       expect(own.length).toBeGreaterThan(0);
