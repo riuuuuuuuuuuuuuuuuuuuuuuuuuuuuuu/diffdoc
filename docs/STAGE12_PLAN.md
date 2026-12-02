@@ -608,6 +608,36 @@ a rule but by a **measurement**: plain `.txt` pairs at 2, 3, 5 and 10 MB, each i
 to 12.32, and **then the owner picks the size**. **No limit is changed by the measurement
 itself.**
 
+### The owner's answers of 2026-12-02 (Part J, round 4)
+
+**12.34 The PNG export draws a very long line shorter, around its change, the way the screen
+does (12.32), with the same quiet line; the JSON, HTML and PDF exports keep the whole line.**
+
+**What it settles:** the **PNG export** draws a line longer than `LIMITS.longLineChars` shorter
+✓, **around its change** ✓, **with the same cut as the screen** ✓ (the same function ✓, never a
+second copy of the rules ✓), and it carries **the same quiet line** ✓. The **JSON, the HTML and
+the PDF report keep the whole line** ✓ (they are the model ✓, and the model is not shortened ✓).
+
+**12.35 The plain .txt limit is 2 MB (it replaces the 10 MB of 12.18): two .txt files are
+compared up to 2 MB each, and pasted text up to 2 MB; every other text or code pair stays at 1
+MB.**
+
+**What it settles:** `LIMITS.textBytes` is **2,000,000 bytes** ✓ (it was 10,000,000 ✓, the
+answer of 12.18 ✓). **Two plain TXT files** are compared up to **2 MB each** ✓, and **pasted
+text** up to **2 MB** ✓ (the pasted text is a text and not a file ✓, so it has its own message
+✓). **Every other text or code pair stays at 1 MB** ✓ (the code limit of 12.15 ✓ and the
+Markdown limit ✓ are not changed ✓). Every message and the Known limits size line read the
+number from `LIMITS` ✓, so they change by themselves ✓.
+
+**12.36 The Known limits line for big results: 'In a very big result, only the part near the
+screen is drawn, so the browser's own search (Ctrl+F) can't find lines further away. Use
+DiffDoc's search box instead.'**
+
+**What it settles:** the **Known limits** of the About section say what a very big result loses
+✓: only the part near the screen is drawn ✓, so the browser's own search (Ctrl+F) cannot find
+the lines further away ✓, and **DiffDoc's own search box** is the way to find them ✓. It is the
+one line of the "Files and sizes" group ✓ that is about a big result ✓ (the 12.30 window ✓).
+
 ---
 
 ## 2. What exists today (checked in the code on 2026-11-24)
