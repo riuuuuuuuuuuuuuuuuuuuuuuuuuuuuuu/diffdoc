@@ -47,12 +47,17 @@ export const LIMITS = {
   longLineChars: 1_000,
   /**
    * How many rows a result may have before the document views draw only the rows near the screen
-   * (Stage 12 Part J, round 3, the owner's answer 12.30). A result of at most this many rows is
-   * drawn whole, exactly as today: at 5,000 rows the browser needs 577 MiB and draws the view in
-   * two seconds, and at 20,003 rows it needs 1,231 MiB and the page is blocked for eight seconds
-   * (the measurements are in review-shots/s12-j.md).
+   * (Stage 12 Part J, round 3, the owner's answer of 12.30). A result of at most this many rows is
+   * drawn whole, exactly as today.
+   *
+   * Stage 12 Part J, round 5, the owner's answer of 2026-12-02, 12.37: **3,000 rows**. The
+   * heaviest case is a COLOURED file (both files 100 KB or less, so the syntax colours are drawn
+   * and every token of a line is a span of its own): a coloured file of 3,000 lines was measured at
+   * **641 MiB** (the measurements are in review-shots/s12-j.md). A coloured file of 5,000 short
+   * lines would be about 950 MiB, at the 1 GB line, so 3,000 is the size that keeps the worst
+   * case well under it.
    */
-  windowRows: 5_000,
+  windowRows: 3_000,
   svgBytes: 10_000_000,
   /**
    * The elements one SVG file may hold (SPEC Stage 6 decision 151). More than

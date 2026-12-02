@@ -636,7 +636,18 @@ DiffDoc's search box instead.'**
 **What it settles:** the **Known limits** of the About section say what a very big result loses
 ✓: only the part near the screen is drawn ✓, so the browser's own search (Ctrl+F) cannot find
 the lines further away ✓, and **DiffDoc's own search box** is the way to find them ✓. It is the
-one line of the "Files and sizes" group ✓ that is about a big result ✓ (the 12.30 window ✓).
+one line of the "Files and sizes" group that is about a big result (the 12.30 window).
+
+**12.37 The window's size is 3,000 lines: a result of more than 3,000 lines is drawn as a
+window; a result of 3,000 lines or fewer is drawn whole. The heaviest case, a coloured file of
+3,000 lines, was measured at 641 MiB.**
+
+**What it settles:** the size of the window of 12.30 is **3,000 lines** (`LIMITS.windowRows`): a
+result of **more than 3,000 lines** is drawn as a window, and a result of **3,000 lines or
+fewer** is drawn whole. The heaviest case is a **coloured** file (both files 100 KB or less, so
+the syntax colours are drawn and every token of a line is a span of its own), and a coloured file
+of 3,000 lines was measured at **641 MiB** — so 3,000 keeps the worst case well under the 1 GB
+line.
 
 ---
 

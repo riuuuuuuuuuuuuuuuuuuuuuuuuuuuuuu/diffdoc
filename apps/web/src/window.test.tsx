@@ -38,8 +38,11 @@ async function shownOf(pair: [InputFile, InputFile]): Promise<Shown> {
 
 const lines = LIMITS.windowRows + 1;
 
-/** The big result, made once: the engine's comparison of 6,000 lines is the slow part. */
+/** The big result, made once: the engine's comparison of the lines is the slow part. */
 const bigResult = shownOf(codePair(lines));
+
+/** The result at the size itself: it is drawn whole. */
+const atSizeResult = shownOf(codePair(LIMITS.windowRows));
 
 it('a result over the size is drawn as a window: not every row is on the screen', async () => {
   const shown = await bigResult;
@@ -54,6 +57,19 @@ it('a result at or under the size is drawn whole', async () => {
   render(<Result shown={shown} onBack={() => {}} />);
   const drawn = document.querySelectorAll('#view-panel .sbs .para').length;
   expect(drawn).toBe(2000); // the two panes, a row each
+});
+
+it('a result of exactly LIMITS.windowRows lines is drawn whole, and one line more is a window (12.37)', async () => {
+  const atSize = await atSizeResult;
+  const { unmount } = render(<Result shown={atSize} onBack={() => {}} />);
+  const whole = document.querySelectorAll('#view-panel .sbs .para').length;
+  expect(whole).toBe(LIMITS.windowRows * 2); // the two panes, a row each
+  unmount();
+  const over = await bigResult;
+  render(<Result shown={over} onBack={() => {}} />);
+  const windowed = document.querySelectorAll('#view-panel .sbs .para').length;
+  expect(windowed).toBeGreaterThan(0);
+  expect(windowed).toBeLessThan(LIMITS.windowRows);
 });
 
 it('the row of the current change is drawn, so the jump to a change finds it', async () => {
