@@ -131,6 +131,46 @@ describe('the HTML export\'s list is the screen\'s list (Stage 9 Part C, decisio
   });
 });
 
+/**
+ * The code family (Stage 12 Part K, round 2, the owner's answer of 2026-12-03, 12.38): a code
+ * result's lines are drawn in the code (monospace) face, as the screen draws them, and every other
+ * result keeps the face it has.
+ *
+ * The face is the system's own: no font file is in the export, and the file's own policy is exactly
+ * the one it was.
+ */
+describe('the code face in the HTML export (12.38)', () => {
+  it('a code result is drawn in the code face, and the file carries the rule for it', async () => {
+    render(<Result shown={await shownOf(keyPair('code-01-js-word-changed', 'js'))} onBack={() => {}} />);
+    const { html, doc } = await savedHtml();
+    // The view of the code carries the class, and the file carries the rule for it.
+    expect(doc.querySelector('.sbs')?.className).toBe('sbs sbs--code');
+    expect(html).toContain('.sbs--code .para__text,.sbs--code .para__line{font-family:ui-monospace');
+    // The face is the system's own: no font file is in the file.
+    expect(html).not.toContain('@font-face');
+    expect(html).not.toContain('.ttf');
+    // The file's own policy is exactly the one it was.
+    expect(Array.from(doc.querySelectorAll('meta[http-equiv]')).map((m) => m.getAttribute('content'))).toEqual([HTML_POLICY]);
+    // The code's words and its line numbers are in the file.
+    expect(doc.body.textContent).toContain('export const greeting');
+    expect(doc.querySelectorAll('.sbs .para__line').length).toBeGreaterThan(0);
+  });
+
+  it('a plain text result keeps the face it has', async () => {
+    render(<Result shown={await shownOf(keyPair('text-01-words-edited', 'txt'))} onBack={() => {}} />);
+    const { html, doc } = await savedHtml();
+    expect(doc.querySelector('.sbs')?.className).toBe('sbs');
+    expect(html).not.toContain('sbs--code');
+  });
+
+  it('a Markdown result keeps the face it has', async () => {
+    render(<Result shown={await shownOf(keyPair('md-03-bold-added', 'md'))} onBack={() => {}} />);
+    const { html, doc } = await savedHtml();
+    expect(doc.querySelector('.sbs')?.className).toBe('sbs');
+    expect(html).not.toContain('sbs--code');
+  });
+});
+
 /** Everything the safety rule says the file must never hold (decision 5). */
 function safetyChecks(html: string, doc: Document) {
   const metas = Array.from(doc.querySelectorAll('meta[http-equiv]'));
