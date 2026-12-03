@@ -8,6 +8,8 @@
 // - One pair of each format, walked end to end in every tab it has: PDF (pdf-33), Word (docx-20),
 //   TXT (text-08), MD (md-01), SVG (svg-08), PNG (img-02), JPG (img-29), WEBP (img-09, a PNG against
 //   a WEBP), and a scanned PDF (pdf-29, read in the browser).
+// - The code family (Stage 12 Part K): code-01 (a .js pair), mix-01 (a .txt against a .py) and a
+//   result over the window's size (3,099 lines), whose views are drawn as a window.
 //
 // On a desktop (1400 px) and a phone (390 px). Every run checks the policy header, policy violations,
 // console and page errors, requests outside our origin and the sideways scroll of the page. The
@@ -37,6 +39,8 @@ const browserType = BROWSER === 'firefox' ? firefox : BROWSER === 'webkit' ? web
 console.log(`the browser: ${BROWSER}`);
 const WEB = fileURLToPath(new URL('../../apps/web/', import.meta.url));
 const pairs = fileURLToPath(new URL('../../answer-key/pairs/', import.meta.url));
+/** This check's own scratch folder: the pairs made on demand (make-export-pairs.ts). */
+const scratch = fileURLToPath(new URL('pairs/', import.meta.url));
 mkdirSync(out, { recursive: true });
 
 const freePort = () => new Promise((r) => { const s = createNetServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
@@ -52,7 +56,7 @@ const MODES = [
   { name: 'phone', viewport: { width: 390, height: 844 } },
 ];
 
-async function open(browser, dir, files, mode) {
+async function open(browser, dir, files, mode, root = pairs) {
   const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: 'reduce' });
   const page = await context.newPage();
   const errors = [], outside = [];
@@ -66,7 +70,7 @@ async function open(browser, dir, files, mode) {
     document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
   });
   await page.goto(origin + '/');
-  for (const [k, name] of files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(pairs, dir, name));
+  for (const [k, name] of files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(root, dir, name));
   await page.getByRole('button', { name: 'Compare Files' }).click();
   await page.waitForSelector('main.results', { timeout: 900000 });
   await page.waitForFunction(() => !document.querySelector('.pending'), undefined, { timeout: 900000 });
@@ -187,6 +191,13 @@ const PER_FORMAT = [
   { label: 'JPG img-29', dir: 'img-29-real-street', files: ['old.jpg', 'new.jpg'], pictures: ['side', ...PICTURE] },
   { label: 'WEBP img-09', dir: 'img-09-png-vs-webp', files: ['old.png', 'new.webp'], pictures: ['side', ...PICTURE], wholeFile: true },
   { label: 'scanned PDF pdf-29', dir: 'pdf-29-scanned-page-turned', files: ['old.pdf', 'new.pdf'], tabs: ['side', 'redline', 'text', 'raw'], pages: ['pages', ...PICTURE] },
+  // The code family (Stage 12 Part K): a .js pair, a mixed pair (.txt against .py) and a result
+  // over the window's size (the views draw a window, the owner's answer of 2026-12-02, 12.37: the
+  // window is 3,000 lines). The pair over the window's size is made on demand by
+  // make-export-pairs.ts (the scratch folder, not the answer key).
+  { label: 'code code-01', dir: 'code-01-js-word-changed', files: ['old.js', 'new.js'], tabs: ['side', 'redline', 'text', 'raw'] },
+  { label: 'code mix-01 (.txt against .py)', dir: 'mix-01-txt-vs-py', files: ['old.txt', 'new.py'], tabs: ['side', 'redline', 'text', 'raw'] },
+  { label: 'code a result over the window (3,001 lines)', dir: 'export-big-code', files: ['old.js', 'new.js'], root: scratch, tabs: ['side', 'redline', 'text', 'raw'] },
 ];
 
 const browser = await browserType.launch();
@@ -229,7 +240,13 @@ try {
     // ---- One pair of each format, end to end in every tab ----
     for (const p of PER_FORMAT) {
       if (only && !p.dir.startsWith(only)) continue;
-      const run = await open(browser, p.dir, p.files, mode);
+      // The pair over the window's size is made on demand (make-export-pairs.ts): without it the
+      // check says so and goes on to the next pair.
+      if (!existsSync(join(p.root ?? pairs, p.dir))) {
+        console.log(`${name}, ${p.label}: the pair is not built: node tools/browser-checks/make-export-pairs.ts`);
+        continue;
+      }
+      const run = await open(browser, p.dir, p.files, mode, p.root ?? pairs);
       const { page } = run;
       const total = await totalOf(page);
       check(total > 0, `${name}, ${p.label}: ${total} changes to walk`);

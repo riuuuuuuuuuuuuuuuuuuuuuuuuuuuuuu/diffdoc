@@ -96,8 +96,39 @@ const MODES = [
 ];
 
 /**
+ * The two texts of the paste path (Stage 12 Part F): the old text and the new text, pasted into
+ * the two boxes of the "Paste text instead" disclosure. They are prose with a change in them, so
+ * the comparison has a card to show. The screen shows them as "Pasted old text" and
+ * "Pasted new text" (the plan's section 8), and so does every export.
+ */
+const PASTE_OLD = [
+  'The Silver Tower stands at the harbour.',
+  'It was built in 1889, and it has been the',
+  'landmark of the town ever since.',
+  '',
+  'The clock on its north face was made in',
+  'Edinburgh, and it still keeps the time.',
+  '',
+  'Visitors can climb the stairs to the top',
+  'for the view over the docks.',
+].join('\n');
+const PASTE_NEW = [
+  'The Silver Tower stands at the harbour.',
+  'It was built in 1889, and it has been the',
+  'landmark of the town ever since.',
+  '',
+  'The clock on its north face was made in',
+  'Glasgow, and it still keeps the time.',
+  '',
+  'Visitors can climb the stairs to the top',
+  'for the view over the docks and the sea.',
+].join('\n');
+
+/**
  * One pair of each format. `golden`: the golden file the export must equal (without its date).
  * `root`: where the pair's folder is (the answer key, or this check's own scratch folder).
+ * `modes`: the modes the pair runs in (every mode, when it is not named).
+ * `paste`: the pair is two pasted texts, and no file is chosen.
  */
 const PAIRS = [
   { label: 'TXT text-07', dir: 'text-07-hundred-changes', files: ['old.txt', 'new.txt'], golden: 'text-07-hundred-changes' },
@@ -118,10 +149,22 @@ const PAIRS = [
   { label: 'PNG a real photograph (the market, as a PNG)', dir: 'export-real-photo-png', files: ['old.png', 'new.png'], root: scratch, html: { pictures: 2, boxes: 3 } },
   { label: 'WEBP a real photograph (the market, as a WEBP)', dir: 'export-real-photo-webp', files: ['old.webp', 'new.webp'], root: scratch, html: { pictures: 2, boxes: 3 } },
   { label: 'SVG svg-08', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'], golden: 'svg-08-moved-and-changed', html: { pictures: 2 } },
+  // The code family (Stage 12 Part K): a .js pair, a mixed pair (.txt against .py) and a
+  // whole-name pair (Dockerfile and dockerfile). The answer key's own pairs; no pair is added.
+  { label: 'code code-01', dir: 'code-01-js-word-changed', files: ['old.js', 'new.js'] },
+  { label: 'code mix-01 (.txt against .py)', dir: 'mix-01-txt-vs-py', files: ['old.txt', 'new.py'] },
+  { label: 'code shell-02 (Dockerfile)', dir: 'shell-02-dockerfile-line-changed', files: ['Dockerfile', 'dockerfile'] },
+  // The paste path (Stage 12 Part F): two texts typed into the boxes of the "Paste text instead"
+  // disclosure. No file is chosen, so the export is made of two in-memory files.
+  { label: 'pasted text', dir: 'pasted-text', paste: true, modes: ['desktop'] },
+  // A code result over the window's size (Stage 12 Part J, 12.37: the window is 3,000 lines): the
+  // views of the screen draw a window, and the exports hold every change and every line. The pair
+  // is made on demand by make-export-pairs.ts (the scratch folder, not the answer key).
+  { label: 'code a result over the window (3,001 lines)', dir: 'export-big-code', files: ['old.js', 'new.js'], root: scratch, modes: ['desktop'] },
 ].filter((p) => !only || p.dir.startsWith(only));
 
 /** The site with two files chosen and Compare Files clicked, and the whole result on screen. */
-async function open(browser, dir, files, mode) {
+async function open(browser, dir, files, mode, pair = {}) {
   const context = await browser.newContext({ viewport: mode.viewport, colorScheme: mode.dark ? 'dark' : 'light', acceptDownloads: true });
   const page = await context.newPage();
   const errors = [], outside = [], failedRequests = [];
@@ -136,12 +179,22 @@ async function open(browser, dir, files, mode) {
     document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
   });
   await page.goto(origin + '/');
-  // A file is a name in the pair's folder, or { path, name } to choose it under another name.
-  for (const [k, f] of files.entries()) {
-    await page.locator('input[type=file]').nth(k).setInputFiles(typeof f === 'string' ? join(dir, f)
-      : { name: f.name, mimeType: f.mime, buffer: readFileSync(join(dir, f.path)) });
+  if (pair.paste) {
+    // The paste path: two texts in the boxes of the "Paste text instead" disclosure, and no file
+    // is chosen at all.
+    await page.getByText('Paste text instead').click();
+    await page.waitForSelector('#paste-old', { timeout: 600000 });
+    await page.locator('#paste-old').fill(PASTE_OLD);
+    await page.locator('#paste-new').fill(PASTE_NEW);
+    await page.getByRole('button', { name: 'Compare pasted text' }).click();
+  } else {
+    // A file is a name in the pair's folder, or { path, name } to choose it under another name.
+    for (const [k, f] of files.entries()) {
+      await page.locator('input[type=file]').nth(k).setInputFiles(typeof f === 'string' ? join(dir, f)
+        : { name: f.name, mimeType: f.mime, buffer: readFileSync(join(dir, f.path)) });
+    }
+    await page.getByRole('button', { name: 'Compare Files' }).click();
   }
-  await page.getByRole('button', { name: 'Compare Files' }).click();
   await page.waitForSelector('main.results', { timeout: 600000 });
   await page.waitForFunction(() => !document.querySelector('.pending'), undefined, { timeout: 600000 });
   return { context, page, errors, outside, failedRequests, policy: () => policy };
@@ -798,8 +851,16 @@ try {
   await readerPage.waitForFunction(() => window.pdfjs !== undefined);
   for (const mode of MODES) {
     for (const pair of PAIRS) {
+      // A pair that names its modes runs in those modes only (the heavy ones).
+      if (pair.modes && !pair.modes.includes(mode.name)) continue;
+      // The big code pair is made on demand (make-export-pairs.ts): without it the check says so
+      // and goes on to the next pair, as it does for the 300 changed pages below.
+      if (!pair.paste && !existsSync(join(pair.root ?? pairs, pair.dir))) {
+        console.log(`${mode.name}, ${pair.label}: the pair is not built: node tools/browser-checks/make-export-pairs.ts`);
+        continue;
+      }
       const label = `${mode.name}, ${pair.label}`;
-      const run = await open(browser, join(pair.root ?? pairs, pair.dir), pair.files, mode);
+      const run = await open(browser, pair.paste ? '' : join(pair.root ?? pairs, pair.dir), pair.files ?? [], mode, pair);
       // 1. Nothing left out: the four exports are the screen's.
       const json = await exportsOf(browser, readerPage, run.page, label, mode, pair, pair.golden, pair.html ?? {});
       check(same(json.leftOut, { everythingIncluded: true, lines: ['Every change is included.'] }), `${label}: the "Left out" block says ${JSON.stringify(json.leftOut.lines)}`);

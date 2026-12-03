@@ -8,7 +8,11 @@
 // - export-real-photo-png and export-real-photo-webp: the answer key's own real photograph (a
 //   market stall with three edits) as a PNG and as a lossless WEBP, so the PNG and the WEBP are
 //   walked on a real photograph and not on drawn shapes only (Stage 9 Part F). The pixels are the
-//   photograph's own: the answer key's real photos are JPEGs, and no pair is added to the answer key.
+//   photograph's own: the answer key's real photos are JPEGs, and no pair is added to the answer key;
+// - export-big-code: two JavaScript files of 3,099 and 3,101 lines with seven changes between them
+//   (Stage 12 Part K). A result of more than 3,000 lines is drawn as a window on the screen (the
+//   owner's answer of 2026-12-02, 12.37), and the exports must hold every change and every line
+//   all the same. The pair is made here, on demand, and never kept in the repository.
 //
 // Usage: node tools/browser-checks/make-export-pairs.ts [out dir]   (default tools/browser-checks/pairs)
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -74,5 +78,22 @@ const photograph = async (name: string, ext: 'png' | 'webp') => {
 };
 await photograph('export-real-photo-png', 'png');
 await photograph('export-real-photo-webp', 'webp');
+
+// A code result over the window's size (Stage 12 Part K): 3,099 lines in the old file and 3,101 in
+// the new one, with five lines changed, one line added and one line removed. The lines are short,
+// so the file is small (about 70 KB) and the syntax colours are drawn (both files are under
+// 100 KB, the owner's answer of 2026-11-27, 12.15): the heaviest case of the window.
+const oldLines: string[] = [];
+const newLines: string[] = [];
+for (let k = 1; k <= 3100; k++) {
+  oldLines.push(`const value${k} = ${k};`);
+  newLines.push(`const value${k} = ${k};`);
+}
+for (const k of [10, 500, 1500, 2500, 3000]) newLines[k - 1] = `const value${k} = ${k + 1};`;
+newLines.splice(100, 0, 'const inserted = true;');
+oldLines.splice(2000, 1);
+mkdirSync(`${root}/export-big-code`, { recursive: true });
+writeFileSync(`${root}/export-big-code/old.js`, `${oldLines.join('\n')}\n`);
+writeFileSync(`${root}/export-big-code/new.js`, `${newLines.join('\n')}\n`);
 
 console.log(`Written to ${root}`);

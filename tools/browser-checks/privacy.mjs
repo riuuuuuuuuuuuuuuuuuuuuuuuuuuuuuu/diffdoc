@@ -4,14 +4,15 @@
 // site, and the check itself fails when it should.
 //
 // 1. The request check: one pair of every format (TXT, MD, Word, PDF, a scanned PDF, PNG, JPG,
-//    WEBP, SVG) goes through a real comparison and all four exports, with every request watched:
-//    the page's and the workers'. The check fails if any request leaves our origin, and if the
-//    policy reports a violation. The list of URLs asked for is printed, grouped by origin, so it
+//    WEBP, SVG and code) goes through a real comparison and all four exports, with every request
+//    watched: the page's and the workers'. The check fails if any request leaves our origin, and if
+//    the policy reports a violation. The list of URLs asked for is printed, grouped by origin, so it
 //    is shown that pdf.js, the standard fonts, the wasm fallbacks, the reading engine and its
-//    English model, and the report's font all came from our own site. The check also says which
-//    tools each format asked for, so a check that never loaded a format cannot pass quietly.
-//    The paste path (Stage 12 Part F) is watched the same way: two pasted texts, a comparison and
-//    all four exports, so the promise is proved for the pasted text too, and not only for files.
+//    English model, the syntax colours and the report's font all came from our own site. The check
+//    also says which tools each format asked for, so a check that never loaded a format cannot pass
+//    quietly. The paste path (Stage 12 Part F) is watched the same way: two pasted texts, a
+//    comparison and all four exports, so the promise is proved for the pasted text too, and not
+//    only for files.
 //
 // 2. The self-test: a deliberate request to another origin must make the check fail. It is made
 //    inside the test page. The site's own policy stops the request before it leaves, and the
@@ -103,6 +104,7 @@ const PAIRS = [
   { format: 'JPG', dir: 'img-12-camera-data-edited', files: ['old.jpg', 'new.jpg'] },
   { format: 'WEBP', dir: 'img-09-png-vs-webp', files: ['old.png', 'new.webp'] },
   { format: 'SVG', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'] },
+  { format: 'code', dir: 'code-01-js-word-changed', files: ['old.js', 'new.js'] },
 ].filter((p) => !only || p.format.toLowerCase().includes(only.toLowerCase()));
 
 /**
@@ -142,6 +144,7 @@ const TOOLS = [
   { name: 'the reading engine and its English model', match: (p) => p.endsWith('/eng.traineddata.gz') },
   { name: "the report's maker (jsPDF)", match: (p) => /jspdf/i.test(p) },
   { name: "the report's font (Noto Sans)", match: (p) => p.endsWith('/NotoSans-Regular.ttf') },
+  { name: 'the syntax colours (refractor)', match: (p) => /^\/assets\/codeHighlight[-.]/.test(p) },
 ];
 
 /**
@@ -152,6 +155,9 @@ const NEEDED = {
   PDF: ["pdf.js (its module and its worker)", "pdf.js's standard fonts", "the report's maker (jsPDF)", "the report's font (Noto Sans)"],
   'scanned PDF': ["pdf.js (its module and its worker)", 'the reading engine (tesseract.js)', 'the reading engine and its English model', "the report's maker (jsPDF)", "the report's font (Noto Sans)"],
   'pasted text': ["the report's maker (jsPDF)", "the report's font (Noto Sans)"],
+  // The code family (Stage 12 Part K): the syntax colours are fetched when a code result is on the
+  // screen, and they come from our own site like every other tool.
+  code: ['the syntax colours (refractor)', "the report's maker (jsPDF)", "the report's font (Noto Sans)"],
 };
 for (const format of ['TXT', 'MD', 'Word', 'PNG', 'JPG', 'WEBP', 'SVG']) {
   NEEDED[format] = ["the report's maker (jsPDF)", "the report's font (Noto Sans)"];

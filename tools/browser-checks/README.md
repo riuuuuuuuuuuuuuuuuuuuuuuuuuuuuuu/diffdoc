@@ -476,11 +476,13 @@ counts one on and the current change is marked and on screen. Then the same with
 changes) and with a switch on (Ignore spacing). Then one pair of each format end to end in every tab it has: PDF
 (pdf-33, the page views show the change's page), Word (docx-20), TXT (text-08), MD (md-01), SVG (svg-08, a step
 from a picture view opens Source), PNG (img-02), JPG (img-29), WEBP (img-09) and a scanned PDF (pdf-29, read in
-the browser). Last, the Stage 8 "done when": text-10, text-12 and text-13 with their switch keep exactly the answer
-key's changes and the hidden line names the switch, and img-35 finds its edit at the default and only the slider at
-Low hides it, with the hidden line. Each run also checks the CSP header, policy violations, console and page
-errors, requests outside the origin and sideways page scroll. `--only <pair prefix>` runs one part. About 3
-minutes.
+the browser). The code family (Stage 12 Part K) is walked too: code-01 (a .js pair), mix-01 (a .txt against a
+.py) and a result over the window's size (3,099 lines, made on demand by `make-export-pairs.ts`), whose views
+are drawn as a window. Last, the Stage 8 "done when": text-10, text-12 and text-13 with their switch keep exactly
+the answer key's changes and the hidden line names the switch, and img-35 finds its edit at the default and only
+the slider at Low hides it, with the hidden line. Each run also checks the CSP header, policy violations, console
+and page errors, requests outside the origin and sideways page scroll. `--only <pair prefix>` runs one part. About
+3 minutes.
 
     npm run build
     node tools/browser-checks/walk.mjs --out review-shots/s8g
@@ -490,7 +492,11 @@ minutes.
 `exports.mjs` (Stage 9, plan decision 11; started in Part B, SPEC decision 180) serves the built site with `vite
 preview` (the policy header on) and puts one pair of each format through it: TXT (text-07), MD (md-03), Word
 (docx-20), PDF (pdf-06), a scanned PDF (pdf-09, read in the browser), PNG (img-02), JPG (img-12), WEBP (img-09) and
-SVG (svg-08), and text-07 again with Modified off and with the search "tower". For each it opens the Export Report
+SVG (svg-08), and text-07 again with Modified off and with the search "tower". The code family (Stage 12 Part K)
+goes through it too: code-01 (a .js pair), mix-01 (a .txt against a .py), shell-02 (a Dockerfile), the paste path
+(two texts typed into the boxes of "Paste text instead") and a result over the window's size (3,099 lines, made
+on demand by `make-export-pairs.ts`); the last two run on the desktop only, as the 300 changed pages below do. For
+each it opens the Export Report
 menu (by keyboard on the desktop in light and on the phone in dark, by mouse otherwise), saves the JSON export with
 the browser's own download, and checks the file against the screen: its name, its summary line, its count of
 changes and the label and location of every change in the screen's order, the "Left out" block, and, for the pairs
@@ -528,7 +534,7 @@ own) and every page is saved as a PNG picture. The report and its pictures go to
 before, peak while it is made, and 3 s after) for the pairs named, in the answer key or in `pairs/`.
 `make-export-pairs.ts` builds the worst cases it is run on (not in the repo): `export-300-pages-text` (one word
 changed on each of 300 pages), `export-300-pages-size` (300 pages, A4 against US Letter), `export-200-areas` (200
-changed squares) and `export-50-megapixels`.
+changed squares), `export-50-megapixels` and `export-big-code` (a code result over the window's size, 3,099 lines).
 
     node tools/browser-checks/make-export-pairs.ts
     npm run build
@@ -540,10 +546,12 @@ changed squares) and `export-50-megapixels`.
 policy as a header) and does three things.
 
 1. **The request check**: one pair of every format (TXT, MD, Word, PDF, a scanned PDF, PNG, JPG,
-   WEBP, SVG) goes through a real comparison and all four exports, with every request watched:
+   WEBP, SVG and code) goes through a real comparison and all four exports, with every request watched:
    the page's and the workers'. It fails if any request leaves our origin and if the policy
    reports a violation, and it says which tools each format asked for, so a check that never
    loaded a format cannot pass quietly. The list of URLs asked for is printed, grouped by origin.
+   The code family (Stage 12 Part K) is in it too, with the syntax colours among the tools: they are
+   fetched when a code result is on the screen, and they come from our own site.
 2. **The self-test**: a deliberate request to another origin must make the check fail. The site's
    own policy stops the request and the attempt is reported as a violation; the same detector is
    then run on a context whose policy is switched off, where the request really does leave, so
