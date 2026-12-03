@@ -65,6 +65,8 @@ const CASES: readonly Case[] = [
   { name: 'docx-20-repeated-swap', dir: 'docx-20-repeated-swap', ext: ['docx', 'docx'], switches: RICH },
   { name: 'img-02-several-areas-edited', dir: 'img-02-several-areas-edited', ext: ['png', 'png'], switches: [], slider: true },
   { name: 'img-12-camera-data-edited', dir: 'img-12-camera-data-edited', ext: ['jpg', 'jpg'], switches: [], slider: true },
+  { name: 'text-03-paragraph-moved', dir: 'text-03-paragraph-moved', ext: ['txt', 'txt'], switches: TEXT },
+  { name: 'code-05-function-moved', dir: 'code-05-function-moved', ext: ['py', 'py'], switches: TEXT },
 ];
 
 /** The result of a pair, with the document views the worker builds (the views the export draws). */
@@ -175,6 +177,45 @@ async function layoutOfLongLine(): Promise<{ layout: PngLayout; views: PngViews 
   });
   return { layout, views };
 }
+
+/**
+ * The layout of the picture of a pair made here: two texts with the names the two files have (a
+ * .txt pair or a code pair).
+ */
+async function layoutOfText(oldText: string, newText: string, names: readonly [string, string]): Promise<{ layout: PngLayout; views: PngViews }> {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const oldFile: InputFile = { name: names[0], bytes: bytes(oldText) };
+  const newFile: InputFile = { name: names[1], bytes: bytes(newText) };
+  let docs: [DocumentModel, DocumentModel] | undefined;
+  const outcome = await compareFiles(oldFile, newFile, {}, { onDocuments: (o, n) => { docs = [o, n]; } });
+  if (outcome.kind !== 'result') throw new Error(`refused: ${outcome.message}`);
+  const view = docs ? buildDocumentView(docs[0], docs[1], outcome.changes, {}) : undefined;
+  const shown = { ...outcome, ...(view ? { view } : {}) } as Shown;
+  const input = inputOf(shown, { name: 'made-here', dir: 'made-here', ext: ['txt', 'txt'], switches: TEXT });
+  const model = exportModel(input);
+  const views = await pngViews({ shown, model, order: input.order });
+  const layout = layoutPng({
+    title: model.files.new.name,
+    subtitle: `Old: ${model.files.old.name} · New: ${model.files.new.name}`,
+    date: 'Exported at 2026-11-15 21:00 (UTC+01:00)',
+    leftOut: model.leftOut.lines,
+    pairs: views.pairs,
+    key: views.key,
+    rows: views.rows,
+    total: views.total,
+    cutLine: MESSAGES.pngMoreChanges,
+    measure,
+  });
+  return { layout, views };
+}
+
+/** The four texts of the moved pairs: a paragraph and a line, each moved up and each moved down. */
+const PARAGRAPHS = ['Alpha line one.', 'Beta line two.', 'Gamma line three.', 'Delta line four.'];
+const paragraphDown = `${PARAGRAPHS[0]}\n\n${PARAGRAPHS[1]}\n\n${PARAGRAPHS[2]}\n\n${PARAGRAPHS[3]}\n`;
+const paragraphUp = `${PARAGRAPHS[0]}\n\n${PARAGRAPHS[2]}\n\n${PARAGRAPHS[3]}\n\n${PARAGRAPHS[1]}\n`;
+const LINES = ['const first = 1;', 'const second = 2;', 'const third = 3;', 'const fourth = 4;'];
+const lineDown = `${LINES[0]}\n${LINES[1]}\n${LINES[2]}\n${LINES[3]}\n`;
+const lineUp = `${LINES[0]}\n${LINES[2]}\n${LINES[3]}\n${LINES[1]}\n`;
 
 describe('the layout of the PNG export (Stage 9 Part D, decision 6)', () => {
   it('a very long line is drawn shorter, around its change, and the quiet line says so (12.34)', async () => {
@@ -325,5 +366,66 @@ describe('the layout of the PNG export (Stage 9 Part D, decision 6)', () => {
       for (const change of layout.facts.changes) expect(change.label).toBeTruthy();
       expect(layout.facts.changes.length + (layout.facts.cut?.count ?? 0)).toBe(total);
     }
+  });
+});
+
+/**
+ * A moved card in the PNG export (Stage 12 Part K, round 2, the owner's answer of 2026-12-03,
+ * 12.40): the old place and the new place are drawn, the way the screen's Side by Side draws them.
+ */
+describe('a moved card in the PNG export (12.40)', () => {
+  it('a .txt pair with a paragraph moved up: the old place and the new place, each with its own note', async () => {
+    const { layout, views } = await layoutFor(CASES[8]!);
+    const row = views.rows[0]!;
+    expect(row.label).toBe('Paragraph moved');
+    // Both sides are drawn.
+    expect(row.old).toBeDefined();
+    expect(row.new).toBeDefined();
+    // Each side has its own note, in the screen's own words.
+    expect(row.oldTag).toBe('Moved to Line 1');
+    expect(row.newTag).toBe('Moved from Line 7');
+    // The notes are drawn in the picture.
+    const texts = layout.ops.filter((op) => op.kind === 'text').map((op) => op.text);
+    expect(texts).toContain('Moved to Line 1');
+    expect(texts).toContain('Moved from Line 7');
+  });
+
+  it('a .txt pair with a paragraph moved down: the old place and the new place, each with its own note', async () => {
+    const { layout, views } = await layoutOfText(paragraphDown, paragraphUp, ['old.txt', 'new.txt']);
+    const row = views.rows[0]!;
+    expect(row.label).toBe('Paragraph moved');
+    expect(row.old).toBeDefined();
+    expect(row.new).toBeDefined();
+    expect(row.oldTag).toBe('Moved to Line 7');
+    expect(row.newTag).toBe('Moved from Line 3');
+    const texts = layout.ops.filter((op) => op.kind === 'text').map((op) => op.text);
+    expect(texts).toContain('Moved to Line 7');
+    expect(texts).toContain('Moved from Line 3');
+  });
+
+  it('a code pair with a line moved down: the old place and the new place, each with its own note', async () => {
+    const { layout, views } = await layoutFor(CASES[9]!);
+    const row = views.rows[0]!;
+    expect(row.label).toBe('Line moved');
+    expect(row.old).toBeDefined();
+    expect(row.new).toBeDefined();
+    expect(row.oldTag).toBe('Moved to Line 6');
+    expect(row.newTag).toBe('Moved from Line 2');
+    const texts = layout.ops.filter((op) => op.kind === 'text').map((op) => op.text);
+    expect(texts).toContain('Moved to Line 6');
+    expect(texts).toContain('Moved from Line 2');
+  });
+
+  it('a code pair with a line moved up: the old place and the new place, each with its own note', async () => {
+    const { layout, views } = await layoutOfText(lineDown, lineUp, ['old.js', 'new.js']);
+    const row = views.rows[0]!;
+    expect(row.label).toBe('Line moved');
+    expect(row.old).toBeDefined();
+    expect(row.new).toBeDefined();
+    expect(row.oldTag).toBe('Moved to Line 4');
+    expect(row.newTag).toBe('Moved from Line 2');
+    const texts = layout.ops.filter((op) => op.kind === 'text').map((op) => op.text);
+    expect(texts).toContain('Moved to Line 4');
+    expect(texts).toContain('Moved from Line 2');
   });
 });

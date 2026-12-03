@@ -257,7 +257,11 @@ function sideBySide(rows: readonly Row[], details: { readonly old: FileDetails; 
     }
     out.push(`<div class="sbs__row">${cell(row.kind === 'new' ? '' : paragraph(row.old, 'old', changes, numbers, placed))}${cell(row.kind === 'old' ? '' : paragraph(row.new, 'new', changes, numbers, placed))}</div>`);
   }
-  return `<div class="sbs">${out.join('')}</div>`;
+  // The code family (Stage 12 Part K, round 2, the owner's answer of 2026-12-03, 12.38): a code
+  // result's lines are drawn in the code (monospace) face, as the screen draws them. Every other
+  // result keeps the face it has: the class is on the code result only, and the rule below it.
+  const code = details.old.format === 'code' ? ' sbs--code' : '';
+  return `<div class="sbs${code}">${out.join('')}</div>`;
 }
 
 const paneHead = (side: 'old' | 'new', d: FileDetails) =>
@@ -361,6 +365,9 @@ export function renderHtml(model: ExportModel, input: ExportInput, views: HtmlVi
   const dates = [`${MESSAGES.exportedAt} ${readableLocal(input.exportedAt, offset)}`,
     ...(model.date.comparedAt ? [`${MESSAGES.comparedAt} ${readableLocal(input.comparedAt, offset)}`] : [])];
   const notices = model.notices.filter((n) => model.changes.length > 0 || (n !== MESSAGES.noDifferences && n !== MESSAGES.identical));
+  // The code result's file carries the rule for the code face (12.38); every other result's file
+  // carries the same look as it had before, byte for byte.
+  const css = model.files.old.format === 'code' ? `${CSS}${CODE_CSS}` : CSS;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -369,7 +376,7 @@ export function renderHtml(model: ExportModel, input: ExportInput, views: HtmlVi
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(`DiffDoc: ${model.files.new.name}`)}</title>
-<style>${CSS}</style>
+<style>${css}</style>
 </head>
 <body>
 <main class="report">
@@ -392,6 +399,16 @@ ${fileDetailsHtml(model)}
 </html>
 `;
 }
+
+/**
+ * The look of a code result (Stage 12 Part K, round 2, the owner's answer of 2026-12-03, 12.38): the
+ * code's lines are drawn in the code (monospace) face, as the screen draws them. The face is the
+ * system's own: no font file, and the file's own policy stays exactly as it is.
+ *
+ * The rule is in the file of a code result only, so every other result's file is byte for byte the
+ * same as it was.
+ */
+const CODE_CSS = `.sbs--code .para__text,.sbs--code .para__line{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace}`;
 
 /** The look of the file: the site's colours, light and dark, and the colour rule of SPEC section 2. */
 const CSS = `

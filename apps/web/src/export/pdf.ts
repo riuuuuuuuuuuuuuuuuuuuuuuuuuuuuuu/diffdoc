@@ -41,6 +41,9 @@ export const PDF_LINE_HEIGHT = 15;
 /** The margin of the report, in points. */
 export const PDF_MARGIN = 48;
 
+/** Where the text of a page starts: the top margin, a little below it. */
+const PAGE_TOP = PDF_MARGIN + 26;
+
 /** The width the text of the report takes. */
 export const PDF_TEXT_WIDTH = 595 - PDF_MARGIN * 2;
 
@@ -53,6 +56,44 @@ const HIGHLIGHT = '#e3f6ea';
  * where one ends and the other begins.
  */
 export const PDF_WORD_GAP = 3;
+
+/**
+ * A word too long for the line, broken at the character into the pieces that fit (the owner's
+ * answer of 2026-12-03, 12.39): the whole word is in the report and can be seen, nothing is lost
+ * and nothing is doubled.
+ *
+ * `measure` is how wide a text is (the maker's own widthOf). The pieces, put one after the other,
+ * are the word itself. A word that fits is one piece, and a single character that is wider than the
+ * line stays as it is (there is nowhere to break it).
+ *
+ * The word is measured once, and every piece is found with a few measurements around it: a word of
+ * a million characters is broken without measuring the million characters again for every piece.
+ */
+export function splitToWidth(text: string, width: number, measure: (text: string) => number): string[] {
+  if (width <= 0 || !text) return [text];
+  const whole = measure(text);
+  if (whole <= width) return [text];
+  // The average width of a character of this word.
+  const perChar = whole / text.length;
+  const pieces: string[] = [];
+  let at = 0;
+  while (at < text.length) {
+    const left = text.length - at;
+    // How many characters fit, at the average width of a character of this word.
+    const guess = Math.max(1, Math.min(left, Math.floor(width / perChar)));
+    // The longest prefix that fits: a search over the number of characters. The piece that comes
+    // out is never wider than the line (a single character that is wider than the line is the one
+    // exception: there is nowhere to break it).
+    let lo = 1, hi = Math.min(left, guess + 64), best = 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (measure(text.slice(at, at + mid)) <= width) { best = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    pieces.push(text.slice(at, at + best));
+    at += best;
+  }
+  return pieces;
+}
 
 export interface PdfMakerOptions {
   /** Where the font is fetched from (our own origin). */
@@ -156,26 +197,36 @@ export class PdfMaker {
 
   /**
    * Draws a text as lines that fit `width`, and returns the baseline of the line below them. A
-   * word too long for the width is left as it is, so nothing is lost.
+   * word too long for the width is broken at the character (the owner's answer of 2026-12-03,
+   * 12.39), so the whole word is in the report and can be seen, and the lines go onto the next page
+   * when the page is full.
    */
   paragraph(text: string, x: number, y: number, width: number, options: PdfLineOptions = {}): number {
     const size = options.size ?? PDF_BODY_SIZE;
     const words = text.split(' ');
     let line = '';
     let baseline = y;
+    const draw = (value: string): void => {
+      if (baseline + PDF_LINE_HEIGHT > this.height - PDF_MARGIN) {
+        this.newPage();
+        baseline = PAGE_TOP;
+      }
+      this.line(value, x, baseline, options);
+      baseline += PDF_LINE_HEIGHT;
+    };
     for (const word of words) {
       const candidate = line ? `${line} ${word}` : word;
       if (line && this.widthOf(candidate, size) > width) {
-        this.line(line, x, baseline, options);
-        baseline += PDF_LINE_HEIGHT;
+        draw(line);
         line = word;
       } else {
         line = candidate;
       }
     }
     if (line) {
-      this.line(line, x, baseline, options);
-      baseline += PDF_LINE_HEIGHT;
+      if (this.widthOf(line, size) > width) {
+        for (const piece of splitToWidth(line, width, (piece) => this.widthOf(piece, size))) draw(piece);
+      } else draw(line);
     }
     return baseline;
   }
@@ -250,7 +301,7 @@ class Cursor {
   room(needed: number): void {
     if (this.y + needed > this.pdf.height - PDF_MARGIN) {
       this.pdf.newPage();
-      this.y = PDF_MARGIN + 26;
+      this.y = PAGE_TOP;
     }
   }
 }
@@ -263,30 +314,57 @@ const typeColour = (type: 'Added' | 'Removed' | 'Modified') =>
  * The words of a change, as the screen draws them: the removed words struck through in red, the
  * added words highlighted in green, the others in the text's colour. Two words that would touch
  * keep a small gap between them (the owner's fix of 2026-11-16). The cursor is left below them.
+ *
+ * A word too long for the line is broken at the character and carried onto the next line, and the
+ * lines go onto the next page when the page is full (the owner's answer of 2026-12-03, 12.39): the
+ * whole word is in the report and can be seen.
  */
 function drawWords(pdf: PdfMaker, words: readonly WordPart[], cursor: Cursor, x: number, width: number): void {
   const size = PDF_BODY_SIZE;
   let at = x;
   let baseline = cursor.y;
   let previous: WordPart | undefined;
+  /** The next line: a new page starts when this one is full. */
+  const nextLine = (): void => {
+    if (baseline + PDF_LINE_HEIGHT > pdf.height - PDF_MARGIN) {
+      pdf.newPage();
+      baseline = PAGE_TOP;
+    } else baseline += PDF_LINE_HEIGHT;
+  };
+  const draw = (text: string, op: WordPart['op'], at2: number, baseline2: number, textWidth: number): void => {
+    if (op === 'added') {
+      pdf.highlight(at2, baseline2 - size * 0.85, textWidth, size * 1.15, HIGHLIGHT);
+      pdf.line(text, at2, baseline2, { size, colour: PDF_COLOURS.added });
+    } else if (op === 'removed') {
+      pdf.line(text, at2, baseline2, { size, colour: PDF_COLOURS.removed });
+      pdf.strike(at2, baseline2 - size * 0.28, at2 + textWidth, baseline2 - size * 0.28, PDF_COLOURS.removed);
+    } else {
+      pdf.line(text, at2, baseline2, { size, colour: PDF_COLOURS.text });
+    }
+  };
   for (const word of words) {
     if (!word.text) continue;
     const touches = previous !== undefined && !/\s$/.test(previous.text) && !/^\s/.test(word.text);
     if (touches) at += PDF_WORD_GAP;
     const wordWidth = pdf.widthOf(word.text, size);
     if (at > x && at + wordWidth > x + width) {
-      baseline += PDF_LINE_HEIGHT;
+      nextLine();
       at = x;
     }
-    if (word.op === 'added') {
-      pdf.highlight(at, baseline - size * 0.85, wordWidth, size * 1.15, HIGHLIGHT);
-      pdf.line(word.text, at, baseline, { size, colour: PDF_COLOURS.added });
-    } else if (word.op === 'removed') {
-      pdf.line(word.text, at, baseline, { size, colour: PDF_COLOURS.removed });
-      pdf.strike(at, baseline - size * 0.28, at + wordWidth, baseline - size * 0.28, PDF_COLOURS.removed);
-    } else {
-      pdf.line(word.text, at, baseline, { size, colour: PDF_COLOURS.text });
+    if (at + wordWidth > x + width) {
+      // The word is wider than the line: it is broken at the character, and the pieces follow one
+      // another on the lines below (12.39).
+      const pieces = splitToWidth(word.text, width, (piece) => pdf.widthOf(piece, size));
+      for (const [k, piece] of pieces.entries()) {
+        if (k > 0) { nextLine(); at = x; }
+        const pieceWidth = pdf.widthOf(piece, size);
+        draw(piece, word.op, at, baseline, pieceWidth);
+        at += pieceWidth;
+      }
+      previous = word;
+      continue;
     }
+    draw(word.text, word.op, at, baseline, wordWidth);
     at += wordWidth;
     previous = word;
   }

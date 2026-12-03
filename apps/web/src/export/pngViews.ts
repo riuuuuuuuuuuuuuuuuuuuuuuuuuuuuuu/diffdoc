@@ -100,8 +100,45 @@ function cellsOf(row: ViewTableRow, side: 'old' | 'new'): PngTextPart[] {
   return partsOfWords(tableRowWords(row.cells), side);
 }
 
-/** Where a change is in the view: the old side, the new side and the note about the place. */
-export function placeOf(rows: readonly Row[], index: number): { old?: PngTextPart[]; new?: PngTextPart[]; tag?: string } | undefined {
+/**
+ * The note about a moved place (Stage 12 Part K, round 2, the owner's answer of 2026-12-03,
+ * 12.40): the old place says where it went and the new place says where it came from, in the
+ * screen's own words.
+ *
+ * The words are the engine's own messages (`MESSAGES.svgMovedTo` and `MESSAGES.svgMovedFrom`, the
+ * ones that carry "Moved to Line N" and "Moved from Line N"; they were written for the SVG's
+ * source view, which was the first place the words were needed). The engine does not change in this
+ * part, so the export uses the messages that carry the words rather than writing new ones.
+ */
+export function movedTagOf(paragraph: ViewParagraph | undefined): string | undefined {
+  if (!paragraph) return undefined;
+  if (paragraph.mark === 'movedFrom') return MESSAGES.svgMovedTo(paragraph.otherPlace ?? `Line ${paragraph.otherLine ?? 0}`);
+  if (paragraph.mark === 'movedTo') return MESSAGES.svgMovedFrom(paragraph.otherPlace ?? `Line ${paragraph.otherLine ?? 0}`);
+  return undefined;
+}
+
+/** Where a change is in the view: the old side, the new side and the notes about them. */
+export interface PngPlace {
+  readonly old?: PngTextPart[];
+  readonly new?: PngTextPart[];
+  /** A note about the place, above both sides ("Spacing changed"). */
+  readonly tag?: string;
+  /** The old side's note ("Moved to Line 30"), the screen's own words (12.40). */
+  readonly oldTag?: string;
+  /** The new side's note ("Moved from Line 30"), the screen's own words (12.40). */
+  readonly newTag?: string;
+}
+
+/**
+ * Where a change is in the view: the old side, the new side and the note about the place.
+ *
+ * A moved card is in two rows of the view: the old place (the row the paragraph left) and the new
+ * place (the row it came to). Both are drawn, the way the screen's Side by Side draws them (the
+ * owner's answer of 2026-12-03, 12.40).
+ */
+export function placeOf(rows: readonly Row[], index: number): PngPlace | undefined {
+  let oldPlace: PngPlace | undefined;
+  let newPlace: PngPlace | undefined;
   for (const row of rows) {
     if (row.kind === 'table') {
       for (const pair of row.rows) {
@@ -122,12 +159,16 @@ export function placeOf(rows: readonly Row[], index: number): { old?: PngTextPar
       continue;
     }
     if (row.kind === 'old') {
-      if (row.old.changes.includes(index)) return { old: partsOf(row.old, 'old'), ...(tagOf(row.old) ? { tag: tagOf(row.old)! } : {}) };
-      continue;
+      if (!row.old.changes.includes(index)) continue;
+      const moved = movedTagOf(row.old);
+      if (moved) { oldPlace = { old: partsOf(row.old, 'old'), oldTag: moved }; continue; }
+      return { old: partsOf(row.old, 'old'), ...(tagOf(row.old) ? { tag: tagOf(row.old)! } : {}) };
     }
     if (row.kind === 'new') {
-      if (row.new.changes.includes(index)) return { new: partsOf(row.new, 'new'), ...(tagOf(row.new) ? { tag: tagOf(row.new)! } : {}) };
-      continue;
+      if (!row.new.changes.includes(index)) continue;
+      const moved = movedTagOf(row.new);
+      if (moved) { newPlace = { new: partsOf(row.new, 'new'), newTag: moved }; continue; }
+      return { new: partsOf(row.new, 'new'), ...(tagOf(row.new) ? { tag: tagOf(row.new)! } : {}) };
     }
     if (row.old.changes.includes(index) || row.new.changes.includes(index)) {
       // A changed paragraph carries its words on the new side and, when the view lined the two
@@ -142,6 +183,8 @@ export function placeOf(rows: readonly Row[], index: number): { old?: PngTextPar
       };
     }
   }
+  // A moved card: the old place and the new place, each with its own note (12.40).
+  if (oldPlace || newPlace) return { ...oldPlace, ...newPlace };
   return undefined;
 }
 
@@ -277,6 +320,8 @@ export async function pngViews(input: PngViewsInput): Promise<PngViews> {
       label: change.label,
       where: change.where,
       ...(place?.tag ? { tag: place.tag } : {}),
+      ...(place?.oldTag ? { oldTag: place.oldTag } : {}),
+      ...(place?.newTag ? { newTag: place.newTag } : {}),
       ...(place?.old ? { old: place.old } : {}),
       ...(place?.new ? { new: place.new } : {}),
     });

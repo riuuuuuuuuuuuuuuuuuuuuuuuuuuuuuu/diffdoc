@@ -22,6 +22,7 @@ import { cardMatches } from '../search.ts';
 import type { Shown } from '../Result.tsx';
 import { exportModel, type ExportInput } from './model.ts';
 import { buildReport, type PdfReport } from './pdfReport.ts';
+import { PDF_LINE_HEIGHT, splitToWidth } from './pdf.ts';
 import { pdfWords } from './pdfViews.ts';
 
 // JPEG and WebP are decoded by the browser on the site; in Node, sharp stands in, as in the answer key (decision 89).
@@ -191,5 +192,44 @@ describe('the plan of the PDF report (Stage 9 Part E2a, decisions 1, 7 and 8)', 
     const changes = report.entries.filter((entry) => entry.kind === 'change');
     expect(changes.length).toBeGreaterThan(0);
     expect(changes.every((entry) => entry.kind === 'change' && entry.change.picture === 'crops')).toBe(true);
+  });
+});
+
+describe('a word too long for the line in the PDF report (12.39)', () => {
+  /** The width of a text, for the test: every character is the same width (a monospace measure). */
+  const each = 10;
+  const measure = (text: string): number => text.length * each;
+
+  it('is one piece when it fits', () => {
+    expect(splitToWidth('hello', 100, measure)).toEqual(['hello']);
+  });
+
+  it('is broken at the character, and nothing is lost and nothing is doubled', () => {
+    const word = 'abcdefghij';
+    const pieces = splitToWidth(word, 30, measure);
+    expect(pieces).toEqual(['abc', 'def', 'ghi', 'j']);
+    // The pieces, put one after the other, are the word itself.
+    expect(pieces.join('')).toBe(word);
+  });
+
+  it('keeps a character that is wider than the line, and loses nothing', () => {
+    const pieces = splitToWidth('ab', 5, measure);
+    expect(pieces.join('')).toBe('ab');
+  });
+
+  it('breaks a word of a million characters without measuring every prefix of it', () => {
+    const word = 'x'.repeat(1_000_000);
+    const pieces = splitToWidth(word, 1000, (text) => text.length);
+    expect(pieces.join('')).toBe(word);
+    expect(pieces.length).toBe(1000);
+    // Every piece fits the line.
+    for (const piece of pieces) expect(piece.length).toBeLessThanOrEqual(1000);
+  });
+
+  it('needs as many lines as the word is long', () => {
+    // A line of the report is 499 points wide (PDF_TEXT_WIDTH) and the body is 10.5 points, so
+    // about 95 characters fit on it. A word of 1,000,000 characters needs over 10,000 lines.
+    const pieces = splitToWidth('x'.repeat(1_000_000), 499, (text) => text.length * 5.25);
+    expect(pieces.length * PDF_LINE_HEIGHT).toBeGreaterThan(10_000 * PDF_LINE_HEIGHT);
   });
 });

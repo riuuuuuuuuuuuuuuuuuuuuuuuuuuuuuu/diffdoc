@@ -150,8 +150,12 @@ export interface PngRow {
   readonly type: 'Added' | 'Removed' | 'Modified';
   readonly label: string;
   readonly where: string;
-  /** A note about the place ("Moved to Line 30", "Spacing changed"). */
+  /** A note about the place ("Spacing changed"). */
   readonly tag?: string | undefined;
+  /** The old side's note ("Moved to Line 30"), the screen's own words (12.40). */
+  readonly oldTag?: string | undefined;
+  /** The new side's note ("Moved from Line 30"), the screen's own words (12.40). */
+  readonly newTag?: string | undefined;
   readonly old?: readonly PngTextPart[] | undefined;
   readonly new?: readonly PngTextPart[] | undefined;
 }
@@ -292,7 +296,9 @@ export function layoutPng(input: PngLayoutInput): PngLayout {
   const rowHeight = (row: PngRow): number => {
     const old = row.old ? wrapParts(row.old, wordsWidth * WRAP_SLACK, bodyFont, measure).length : 0;
     const newer = row.new ? wrapParts(row.new, wordsWidth * WRAP_SLACK, bodyFont, measure).length : 0;
-    return BODY_H + SMALL_H + (row.tag ? SMALL_H : 0) + Math.max(old, 1) * BODY_H + Math.max(newer, 1) * BODY_H + 18;
+    const oldTag = row.oldTag ? SMALL_H : 0;
+    const newTag = row.newTag ? SMALL_H : 0;
+    return BODY_H + SMALL_H + (row.tag ? SMALL_H : 0) + oldTag + Math.max(old, 1) * BODY_H + newTag + Math.max(newer, 1) * BODY_H + 18;
   };
 
   // The key and the changed places: as many as fit, in list order.
@@ -410,10 +416,16 @@ export function layoutPng(input: PngLayoutInput): PngLayout {
       text(PNG_MARGIN + 64, y, row.tag, pngFont(SMALL), PNG_COLOURS.subtle);
       y += SMALL_H;
     }
-    for (const [side, parts] of [['old', row.old], ['new', row.new]] as const) {
+    for (const [side, parts, sideTag] of [['old', row.old, row.oldTag], ['new', row.new, row.newTag]] as const) {
       if (!parts || !parts.length) continue;
       text(PNG_MARGIN, y, side === 'old' ? 'Old' : 'New', pngFont(TINY), PNG_COLOURS.subtle);
       const x = PNG_MARGIN + SIDE_GUTTER;
+      // A moved card's own note, on the side it belongs to ("Moved to Line 30", "Moved from Line
+      // 30"): the screen's own words (12.40).
+      if (sideTag) {
+        text(x, y, sideTag, pngFont(SMALL), PNG_COLOURS.subtle);
+        y += SMALL_H;
+      }
       const width = PNG_WIDTH - x - PNG_MARGIN;
       for (const line of wrapParts(parts, width * WRAP_SLACK, bodyFont, measure)) {
         for (const piece of line.parts) {
