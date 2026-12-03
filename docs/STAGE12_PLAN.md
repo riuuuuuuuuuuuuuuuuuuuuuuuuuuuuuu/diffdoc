@@ -649,6 +649,34 @@ the syntax colours are drawn and every token of a line is a span of its own), an
 of 3,000 lines was measured at **641 MiB** — so 3,000 keeps the worst case well under the 1 GB
 line.
 
+### The owner's answers of 2026-12-03 (Part K, round 2)
+
+**12.38 The HTML export draws a code result in the code (monospace) face, as the screen does; the
+other results keep the face they have.**
+
+**What it settles:** the HTML export's Side by Side (and the changed places it draws) of a **code
+result** is drawn in the **system's own monospace font** ✓, as the screen draws it (Part E2), with
+**no font file** ✓ (the export's own policy stays exactly as it is ✓). **Every other result keeps
+the face it has today** ✓ (a TXT, MD, Word, PDF, image or SVG export is byte-for-byte the same as
+before, apart from its date line). Built in **Part K, round 2**.
+
+**12.39 The PDF report wraps a word too long for the page onto as many lines as it needs, so the
+whole line is in the report and can be seen (12.34 keeps the whole line in the PDF).**
+
+**What it settles:** the PDF report **breaks a word that is wider than the line** ✓ — at the
+character ✓, with **nothing lost and nothing doubled** ✓ — **onto as many lines as it needs** ✓,
+so the whole line is in the report **and can be seen** ✓ (it was drawn past the page's right edge
+and could not be seen). The decision of 12.34 stands ✓: **the JSON, the HTML and the PDF report
+keep the whole line** ✓. Built in **Part K, round 2**.
+
+**12.40 The PNG export draws both sides of a moved card, the old place and the new place, as the
+screen's Side by Side does.**
+
+**What it settles:** the PNG export draws **the old place and the new place of a moved card** ✓,
+with the screen's own words ✓ ("Moved to Line N" and "Moved from Line N", from `MESSAGES`, never
+new wording ✓), the way the **screen's Side by Side** draws it ✓ (it drew one side only: the old
+side when the move goes down and the new side when it goes up). Built in **Part K, round 2**.
+
 ---
 
 ## 2. What exists today (checked in the code on 2026-11-24)
