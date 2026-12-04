@@ -677,6 +677,28 @@ with the screen's own words ✓ ("Moved to Line N" and "Moved from Line N", from
 new wording ✓), the way the **screen's Side by Side** draws it ✓ (it drew one side only: the old
 side when the move goes down and the new side when it goes up). Built in **Part K, round 2**.
 
+### The owner's answers of 2026-12-04 (Part K, round 3)
+
+**12.41 A 1 MB file that is one line gives a PDF report of 528 pages and 525,614 bytes for one
+change. The owner decided: in the PDF report, a very long line is shortened around the change, in
+the SAME way the screen and the PNG export shorten it. Use the same code
+(apps/web/src/shortLine.ts), the same limit (LIMITS.longLineChars) and the same note, word for
+word: "This line is very long, so only the part around the change is shown." Do not write a second
+cutting function. Do not change the limit.
+- The JSON export and the HTML export are NOT changed. They still hold the whole line.
+- A line at or under LIMITS.longLineChars is not changed at all in the PDF.
+- 12.39 stays as it is: a long word still breaks at the character inside the part that is shown.**
+
+**What it settles:** the PDF report **shortens a very long line around its change** ✓, in the same
+way the screen and the PNG export shorten it ✓: the **same code** ✓ (`apps/web/src/shortLine.ts`,
+never a second cutting function ✓), the **same limit** ✓ (`LIMITS.longLineChars`, never changed ✓)
+and the **same note, word for word** ✓ ("This line is very long, so only the part around the change
+is shown." ✓). It **narrows 12.39 for the PDF report only** ✓: 12.39 (a long word breaks at the
+character inside the part that is shown ✓) stays as it is ✓, and the **JSON export and the HTML
+export are not changed** ✓ (they still hold the whole line ✓). A line **at or under**
+`LIMITS.longLineChars` is **not changed at all** in the PDF ✓ (no cut and no note ✓). Built in
+**Part K, round 3**.
+
 ---
 
 ## 2. What exists today (checked in the code on 2026-11-24)
