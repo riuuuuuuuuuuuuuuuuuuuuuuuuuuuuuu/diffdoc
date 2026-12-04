@@ -12,6 +12,7 @@ import type { jsPDF } from 'jspdf';
 import { LoadFailure, MESSAGES, type WordPart } from '@diffdoc/engine';
 import { PDF_FONT_FILE, PDF_FONT_NAME, PDF_FONT_URL, fetchPdfFont, fontCmap, textRuns, toBase64 } from './pdfFont.ts';
 import { measureText, textPicture } from './pdfText.ts';
+import { hasLongLine, shortWords } from '../shortLine.ts';
 import type { PdfEntry, PdfPicture, PdfReport, PdfSummaryItem } from './pdfReport.ts';
 
 /** The colours of the report: the screen's own (the light theme), so the PDF reads like the site. */
@@ -311,6 +312,28 @@ const typeColour = (type: 'Added' | 'Removed' | 'Modified') =>
   type === 'Added' ? PDF_COLOURS.added : type === 'Removed' ? PDF_COLOURS.removed : PDF_COLOURS.modified;
 
 /**
+ * The words the report draws for a change, and the note that goes with them (Stage 12 Part K,
+ * round 3, the owner's answer of 2026-12-04, 12.41).
+ *
+ * A very long line is drawn shorter, around its change, in the same way the screen and the PNG
+ * export shorten it: the same code (`shortLine.ts`), the same limit (`LIMITS.longLineChars`) and
+ * the same note, word for word ("This line is very long, so only the part around the change is
+ * shown.").
+ *
+ * The note is there when the change's line is too long to draw whole (the same rule the screen and
+ * the PNG export use), and the words are the ones the cut leaves.
+ */
+export function reportWords(
+  change: { readonly oldValue?: string | undefined; readonly newValue?: string | undefined },
+  words: readonly WordPart[] | undefined,
+): { readonly words: readonly WordPart[]; readonly note?: string } {
+  if (!words?.length) return { words: [] };
+  const note = hasLongLine([change]) ? MESSAGES.lineDrawnShorter : undefined;
+  const shortened = shortWords(words);
+  return { words: shortened.words, ...(note ? { note } : {}) };
+}
+
+/**
  * The words of a change, as the screen draws them: the removed words struck through in red, the
  * added words highlighted in green, the others in the text's colour. Two words that would touch
  * keep a small gap between them (the owner's fix of 2026-11-16). The cursor is left below them.
@@ -479,8 +502,11 @@ export async function drawPdfReport(pdf: PdfMaker, report: PdfReport, options: P
     if (change.unsure) quietLine(pdf, cursor, change.unsure, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
     if (change.detail) quietLine(pdf, cursor, change.detail, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
     if (change.words?.length) {
+      // A very long line is drawn shorter, around its change (12.41), with the note that says so.
+      const shown = reportWords(change, change.words);
+      if (shown.note) quietLine(pdf, cursor, shown.note, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
       cursor.room(PDF_LINE_HEIGHT * 2);
-      drawWords(pdf, change.words, cursor, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
+      drawWords(pdf, shown.words, cursor, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
     }
     for (const line of change.muted ?? []) quietLine(pdf, cursor, line, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);
     if (change.note) quietLine(pdf, cursor, change.note, PDF_MARGIN + 28, PDF_TEXT_WIDTH - 28);

@@ -11,8 +11,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  MESSAGES, SENSITIVITY, buildDocumentView, compareFiles,
-  type ComparisonResult, type ContentType, type DocumentModel, type InputFile, type Switch,
+  LIMITS, MESSAGES, SENSITIVITY, buildDocumentView, compareFiles,
+  type ComparisonResult, type ContentType, type DocumentModel, type InputFile, type Switch, type WordPart,
 } from '@diffdoc/engine';
 import { buildWordView } from '../../../../packages/engine/src/view/word.ts';
 import { useDecoder } from '../../../../packages/engine/src/readers/raster/browser.ts';
@@ -22,7 +22,8 @@ import { cardMatches } from '../search.ts';
 import type { Shown } from '../Result.tsx';
 import { exportModel, type ExportInput } from './model.ts';
 import { buildReport, type PdfReport } from './pdfReport.ts';
-import { PDF_LINE_HEIGHT, splitToWidth } from './pdf.ts';
+import { PDF_LINE_HEIGHT, reportWords, splitToWidth } from './pdf.ts';
+import { esc, renderHtml } from './html.ts';
 import { pdfWords } from './pdfViews.ts';
 
 // JPEG and WebP are decoded by the browser on the site; in Node, sharp stands in, as in the answer key (decision 89).
@@ -232,4 +233,142 @@ describe('a word too long for the line in the PDF report (12.39)', () => {
     const pieces = splitToWidth('x'.repeat(1_000_000), 499, (text) => text.length * 5.25);
     expect(pieces.length * PDF_LINE_HEIGHT).toBeGreaterThan(10_000 * PDF_LINE_HEIGHT);
   });
+});
+
+/**
+ * A very long line in the PDF report (Stage 12 Part K, round 3, the owner's answer of 2026-12-04,
+ * 12.41): the report draws the line shorter, around its change, in the same way the screen and the
+ * PNG export shorten it (the same code, the same limit and the same note, word for word).
+ */
+describe('a very long line in the PDF report (12.41)', () => {
+  /** The words of a change, with its values: what the report draws for it. */
+  interface LongChange {
+    readonly oldValue: string | undefined;
+    readonly newValue: string | undefined;
+    readonly words: readonly WordPart[] | undefined;
+  }
+
+  /**
+   * A one-line .js file of about 1 MB, as a minified file looks: many short tokens, and one token
+   * changed in the middle.
+   */
+  function minifiedPair(): [InputFile, InputFile] {
+    const pre = "const value = '";
+    const post = "';";
+    let mid = '';
+    while (mid.length < 998_000) mid += 'a=1;';
+    mid = mid.slice(0, 998_000);
+    const at = mid.indexOf('1', Math.floor(mid.length / 2));
+    const changed = mid.slice(0, at) + '2' + mid.slice(at + 1);
+    const bytes = (text: string) => new TextEncoder().encode(`${pre}${text}${post}\n`);
+    return [
+      { name: 'old.js', bytes: bytes(mid) },
+      { name: 'new.js', bytes: bytes(changed) },
+    ];
+  }
+
+  /**
+   * A one-line .js file of about 1 MB whose line is one huge token (a long run of letters): the
+   * line reader's tokens are the whole run, so the change the engine finds is the whole token.
+   */
+  function oneTokenPair(): [InputFile, InputFile] {
+    const pre = "const value = '";
+    const post = "';";
+    const mid = 'a'.repeat(998_000);
+    const changed = `b${mid.slice(1)}`;
+    const bytes = (text: string) => new TextEncoder().encode(`${pre}${text}${post}\n`);
+    return [
+      { name: 'old.js', bytes: bytes(mid) },
+      { name: 'new.js', bytes: bytes(changed) },
+    ];
+  }
+
+  /** The change of a pair, with the engine's own words and the values. */
+  async function changeOf(pair: [InputFile, InputFile]): Promise<LongChange> {
+    const outcome = await compareFiles(pair[0], pair[1], {});
+    if (outcome.kind !== 'result') throw new Error(`refused: ${outcome.message}`);
+    const card = outcome.changes[0]!;
+    const words = 'detail' in card && card.detail && 'words' in card.detail ? card.detail.words : undefined;
+    return { oldValue: card.oldValue, newValue: card.newValue, words };
+  }
+
+  /** The words of a change, as the report draws them, and the note that goes with them. */
+  const drawn = (change: LongChange) => reportWords(change, change.words);
+  /** How many characters the words hold. */
+  const length = (words: readonly WordPart[]) => words.reduce((n, w) => n + w.text.length, 0);
+
+  it('(a) the report holds the changed words and the note', async () => {
+    const change = await changeOf(minifiedPair());
+    const words = drawn(change);
+    // The note, word for word, as the screen and the PNG export have it.
+    expect(words.note).toBe(MESSAGES.lineDrawnShorter);
+    expect(MESSAGES.lineDrawnShorter).toBe('This line is very long, so only the part around the change is shown.');
+    // The changed words are in the report: the word that was removed and the one that was added.
+    expect(words.words.some((w) => w.op === 'removed' && w.text === '1')).toBe(true);
+    expect(words.words.some((w) => w.op === 'added' && w.text === '2')).toBe(true);
+  }, 120_000);
+
+  it('(b) the report no longer holds the whole line', async () => {
+    const change = await changeOf(minifiedPair());
+    // The engine's words hold the whole line; the report draws the part around the change.
+    expect(length(change.words!)).toBeGreaterThan(900_000);
+    const words = drawn(change);
+    expect(length(words.words)).toBeLessThanOrEqual(LIMITS.longLineChars + 100);
+    // The change is still in the report.
+    expect(words.words.some((w) => w.op === 'removed' && w.text === '1')).toBe(true);
+    expect(words.words.some((w) => w.op === 'added' && w.text === '2')).toBe(true);
+  }, 120_000);
+
+  it('(c) a line of exactly LIMITS.longLineChars characters is not cut', async () => {
+    // A line of exactly the limit, with one token changed in the middle.
+    const filler = 'a=1;'.repeat(400).slice(0, LIMITS.longLineChars - "const v=''".length);
+    const line = `const v='${filler}'`;
+    expect(line.length).toBe(LIMITS.longLineChars);
+    const at = Math.floor(line.length / 2);
+    const newer = line.slice(0, at) + '2' + line.slice(at + 1);
+    const bytes = (text: string) => new TextEncoder().encode(`${text}\n`);
+    const outcome = await compareFiles(
+      { name: 'old.js', bytes: bytes(line) },
+      { name: 'new.js', bytes: bytes(newer) },
+      {},
+    );
+    if (outcome.kind !== 'result') throw new Error(`refused: ${outcome.message}`);
+    const card = outcome.changes[0]!;
+    const words = 'detail' in card && card.detail && 'words' in card.detail ? card.detail.words : undefined;
+    const change: LongChange = { oldValue: card.oldValue, newValue: card.newValue, words };
+    const shown = drawn(change);
+    // Nothing is cut and there is no note: the line is at the limit, not over it.
+    expect(shown.note).toBeUndefined();
+    expect(length(shown.words)).toBe(length(words!));
+    expect(shown.words.map((w) => w.text).join('')).toBe(words!.map((w) => w.text).join(''));
+  }, 120_000);
+
+  it('(d) the JSON and HTML exports of the same pair still hold all the characters of the line', async () => {
+    const pair = oneTokenPair();
+    const change = await changeOf(pair);
+    // The engine's words hold the whole line: the old line's characters and the new line's.
+    const whole = length(change.words!);
+    expect(whole).toBe(1_996_017);
+    // The JSON export (the model) holds them.
+    let docs: [DocumentModel, DocumentModel] | undefined;
+    const outcome = await compareFiles(pair[0], pair[1], {}, { onDocuments: (o, n) => { docs = [o, n]; } });
+    if (outcome.kind !== 'result') throw new Error(`refused: ${outcome.message}`);
+    const input: ExportInput = {
+      result: outcome,
+      order: listOrder(listRows(outcome.changes)),
+      filters: { types: [], contents: [] },
+      query: '',
+      switches: { available: [], on: [], hidden: {} },
+      ...CLOCK,
+    };
+    const model = exportModel(input);
+    const modelWords = (model.changes[0]!.detail as { words: readonly WordPart[] }).words;
+    expect(length(modelWords)).toBe(whole);
+    // The HTML export holds the whole line too.
+    const view = docs ? buildDocumentView(docs[0], docs[1], outcome.changes, {}) : undefined;
+    const html = renderHtml(model, input, { rows: view?.rows });
+    for (const word of change.words!) expect(html).toContain(esc(word.text));
+    // The characters of the line, without the spaces: the old line's and the new line's.
+    expect(modelWords.map((w) => w.text).join('').replace(/\s+/g, '').length).toBe(1_996_014);
+  }, 120_000);
 });

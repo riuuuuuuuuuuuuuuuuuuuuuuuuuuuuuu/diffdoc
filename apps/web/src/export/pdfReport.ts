@@ -63,6 +63,13 @@ export interface PdfChange {
   readonly unsure?: string;
   /** The detail line the list shows under the location. */
   readonly detail?: string;
+  /**
+   * The old and the new value of the change (Stage 12 Part K, round 3, the owner's answer of
+   * 2026-12-04, 12.41): the report asks whether the line is too long to draw whole, with the same
+   * rule the screen and the PNG export use.
+   */
+  readonly oldValue?: string;
+  readonly newValue?: string;
   /** The words of the change: the old ones struck, the new ones highlighted (as on screen). */
   readonly words?: readonly WordPart[];
   /** Quiet lines under the change: the old and the new value, or an element's changed properties. */
@@ -224,6 +231,8 @@ export function buildReport(data: PdfReportInput): PdfReport {
       markers: change.markers,
       ...(change.unsure ? { unsure: change.unsure } : {}),
       ...(change.detailLine ? { detail: change.detailLine } : {}),
+      ...(change.oldValue !== undefined ? { oldValue: change.oldValue } : {}),
+      ...(change.newValue !== undefined ? { newValue: change.newValue } : {}),
       ...(words ? { words } : {}),
       ...(muted ? { muted } : {}),
       // A Word picture card holds no picture in the report: the engine does not give the page the
