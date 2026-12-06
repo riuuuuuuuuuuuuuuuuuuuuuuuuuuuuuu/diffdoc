@@ -225,8 +225,30 @@ interface WrappedLine {
 }
 
 /**
- * The pieces of a changed place, wrapped into lines that fit the width. A word is never broken;
- * a space at the end of a line is dropped.
+ * A word too wide for the column, broken at the character into the pieces that fit (Stage 12 Part K,
+ * round 4: the text the picture draws lies inside the picture). Nothing is lost and nothing is
+ * doubled: the pieces, put one after the other, are the word.
+ */
+export function piecesForWidth(text: string, maxWidth: number, font: string, measure: PngMeasure): string[] {
+  const whole = measure(text, font);
+  if (whole <= maxWidth || maxWidth <= 0) return [text];
+  // How many characters fit, at the average width of a character of this word.
+  const each = whole / text.length;
+  const pieces: string[] = [];
+  let at = 0;
+  while (at < text.length) {
+    let size = Math.max(1, Math.min(text.length - at, Math.floor(maxWidth / each)));
+    while (size > 1 && measure(text.slice(at, at + size), font) > maxWidth) size -= 1;
+    pieces.push(text.slice(at, at + size));
+    at += size;
+  }
+  return pieces;
+}
+
+/**
+ * The pieces of a changed place, wrapped into lines that fit the width. A word is never broken
+ * unless it is too wide for the column on its own (then it is broken at the character, so that the
+ * text lies inside the picture); a space at the end of a line is dropped.
  */
 export function wrapParts(parts: readonly PngTextPart[], maxWidth: number, font: string, measure: PngMeasure): WrappedLine[] {
   const lines: WrappedLine[] = [];
@@ -241,6 +263,17 @@ export function wrapParts(parts: readonly PngTextPart[], maxWidth: number, font:
         if (!current.length) continue; // a line never starts with a space
         current.push({ part, text: token, x, width });
         x += width;
+        continue;
+      }
+      if (width > maxWidth) {
+        // The word is wider than the column: it is broken at the character, and the pieces follow
+        // one another on the lines below.
+        for (const piece of piecesForWidth(token, maxWidth, font, measure)) {
+          const pieceWidth = measure(piece, font);
+          if (x + pieceWidth > maxWidth && current.length) flush();
+          current.push({ part, text: piece, x, width: pieceWidth });
+          x += pieceWidth;
+        }
         continue;
       }
       if (x + width > maxWidth && current.length) flush();

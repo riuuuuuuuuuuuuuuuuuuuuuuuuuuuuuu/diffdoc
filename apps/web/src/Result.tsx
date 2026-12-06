@@ -7,7 +7,7 @@ import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, ty
 import {
   CONTENT_TYPES, MESSAGES, RASTER_FORMATS, SENSITIVITY, SENSITIVITY_MAX, SENSITIVITY_MIN, extensionOf, fileDetailRows, formatLocation, isLoadFailure, summarize, summaryLine,
   type ChangeCard, type CompareOptions, type ContentType, type FileFormat, type HiddenCounts, type Marker, type PicturesProgress, type Raster, type RecompareRun, type RunOutcome,
-  type Switch, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow,
+  type Switch, type ViewBand, type ViewParagraph, type ViewRow, type ViewTable, type ViewTableRow, type WordPart,
 } from '@diffdoc/engine';
 import { formatSize } from './comparer.ts';
 import { PictureViewer, type PictureBox, type PictureMode, type PictureSource } from './PictureView.tsx';
@@ -394,7 +394,7 @@ function shortened(p: ViewParagraph, side: 'old' | 'new'): ViewParagraph {
   // The common case: the line is short, and nothing is cut.
   if (p.text.length <= LONG_LINE_CHARS) return p;
   const places = changePlaces(p.words);
-  const text = shortText(p.text, side === 'old' ? places.removed : places.added);
+  const text = shortText(p.text, side === 'old' ? places.removed : places.added, p.words);
   const words = p.words ? shortWords(p.words) : undefined;
   if (!text.cut && !words?.cut) return p;
   return words?.words ? { ...p, text: text.text, words: words.words } : { ...p, text: text.text };
@@ -774,10 +774,11 @@ function ChangeGroup({ first, members, changes, current, go, options }: {
 
 
 /** A value of the table: the full text, which wraps and is never cut, and a dash for none. */
-function RawValue({ value, at }: { value: string | undefined; at?: number | undefined }) {
+function RawValue({ value, at, words }: { value: string | undefined; at?: number | undefined; words?: readonly WordPart[] | undefined }) {
   if (value === undefined || value === '') return <span className="raw__none" aria-label="none">—</span>;
-  // A very long value is drawn shorter, around the change (Stage 12 Part J, round 3, 12.32).
-  const short = shortText(value, at);
+  // A very long value is drawn shorter, around the change (Stage 12 Part J, round 3, 12.32; and round
+  // 4, 12.42: a run with no boundary inside it is cut at the character, around the real change).
+  const short = shortText(value, at, words);
   return <span title={short.text}>{short.text}</span>;
 }
 
@@ -816,8 +817,8 @@ function RawChanges({ changes, order, current, onPick, empty }: {
                 <td>{card.label}</td>
                 <td>{whereLine(card)}</td>
                 <td>{card.contentType}</td>
-                <td className="raw__value"><RawValue value={card.oldValue} at={card.detail && 'words' in card.detail ? changePlaces(card.detail.words).removed : undefined} /></td>
-                <td className="raw__value"><RawValue value={card.newValue} at={card.detail && 'words' in card.detail ? changePlaces(card.detail.words).added : undefined} /></td>
+                <td className="raw__value"><RawValue value={card.oldValue} at={card.detail && 'words' in card.detail ? changePlaces(card.detail.words).removed : undefined} words={card.detail && 'words' in card.detail ? card.detail.words : undefined} /></td>
+                <td className="raw__value"><RawValue value={card.newValue} at={card.detail && 'words' in card.detail ? changePlaces(card.detail.words).added : undefined} words={card.detail && 'words' in card.detail ? card.detail.words : undefined} /></td>
                 <td>{card.markers?.length ? card.markers.join(', ') : <RawValue value={undefined} />}</td>
               </tr>
             );

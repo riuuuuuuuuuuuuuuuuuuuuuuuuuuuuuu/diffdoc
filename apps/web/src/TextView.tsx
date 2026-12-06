@@ -138,7 +138,7 @@ function shortenedLine(line: TextLine): TextLine {
   // The common case: the line is short, and nothing is cut.
   if (line.text.length <= LONG_LINE_CHARS) return line;
   const places = changePlaces(line.words);
-  const text = shortText(line.text, places.added);
+  const text = shortText(line.text, places.added, line.words);
   const words = line.words ? shortWords(line.words) : undefined;
   if (!text.cut && !words?.cut) return line;
   return words?.words ? { ...line, text: text.text, words: words.words } : { ...line, text: text.text };

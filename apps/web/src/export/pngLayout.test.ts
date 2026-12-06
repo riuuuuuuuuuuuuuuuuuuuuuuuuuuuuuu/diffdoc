@@ -26,7 +26,7 @@ import { cardMatches } from '../search.ts';
 import { isAreaCard, pictureBoxes } from '../pictureBoxes.ts';
 import type { Shown } from '../Result.tsx';
 import { exportModel, type ExportInput } from './model.ts';
-import { layoutPng, PNG_COLOURS, PNG_COLUMN, PNG_MAX_PIXELS, pngPictureSize, pngSymbol, pngSymbolColours, type PngLayout, type PngMeasure } from './pngLayout.ts';
+import { layoutPng, PNG_COLOURS, PNG_COLUMN, PNG_MAX_PIXELS, PNG_WIDTH, pngPictureSize, pngSymbol, pngSymbolColours, type PngLayout, type PngMeasure } from './pngLayout.ts';
 import { pngViews, type PictureSources, type PngViews } from './pngViews.ts';
 import { LONG_LINE_CHARS, hasLongLine } from '../shortLine.ts';
 
@@ -427,5 +427,57 @@ describe('a moved card in the PNG export (12.40)', () => {
     const texts = layout.ops.filter((op) => op.kind === 'text').map((op) => op.text);
     expect(texts).toContain('Moved to Line 4');
     expect(texts).toContain('Moved from Line 2');
+  });
+});
+
+/**
+ * A code result whose line is one long run (Stage 12 Part K, round 4, the owner's answer of
+ * 2026-12-04, 12.42): the picture holds the change, and the text it draws lies inside the picture.
+ */
+describe('a code result whose line is one long run (12.42)', () => {
+  /** A one-line .js file of about 1 MB whose line is one run of letters, with one character changed. */
+  function oneRunPair(): [InputFile, InputFile] {
+    const half = 499_000;
+    const old = `const value = '${'a'.repeat(half * 2)}';`;
+    const at = old.indexOf('a', Math.floor(old.length / 2));
+    const newer = old.slice(0, at) + 'b' + old.slice(at + 1);
+    const bytes = (text: string) => new TextEncoder().encode(`${text}\n`);
+    return [
+      { name: 'old.js', bytes: bytes(old) },
+      { name: 'new.js', bytes: bytes(newer) },
+    ];
+  }
+
+  it('the picture holds the change, and every text it draws lies inside the picture', async () => {
+    const pair = oneRunPair();
+    let docs: [DocumentModel, DocumentModel] | undefined;
+    const outcome = await compareFiles(pair[0], pair[1], {}, { onDocuments: (o, n) => { docs = [o, n]; } });
+    if (outcome.kind !== 'result') throw new Error(`refused: ${outcome.message}`);
+    const view = docs ? buildDocumentView(docs[0], docs[1], outcome.changes, {}) : undefined;
+    const shown = { ...outcome, ...(view ? { view } : {}) } as Shown;
+    const input = inputOf(shown, { name: 'one-run', dir: 'one-run', ext: ['js', 'js'], switches: TEXT });
+    const model = exportModel(input);
+    const views = await pngViews({ shown, model, order: input.order });
+    // The new side of the change holds the character that changed, with the ellipsis at the cut.
+    const newer = views.rows[0]?.new?.map((p) => p.text).join('') ?? '';
+    expect(newer).toContain('b');
+    expect(newer).toContain('…');
+    // The text the picture draws lies inside the picture: nothing is drawn past its right edge.
+    const layout = layoutPng({
+      title: model.files.new.name,
+      subtitle: `Old: ${model.files.old.name} · New: ${model.files.new.name}`,
+      date: 'Exported at 2026-11-15 21:00 (UTC+01:00)',
+      leftOut: model.leftOut.lines,
+      pairs: views.pairs,
+      key: views.key,
+      rows: views.rows,
+      total: views.total,
+      cutLine: MESSAGES.pngMoreChanges,
+      measure,
+    });
+    for (const op of layout.ops) {
+      if (op.kind !== 'text') continue;
+      expect(op.x + measure(op.text, op.font)).toBeLessThanOrEqual(PNG_WIDTH);
+    }
   });
 });

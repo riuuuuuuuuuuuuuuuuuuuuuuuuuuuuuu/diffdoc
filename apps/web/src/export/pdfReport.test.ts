@@ -372,3 +372,57 @@ describe('a very long line in the PDF report (12.41)', () => {
     expect(modelWords.map((w) => w.text).join('').replace(/\s+/g, '').length).toBe(1_996_014);
   }, 120_000);
 });
+
+/**
+ * A code result whose line is one long run (Stage 12 Part K, round 4, the owner's answer of
+ * 2026-12-04, 12.42): the report draws the change, not the whole line.
+ */
+describe('a code result whose line is one long run (12.42)', () => {
+  /** A one-line .js file of about 1 MB whose line is one run of letters, with one character changed. */
+  function oneRunPair(): [InputFile, InputFile] {
+    const half = 499_000;
+    const old = `const value = '${'a'.repeat(half * 2)}';`;
+    const at = old.indexOf('a', Math.floor(old.length / 2));
+    const newer = old.slice(0, at) + 'b' + old.slice(at + 1);
+    const bytes = (text: string) => new TextEncoder().encode(`${text}\n`);
+    return [
+      { name: 'old.js', bytes: bytes(old) },
+      { name: 'new.js', bytes: bytes(newer) },
+    ];
+  }
+
+  /** The change of a pair, with the engine's own words and the values. */
+  async function changeOf(pair: [InputFile, InputFile]): Promise<{ oldValue: string | undefined; newValue: string | undefined; words: readonly WordPart[] | undefined }> {
+    const outcome = await compareFiles(pair[0], pair[1], {});
+    if (outcome.kind !== 'result') throw new Error(`refused: ${outcome.message}`);
+    const card = outcome.changes[0]!;
+    const words = 'detail' in card && card.detail && 'words' in card.detail ? card.detail.words : undefined;
+    return { oldValue: card.oldValue, newValue: card.newValue, words };
+  }
+
+  /** How many characters the words hold. */
+  const length = (words: readonly WordPart[]) => words.reduce((n, w) => n + w.text.length, 0);
+
+  it('the report holds the change and the note, and not the whole line', async () => {
+    const change = await changeOf(oneRunPair());
+    const drawn = reportWords(change, change.words);
+    // The note, word for word.
+    expect(drawn.note).toBe(MESSAGES.lineDrawnShorter);
+    expect(MESSAGES.lineDrawnShorter).toBe('This line is very long, so only the part around the change is shown.');
+    // The changed character is in the part the report draws, with the ellipsis at the cut.
+    const added = drawn.words.find((w) => w.op === 'added')!;
+    expect(added.text).toContain('b');
+    expect(added.text.startsWith('…')).toBe(true);
+    expect(added.text.endsWith('…')).toBe(true);
+    // At most about the limit on each side of the change.
+    const at = added.text.indexOf('b');
+    expect(at).toBeLessThanOrEqual(LIMITS.longLineChars);
+    expect(added.text.length - at).toBeLessThanOrEqual(LIMITS.longLineChars);
+    // The whole line is not in the report any more: it was about a million characters.
+    expect(length(change.words!)).toBeGreaterThan(900_000);
+    expect(length(drawn.words)).toBeLessThan(3 * LIMITS.longLineChars);
+    // The marking does not change: the parts the engine marks stay marked.
+    expect(drawn.words.some((w) => w.op === 'removed')).toBe(true);
+    expect(drawn.words.some((w) => w.op === 'added')).toBe(true);
+  }, 120_000);
+});
