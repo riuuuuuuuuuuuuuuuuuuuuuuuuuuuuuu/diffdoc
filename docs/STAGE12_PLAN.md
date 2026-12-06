@@ -699,6 +699,49 @@ export are not changed** ✓ (they still hold the whole line ✓). A line **at o
 `LIMITS.longLineChars` is **not changed at all** in the PDF ✓ (no cut and no note ✓). Built in
 **Part K, round 3**.
 
+### The owner's answers of 2026-12-04 (Part K, round 4)
+
+**12.42: Yes. The shared cut (apps/web/src/shortLine.ts) also breaks inside a very long run of
+letters with no boundary, at the character, around the REAL change. It shows about
+LIMITS.longLineChars characters, centred on the first character where the old and the new text
+differ, with an ellipsis at each cut. This applies to the screen (every view that uses shortLine.ts:
+Side by Side, Redline, Text View and the Raw Changes values), to the PNG export and to the PDF
+report.
+- The real change: when a removed part is followed by an added part, the place is where their
+texts first differ (the common prefix of the two). It is NOT the start of the token. For the
+one-token pair, the "b" must be visible on every side that has it.
+- The marking does not change: the parts the engine marks removed or added stay struck or
+highlighted, and only their length is cut.
+- A line that is cut correctly today (a cut at a token boundary that already stays near the limit)
+must come out EXACTLY as today. The new rule applies only where today's cut would leave more than
+about LIMITS.longLineChars characters. Prove it: the round 3 minified pair's PDF report must be the
+same as round 3's (the same page count, and the same text apart from the date), and every existing
+shortLine, screen and export test must pass unchanged.
+- No second cutting function anywhere: the screen, the PNG and the PDF all call shortLine.ts.
+LIMITS.longLineChars is not changed.
+- The JSON and HTML exports are not changed: they hold the whole line.**
+
+**What it settles:** the shared cut ✓ (`apps/web/src/shortLine.ts`) **also breaks inside a very long
+run of letters with no boundary** ✓, **at the character** ✓, **around the real change** ✓ (where a
+removed part and the added part after it first differ ✓ — the common prefix of the two ✓ — and
+**not** the start of the token ✓). It shows **about LIMITS.longLineChars characters, centred on the
+change** ✓, with **an ellipsis at each cut** ✓. It applies to **the screen** ✓ (Side by Side ✓,
+Redline ✓, Text View ✓ and the Raw Changes values ✓), **to the PNG export** ✓ and **to the PDF
+report** ✓. The **marking does not change** ✓ (the engine's removed and added parts stay struck or
+highlighted ✓, and only their length is cut ✓). **A line that is cut correctly today comes out
+exactly as today** ✓ (the new rule applies only where today's cut would leave more than about
+LIMITS.longLineChars characters ✓). There is **no second cutting function** ✓ (the screen, the PNG
+and the PDF all call `shortLine.ts` ✓) and **`LIMITS.longLineChars` is not changed** ✓. The **JSON
+and the HTML exports are not changed** ✓ (they hold the whole line ✓). This **widens 12.32** (the
+token-boundary cut ✓) **for a run with no boundary inside it** ✓. Built in **Part K, round 4**.
+
+**12.43: The PDF report keeps the note above each change whose line is cut, as built in round 3.**
+
+**What it settles:** the PDF report keeps **the note above each change whose line is cut** ✓, the
+note of 12.41 ("This line is very long, so only the part around the change is shown." ✓), exactly as
+round 3 built it ✓ — the note is **not** moved to the top of the report ✓. Built in **Part K, round
+4**.
+
 ---
 
 ## 2. What exists today (checked in the code on 2026-11-24)
