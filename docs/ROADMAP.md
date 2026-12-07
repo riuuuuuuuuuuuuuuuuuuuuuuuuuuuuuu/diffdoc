@@ -121,7 +121,7 @@ These are final for V1. They change only if real testing proves one of them wron
 If a file is over a limit, DiffDoc says so clearly before starting, instead of failing halfway. All limits live in one settings file, so they can be raised after real-world testing.
 
 **6. What can be compared with what.** The V1 rules:
-- Documents are compared with the **same format**: PDF with PDF, Word with Word, TXT with TXT, MD with MD.
+- **ANY two Text & Code files may be compared** (.txt with .py, .md with .js). **RULE: when both files use the same reader, that reader is used; when the two files would use DIFFERENT readers (for example .txt = the TXT reader and .py = the line reader, or .md = the Markdown reader and .txt), BOTH files are read by the line reader.** So a `.txt` with a `.py`, a `.md` with a `.txt` and a `.json` with a `.txt` are all read by the line reader on both sides; a `.py` with a `.js` keeps the line reader; a `.txt` with a `.rst` keeps the TXT reader; a `.md` with a `.markdown` keeps the Markdown reader. PDF is compared with PDF and Word with Word (changed in Stage 12, decision 206; the owner's answer 12.1 of 2026-11-24).
 - **Raster images can be compared with each other** (PNG, JPG/JPEG, WEBP in any mix), because they all become plain pixels inside DiffDoc. This is reliable and adds no complexity. A format switch is simply reported as "Format changed".
 - SVG is compared with SVG.
 - **Word ↔ PDF is not in V1.** A PDF and a Word file describe the same content very differently, so the comparison would show many false changes. That breaks our accuracy promise. It moves to "Later".
@@ -687,6 +687,30 @@ with and without the colours, light and dark, 1400 px and 390 px) and **stops th
 owner picks**. **"Paste text instead"** is a small disclosure under the two upload boxes: **10
 MB, read as plain text through the TXT reader**.
 
+**Done (2026-12-07).** All twelve parts are built (SPEC decision 206; the stage report is
+`review-shots/s12.md`). **A** the plan; **B** the two red GitHub workflows made green (the layout
+test's helper and the answer key's runner now pass pdf.js's standard fonts, and the nightly makes
+the oversized PDF, the mockup pair and the two export pairs on demand) and the probes of the plan's
+section 3 moved into the repository as `tools/probe-text.mjs` (**15 of 15 probe runs match**);
+**C** the catalogue of 156 endings and names, each exactly once, in six groups (126 endings, 28
+whole names, 2 name patterns; 11 of class (1), 9 of class (2), 136 of class (3)); **D** the line
+reader, one block per line, with the four labels "Line added", "Line removed", "Line changed" and
+"Line moved"; **E** the syntax colours inside the views that already exist (refractor 5.0.0, every
+grammar, a chunk of its own, drawn only when both files of the pair are 100 KB or less) and the
+code family's limit of 1 MB; **F** Paste text; **G** the homepage's four cards; **H** the limits
+and the wording; **I** 25 new scored pairs; **J** 4 new scored safety pairs, the windowed list and
+the long-line cut; **K** the four exports and the checks for the code family; **L** this decision.
+**Final counts:** the answer key is **196 pairs** (116 find-it, 32 leave-alone, 48 safety), **192
+scored** at **0 missed changes and 0 false alarms** and **3 more** by `npm run eval:slow`; the
+engine's own tests **896, 896 pass, 0 fail**; the web tests **34 files, 473 tests**; the export
+check **8,629 checks, all passed**; the walk **569 checks**; the privacy proof **157 checks**; the
+keyboard walk **126 checks in each of the three browsers**; the names and colours **48 checks in
+each**; the home screen **269 checks**; the code view **85 checks**; the dark mode **162 checks**;
+the states **30 of 30**; the safety check passed. **What stays open:** a table cell over
+`LIMITS.longLineChars` is not cut (it is in the "Later" list below). **Stage 11's Part H2 (the live
+checks) is still open**, and so are Part I (the launch), the owner's phone test and the owner's NVDA
+test; they all come after Stage 15.
+
 ---
 
 ## Stage 13. More Documents
@@ -800,6 +824,10 @@ Simple outside. Powerful inside.
   asked not to see. Saying "colours changed" for it would be a new verdict beside "No differences
   found.", and the verdict must stay the one the accuracy promise is about. It comes after V1, with
   the wording.
+- **A table cell over `LIMITS.longLineChars` is not cut** (Stage 12 Part K, round 5): a table cell
+  is still drawn whole, in every view, although a line over the limit is drawn shorter. **Why it is
+  not in V1:** a cell is not a line, and the owner's answers 12.32, 12.42 and 12.44 speak of lines;
+  cutting cells would need a rule of its own. It comes after V1, with that rule.
 
 **Not planned** (the owner's decision of 2026-11-24): **PST, INDD, PUB, PAGES, KEY, NUMBERS, MOBI
 and AZW3.** These are in no stage, and no stage is planned for them. A format only comes back if

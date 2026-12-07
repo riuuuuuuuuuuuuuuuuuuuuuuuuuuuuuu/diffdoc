@@ -24,7 +24,10 @@ DiffDoc answers one question: **what changed between two versions of a file?**
 
 Upload the **old** file, upload the **new** file, click **Compare Files**, and DiffDoc shows exactly what changed.
 
-**V1 formats:** PDF, DOCX, TXT, MD, PNG, JPG/JPEG, WEBP, SVG.
+**V1 formats:** PDF, DOCX, TXT, MD, PNG, JPG/JPEG, WEBP, SVG, and the **Text & Code** family added
+in Stage 12 (decision 206): 156 endings and whole names of plain text and writing, Markdown and
+prompts, programming, web and markup, data and settings, and shell and project files, of which 136
+are read line by line.
 
 **Everything happens on the user's own device.** No upload, no account, no tracking.
 
@@ -71,6 +74,21 @@ This is the complete list of what DiffDoc can find and the exact label it uses. 
 | List item removed | Removed | An item is gone |
 | List item changed | Modified | The item's words changed |
 | List item moved | Modified | The item sits somewhere else, including reordering within the same list |
+
+**The Text & Code family's own labels (Stage 12, decision 206).** A file read by the line reader has
+one block per line, so a change names the line it is on. Four labels were added for it, each with
+the content type Text and the location "Line N":
+
+| Label | Type | When it appears |
+| --- | --- | --- |
+| Line added | Added | A line exists in the new file with no match in the old one |
+| Line removed | Removed | A line was in the old file and is gone |
+| Line changed | Modified | The same line, with different words. The card shows exactly which words |
+| Line moved | Modified | The same line, in a different place. The old place and the new place are linked, and it is never an add plus a remove (locked decision 1) |
+
+An empty line that is added or removed is reported too, as "Line added" or "Line removed", marked
+Minor, and the Ignore spacing switch hides it; line numbers stay exact. Prose and Markdown keep
+"Paragraph added", "Paragraph removed", "Text changed" and "Paragraph moved" exactly as they were.
 
 ### 3.2 Formatting
 
@@ -202,6 +220,12 @@ Some facts about a file are worth showing but are not changes. They are never co
 
 The mockup already shows file name and size on each pane. This panel is that idea, extended.
 
+**The Format row of a Text & Code file (Stage 12, decision 206).** For a file of the Text & Code
+family the panel shows **the file's own name from the catalogue** (Python, Dockerfile, MD, TXT), not
+the reader's format; a mixed pair shows each file's own name ("TXT | Python"), a pasted pair reads
+"TXT", and every other format shows what it shows today (PDF, DOCX, PNG, JPG, WEBP, SVG). The
+owner's answer 12.24; the display names are the owner's answer 12.26.
+
 **What belongs here, and what is a change instead.** A fact goes in File details and is *not* a change when either of these is true:
 
 - **Another change already reports it.** A different page count is already explained by the pages that were added or removed.
@@ -243,6 +267,7 @@ Every change, in every format, carries the same set of fields. This is what the 
 | Word, when it isn't and no heading is above | Start of document (Stage 4 decision 39) |
 | A Word section, for its page orientation or size (Stage 6 decision 150) | Section 2 |
 | Plain text and Markdown | Line 12 |
+| A file read by the line reader (the Text & Code family, Stage 12 decision 206) | Line 12 |
 | Headers and footers | Header, page 4 |
 | Tables | Table 2, row 5 |
 | Image files and SVG pictures | Area 3 · top right |
@@ -278,7 +303,7 @@ Each requirement has an ID so it can become a build task and be ticked off. **Mu
 
 | ID | Requirement |
 | --- | --- |
-| DOC-1 | Compare PDF with PDF, Word with Word, text with text, Markdown with Markdown |
+| DOC-1 | Compare PDF with PDF, Word with Word, text with text, Markdown with Markdown. **Any two Text & Code files may be compared with each other** (Stage 12 decision 206, the owner's answer 12.1): when both files use the same reader that reader is used, and when they would use different readers both are read by the line reader |
 | DOC-2 | Find every text change in section 3.1, down to the exact words inside a paragraph |
 | DOC-3 | Find moved content and report it as one move with both positions linked |
 | DOC-4 | Find the formatting and style changes in section 3.2 |
@@ -351,7 +376,7 @@ Each requirement has an ID so it can become a build task and be ticked off. **Mu
 | VIEW-11 | SVG: source view |
 | VIEW-12 | Every picture view zooms and pans, and both sides stay in step |
 | VIEW-13 | PDF pages can be viewed one page at a time in any of the picture views |
-| VIEW-14 | The picture views are offered only where a picture of the content exists: images, SVG and PDF pages. Word, text and Markdown get the document views only: Side by Side, Redline, Text View and Raw Changes (updated 2026-11-21 to match decision 176 (a)) |
+| VIEW-14 | The picture views are offered only where a picture of the content exists: images, SVG and PDF pages. Word, text, Markdown and the Text & Code family get the document views only: Side by Side, Redline, Text View and Raw Changes (updated 2026-11-21 to match decision 176 (a); the Text & Code family added 2026-12-07 by decision 206) |
 
 ### Moving through the changes (NAV)
 
@@ -407,7 +432,7 @@ Each requirement has an ID so it can become a build task and be ticked off. **Mu
 
 | ID | Requirement |
 | --- | --- |
-| UI-1 | Matches the approved mockup, with the format cards cut down to the eight V1 formats |
+| UI-1 | Matches the approved mockup, with the format cards cut down to the V1 formats. Since Stage 12 (decision 206) the "Supported formats" row has four cards: Documents (PDF, DOCX), Text & Code (the six groups of the catalogue), Images (PNG, JPG, JPEG, WEBP) and Vector (SVG); nothing is marked "coming soon" |
 | UI-2 | Light and dark mode |
 | UI-3 | Works at phone width, with no sideways scrolling of the page |
 | UI-4 | Fully usable with a keyboard, with visible focus |
@@ -431,6 +456,9 @@ These come from locked decision 5. They are checked before a comparison starts, 
 | Text | 2 MB, when both files of the pair are plain TXT files (Stage 12 Part J, round 4, the owner's answer 12.35: it replaces the 10 MB of 12.18) |
 | Text and code | 1 MB on both sides for every other text or code pair: a Markdown file, a code file, and the other endings and whole names the plain text reader reads (`.text`, `.rst`, `.adoc`, `.asciidoc`, `.org`, `.tex`, `.bib`, `.mdx` and `.cursorrules`) (Stage 12 Part H, the owner's answer 12.18) |
 | Markdown | 1 MB, and 60 seconds of reading (Stage 10 decision 188) |
+| Pasted text | 2 MB for each of the two boxes of "Paste text instead" (Stage 12 Part J, round 4, the owner's answer 12.35; the refusal message is the owner's answer 12.22) |
+| A very long line | `LIMITS.longLineChars` = 1,000 characters. A line longer than that is drawn shorter, around its change, with a quiet line above the view. **This is a drawing limit and not a refusal**: nothing is checked before a comparison starts (Stage 12, decision 206; the owner's answers 12.32, 12.42 and 12.44) |
+| A very big result | `LIMITS.windowRows` = 3,000 rows. A result of more rows than that is drawn as a window (only the rows near the screen); a result of 3,000 rows or fewer is drawn whole. **This is a drawing limit and not a refusal** (Stage 12, decision 206; the owner's answers 12.30 and 12.37) |
 | SVG | 10 MB, and at most 100,000 elements. Deeper than 256 levels is refused as unsafe (Stage 6 decision 151) |
 
 **MB means 1,000,000 bytes and KB means 1,000 bytes** everywhere in DiffDoc, in the limits and in
@@ -478,7 +506,8 @@ Plain, specific, and never blaming the user. Each message says what happened and
 | Cancelled | "Comparison cancelled. Nothing was uploaded." |
 | A PDF page can't be drawn for the page views | "This page couldn’t be drawn." Shown in the page pane; a file that can't be read any more shows "DiffDoc couldn't read a file. It may have been changed or moved. Please choose it again." instead (Stage 6 decision 148) |
 | A PDF page drawn smaller than its full size (the 4,000 px cap) | "This page was drawn smaller, so very small changes may not show." A quiet line under the page, only on a page the cap made smaller (Stage 10 decision 195) |
-| A very long line drawn shorter (the 1,000-character cap) | "This line is very long, so only the part around the change is shown." A quiet line above the view, on a result with a line longer than `LIMITS.longLineChars`; the line is drawn around its change, cut at a token boundary (Stage 12 Part J, round 3, the owner's answer 12.32) |
+| A very long line drawn shorter (the 1,000-character cap) | "This line is very long, so only the part around the change is shown." A quiet line above the view, on a result with a line longer than `LIMITS.longLineChars`; the line is drawn around its change, cut at a token boundary, and a long run with no boundary inside it is cut at the character, around the real change, or after its first `LIMITS.longLineChars` characters when the line has no real change to centre on. The same cut and the same note are in the PNG export and in the PDF report; the JSON and HTML exports keep the whole line (Stage 12, decision 206; the owner's answers 12.32, 12.34, 12.41, 12.42 and 12.44) |
+| The syntax colours are off (a pair over 100 KB) | "Colours are off for files over 100 KB, so the view stays fast." A quiet line above the view, when either file of the pair is over 100,000 bytes (Stage 12 Part E4, the owner's answer 12.15) |
 
 **Removed on 2026-11-22 (Stage 11 Part G3, decision 204): the row of a heavy job on a phone.** The
 warning for a big comparison on a phone was in the shared language and **was never shown**: nothing
@@ -487,6 +516,28 @@ language and from this section. The phone's slowness is already told in the Know
 About section ("Reading a scanned page on a phone is slow, and a scan of many pages can take a long
 time.").
 
+**The wording Stage 12 added outside this table** (decision 206). These are not messages of a
+situation; they are the words of the home screen, of the result screen and of the About and Privacy
+sections, and each is the owner's:
+
+- **"Paste text instead"** (the disclosure under the two upload boxes), **"Old text"** and **"New
+  text"** (the labels of the two boxes) and **"Compare pasted text"** (the button) — the owner's
+  answers 12.6 and 12.7 and his wording of 2026-11-28.
+- **"Pasted old text"** and **"Pasted new text"** — the names the result screen, the File details
+  panel and every export show for a pasted pair (Part F).
+- **"Fast. Private. Works with documents, text and code, images and SVG."** — the tagline under the
+  "Supported formats" row (the owner's answer 12.23).
+- **"It compares PDF and Word (DOCX) files, text and code files (plain text, Markdown, and many
+  kinds of code, settings and project files), images (PNG, JPG, WEBP) and SVG files."** — the About
+  section's format sentence (the owner's answer 12.21).
+- **"Text and code files are read as UTF-8; in a file saved in another encoding, some letters may
+  show as \uFFFD."** — a Known limits line, changed to name the code files too (Part H).
+- **"In a very big result, only the part near the screen is drawn, so the browser's own search
+  (Ctrl+F) can't find lines further away. Use DiffDoc's search box instead."** — a new Known limits
+  line (the owner's answer 12.36).
+- **"The syntax colours"**, "To colour the code of a code file." — a fifth tool in the Privacy
+  section's list, with its licence served beside it (Part E2).
+
 ---
 
 ## 9. Out of scope for V1
@@ -494,7 +545,7 @@ time.").
 Naming these now stops them creeping in mid-build.
 
 - **Password-protected PDFs and Word files.** Clear message instead.
-- **Any format outside the eight.** The mockup's extra cards (PSD, RAW, EPUB, PPTX…) are removed.
+- **Any format outside the V1 formats.** The mockup's extra cards (PSD, RAW, EPUB, PPTX…) are removed. Since Stage 12 (decision 206) the Text & Code family is in V1: 156 endings and whole names, of which 136 are read line by line.
 - **Word compared with PDF** (locked decision 6).
 - **OCR in any language but English** (locked decision 4). The step is built so a language can be added later.
 - **Handwriting.**
@@ -646,7 +697,7 @@ The mockup (`docs/mockup.jpg`) is the approved look. It is a sketch of two scree
 
 | Point | What the mockup shows | The answer |
 | --- | --- | --- |
-| Format cards | ODT, RTF, PPTX, KEY, EPUB, PSD, AI, INDD, HEIC, RAW, CR3, NEF, TIFF | Cut them to the eight V1 formats (locked decision 2), and change the tagline with them |
+| Format cards | ODT, RTF, PPTX, KEY, EPUB, PSD, AI, INDD, HEIC, RAW, CR3, NEF, TIFF | Cut them to the V1 formats (locked decision 2), and change the tagline with them. Since Stage 12 (decision 206) the row has four cards: Documents (PDF, DOCX), Text & Code (the six groups of the catalogue, drawn from the engine's own table), Images (PNG, JPG, JPEG, WEBP) and Vector (SVG) |
 | Redline tab | Not shown | Build it. VIEW-2 requires it |
 | Overlay on a Word file | Shown | Overlay is a picture view. It appears for images, SVG and PDF pages, never for Word, text or Markdown (VIEW-14) |
 | The results screen | Only the two panes and the tabs | The change list, previous/next, search, filters, the ignore switches and the "Processed on your device" message are all required and belong on this screen (RES-2, NAV-1 to NAV-8, PRV-4) |
@@ -2060,3 +2111,301 @@ decisions here are written as the parts are built: Part A's is 196.
     (`apps/web/csp.ts`, `apps/web/public/_headers`) and **the build** (`apps/web/vite.config.ts`)
     are **unchanged**, **no result screen was changed**, **no site's code was changed at all**
     (the part adds files and documentation only), and the **163 scored pairs are at 0 / 0**.
+
+- **206. Text & Code: the new family, the change to locked decision 6, the limits, the views of a
+  big result, the exports, the wording and the answer key (Stage 12, 2026-12-07).**
+  Stage 12 is the first of the four new-format stages (the owner's order of 2026-11-24). Its plan
+  is `docs/STAGE12_PLAN.md`; the owner's answers are its section 1a, **12.1 to 12.44**, and every
+  item below names the answer it comes from. The stage report is `review-shots/s12.md`. The parts
+  are A the plan, B the red GitHub check and the measurement, C the recognition rules, D the line
+  reader, E the views and the syntax colours, F Paste text, G the homepage, H the limits and the
+  wording, I the answer key, J the safety, K the exports and the checks, and L this decision.
+
+  - (a) **The Text & Code family** (the owner's decisions 1 to 6 of 2026-11-24; the plan's section
+    4; Part C). **Which file types.** One table holds every ending and every whole name, each
+    exactly once: `packages/engine/src/intake/codeFormats.ts`, **156 entries** (**126 endings, 28
+    whole names, 2 name patterns**), in the **six groups** of the home page: Plain text and writing
+    **13**, Markdown, prompts and instructions **12**, Programming **59**, Web and markup **22**,
+    Data, settings and API **20**, Shell and project files **30**. The three classes of the plan's
+    section 4: **(1) 11 entries**, exactly as they were; **(2) 9 entries**, recognised by their
+    ending and read by the TXT reader; **(3) 136 entries**, read by the **line reader**. The
+    readers: **TXT 11, Markdown 9, line 136**. **The front desk looks at the ending first and at
+    the whole name second**; a name never overrides an ending, so `CMakeLists.txt` is a `.txt` file
+    and `package.json` is a `.json` file; the endings are matched in lower case and **the whole
+    names ignore upper and lower case** (12.8: `dockerfile`, `Dockerfile` and `DOCKERFILE` are one
+    name). A file whose bytes are not text is refused as **damaged**; a file of the family is read
+    only when its first 8 KB hold no NUL byte. **CSV and TSV are not in Stage 12** (they are Stage
+    14, with the cell-by-cell engine), **SVG stays in Vector**, and **Images and Vector stay
+    exactly as they are** (the owner's decision 3).
+    **How they are read: UTF-8, and nothing else.** The line reader
+    (`packages/engine/src/readers/code/read.ts`) decodes the bytes as UTF-8, turns CRLF and CR into
+    `\n`, drops a byte order mark, splits on `\n` and makes **one block per line, every line kept
+    (the empty ones too)**, with the line's own number as the block's place, so a change names the
+    line it is on (the finding of the plan's probe 7: read as prose, a word changed on line 12 said
+    "Line 11"). The Known limits line says so: **"Text and code files are read as UTF-8; in a file
+    saved in another encoding, some letters may show as \uFFFD."** **Nothing in the family is ever
+    run, evaluated, imported or drawn as markup**: no `eval`, no `new Function`, no `innerHTML`
+    anywhere in the engine or the site, and the security policy forbids them in the browser too.
+    **HTML is read line by line and is never parsed and never drawn** (PRV-7). The JSON path engine
+    and the XML element engine are **not** in Stage 12 (12.4); they are in the ROADMAP's "Later"
+    list.
+    **The display names** (12.24, 12.26). The rule, in one sentence: **a format is shown by the
+    name it is usually known by, written the way its own project writes it (Bash, Zsh, fish,
+    Markdown, Text), and a format with no name of its own is shown as its ending in upper case, the
+    way the site names the other formats (TXT, LOG, PDF, DOCX, MD, PNG, WEBP, SVG).** The owner
+    approved **all 33 changes** of the table of every name, with the reviewer's fix that two endings
+    of one format carry one name (`.text` is "TXT" like `.txt`, `.markdown` is "MD" like `.md`),
+    and the entries the reviewer was not sure about and that are not among the 33 keep the name
+    they had. The type a chosen file is shown with is **the file's own name from the catalogue**
+    (12.24), in the **upload box**, in the **File details panel** of the result screen and in the
+    **HTML export**; a **mixed pair shows each file's own name** (a `.txt` with a `.py` reads
+    "TXT | Python") and a **pasted pair reads "TXT"**. The JSON export keeps the engine's own format
+    ("code", "txt", "md").
+    **The labels the line reader gives** (12.3, 12.11). Four new labels in `CATALOGUE`
+    (`packages/engine/src/model/catalogue.ts`), each with the content type **Text** and the location
+    **"Line N"**:
+
+    | Label | Type | When it appears |
+    | --- | --- | --- |
+    | Line added | Added | A line exists in the new file with no match in the old one |
+    | Line removed | Removed | A line was in the old file and is gone |
+    | Line changed | Modified | The same line, with different words. The card shows exactly which words |
+    | Line moved | Modified | The same line, in a different place. The old place and the new place are linked, and it is never an add plus a remove (locked decision 1) |
+
+    **An empty line that is added or removed IS reported**, as "Line added" or "Line removed",
+    marked **Minor**, and **Ignore spacing hides it** (12.9); line numbers stay exact. **The
+    pairing of two lines is the Stage 3 rule, kept for code** (12.12): a line that shares less than
+    half its words with the old line stays "Line removed" plus "Line added". **A code result gets
+    the same three switches as a `.txt` result** (12.10): Ignore spacing, Ignore capitals, Ignore
+    punctuation, and no Ignore formatting (the line reader never reports Formatting changed). **The
+    views** of a Text & Code result are the document views, **Side by Side, Redline, Text View and
+    Raw Changes**: there is **no new "Code" tab** (12.5), the changed words inside the changed line
+    are marked as they are everywhere else (12.2), and the **syntax colours** go inside the views
+    that already exist (12.14).
+
+  - (b) **The change to locked decision 6 (12.1).** The old rule, word for word, as the ROADMAP's
+    locked decision 6 read it:
+
+    > **6. What can be compared with what.** The V1 rules:
+    > - Documents are compared with the **same format**: PDF with PDF, Word with Word, TXT with TXT,
+    >   MD with MD.
+    > - **Raster images can be compared with each other** (PNG, JPG/JPEG, WEBP in any mix), because
+    >   they all become plain pixels inside DiffDoc. This is reliable and adds no complexity. A
+    >   format switch is simply reported as "Format changed".
+    > - SVG is compared with SVG.
+    > - **Word ↔ PDF is not in V1.** A PDF and a Word file describe the same content very
+    >   differently, so the comparison would show many false changes. That breaks our accuracy
+    >   promise. It moves to "Later".
+
+    **The new rule, the owner's answer 12.1 of 2026-11-24, word for word:**
+
+    > **ANY two Text & Code files may be compared (.txt with .py, .md with .js). RULE: when both
+    > files use the same reader, that reader is used; when the two files would use DIFFERENT
+    > readers (for example .txt = the TXT reader and .py = the line reader, or .md = the Markdown
+    > reader and .txt), BOTH files are read by the line reader.**
+
+    The rule is in **one function**, `pairReader` (`packages/engine/src/intake/codeFormats.ts`),
+    which takes the two files' readers and gives the reader of the pair (`a === b ? a : 'line'`).
+    What it means in practice: `.txt` and `.py`, `.md` and `.txt`, `.json` and `.txt` are all read
+    by the **line reader on both sides**; `.py` and `.js` keep the line reader; `.txt` and `.rst`
+    keep the **TXT reader**; `.md` and `.markdown` keep the **Markdown reader**. The rest of locked
+    decision 6 is unchanged: raster images with each other in any mix, SVG with SVG, and **no Word
+    against PDF**. The refusal message was reworded to name only what the engine really compares
+    (12.19), and **one** answer-key pair and **one** constant of the generator changed with it
+    (12.25: `answer-key/pairs/unsafe-02-wrong-extension/expected.json` and the generator's
+    `MSG_CANT_PAIR`, and nothing else in the answer key).
+
+  - (c) **The limits** (12.15, 12.18, 12.32, 12.35, 12.37). Every number is read from `LIMITS`
+    (`packages/engine/src/model/limits.ts`) and MB means 1,000,000 bytes:
+
+    | What | The limit | The answer it comes from |
+    | --- | --- | --- |
+    | Two plain TXT files | **2 MB each** (`LIMITS.textBytes` = 2,000,000; it replaces the 10 MB of 12.18) | 12.35 |
+    | Pasted text | **2 MB** (the two texts become two plain `.txt` files, so they keep the text limit; a pasted text has its own message, 12.22) | 12.35 |
+    | Every other text or code pair | **1 MB on both sides** (`LIMITS.codeBytes` = 1,000,000): a Markdown file, a code file, the other endings the TXT reader reads (`.text`, `.rst`, `.adoc`, `.asciidoc`, `.org`, `.tex`, `.bib`, `.mdx`) and the whole name `.cursorrules`. **The ending decides**, so `CMakeLists.txt` is a `.txt` file and keeps the 2 MB | 12.15, 12.18 |
+    | Markdown | 1 MB and 60 seconds of reading (decision 188, unchanged) | unchanged |
+    | A very long line | **`LIMITS.longLineChars` = 1,000 characters**: a line longer than that is drawn shorter | 12.32 |
+    | A very big result | **`LIMITS.windowRows` = 3,000 rows**: a result of more than 3,000 lines is drawn as a window, a result of 3,000 lines or fewer is drawn whole | 12.30, 12.37 |
+    | The syntax colours | drawn only when **BOTH files of the pair are 100 KB or less**, 100 KB meaning **100,000 bytes** (the site's own rule); the number is `COLOURS_MAX_BYTES` in `apps/web/src/codeSize.ts`, which is in the site and not in `LIMITS` | 12.15 |
+
+    The heaviest case of the window is a **coloured** file (both files 100 KB or less): a coloured
+    file of 3,000 lines was measured at **641 MiB**, and a coloured file of 5,000 short lines would
+    be about 950 MiB, at the 1 GB line, so 3,000 keeps the worst case well under it (12.37). The
+    home screen's one limits line reads, with every number from `LIMITS`:
+    "Files over the limits are not compared: any file up to 50 MB, a PDF or Word file up to 300
+    pages, a picture up to 50 megapixels and an SVG file up to 10 MB. Two TXT files are compared up
+    to 2 MB each; every other text or code file is compared up to 1 MB."
+
+  - (d) **The views of a big result.**
+    - **The window** (12.30, 12.37). Above `LIMITS.windowRows` (3,000 rows) the document views draw
+      **only the rows near the screen** (the rows in view plus a margin of 120 rows, and two spacer
+      rows keep the height of the document); **every smaller result is drawn whole, exactly as
+      before**, so the browser's own Ctrl+F finds a line in a small file as it does now. Some rows
+      are drawn whatever the screen shows: the row of the current change (so a jump to a change
+      still works) and the rows that hold the search text (so the search's places are still on the
+      screen). **The exports hold every change of the result, not only the ones inside the
+      window.** The Known limits line for it is the owner's, word for word (12.36): "In a very big
+      result, only the part near the screen is drawn, so the browser's own search (Ctrl+F) can't
+      find lines further away. Use DiffDoc's search box instead."
+    - **The long-line cut** (12.32, 12.34, 12.41, 12.42, 12.44), in **one place for the rules**,
+      `apps/web/src/shortLine.ts`, which the screen (Side by Side, Redline, Text View and the Raw
+      Changes values), the PNG export and the PDF report all call. **The note above the view is
+      word for word: "This line is very long, so only the part around the change is shown."** The
+      rule as it is built: a line longer than `LIMITS.longLineChars` is drawn shorter, around its
+      change, cut at a token boundary, with an ellipsis at each cut (12.32); **a long run of letters
+      with no boundary inside it is cut at the character, around the real change** (12.42: the place
+      where a removed part and the added part after it first differ, the common prefix of the two,
+      and not the start of the token; about `LIMITS.longLineChars` characters, centred on it); and
+      **a long run with no boundary on a line that has no real change to centre on** (a line that
+      was added, removed or left unchanged) **is cut at the character after the first
+      `LIMITS.longLineChars` characters of the run**, with an ellipsis and the same note (12.44).
+      The marking does not change: the parts the engine marks removed or added stay struck or
+      highlighted, and only their length is cut. A line that is cut correctly by the token cut comes
+      out exactly as it did, and a line at or under `LIMITS.longLineChars` is not changed at all.
+      **The JSON export and the HTML export are not changed: they hold the whole line** (12.34,
+      12.41, 12.42, 12.44).
+    - **The trim** (12.31). Before the word diff of two blocks, the **common start and the common
+      end are taken off** (cut back to a token boundary) and only the middle is diffed; the two
+      parts are put back together. **The cards are exactly the same** as before, for every text,
+      Markdown, code and Word pair of the answer key and every combination of the switches (the
+      proof is the hand-run script `scripts/check-trim-same.mjs`).
+
+  - (e) **The exports.**
+    - **The code face in the HTML export** (12.38). The Side by Side (and the changed places it
+      draws) of a **code result** is drawn in the **system's own monospace font**, as the screen
+      draws it, with **no font file** and with the export's own policy exactly as it was. **Every
+      other result keeps the face it has today** (a TXT, MD, Word, PDF, image or SVG export is
+      byte for byte the same as before, apart from its date line).
+    - **The long word in the PDF report** (12.39). The report **breaks a word that is wider than
+      the line** at the character, with nothing lost and nothing doubled, onto as many lines as it
+      needs, so the whole line is in the report and can be seen. 12.41 then **narrows this for the
+      PDF report only**: a very long line is shortened around its change, in the same way the screen
+      and the PNG export shorten it, with the **same code** (`apps/web/src/shortLine.ts`), the
+      **same limit** (`LIMITS.longLineChars`) and the **same note**; a long word still breaks at the
+      character inside the part that is shown.
+    - **Both sides of a moved card in the PNG export** (12.40). The PNG export draws **the old place
+      and the new place** of a moved card, the way the screen's Side by Side does, each with its
+      own note in the screen's own words: "Moved to Line N" and "Moved from Line N" (the engine's
+      own messages `MESSAGES.svgMovedTo` and `MESSAGES.svgMovedFrom`, which carry exactly those
+      words; no new wording).
+    - **The note above each cut change** (12.43). The PDF report keeps **the note above each change
+      whose line is cut**, exactly as round 3 built it; the note is **not** moved to the top of the
+      report.
+
+  - (f) **Every new or changed user message, word for word, as `messages.ts` has it now.** The
+    grep:
+
+    ```
+    $ grep -n "lineDrawnShorter:\|fileTooLarge:\|pastedTextTooLarge:\|cannotPair:\|unsupportedFormat:\|unsupportedKind:\|coloursOff:\|aboutFormats:\|pasteInstead:\|pasteOldLabel:\|pasteNewLabel:\|pasteCompare:\|pastedOldName:\|pastedNewName:\|^const COMPARES\|Text and code files are read as UTF-8\|In a very big result\|Files over the limits are not compared\|name: 'The syntax colours'" packages/engine/src/model/messages.ts
+    17:const COMPARES = 'It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files.';
+    113:        `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / MB} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels and an SVG file up to ${LIMITS.svgBytes / MB} MB. Two TXT files are compared up to ${LIMITS.textBytes / MB} MB each; every other text or code file is compared up to ${LIMITS.codeBytes / MB} MB.`,
+    117:        'Text and code files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
+    122:        'In a very big result, only the part near the screen is drawn, so the browser\'s own search (Ctrl+F) can\'t find lines further away. Use DiffDoc\'s search box instead.',
+    140:  lineDrawnShorter: 'This line is very long, so only the part around the change is shown.',
+    142:  fileTooLarge: (bytes: number, limitBytes: number) =>
+    149:  pastedTextTooLarge: (bytes: number, limitBytes: number) =>
+    162:  cannotPair:
+    165:  unsupportedFormat: (extension: string) => `DiffDoc doesn't support .${extension} files. ${COMPARES}` as const,
+    167:  unsupportedKind: `DiffDoc doesn't support this kind of file. ${COMPARES}` as const,
+    235:  coloursOff: 'Colours are off for files over 100 KB, so the view stays fast.' as const,
+    501:  aboutFormats: 'It compares PDF and Word (DOCX) files, text and code files (plain text, Markdown, and many kinds of code, settings and project files), images (PNG, JPG, WEBP) and SVG files.' as const,
+    514:  pasteInstead: 'Paste text instead' as const,
+    515:  pasteOldLabel: 'Old text' as const,
+    516:  pasteNewLabel: 'New text' as const,
+    517:  pasteCompare: 'Compare pasted text' as const,
+    523:  pastedOldName: 'Pasted old text' as const,
+    524:  pastedNewName: 'Pasted new text' as const,
+    571:        name: 'The syntax colours',
+    ```
+
+    The words, one by one:
+    - **The "it compares" sentence** (12.20), `COMPARES`: **"It compares PDF and Word files, text and
+      code files, images (PNG, JPG, WEBP) and SVG files."** It is carried by every unsupported-format
+      message: "DiffDoc doesn't support .pptx files. It compares PDF and Word files, text and code
+      files, images (PNG, JPG, WEBP) and SVG files." and "DiffDoc doesn't support this kind of file.
+      It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files."
+    - **The pairing refusal** (12.19), `cannotPair`: **"These two files can't be compared with each
+      other. Choose two PDF files, two Word files, two text or code files, two images, or two SVG
+      files."**
+    - **A file over its limit**, `fileTooLarge`, the same function as before with the number read
+      from `LIMITS`: **"This file is 1.1 MB. DiffDoc compares files up to 1 MB."** (12.18; the 2 MB
+      case reads "This file is 2.1 MB. DiffDoc compares files up to 2 MB." since 12.35).
+    - **Pasted text over its limit** (12.22), `pastedTextTooLarge`, new: **"This text is 2.1 MB.
+      DiffDoc compares pasted text up to 2 MB."** (2 MB since 12.35; it was 10 MB at 12.18).
+    - **The quiet line of the syntax colours** (12.15), `coloursOff`, new: **"Colours are off for
+      files over 100 KB, so the view stays fast."**
+    - **The quiet line of a very long line** (12.32), `lineDrawnShorter`, new: **"This line is very
+      long, so only the part around the change is shown."**
+    - **The About section's format sentence** (12.21), `aboutFormats`, changed: **"It compares PDF
+      and Word (DOCX) files, text and code files (plain text, Markdown, and many kinds of code,
+      settings and project files), images (PNG, JPG, WEBP) and SVG files."**
+    - **The words of "Paste text instead"** (12.6 and the owner's wording of 2026-11-28), new:
+      `pasteInstead` **"Paste text instead"**, `pasteOldLabel` **"Old text"**, `pasteNewLabel`
+      **"New text"**, `pasteCompare` **"Compare pasted text"**.
+    - **The names of a pasted pair** (Part F), new: `pastedOldName` **"Pasted old text"** and
+      `pastedNewName` **"Pasted new text"**; they are shown on the result screen, in File details
+      and in every export.
+    - **The tagline** (12.23), in `apps/web/src/Home.tsx:863`, changed: **"Fast. Private. Works with
+      documents, text and code, images and SVG."**
+    - **The one Known limits line** (12.18 and 12.35), changed: **"Files over the limits are not
+      compared: any file up to 50 MB, a PDF or Word file up to 300 pages, a picture up to 50
+      megapixels and an SVG file up to 10 MB. Two TXT files are compared up to 2 MB each; every
+      other text or code file is compared up to 1 MB."**
+    - **The Known limits line about the encoding** (Part H), changed: **"Text and code files are read
+      as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD."**
+    - **The Known limits line for a very big result** (12.36), new: **"In a very big result, only the
+      part near the screen is drawn, so the browser's own search (Ctrl+F) can't find lines further
+      away. Use DiffDoc's search box instead."**
+    - **The Privacy section's list of tools** (Part E2), one tool added: **"The syntax colours"**,
+      "To colour the code of a code file.", with the licence
+      `licences/refractor-LICENSE.txt` served beside it.
+
+  - (g) **The answer key.**
+    - **Part I added 25 pairs** (18 find-it and 7 leave-alone), the Text & Code family of the plan's
+      section 11: `txt-14-prose-paragraph-split`, `txt-15-crlf-vs-lf`,
+      `md-09-prompt-file-edited`, `md-10-readme-same-content`, `code-01-js-word-changed`,
+      `code-02-py-indent-changed`, `code-03-line-added`, `code-04-line-removed`,
+      `code-05-function-moved`, `code-06-tab-vs-spaces`, `web-01-css-rule-changed`,
+      `web-02-html-tag-changed`, `web-03-xml-attribute-changed`, `web-04-html-words-only`,
+      `data-01-json-value-changed`, `data-02-yaml-value-changed`, `data-03-toml-value-changed`,
+      `data-04-package-json-same`, `shell-01-sh-line-changed`, `shell-02-dockerfile-line-changed`,
+      `shell-03-makefile-same`, `mix-01-txt-vs-py`, `mix-02-md-vs-txt`, `mix-03-json-vs-txt` and
+      `mix-04-py-vs-js`. The four mixed pairs are scored with the two names they have, and say
+      which reader each side is read by.
+    - **Part J added 4 safety pairs**: `unsafe-41-binary-named-py` (a binary file named `.py`,
+      refused as damaged and never decoded as text), `unsafe-43-deep-json` and `unsafe-44-deep-xml`
+      (a JSON and an XML file nested 10,000 levels deep, in the normal form, one level a line,
+      20,003 and 20,004 lines, read like any other file because the line reader has no recursion)
+      and `unsafe-45-script-file` (a harmless script: the only thing it would do if it were ever run
+      is create one marker file, and `scripts/safety-marker.test.mjs` proves the marker file does
+      not exist after the comparison). **The fifth pair of the plan's section 11,
+      `unsafe-42-huge-single-line`, is measured only** (`review-shots/s12-j.md`): its expected
+      answer is the owner's decision and nothing of it is committed.
+    - **The counts now**, from the files themselves:
+
+      ```
+      $ python3 -c "
+      import json
+      d=json.load(open('answer-key/index.json'))
+      from collections import Counter
+      print('pairs:', d['pairCount'], dict(Counter(p['kind'] for p in d['pairs'])))
+      print('specSection:', d['specSection'])
+      print('scored:', len(json.load(open('answer-key/scored.json'))['pairs']))
+      print('slow:', len(json.load(open('answer-key/scored-slow.json'))['pairs']))"
+      pairs: 196 {'find-it': 116, 'leave-alone': 32, 'safety': 48}
+      specSection: SPEC.md section 10 (79 of the 196 pairs); the other 117 are in no section 10 row
+      scored: 192
+      slow: 3
+      ```
+
+      **196 pairs** (116 find-it, 32 leave-alone, 48 safety), **192 scored** by `npm run eval` and
+      **3 more** by `npm run eval:slow` (`img-22-over-50mp`, `md-06-too-complex-links`,
+      `md-07-too-complex-nesting`); one pair, `pdf-31-scanned-noise-only`, is not scored yet.
+      `npm run eval`: **192 pairs, 0 missed changes, 0 false alarms**. The `expected.json` files that
+      changed in Stage 12 are the ones the owner approved: `unsafe-02-wrong-extension` (the pairing
+      refusal of 12.19, 12.25), and `unsafe-14-txt-over-limit` and `unsafe-17-md-over-limit` (the
+      number of 12.35, and nothing else in them).
+
+  - (h) **What stays open.** **A table cell over `LIMITS.longLineChars` is not cut** (Part K, round
+    5): a table cell is still drawn whole, in every view. A cell is not a line, and 12.44 speaks of
+    lines; cutting cells would need its own rule. It is in the ROADMAP's "Later" list.

@@ -20,10 +20,14 @@ exactly once, that **every listed format is one the engine accepts** (each one i
 `checkFiles`), and that **nothing is listed that the engine refuses**. **The display names of the
 catalogue are NOT changed in this part**: the table of every name (the name today and the one this
 part proposes) is in the report (`review-shots/s12-g.md`) for the owner to approve first. **The
-checks**: the home screen **269 checks**, the keyboard walk **126 checks in Chromium and in Firefox**
-(**WebKit cannot run on this machine**: the system library `libGLESv2` is missing and there is no
-`sudo`, so the WebKit run of the keyboard and names checks could not be made here), the names check
-**48 checks in Chromium and in Firefox**, the dark mode **162 checks in each colour scheme**, the
+checks**: the home screen **269 checks**, the keyboard walk **126 checks in Chromium, in Firefox and
+in WebKit**, the names check **48 checks in Chromium, in Firefox and in WebKit** (**WebKit CAN run on
+this machine** with `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1`; the first round's sentence that
+it could not was wrong, and the report's own line, `review-shots/s12-g.md` "For the owner" item 2,
+is: "**WebKit CAN run on this machine** (round 2's correction): with
+`PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1` the keyboard walk and the names check pass in
+**Chromium, Firefox and WebKit** (126 and 48 checks in each). The sentence here was wrong and is
+corrected by round 2 and round 3."), the dark mode **162 checks in each colour scheme**, the
 forced-colours mode **31 controls on the home screen, every one of them with its ring**, the states
 **30 of 30**, the SVG site **151 ok**, the privacy check **143 checks**, the probe **15 of 15**, the
 web tests **419** (10 new) and the answer key **163 pairs at 0 missed changes and 0 false alarms**.
