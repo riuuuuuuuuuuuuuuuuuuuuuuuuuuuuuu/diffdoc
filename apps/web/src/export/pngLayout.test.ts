@@ -481,3 +481,84 @@ describe('a code result whose line is one long run (12.42)', () => {
     }
   });
 });
+
+/**
+ * A line with no real change to centre on (Stage 12 Part K, round 5, the owner's answer of
+ * 2026-12-07, 12.44): the picture draws the cut line of a line that was added or removed, and the
+ * text it draws lies inside the picture. A line that was left unchanged is context: the picture
+ * draws the changed place only, so it holds no run over the limit.
+ */
+describe('a code result whose line has no real change to centre on (12.44)', () => {
+  /** The 1 MB line that is one run, and the short line beside it: the pairs (A), (B) and (C). */
+  const RUN = `const value = '${'a'.repeat(998_000)}';`;
+  const SHORT = 'const first = 1;';
+  const bytes = (lines: readonly string[]) => new TextEncoder().encode(`${lines.join('\n')}\n`);
+  function pairOf(kind: 'A' | 'B' | 'C'): [InputFile, InputFile] {
+    if (kind === 'A') return [{ name: 'old.js', bytes: bytes([SHORT]) }, { name: 'new.js', bytes: bytes([SHORT, RUN]) }];
+    if (kind === 'B') return [{ name: 'old.js', bytes: bytes([SHORT, RUN]) }, { name: 'new.js', bytes: bytes([SHORT]) }];
+    return [{ name: 'old.js', bytes: bytes([RUN, 'const last = 1;']) }, { name: 'new.js', bytes: bytes([RUN, 'const last = 2;']) }];
+  }
+  /** What the picture draws for the run line: the 15 characters before the run, its first 1,000 characters and one ellipsis. */
+  const DRAWN = `const value = '${'a'.repeat(LONG_LINE_CHARS)}…`;
+
+  /** What the PNG export draws for a pair, and the layout of the picture. */
+  async function drawnOf(kind: 'A' | 'B' | 'C'): Promise<{ views: PngViews; layout: PngLayout }> {
+    const pair = pairOf(kind);
+    let docs: [DocumentModel, DocumentModel] | undefined;
+    const outcome = await compareFiles(pair[0], pair[1], {}, { onDocuments: (o, n) => { docs = [o, n]; } });
+    if (outcome.kind !== 'result') throw new Error(`refused: ${outcome.message}`);
+    const view = docs ? buildDocumentView(docs[0], docs[1], outcome.changes, {}) : undefined;
+    const shown = { ...outcome, ...(view ? { view } : {}) } as Shown;
+    const input = inputOf(shown, { name: `run-${kind}`, dir: `run-${kind}`, ext: ['js', 'js'], switches: TEXT });
+    const model = exportModel(input);
+    const views = await pngViews({ shown, model, order: input.order });
+    const layout = layoutPng({
+      title: model.files.new.name,
+      subtitle: `Old: ${model.files.old.name} · New: ${model.files.new.name}`,
+      date: 'Exported at 2026-11-15 21:00 (UTC+01:00)',
+      leftOut: model.leftOut.lines,
+      pairs: views.pairs,
+      key: views.key,
+      rows: views.rows,
+      total: views.total,
+      cutLine: MESSAGES.pngMoreChanges,
+      measure,
+    });
+    return { views, layout };
+  }
+
+  it('(A) the added line is cut, and every text the picture draws lies inside the picture', async () => {
+    const { views, layout } = await drawnOf('A');
+    const newer = views.rows[0]?.new?.map((p) => p.text).join('') ?? '';
+    expect(newer).toBe(DRAWN);
+    expect(views.rows[0]?.old).toBeUndefined();
+    for (const op of layout.ops) {
+      if (op.kind !== 'text') continue;
+      expect(op.x + measure(op.text, op.font)).toBeLessThanOrEqual(PNG_WIDTH);
+    }
+  });
+
+  it('(B) the removed line is cut, and every text the picture draws lies inside the picture', async () => {
+    const { views, layout } = await drawnOf('B');
+    const older = views.rows[0]?.old?.map((p) => p.text).join('') ?? '';
+    expect(older).toBe(DRAWN);
+    expect(views.rows[0]?.new).toBeUndefined();
+    for (const op of layout.ops) {
+      if (op.kind !== 'text') continue;
+      expect(op.x + measure(op.text, op.font)).toBeLessThanOrEqual(PNG_WIDTH);
+    }
+  });
+
+  it('(C) the picture draws the changed place only, and holds no text over the limit', async () => {
+    const { views, layout } = await drawnOf('C');
+    // The run line is context: the picture draws the changed short line, and nothing over the limit.
+    const texts = views.rows.flatMap((row) => [...(row.old ?? []), ...(row.new ?? [])].map((p) => p.text));
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts.every((text) => text.length <= LONG_LINE_CHARS)).toBe(true);
+    for (const op of layout.ops) {
+      if (op.kind !== 'text') continue;
+      expect(op.text.length).toBeLessThanOrEqual(LONG_LINE_CHARS);
+      expect(op.x + measure(op.text, op.font)).toBeLessThanOrEqual(PNG_WIDTH);
+    }
+  });
+});

@@ -2,8 +2,8 @@
 // of 2026-12-01, 12.32): a line longer than the cap is drawn around its change, with an ellipsis
 // at the cut, and one quiet line above the view says so.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
-import { buildDocumentView, compareFiles, type DocumentModel, type InputFile } from '@diffdoc/engine';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MESSAGES, buildDocumentView, compareFiles, type DocumentModel, type InputFile } from '@diffdoc/engine';
 import { Result, type Shown } from './Result.tsx';
 import { LONG_LINE_CHARS, changePlaces, realChange, shortText, shortWords } from './shortLine.ts';
 
@@ -183,5 +183,125 @@ describe('a line that is one long run (12.42)', () => {
     expect(cut.words[3]!.text.endsWith('…')).toBe(true);
     expect(cut.words[1]!.text).toBe('word200');
     expect(cut.words[2]!.text).toBe('changed');
+  });
+
+  it("round 4's one-token pair comes out exactly as in round 4 (fixed output)", async () => {
+    const shown = await shownOf(oneRunPair());
+    const card = shown.changes[0]!;
+    const words = 'detail' in card && card.detail && 'words' in card.detail ? card.detail.words : undefined;
+    const cut = shortWords(words!);
+    // The fixed output of round 4: the 15 characters before the run, the removed and the added part
+    // cut to 500 characters on each side of the change with an ellipsis at each cut, and the 2 after.
+    expect(cut.words.map((w) => `${w.op}:${w.text.length}`)).toEqual(['same:15', 'removed:1002', 'added:1002', 'same:2']);
+    const newer = cut.words.filter((w) => w.op !== 'removed').map((w) => w.text).join('');
+    const older = cut.words.filter((w) => w.op !== 'added').map((w) => w.text).join('');
+    expect(newer.length).toBe(1019);
+    expect(older.length).toBe(1019);
+    // The changed character is at 516 in the new side, and the old side has none.
+    expect(newer.indexOf('b')).toBe(516);
+    expect(older.indexOf('b')).toBe(-1);
+    expect(newer.startsWith("const value = '…")).toBe(true);
+    expect(newer.endsWith("…';")).toBe(true);
+    // The text of the line is cut the same way: 500 characters on each side of the change.
+    expect(shortText(card.newValue!, 0, words).text.length).toBe(1002);
+  });
+});
+
+/**
+ * A line with no real change to centre on (Stage 12 Part K, round 5, the owner's answer of
+ * 2026-12-07, 12.44): a line that was added, removed or left unchanged has no removed part followed
+ * by an added part, so its long run is cut at the character after the first LIMITS.longLineChars
+ * characters of the run.
+ */
+describe('a line with no real change to centre on (12.44)', () => {
+  /** The 1 MB line that is one run, and the short line beside it: the pairs (A), (B) and (C). */
+  const RUN = `const value = '${'a'.repeat(998_000)}';`;
+  const SHORT = 'const first = 1;';
+  const bytes = (lines: readonly string[]) => new TextEncoder().encode(`${lines.join('\n')}\n`);
+  function pairOf(kind: 'A' | 'B' | 'C'): [InputFile, InputFile] {
+    if (kind === 'A') return [{ name: 'old.js', bytes: bytes([SHORT]) }, { name: 'new.js', bytes: bytes([SHORT, RUN]) }];
+    if (kind === 'B') return [{ name: 'old.js', bytes: bytes([SHORT, RUN]) }, { name: 'new.js', bytes: bytes([SHORT]) }];
+    return [{ name: 'old.js', bytes: bytes([RUN, 'const last = 1;']) }, { name: 'new.js', bytes: bytes([RUN, 'const last = 2;']) }];
+  }
+  /** What the views draw for the run line: the 15 characters before the run, its first 1,000 characters and one ellipsis. */
+  const DRAWN = `const value = '${'a'.repeat(LONG_LINE_CHARS)}…`;
+  /** The quiet line above the view. */
+  const quietLines = () => Array.from(document.querySelectorAll('p.page-wait')).map((n) => n.textContent ?? '');
+
+  it('(A) the added line is cut on the screen, and in the Raw Changes value', async () => {
+    const shown = await shownOf(pairOf('A'));
+    render(<Result shown={shown} onBack={() => {}} />);
+    const drawn = Array.from(document.querySelectorAll('.para__text')).map((n) => n.textContent ?? '');
+    // The short line is whole, and the added line is the fixed cut of 12.44.
+    expect(drawn).toContain(SHORT);
+    expect(drawn).toContain(DRAWN);
+    expect(DRAWN.length).toBe(1016);
+    expect(drawn.every((text) => text.length <= LONG_LINE_CHARS + 20)).toBe(true);
+    expect(quietLines()).toContain(MESSAGES.lineDrawnShorter);
+    // The Raw Changes value of the added line is cut the same way.
+    fireEvent.click(screen.getByRole('tab', { name: 'Raw Changes' }));
+    const cells = Array.from(document.querySelectorAll('.raw__value')).map((n) => n.textContent ?? '');
+    expect(cells).toContain(DRAWN);
+  });
+
+  it('(B) the removed line is cut on the screen, and in the Raw Changes value', async () => {
+    const shown = await shownOf(pairOf('B'));
+    render(<Result shown={shown} onBack={() => {}} />);
+    const drawn = Array.from(document.querySelectorAll('.para__text')).map((n) => n.textContent ?? '');
+    expect(drawn).toContain(SHORT);
+    expect(drawn).toContain(DRAWN);
+    expect(drawn.every((text) => text.length <= LONG_LINE_CHARS + 20)).toBe(true);
+    expect(quietLines()).toContain(MESSAGES.lineDrawnShorter);
+    fireEvent.click(screen.getByRole('tab', { name: 'Raw Changes' }));
+    const cells = Array.from(document.querySelectorAll('.raw__value')).map((n) => n.textContent ?? '');
+    expect(cells).toContain(DRAWN);
+  });
+
+  it('(C) the unchanged line is cut on the screen, and the quiet line is there', async () => {
+    const shown = await shownOf(pairOf('C'));
+    render(<Result shown={shown} onBack={() => {}} />);
+    const drawn = Array.from(document.querySelectorAll('.para__text')).map((n) => n.textContent ?? '');
+    // The run line is context: it is drawn on the old side and on the new side, cut the same way.
+    expect(drawn.filter((text) => text === DRAWN).length).toBe(2);
+    expect(drawn.every((text) => text.length <= LONG_LINE_CHARS + 20)).toBe(true);
+    // The quiet line says so: no change of this result holds a long value, so it comes from the
+    // lines the views draw.
+    expect(quietLines()).toContain(MESSAGES.lineDrawnShorter);
+  });
+
+  it('a line of exactly LIMITS.longLineChars characters is not cut, and a run of exactly the limit is not either', () => {
+    const text = 'a'.repeat(LONG_LINE_CHARS);
+    expect(shortText(text, 0)).toEqual({ text, cut: false });
+    expect(shortWords([{ op: 'same', text }])).toEqual({ words: [{ op: 'same', text }], cut: false });
+    // A line one character longer, whose only token is one character longer: the run is cut after its
+    // first 1,000 characters, with an ellipsis.
+    expect(shortText(`${text}b`, 0)).toEqual({ text: `${text}…`, cut: true });
+    expect(shortWords([{ op: 'added', text: `${text}b` }])).toEqual({ words: [{ op: 'added', text: `${text}…` }], cut: true });
+  });
+
+  it("the round 3 minified pair comes out exactly as today (fixed output)", () => {
+    // A long line of many one-character tokens with one character changed, as a minified file is.
+    const oldText = 'a=1;'.repeat(3000);
+    const at = 6002; // the '1' of the 1,501st a=1;
+    const newText = `${oldText.slice(0, at)}2${oldText.slice(at + 1)}`;
+    const parts = [
+      { op: 'same' as const, text: oldText.slice(0, at) },
+      { op: 'removed' as const, text: '1' },
+      { op: 'added' as const, text: '2' },
+      { op: 'same' as const, text: oldText.slice(at + 1) },
+    ];
+    const cut = shortWords(parts);
+    // The fixed output of today's cut: the head and the tail are cut back at a token boundary (500
+    // characters, and the one the tokenizer's end lands on), and the change's own words are whole.
+    expect(cut.words.map((w) => `${w.op}:${w.text.length}`)).toEqual(['same:501', 'removed:1', 'added:1', 'same:502']);
+    expect(cut.words[0]!.text.startsWith('…')).toBe(true);
+    expect(cut.words[3]!.text.endsWith('…')).toBe(true);
+    // The text of the line is cut the same way today: the window around the change, at token boundaries.
+    const drawn = shortText(newText, at, parts);
+    expect(drawn.cut).toBe(true);
+    expect(drawn.text.length).toBe(1003);
+    expect(drawn.text.startsWith('…')).toBe(true);
+    expect(drawn.text.endsWith('…')).toBe(true);
+    expect(drawn.text).toContain('2');
   });
 });

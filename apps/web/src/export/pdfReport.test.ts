@@ -426,3 +426,63 @@ describe('a code result whose line is one long run (12.42)', () => {
     expect(drawn.words.some((w) => w.op === 'added')).toBe(true);
   }, 120_000);
 });
+
+/**
+ * A line with no real change to centre on (Stage 12 Part K, round 5, the owner's answer of
+ * 2026-12-07, 12.44): the report draws the cut line of a line that was added or removed, with the
+ * note. A line that was left unchanged is context: the report draws the changed place only, so it
+ * holds no run over the limit.
+ */
+describe('a code result whose line has no real change to centre on (12.44)', () => {
+  /** The 1 MB line that is one run, and the short line beside it: the pairs (A), (B) and (C). */
+  const RUN = `const value = '${'a'.repeat(998_000)}';`;
+  const SHORT = 'const first = 1;';
+  const bytes = (lines: readonly string[]) => new TextEncoder().encode(`${lines.join('\n')}\n`);
+  function pairOf(kind: 'A' | 'B' | 'C'): [InputFile, InputFile] {
+    if (kind === 'A') return [{ name: 'old.js', bytes: bytes([SHORT]) }, { name: 'new.js', bytes: bytes([SHORT, RUN]) }];
+    if (kind === 'B') return [{ name: 'old.js', bytes: bytes([SHORT, RUN]) }, { name: 'new.js', bytes: bytes([SHORT]) }];
+    return [{ name: 'old.js', bytes: bytes([RUN, 'const last = 1;']) }, { name: 'new.js', bytes: bytes([RUN, 'const last = 2;']) }];
+  }
+  /** What the report draws for the run line of a card with no words: the 15 characters before the run, its first 1,000 characters, one ellipsis, and the 2 after. */
+  const DRAWN = `const value = '${'a'.repeat(LIMITS.longLineChars)}…';`;
+
+  /** The change of the report of a pair, and the words and the note the report draws for it. */
+  async function drawnOf(kind: 'A' | 'B' | 'C'): Promise<{ card: ComparisonResult['changes'][number]; drawn: ReturnType<typeof reportWords> }> {
+    const pair = pairOf(kind);
+    let docs: [DocumentModel, DocumentModel] | undefined;
+    const outcome = await compareFiles(pair[0], pair[1], {}, { onDocuments: (o, n) => { docs = [o, n]; } });
+    if (outcome.kind !== 'result') throw new Error(`refused: ${outcome.message}`);
+    const view = docs ? buildDocumentView(docs[0], docs[1], outcome.changes, {}) : undefined;
+    const shown = { ...outcome, ...(view ? { view } : {}) } as Shown;
+    const input = inputOf(shown, { name: `run-${kind}`, dir: `run-${kind}`, ext: ['js', 'js'], switches: TEXT });
+    const model = exportModel(input);
+    const report = buildReport({ model, input, words: pdfWords(shown, input.order) });
+    const entry = report.entries.find((e) => e.kind === 'change');
+    if (!entry || entry.kind !== 'change') throw new Error('the report holds no change');
+    return { card: outcome.changes[0]!, drawn: reportWords(entry.change, entry.change.words) };
+  }
+
+  it('(A) the added line is cut, with the note', async () => {
+    const { card, drawn } = await drawnOf('A');
+    expect(drawn.note).toBe(MESSAGES.lineDrawnShorter);
+    expect(drawn.words.map((w) => `${w.op}:${w.text.length}`)).toEqual(['added:1018']);
+    expect(drawn.words[0]!.text).toBe(DRAWN);
+    // The whole line is not in the report any more: the engine's card holds about a million characters.
+    expect(card.newValue!.length).toBeGreaterThan(900_000);
+  });
+
+  it('(B) the removed line is cut, with the note', async () => {
+    const { card, drawn } = await drawnOf('B');
+    expect(drawn.note).toBe(MESSAGES.lineDrawnShorter);
+    expect(drawn.words.map((w) => `${w.op}:${w.text.length}`)).toEqual(['removed:1018']);
+    expect(drawn.words[0]!.text).toBe(DRAWN);
+    expect(card.oldValue!.length).toBeGreaterThan(900_000);
+  });
+
+  it('(C) the report draws the changed place only, and holds no run over the limit', async () => {
+    const { drawn } = await drawnOf('C');
+    // The run line is context: the report draws the changed short line, and no note.
+    expect(drawn.note).toBeUndefined();
+    expect(drawn.words.reduce((n, w) => n + w.text.length, 0)).toBeLessThan(100);
+  });
+});

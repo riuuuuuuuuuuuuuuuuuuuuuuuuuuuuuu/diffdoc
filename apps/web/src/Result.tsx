@@ -387,6 +387,24 @@ const elementId = (p: ViewParagraph, side: 'old' | 'new') => p.id ?? `${side}-${
 const otherPlace = (p: ViewParagraph) => p.otherPlace ?? lineName(p.otherLine ?? 0);
 
 /**
+ * The texts of the paragraphs the views draw (12.44): a line that was added, removed or left
+ * unchanged is cut as well as a changed one, so it needs the quiet line that says a line is drawn
+ * shorter. A table's cells are not cut (they are drawn as they are), so they are not here.
+ */
+function drawnLines(rows: readonly Row[] | undefined): string[] {
+  const out: string[] = [];
+  for (const row of rows ?? []) {
+    if (row.kind === 'band') {
+      for (const p of [row.old, row.new]) if (p) out.push(p.text);
+    } else if (row.kind !== 'table') {
+      if (row.kind !== 'new') out.push(row.old.text);
+      if (row.kind !== 'old') out.push(row.new.text);
+    }
+  }
+  return out;
+}
+
+/**
  * The paragraph as it is drawn: a very long line is drawn shorter, around its change (Stage 12
  * Part J, round 3, the owner's answer 12.32).
  */
@@ -1061,8 +1079,9 @@ export function Result({ shown: given, comparison = 0, onBack, pictures, regroup
   const pdfNothing = isPdf && shown.changes.length === 0;
   const tabs = isSvg ? SVG_TABS : isPicture ? PICTURE_TABS : pdfNothing ? PDF_TABS.slice(DOCUMENT_TABS.length) : isPdf ? PDF_TABS : DOCUMENT_TABS;
   // Stage 12 Part J, round 3, 12.32: is a line of this result too long to draw whole? (the same
-  // rule the PNG export uses, 12.34).
-  const longLine = hasLongLine(changes);
+  // rule the PNG export uses, 12.34). Round 5, 12.44: a line the views draw that was added, removed
+  // or left unchanged is cut as well, so it needs the quiet line too.
+  const longLine = useMemo(() => hasLongLine(changes, drawnLines(shown.view?.rows)), [changes, shown.view]);
   // An SVG opens on its source view: the count comes from the source comparison (SPEC 3.9).
   const [chosenTab, setTab] = useState<Tab>(isSvg ? 'source' : 'side');
   // A tab the row does not have (Side by Side of a PDF with nothing changed) is the row's first.

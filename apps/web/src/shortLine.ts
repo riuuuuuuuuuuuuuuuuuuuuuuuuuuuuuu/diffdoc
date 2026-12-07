@@ -12,7 +12,13 @@
 // token boundary leaves the whole run. Then the line is cut at the character, around the *real*
 // change: the place where a removed part and the added part after it first differ (the common
 // prefix of the two), not the start of the token. The marking does not change: the parts the engine
-// marks removed or added stay removed or added, and only their length is cut.
+// marks removed or added stay removed and added, and only their length is cut.
+//
+// **A line with no real change to centre on (12.44, the owner's answer of 2026-12-07).** A line that
+// was added, removed or left unchanged has no removed part followed by an added part, so there is
+// nothing to centre the cut on, and a long run in it was still drawn whole. Such a run is cut at the
+// character after its first LIMITS.longLineChars characters, with an ellipsis; everything else in
+// the line is left as today's cut leaves it.
 //
 // This file holds the rules, and the screen, the PNG export and the PDF report all call it.
 import { LIMITS, tokenEnd, tokenStart, type WordPart } from '@diffdoc/engine';
@@ -26,9 +32,13 @@ export const MARGIN = Math.floor(LONG_LINE_CHARS / 2);
 /**
  * Whether a result holds a line that is too long to draw whole. The screen and the PNG export
  * use the same rule (Stage 12 Part J, round 4, the owner's answer of 12.34).
+ *
+ * `lines` are the texts of the paragraphs the views draw (12.44): a line that was added, removed or
+ * left unchanged is cut as well, so it needs the same note as a change whose value is too long.
  */
-export function hasLongLine(changes: readonly { readonly oldValue?: string | undefined; readonly newValue?: string | undefined }[]): boolean {
-  return changes.some((c) => (c.oldValue?.length ?? 0) > LONG_LINE_CHARS || (c.newValue?.length ?? 0) > LONG_LINE_CHARS);
+export function hasLongLine(changes: readonly { readonly oldValue?: string | undefined; readonly newValue?: string | undefined }[], lines?: readonly string[]): boolean {
+  return changes.some((c) => (c.oldValue?.length ?? 0) > LONG_LINE_CHARS || (c.newValue?.length ?? 0) > LONG_LINE_CHARS)
+    || (lines?.some((text) => text.length > LONG_LINE_CHARS) ?? false);
 }
 
 /**
@@ -97,11 +107,47 @@ export function needsTheCharacterCut(words: readonly WordPart[] | undefined): bo
 }
 
 /**
+ * The text with every run that is longer than the limit cut at the character after its first
+ * LIMITS.longLineChars characters, with an ellipsis (the owner's answer of 2026-12-07, 12.44).
+ * Everything else is left as it is: the tokens before and after the run, and a run at or under the
+ * limit.
+ *
+ * A run is one token of the text as the engine's tokenizer sees it (a run of letters and numbers, a
+ * run of white space, or a single mark), so a run longer than the limit is exactly what today's cut
+ * at a token boundary cannot shorten.
+ *
+ * `cutAtEnd` says that the last cut run ended the text: a caller that would add its own ellipsis at
+ * the end (today's cut, which drops what follows the window) then keeps the one mark.
+ */
+function cutLongRuns(text: string): { text: string; cut: boolean; cutAtEnd: boolean } {
+  if (text.length <= LONG_LINE_CHARS) return { text, cut: false, cutAtEnd: false };
+  let out = '';
+  let at = 0;
+  let cut = false;
+  let cutAtEnd = false;
+  while (at < text.length) {
+    const end = tokenEnd(text, at);
+    if (end - at > LONG_LINE_CHARS) {
+      out += `${text.slice(at, at + LONG_LINE_CHARS)}…`;
+      cut = true;
+      cutAtEnd = end === text.length;
+    } else {
+      out += text.slice(at, end);
+      cutAtEnd = false;
+    }
+    at = end;
+  }
+  return { text: out, cut, cutAtEnd };
+}
+
+/**
  * The part of a long text that is drawn: the change's place and the margin on each side of it.
  * The cut is at a token boundary, so a word is never cut in half.
  *
  * When the words say that the run has no boundary inside it (12.42), the cut is at the character,
- * around the real change.
+ * around the real change. When there is no real change to centre on (12.44), today's cut is made as
+ * it always is, and a run it could not shorten is cut at the character after its first
+ * LIMITS.longLineChars characters.
  */
 export function shortText(text: string, at: number | undefined, words?: readonly WordPart[] | undefined): { text: string; cut: boolean } {
   if (text.length <= LONG_LINE_CHARS) return { text, cut: false };
@@ -112,8 +158,10 @@ export function shortText(text: string, at: number | undefined, words?: readonly
   const place = at === undefined ? 0 : Math.max(0, Math.min(text.length, at));
   const from = tokenStart(text, Math.max(0, place - MARGIN));
   const to = tokenEnd(text, Math.min(text.length, place + MARGIN));
+  const drawn = text.slice(from, to);
+  const runs = cutLongRuns(drawn);
   return {
-    text: `${from > 0 ? '…' : ''}${text.slice(from, to)}${to < text.length ? '…' : ''}`,
+    text: `${from > 0 ? '…' : ''}${runs.text}${to < text.length && !runs.cutAtEnd ? '…' : ''}`,
     cut: true,
   };
 }
@@ -123,14 +171,25 @@ export function shortText(text: string, at: number | undefined, words?: readonly
  * words before and after the change are cut back, with an ellipsis at the cut.
  *
  * When the run has no boundary inside it (12.42), the change's own words are cut at the character,
- * around the real change.
+ * around the real change. When there is no real change to centre on (12.44), every run with no
+ * boundary inside it is cut at the character after its first LIMITS.longLineChars characters, and
+ * today's cut is then applied as it always is.
  */
 export function shortWords(words: readonly WordPart[]): { words: readonly WordPart[]; cut: boolean } {
   if (needsTheCharacterCut(words)) {
     const real = realChange(words);
     if (real) return wordsAtCharacter(words, real);
+    return wordsWithRunsCut(words);
   }
   return wordsAtToken(words);
+}
+
+/** 12.44 for the words: the runs are cut first, then today's cut, so that the words before and after the change are cut back as they always are. */
+function wordsWithRunsCut(words: readonly WordPart[]): { words: readonly WordPart[]; cut: boolean } {
+  const runs = words.map((part) => cutLongRuns(part.text));
+  if (!runs.some((r) => r.cut)) return wordsAtToken(words);
+  const cut = words.map((part, k) => (runs[k]!.cut ? { op: part.op, text: runs[k]!.text } : part));
+  return { words: wordsAtToken(cut).words, cut: true };
 }
 
 /**
