@@ -742,6 +742,31 @@ note of 12.41 ("This line is very long, so only the part around the change is sh
 round 3 built it ✓ — the note is **not** moved to the top of the report ✓. Built in **Part K, round
 4**.
 
+### The owner's answers of 2026-12-07 (Part K, round 5)
+
+**12.44: A long run with no boundary on a line that has no real change to centre on (a line that
+was added, removed or left unchanged) is cut at the character after the first
+LIMITS.longLineChars characters, with an ellipsis and the same note. This holds on the screen
+(every view and the Raw Changes values), in the PNG export and in the PDF report. The JSON and
+HTML exports are not changed.
+- Lines that round 4 already cuts come out EXACTLY as in round 4. Lines that today's token cut
+already shortens come out EXACTLY as today.
+- Still one place for the rules: shortLine.ts. No second cutting function. LIMITS.longLineChars is
+not changed.**
+
+**What it settles:** a long run with no boundary inside it, on a line that has **no real change to
+centre on** (a line that was **added**, **removed** or **left unchanged**), is **cut at the character
+after the first `LIMITS.longLineChars` characters of the run** ✓, with **an ellipsis** ✓ and **the
+same note** ✓ ("This line is very long, so only the part around the change is shown." ✓). It holds
+on **the screen** ✓ (every view: Side by Side ✓, Redline ✓, Text View ✓, and the Raw Changes
+values ✓), in **the PNG export** ✓ and in **the PDF report** ✓. The **JSON and HTML exports are not
+changed** ✓ (they hold the whole line ✓). **Lines that round 4 already cuts come out exactly as in
+round 4** ✓, and **lines that today's token cut already shortens come out exactly as today** ✓.
+There is **one place for the rules** ✓ (`apps/web/src/shortLine.ts`), **no second cutting function**
+✓, and **`LIMITS.longLineChars` is not changed** ✓. This **widens 12.42** (the cut at the character
+around the real change ✓) **for a line with no real change to centre on** ✓. Built in **Part K,
+round 5**.
+
 ---
 
 ## 2. What exists today (checked in the code on 2026-11-24)
