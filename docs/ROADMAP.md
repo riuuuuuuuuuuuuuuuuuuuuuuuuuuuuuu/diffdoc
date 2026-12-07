@@ -10,7 +10,7 @@ You upload the **old** file, upload the **new** file, click **Compare Files**, a
 - 🔴 **Red = Removed.** Something was taken out.
 - 🟡 **Yellow = Modified.** Something that was already there was changed.
 
-**V1 supports 8 formats:**
+**V1 supports 8 formats:** Stage 12 added the Text & Code family (decision 206).
 - Documents: PDF, DOCX, TXT, MD
 - Images: PNG/JPG/JPEG, WEBP
 - Vector: SVG
@@ -101,7 +101,7 @@ These are final for V1. They change only if real testing proves one of them wron
 
 **1. Moved content.** Counts as **Modified** (yellow), labelled "Moved", with its old and new positions linked.
 
-**2. Formats.** V1 supports only the 8 formats. The mockup's format cards are cut down to match. The extra formats it shows (PSD, RAW, EPUB…) are not in V1.
+**2. Formats.** V1 supports only the 8 formats. The mockup's format cards are cut down to match. The extra formats it shows (PSD, RAW, EPUB…) are not in V1. Stage 12 added the Text & Code family (decision 206).
 
 **3. Mockup tabs.** The "Text View" and "Raw Changes" tabs are kept as V1 views.
 
@@ -253,7 +253,7 @@ The picture is Part K, which the owner split into K1 (the engine and the drawing
 
 K2 is built too (`review-shots/s6k2.md`, SPEC decision 154), so **SVG is on the site**. A result has six tabs: **Source** first (the elements of both files, one per line, with the changed ones marked: the old value struck through in red, the new value highlighted in green), then the five picture views of the two drawings. A card opens the source view on the element it names; the picture areas are numbered boxes on the drawing, and the picture view says in plain words whether the two look identical. SVG leaves `NOT_BUILT_YET`: the temporary message, the table and its test are gone.
 
-**Done when:** all 8 formats work. **Done (2026-11-10):** all eight formats are on the site, and every pair of the answer key that has been compared is at 0 missed changes and 0 false alarms. The three scanned-page pairs (`pdf-09`, `pdf-10` and `pdf-11`) have never been compared: they wait for Stage 7.
+**Done when:** all 8 formats work. **Done (2026-11-10):** all eight formats are on the site, and every pair of the answer key that has been compared is at 0 missed changes and 0 false alarms. The three scanned-page pairs (`pdf-09`, `pdf-10` and `pdf-11`) have never been compared: they wait for Stage 7. Stage 12 added the Text & Code family (decision 206).
 
 ---
 
@@ -577,8 +577,9 @@ exists** (the top bar's Privacy link went nowhere before), it shows the **"How t
 yourself"** text word for word, lists the four tools the site loads from its own site with the nine
 licences served beside them, and says that DiffDoc needs the internet to load its tools and never
 sends your files; the **About section** says what DiffDoc does, the eight formats and what it
-costs, and holds the Known limits of Part B. The one developer sentence ("the page workers take
-turns") is gone (decision 199). **Part E (2026-11-21):** **seven browser checks take `--browser
+costs, and holds the Known limits of Part B. Stage 12 added the Text & Code family (decision 206).
+The one developer sentence ("the page workers take turns") is gone (decision 199). **Part E
+(2026-11-21):** **seven browser checks take `--browser
 chromium|firefox|webkit`** and every difference is written down (`review-shots/s11-e.md`), line for
 line. **The two real bugs are fixed**: in **WebKit** a drag in a picture pane started a text selection
 that ran on into the text outside the pane, so the default of the pointer down is prevented there
@@ -761,7 +762,7 @@ Simple outside. Powerful inside.
 ## What's in V1 and what's later
 
 **V1 must-have:**
-- All 8 formats: documents compared with the same format, raster images (PNG, JPG/JPEG, WEBP) with each other, SVG with SVG.
+- All 8 formats: documents compared with the same format, raster images (PNG, JPG/JPEG, WEBP) with each other, SVG with SVG. Stage 12 added the Text & Code family (decision 206).
 - Clear file and page limits, checked before comparing.
 - **Documents:**
   - text, formatting, images, layout, pages

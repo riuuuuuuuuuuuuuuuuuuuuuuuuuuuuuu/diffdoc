@@ -34,7 +34,11 @@ web tests **419** (10 new) and the answer key **163 pairs at 0 missed changes an
 **No expected.json changed, no golden file changed, no protected file changed, no new dependency,
 and the engine was not touched at all** (the catalogue is read by a relative path, so the engine's
 own files and its public surface are exactly as they were). **The report is `review-shots/s12-g.md`.**
-**Part H is next.**
+**Stage 12 is done (2026-12-07): Parts A to L are built, and SPEC decision 206 holds them.** The
+State line above is Part G's own record and stays as it is; what Part G wrote as "Part H is next"
+is replaced by this sentence, because Parts H, I, J, K and L are built (the reports are
+`review-shots/s12-h.md`, `s12-i.md`, `s12-j.md`, `s12-k.md` and the stage report
+`review-shots/s12.md`).
 
 **State (2026-11-28: Part F is built: paste text instead.)** Branch `claude/s12-f` from master
 (`eb5a0f7`). **The owner's answers of 2026-11-24, questions 12.6 and 12.7, and the wording of
