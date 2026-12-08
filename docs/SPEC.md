@@ -2410,7 +2410,7 @@ decisions here are written as the parts are built: Part A's is 196.
     5): a table cell is still drawn whole, in every view. A cell is not a line, and 12.44 speaks of
     lines; cutting cells would need its own rule. It is in the ROADMAP's "Later" list.
 
-- **207. The two time-bound web tests are left out of the LOCAL pre-commit hook (Stage 12,
+- **207. The three time-bound web tests are left out of the LOCAL pre-commit hook (Stage 12,
   2026-12-08).** The owner's decision, word for word: "Two time-bound web tests fail on most local
   commit runs on the owner's PC (11 of 12 attempts in Part L round 2) and always pass on GitHub:
   apps/web/src/window.test.tsx: "a result of exactly LIMITS.windowRows lines is drawn whole, and
@@ -2421,8 +2421,22 @@ decisions here are written as the parts are built: Part A's is 196.
   changed. npm run check, run by hand, still runs all 473 web tests. GitHub's Check
   (.github/workflows/check.yml) and the Nightly are NOT changed and still run both tests. No branch
   is merged until GitHub's Check is green." The reason is the measured one: **11 of 12 local
-  attempts failed in Part L round 2**, and both tests always passed on GitHub. The hook leaves them
-  out with Vitest's own `-t` (a pattern that matches every full name except those two), prints one
-  line saying which two it left out and that GitHub's Check runs them, and still blocks the commit
-  when the typecheck, the engine tests, the other web tests or the answer key fail. The hook is
-  still never bypassed.
+  attempts failed in Part L round 2**, and both tests always passed on GitHub.
+
+  **The owner's answer of round 2 (2026-12-08), word for word:** "The local hook ALSO leaves out the
+  third test, by its full name: apps/web/src/IgnoreRow.test.tsx: "the switches work when the result
+  object is replaced (a PDF whose pages are drawn)". Same reason as the other two: it uses the same
+  one-second waitFor, and it blocked attempt 1 of round 1 (load 1.13). Nothing else changes. The
+  test itself is not changed. npm run check by hand, GitHub's Check and the Nightly still run all
+  three." And: ".github/workflows/check.yml: correct ONLY the comment at line 8, so that it says
+  the hook runs the same steps but leaves out the three time-bound web tests of decision 207, and
+  that this Check runs everything. Not one step, command or other line of the workflow changes."
+  The reason is the measured one: that third test **blocked attempt 1 of round 1 at load 1.13**,
+  where the assertion at its line 150 ended "expected false to be true" while the screen still
+  said "Export is off while the files are compared again."; it passed in the four web runs made
+  before that attempt and on attempt 2 at load 0.45.
+
+  The hook leaves the three out with Vitest's own `-t` (a pattern that matches every full name
+  except those three), prints one line saying which three it left out and that GitHub's Check runs
+  them, and still blocks the commit when the typecheck, the engine tests, the other web tests or
+  the answer key fail. The hook is still never bypassed.

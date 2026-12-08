@@ -3,15 +3,16 @@
 # Types, engine tests and the answer key must all pass, or the commit stops.
 #
 # It runs what `npm run check` runs (the typecheck, the engine tests, the web tests and the
-# answer key), with two web tests left out by their full names (SPEC decision 207, the owner's
-# decision of 2026-12-08): the two time-bound tests that failed on 11 of 12 local attempts in
-# Part L round 2. The tests themselves, their timeouts and their waits are unchanged, every
-# other test of their two files still runs here, `npm run check` by hand still runs all 473 web
-# tests, and GitHub's Check and the Nightly still run both.
+# answer key), with three web tests left out by their full names (SPEC decision 207, the owner's
+# decisions of 2026-12-08): the two time-bound tests that failed on 11 of 12 local attempts in
+# Part L round 2, and the third one that blocked attempt 1 of round 1. The tests themselves, their
+# timeouts and their waits are unchanged, every other test of their two files still runs here,
+# `npm run check` by hand still runs all 473 web tests, and GitHub's Check and the Nightly still
+# run all three.
 
-LEFT_OUT='^(?!.*a result of exactly LIMITS\.windowRows lines is drawn whole, and one line more is a window \(12\.37\)$)(?!.*every switch is off at the start of every comparison$)'
+LEFT_OUT='^(?!.*a result of exactly LIMITS\.windowRows lines is drawn whole, and one line more is a window \(12\.37\)$)(?!.*every switch is off at the start of every comparison$)(?!.*the switches work when the result object is replaced \(a PDF whose pages are drawn\)$)'
 
-echo "Local hook: leaving out 2 web tests by name (window.test.tsx \"a result of exactly LIMITS.windowRows lines is drawn whole, and one line more is a window (12.37)\" and IgnoreRow.test.tsx \"every switch is off at the start of every comparison\"); GitHub's Check runs them."
+echo "Local hook: leaving out 3 web tests by name (window.test.tsx \"a result of exactly LIMITS.windowRows lines is drawn whole, and one line more is a window (12.37)\", IgnoreRow.test.tsx \"every switch is off at the start of every comparison\" and IgnoreRow.test.tsx \"the switches work when the result object is replaced (a PDF whose pages are drawn)\"); GitHub's Check runs them."
 
 if ! npm run --silent typecheck \
   || ! node --test "packages/engine/src/**/*.test.ts" "scripts/*.test.mjs" \

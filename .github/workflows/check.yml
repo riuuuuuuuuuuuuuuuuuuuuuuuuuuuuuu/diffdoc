@@ -5,7 +5,7 @@
 # stress suite nightly (the nightly is .github/workflows/nightly.yml).
 #
 # `npm run check` is the typecheck, the engine and web tests, and the answer key (the
-# 163 scored pairs). It is the same command the pre-commit hook runs, so a green run here
+# 163 scored pairs). The pre-commit hook runs the same steps but leaves out the three time-bound web tests of decision 207; this Check runs everything, so a green run here
 # means the change passed the hook as well.
 #
 # NO SECRET IS NEEDED and none is used: the workflow reads the repository, installs the
