@@ -763,7 +763,7 @@ Decisions made in the Stage 3 audit fixes:
 
 - **25. Size checked before reading (IN-5).** A file's size comes from the browser without reading it, so a file over 50 MB is refused before any of its bytes are read. The text, Markdown and SVG limits (2 MB, 1 MB and 10 MB) depend on the real type, which only the first 8 KB are needed to find, so a file over those is refused after reading only those 8 KB. A refused file is never loaded into memory. A zip of 50 MB or less is told apart from its end: a zip lists its files at the end, so DiffDoc reads only its end (the last 65,557 bytes at most, plus the list itself if it starts earlier). A zip that does not hold a Word document is refused without reading the rest. While a chosen file is being read, the home screen shows "Reading file…" (UI-6). A file refused when chosen leaves its box empty.
 - **26. Limits named in messages.** Every limit a message names ("300 pages", "50 megapixels", and the MB limits) is read from the limits settings file when the message is made. Raising a limit there changes the message with it (locked decision 5).
-- **27. Unsupported types.** Only .txt, .md and .markdown files count as text. A .markdown file is Markdown, the same as .md. Any other file whose bytes are not one of the eight formats is refused with the section 8 message, even when it is text: "DiffDoc doesn't support .csv files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." That includes .csv, .json, .html and .log. Extensions are case-insensitive and are shown in lowercase. A file with no extension whose bytes are no known type gets "DiffDoc doesn't support this kind of file. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." A dot is never shown before a name that is not an extension. A real PDF or image is still recognised from its bytes whatever its name, with or without an extension (IN-3). A file whose extension names one of the eight formats but whose bytes are not that format (text named .pdf, a PowerPoint zip named .docx, binary bytes named .txt) is refused as "This file is damaged and couldn't be opened."
+- **27. Unsupported types.** Only .txt, .md and .markdown files count as text. A .markdown file is Markdown, the same as .md. Any other file whose bytes are not one of the eight formats is refused with the section 8 message, even when it is text: "DiffDoc doesn't support .csv files. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." That includes .csv, .json, .html and .log. Extensions are case-insensitive and are shown in lowercase. A file with no extension whose bytes are no known type gets "DiffDoc doesn't support this kind of file. It compares PDF, DOCX, TXT, MD, PNG, JPG, WEBP and SVG." A dot is never shown before a name that is not an extension. A real PDF or image is still recognised from its bytes whatever its name, with or without an extension (IN-3). A file whose extension names one of the eight formats but whose bytes are not that format (text named .pdf, a PowerPoint zip named .docx, binary bytes named .txt) is refused as "This file is damaged and couldn't be opened." Stage 12 changed this (decision 206): .json, .html, .log and the other files of the Text & Code family are now compared by the line reader; .csv and .tsv are still refused (Stage 14).
 
 ## Stage 4 decisions
 
@@ -2409,3 +2409,20 @@ decisions here are written as the parts are built: Part A's is 196.
   - (h) **What stays open.** **A table cell over `LIMITS.longLineChars` is not cut** (Part K, round
     5): a table cell is still drawn whole, in every view. A cell is not a line, and 12.44 speaks of
     lines; cutting cells would need its own rule. It is in the ROADMAP's "Later" list.
+
+- **207. The two time-bound web tests are left out of the LOCAL pre-commit hook (Stage 12,
+  2026-12-08).** The owner's decision, word for word: "Two time-bound web tests fail on most local
+  commit runs on the owner's PC (11 of 12 attempts in Part L round 2) and always pass on GitHub:
+  apps/web/src/window.test.tsx: "a result of exactly LIMITS.windowRows lines is drawn whole, and
+  one line more is a window (12.37)"; apps/web/src/IgnoreRow.test.tsx: "every switch is off at the
+  start of every comparison". The owner decided: the LOCAL pre-commit hook leaves out exactly these
+  two tests, by their full names. Nothing else changes: The other tests in those two files still
+  run in the hook. The tests themselves are not changed, and their timeouts and waits are not
+  changed. npm run check, run by hand, still runs all 473 web tests. GitHub's Check
+  (.github/workflows/check.yml) and the Nightly are NOT changed and still run both tests. No branch
+  is merged until GitHub's Check is green." The reason is the measured one: **11 of 12 local
+  attempts failed in Part L round 2**, and both tests always passed on GitHub. The hook leaves them
+  out with Vitest's own `-t` (a pattern that matches every full name except those two), prints one
+  line saying which two it left out and that GitHub's Check runs them, and still blocks the commit
+  when the typecheck, the engine tests, the other web tests or the answer key fail. The hook is
+  still never bypassed.

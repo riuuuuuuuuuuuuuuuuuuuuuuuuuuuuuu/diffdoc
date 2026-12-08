@@ -1,11 +1,25 @@
 #!/bin/sh
 # Runs on every commit (enabled by `npm install`, which sets core.hooksPath).
 # Types, engine tests and the answer key must all pass, or the commit stops.
+#
+# It runs what `npm run check` runs (the typecheck, the engine tests, the web tests and the
+# answer key), with two web tests left out by their full names (SPEC decision 207, the owner's
+# decision of 2026-12-08): the two time-bound tests that failed on 11 of 12 local attempts in
+# Part L round 2. The tests themselves, their timeouts and their waits are unchanged, every
+# other test of their two files still runs here, `npm run check` by hand still runs all 473 web
+# tests, and GitHub's Check and the Nightly still run both.
 
-if ! npm run --silent check; then
+LEFT_OUT='^(?!.*a result of exactly LIMITS\.windowRows lines is drawn whole, and one line more is a window \(12\.37\)$)(?!.*every switch is off at the start of every comparison$)'
+
+echo "Local hook: leaving out 2 web tests by name (window.test.tsx \"a result of exactly LIMITS.windowRows lines is drawn whole, and one line more is a window (12.37)\" and IgnoreRow.test.tsx \"every switch is off at the start of every comparison\"); GitHub's Check runs them."
+
+if ! npm run --silent typecheck \
+  || ! node --test "packages/engine/src/**/*.test.ts" "scripts/*.test.mjs" \
+  || ! npm run --silent test -w @diffdoc/web -- -t "$LEFT_OUT" \
+  || ! npm run --silent eval; then
   echo ""
   echo "=================================================================="
-  echo "  COMMIT BLOCKED: npm run check failed (typecheck, tests or eval)."
+  echo "  COMMIT BLOCKED: the check failed (typecheck, tests or eval)."
   echo "  Fix the errors above, then commit again."
   echo "=================================================================="
   exit 1

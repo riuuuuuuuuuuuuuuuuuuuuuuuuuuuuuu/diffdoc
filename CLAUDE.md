@@ -213,7 +213,13 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
 - Reader libraries are chosen in `packages/engine/README.md` and installed
   when their stage starts.
 - A pre-commit hook (`.githooks/pre-commit`, enabled by `npm install`) runs
-  `npm run check` and blocks the commit if it fails. Do not bypass it.
+  `npm run check` without the two time-bound web tests of decision 207
+  (`window.test.tsx` "a result of exactly LIMITS.windowRows lines is drawn
+  whole, and one line more is a window (12.37)" and `IgnoreRow.test.tsx`
+  "every switch is off at the start of every comparison", left out by their
+  full names), and blocks the commit if it fails. GitHub's Check
+  (`.github/workflows/check.yml`) and the Nightly run everything, and no
+  branch is merged until GitHub's Check is green. Do not bypass it.
 
 ## Commands
 
