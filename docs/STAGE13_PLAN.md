@@ -1,11 +1,11 @@
 # Stage 13 plan: More Documents (ODT, RTF, DOC)
 
-**State (2026-12-08, round 2: Part A, the plan, is written and holds the owner's answers of
-2026-12-08. No part is built. Part B is next.)** Branch `claude/s13-plan` from master (`41a02ac`).
-**PLAN ONLY: no product code, no test change, no answer-key change, no `expected.json` change, no new
-dependency in the repository.** Every probe was run in `/tmp` (`/tmp/s13-probe`, `/tmp/s13-probe2`,
-`/tmp/s13-probe3`, `/tmp/s13-probe4`, `/tmp/s13-probe5`, outside the repository); the raw output is in
-the sections below and in appendix A.
+**State (2026-12-08, round 3: the plan is complete. All of 13.1 to 13.17 are answered. No part is
+built. Part B is next.)** Branch `claude/s13-plan` from master (`41a02ac`). **PLAN ONLY: no product
+code, no test change, no answer-key change, no `expected.json` change, no new dependency in the
+repository.** Every probe was run in `/tmp` (`/tmp/s13-probe`, `/tmp/s13-probe2`, `/tmp/s13-probe3`,
+`/tmp/s13-probe4`, `/tmp/s13-probe5`, outside the repository); the raw output is in the sections
+below and in appendix A.
 
 **Stage 13 is the second of four new-format stages** (the owner's order of 2026-11-24): Stage 12
 Text & Code (done, SPEC decision 206), Stage 13 more Documents (ODT and RTF first, then DOC),
@@ -53,8 +53,8 @@ Documents card grows by ODT, RTF and DOC only when each one is built.
 **1.4 What is still the owner's to decide.** Everything in section 10: the reader of each format,
 whether a document may be compared with a document of another format, the page count when a file
 has no page boundaries we can count, the limits on top of 300 pages and 50 MB, the wording, how the
-answer key's files are made, and whether LibreOffice is installed. **The owner answered 13.1 to 13.16
-on 2026-12-08 (section 1a); 13.17 is new in round 2 and is still open.**
+answer key's files are made, and whether LibreOffice is installed. **The owner answered 13.1 to 13.17
+on 2026-12-08 (section 1a); no question is open.**
 
 ---
 
@@ -68,6 +68,7 @@ Word for word, as the owner gave them:
 - 13.4 to 13.14: Option A each, as the plan recommends.
 - 13.15: Option A, but for cfb 1.2.2 ONLY, pinned exactly, with its Apache-2.0 licence served from our own site and named in the Privacy section, and npm audit clean. No other new dependency.
 - 13.16: Option A. The owner will install LibreOffice himself. Never ask for or type a password for it.
+- 13.17: Option C. generate.py writes the CFB container's bytes itself (the header, the FAT, the directory and the mini-FAT), with no new tool, no Node step and no new Python package. Reason: the DOC reader uses cfb, so files written by cfb would be checked by the same library that wrote them; bytes written by the generator are an independent check, and they are also the only way to make the hostile containers (the FAT cycle, too many streams, no WordDocument).
 
 **What the answers settle.** The three readers are our own code: ODT on the package reader and XML
 parser we already ship, RTF on our own byte lexer, and **DOC on `cfb` 1.2.2 (SheetJS) and our own
@@ -75,14 +76,19 @@ code on top of it**. The only new dependency of the stage is `cfb` 1.2.2, pinned
 Apache-2.0 licence served from our own site and named in the Privacy section, and `npm audit` clean.
 The pairing rule is "same format only", and the bytes decide the format. The release check greps the
 built site for `new Function`, `Function(`, `eval(` and `innerHTML`. LibreOffice is installed by the
-owner himself; nothing in this stage installs it, and no password is ever asked for or typed.
+owner himself; nothing in this stage installs it, and no password is ever asked for or typed. **The
+answer key's DOC files are written by `generate.py` itself, byte by byte, with no new tool: no Node
+step and no new Python package**, so the files the reader is checked on are independent of `cfb`, and
+the hostile containers (the FAT cycle, too many streams, no `WordDocument`) can be made. **All of
+13.1 to 13.17 are answered; no question is open.**
 
 **What the answers change in this plan.** Section 4.3's recommendation is now the owner's answer
 (our own reader on `cfb`, not `doc-codec`); section 4.3 and Part E say which streams the DOC reader
-reads and what it must read, and what is left out as a Known limits line; section 9 says how
-`generate.py` would write a DOC container and which pairs come from LibreOffice; section 11 carries
-the new risk of a young package; and the three tables of section 4 carry "first release", "versions"
-and "maintainers" for every candidate.
+reads and what it must read, what is left out as a Known limits line, and that our own code checks
+the container on the raw bytes before the bytes are given to `cfb` at all; section 9 says how
+`generate.py` writes a DOC container and which pairs come from LibreOffice; section 11 carries the
+new risk of a young package; and the three tables of section 4 carry "first release", "versions" and
+"maintainers" for every candidate.
 
 ---
 
@@ -602,12 +608,14 @@ proposal; 13.13's answer is Option A):
 **What the bounds must do, and what was measured.** `cfb` 1.2.2 lists 2,004 entries in 53.23 ms and
 40,004 entries in 279.0 ms, and **it read `cycle.doc` without refusing it** (4 entries in 0.61 ms,
 `WordDocument` content 1,024 bytes for a two-sector cycle), where `doc-codec` refused the same file in
-27 ms. So the bounds cannot be left to `cfb`: our own code counts the directory's entries against
-`LIMITS.cfbEntries` (2,000) and cuts every sector chain after as many steps as the file has sectors,
-as `packages/engine/src/intake/cfb.ts:59`-`:61` already does for the directory, **before** any stream
-is read. `word-extractor` 1.0.4 is **not safe** for a hostile file: a two-sector FAT cycle in a 3 KB
-container made it allocate until the process died (measured). **Part E builds this reader and says
-when it is done.**
+27 ms. So the bounds cannot be left to `cfb`, and they cannot wait until `cfb` has opened the
+container either, because a worse container could hurt `cfb` itself: **our own code checks the
+header, counts the directory's entries against `LIMITS.cfbEntries` and walks every sector chain with
+the step cut-off, on the raw bytes, and only a container that passes is handed to `cfb`.** The step
+cut-off is the one `packages/engine/src/intake/cfb.ts:59`-`:61` already uses for the directory. A test
+must prove that `cfb` is never called on a container that fails the check (Part E). `word-extractor`
+1.0.4 is **not safe** for a hostile file: a two-sector FAT cycle in a 3 KB container made it allocate
+until the process died (measured). **Part E builds this reader and says when it is done.**
 
 ### 4.4 What the codecs' family brings with it (odf.js, rtf-codec, doc-codec)
 
@@ -772,7 +780,7 @@ MB)".
 | **RTF** | a **nesting limit**, checked before the body is parsed | **`LIMITS.rtfMaxDepth` = 256 groups** (the same number as `xmlMaxDepth`, and the number `rtf-codec` 8.1.31 uses by default) | a 10,000-deep file (40,011 bytes): `rtf-codec` refused it in **14.5 ms** ("group nesting exceeded the 256-level limit"); `@jonahschulte/rtf-toolkit` refused it in **42.5 ms** ("Maximum group nesting depth (100) exceeded"); `rtf-parser` took **2,924.7 ms** and 83 MB; `rtf-parser-wasm` parsed it in 15.1 ms with no limit; **a plain depth scan of the same bytes took 1.56 ms** |
 | **RTF** | the bytes | the 50 MB file limit, as for every file | a 5,000,045-byte RTF of ordinary paragraphs: `rtf-parser` read it in **1,407.6 ms** with **323 MB** of memory and 84,934 paragraphs |
 | **DOC** | a **bound on the container's directory** (streams and storages) | **`LIMITS.cfbEntries` = 2,000** (the same number as `zipEntries`; a real `.doc` holds a handful: `WordDocument`, `1Table` or `0Table`, `Data`, `\x05SummaryInformation`, and whatever storages a file happens to carry) | our own directory walk (`hasEncryptedPackage`, `packages/engine/src/intake/cfb.ts:30`): **0.58 ms** on `probe.doc`, **0.09 ms** on `cycle.doc`, **8.30 ms** on a 2,000-stream container (1,291,264 bytes); `doc-codec` refused the 2,000-stream container in **75 ms**; `cfb` listed 2,004 entries in **53.23 ms** and 40,004 entries (25,801,216 bytes) in **279.0 ms**; `word-extractor` threw a `RangeError` in 18 ms and in 64 ms on the two |
-| **DOC** | a bound on every sector chain, so a cycle cannot loop | every chain is cut off after as many steps as the file has sectors, as `cfb.ts:59`-`:61` already does for the directory | **a 3,072-byte container with a two-sector cycle made `word-extractor` 1.0.4 allocate until the process died** (SIGABRT after 3.6 s at a 512 MB heap cap, appendix A.9); our own walk answered in 0.09 ms; `doc-codec` refused it in 27 ms; **`cfb` 1.2.2 did not refuse it** (4 entries in 0.61 ms, `WordDocument` content 1,024 bytes), so with 13.2's answer the bound must be our own code, before any stream is read |
+| **DOC** | a bound on every sector chain, so a cycle cannot loop | every chain is cut off after as many steps as the file has sectors, as `cfb.ts:59`-`:61` already does for the directory | **a 3,072-byte container with a two-sector cycle made `word-extractor` 1.0.4 allocate until the process died** (SIGABRT after 3.6 s at a 512 MB heap cap, appendix A.9); our own walk answered in 0.09 ms; `doc-codec` refused it in 27 ms; **`cfb` 1.2.2 did not refuse it** (4 entries in 0.61 ms, `WordDocument` content 1,024 bytes), so with 13.2's answer the bound must be our own code on the raw bytes, before the bytes are given to `cfb` at all |
 | **all three** | the page limit | 300 pages, as for Word: the larger of what the file claims and what the reader counts | **no stored page count was verified for any of the three** (section 3); what can be counted is a lower bound (explicit breaks and section ends). 13.4 answered Option A |
 
 **The numbers proposed here are proposals.** `LIMITS.rtfMaxDepth` and `LIMITS.cfbEntries` are new
@@ -804,15 +812,24 @@ the list below is the list):
    the generator can do it: an ODT is a zip of XML parts written by the generator; an RTF is text; a
    DOC is a container whose streams the generator writes.
 
-   **How the generator writes a DOC container.** A `.doc` is a CFB container: a header, a FAT, a
-   directory of stream entries, and a mini-FAT for the streams that are smaller than 512 bytes. The
-   generator must write the four streams the reader reads (`WordDocument`, `1Table`, `Data`,
+   **How the generator writes a DOC container (13.17 answered Option C).** A `.doc` is a CFB container:
+   a header, a FAT, a directory of stream entries, and a mini-FAT for the streams that are smaller than
+   512 bytes. **`generate.py` writes those bytes itself: the header, the FAT, the directory and the
+   mini-FAT, with no new tool, no Node step and no new Python package.** The owner's reason, word for
+   word: "the DOC reader uses cfb, so files written by cfb would be checked by the same library that
+   wrote them; bytes written by the generator are an independent check, and they are also the only way
+   to make the hostile containers (the FAT cycle, too many streams, no WordDocument)."
+
+   The generator must write the four streams the reader reads (`WordDocument`, `1Table`, `Data`,
    `\x05SummaryInformation`) with the FIB, the piece table, the paragraph and character formatting
-   bins, the section table and the header and footer table that the reader of section 4.3 expects.
-   This plan's probe wrote such a container in Node with `cfb` 1.2.2
-   (`/tmp/s13-probe/build-doc3.mjs`, appendix A.1). **Whether the generator uses a tool for that (a
-   Node script with `cfb`, or a Python package) or writes the bytes itself is question 13.17, and this
-   plan does not decide it.**
+   bins, the section table and the header and footer table that the reader of section 4.3 expects, and
+   it must be able to write the hostile shapes as well: a FAT that cycles (`unsafe-57-doc-fat-cycle`),
+   a directory with more entries than `LIMITS.cfbEntries` (`unsafe-58-doc-many-streams`) and a
+   container with no `WordDocument` stream (`unsafe-59-doc-not-word`). This plan's probes built all of
+   them by hand (`/tmp/s13-probe/build-doc3.mjs`, `build-doc-hostile.mjs`, `build-doc-big.mjs`,
+   appendix A.1 and A.9), so the generator's writer is a re-implementation in Python of what those
+   scripts did, and the part must prove the two agree by comparing the generator's container with the
+   probe's byte for byte.
 
 2. **By a real office program: LibreOffice, which the owner installs himself** (13.16 answered Option
    A; the developers do not install it and do not run it, and no password is ever asked for or typed).
@@ -853,15 +870,16 @@ the list below is the list):
 plan needs so that they are re-runnable on every commit, and the four "real producer" pairs of the
 table above are added to the answer key as files. `answer-key/scored.json` grows by the new names,
 and `scripts/eval.mjs`'s own list of formats grows with them, so the pairs are scored and not left
-"not scored yet". **The DOC pairs of (1) wait for 13.17.**
+"not scored yet". **The DOC pairs of (1) are made by `generate.py` itself (13.17 answered Option C),
+so nothing waits.**
 
 ---
 
 ## 10. Questions for the owner
 
 Each question has options and a recommendation. **Nothing is decided in this plan.** The owner's
-answers of 2026-12-08 (section 1a) are written under each question; **13.1 to 13.16 are answered**,
-and **13.17 is new in round 2 and is still open**.
+answers of 2026-12-08 (section 1a) are written under each question: **13.1 to 13.17 are all answered,
+and no question is open.**
 
 **13.1 The pairing of the new document formats.** The ROADMAP says "a document is compared with the
 same format". May a document be compared with a document of another format?
@@ -1081,24 +1099,27 @@ some answer-key files come from a real office program?
 password for it.** The developers do not install it and do not run it; section 9 and Part H say how
 the pairs are made once it is there.
 
-**13.17 The tool that writes a DOC container for the answer key** (new in round 2; **not decided
-here**). With 13.2's answer the DOC reader is our own code on `cfb` 1.2.2, and the answer key needs
-`.doc` files to read. `tools/answer-key/generate.py` writes every other pair today; this plan's
-probes wrote their containers with `cfb` 1.2.2 in Node (`/tmp/s13-probe/build-doc3.mjs`), so a tool
-may be needed in the generator's environment.
+**13.17 The tool that writes a DOC container for the answer key** (asked in round 2, answered in round
+3). With 13.2's answer the DOC reader is our own code on `cfb` 1.2.2, and the answer key needs `.doc`
+files to read. `tools/answer-key/generate.py` writes every other pair today; this plan's probes wrote
+their containers with `cfb` 1.2.2 in Node (`/tmp/s13-probe/build-doc3.mjs`), so a tool may be needed in
+the generator's environment.
 
 - Option A: a **Node script** under `tools/answer-key/` that writes the container with `cfb` 1.2.2
   (the package the engine already pins), called by `generate.py`.
 - Option B: a **Python package** that writes CFB containers, added to
   `tools/answer-key/requirements.txt` (the owner names it).
-- Option C: **no tool**: `generate.py` writes the container's bytes itself (the FAT, the directory and
-  the mini-FAT), as this plan's probes did by hand.
+- Option C: **no tool**: `generate.py` writes the container's bytes itself (the header, the FAT, the
+  directory and the mini-FAT), as this plan's probes did by hand.
 - Option D: the DOC pairs are **not** made by the generator at all; they come only from LibreOffice
   (13.16) or from a real producer.
 
-**This plan does not decide it**, and names no recommendation: the choice depends on what the owner
-wants in the generator's environment, and on whether the answer key must stay re-runnable without a
-Node step. Until it is answered, Part H cannot make the DOC pairs.
+**Answered (2026-12-08): Option C.** `generate.py` writes the CFB container's bytes itself (the
+header, the FAT, the directory and the mini-FAT), with no new tool, no Node step and no new Python
+package. The owner's reason, word for word: "the DOC reader uses cfb, so files written by cfb would be
+checked by the same library that wrote them; bytes written by the generator are an independent check,
+and they are also the only way to make the hostile containers (the FAT cycle, too many streams, no
+WordDocument)." Section 9 and Part H are written to match.
 
 ---
 
@@ -1180,10 +1201,14 @@ answered section 10.**
 **Done when:** the plan exists; the owner's decisions of section 1 are in it word for word with their
 source; every probe is in it with its raw output; **the questions of section 10 are answered by the
 owner** and the answers are written into the plan as a section 1a, as Stage 12's plan does.
-**Round 2 (2026-12-08) did this:** 13.1 to 13.16 are answered and written in section 1a, the three
+**Round 2 (2026-12-08) did this:** 13.1 to 13.16 were answered and written in section 1a, the three
 tables of section 4 carry "first release", "versions" and "maintainers" with their raw output in
-appendix A.14, section 11 carries the risk of a young package, and 13.17 (the tool that writes a DOC
-container for the answer key) is new and open. **Part B is next.**
+appendix A.14, section 11 carries the risk of a young package, and 13.17 was asked. **Round 3
+(2026-12-08) did this:** 13.17 is answered (Option C: `generate.py` writes the CFB container's bytes
+itself, with no new tool), section 4.3 and Part E say that our own code checks the container on the
+raw bytes before the bytes are given to `cfb` at all, and a test must prove that `cfb` is never called
+on a container that fails the check. **All of 13.1 to 13.17 are answered; the plan is complete and
+Part B is next.**
 
 ### Part B: the front desk and the shared language
 
@@ -1260,10 +1285,12 @@ code on `cfb` 1.2.2** (the owner's answer to 13.2; section 4.3 says what the rea
   size, margins, and which header and footer stories belong to it); the header and footer stories,
   kept apart from the body; and the pictures (PNG, JPEG and WebP compared as pictures, anything else
   by its bytes only, as the Word reader does).
-- The bounds of 13.5, in our own code and **before** any stream is read: `LIMITS.cfbEntries` = 2,000
-  on the directory's entries, and every sector chain cut off after as many steps as the file has
-  sectors. `cfb` itself does not refuse a cycle (measured: it read `cycle.doc` in 0.61 ms), so the
-  bounds cannot be left to it.
+- The bounds of 13.5, in our own code and **before the bytes are given to `cfb` at all (before
+  `CFB.read` is called)**: our own code checks the header, counts the directory's entries against
+  `LIMITS.cfbEntries` and walks every sector chain with the step cut-off, on the raw bytes, and only a
+  container that passes is handed to `cfb`. `cfb` itself does not refuse a cycle (measured: it read
+  `cycle.doc` in 0.61 ms), so the bounds cannot be left to it, and a worse container could hurt `cfb`
+  itself.
 - The password message of 13.11 (once the part has verified which FIB field says a file is
   encrypted).
 - The Known limits line of section 4.3 for what is left out (floating objects, text boxes, embedded
@@ -1272,8 +1299,10 @@ code on `cfb` 1.2.2** (the owner's answer to 13.2; section 4.3 says what the rea
   our own site (`apps/web/public/`) and named in the Privacy section, `npm audit` clean, and a test
   that fails when the pinned version changes.
 - The tests: the probe files of this plan (`probe3.doc` for the structure, and `cycle.doc` and
-  `many.doc`, which must be refused in a measured time); a container with no `WordDocument` is
-  refused; a macro storage is never read; a picture's bytes are never text.
+  `many.doc`, which must be refused in a measured time); **a test proves that `cfb` is never called on
+  a container that fails the check** (the check runs on the raw bytes and refuses before `CFB.read`,
+  so the test watches the call itself); a container with no `WordDocument` is refused; a macro storage
+  is never read; a picture's bytes are never text.
 
 **Files touched:** `packages/engine/src/readers/doc/**` (new), `packages/engine/package.json`,
 `packages/engine/src/compare.ts`, `packages/engine/src/worker/handler.ts`,
@@ -1282,8 +1311,11 @@ the tests.
 
 **Done when:** a DOC pair read by our own code on `cfb` gives the Word cards and locations (text,
 formatting, tables, headers and footers apart from the body, pictures, page layout, properties); both
-hostile containers are refused in a measured time with no hang and no memory growth; the four streams
-are the only ones ever read; nothing is run (section 5); the Known limits line is on the site and the
+hostile containers are refused in a measured time with no hang and no memory growth; **a test proves
+that `cfb` is never called on a container that fails the check** (our own code checks the header,
+counts the directory's entries against `LIMITS.cfbEntries` and walks every sector chain with the step
+cut-off, on the raw bytes, and only a container that passes is handed to `cfb`); the four streams are
+the only ones ever read; nothing is run (section 5); the Known limits line is on the site and the
 `cfb` licence is served and named; `npm run check` is green; no existing `expected.json` changed.
 
 ### Part F: the views, the exports and the home screen
@@ -1331,8 +1363,12 @@ and the release check fails when a new tool's licence is missing.
 **Goal:** the new pairs are scored, and every old pair stays at 0 / 0.
 
 - The pairs of section 9 (13.9 answered Option A), written by `tools/answer-key/generate.py`;
-  `answer-key/scored.json` grows; `scripts/eval.mjs`'s list of formats grows. The DOC pairs wait for
-  13.17, which says how the generator writes a DOC container.
+  `answer-key/scored.json` grows; `scripts/eval.mjs`'s list of formats grows. **The DOC pairs are
+  written by `generate.py` itself (13.17 answered Option C): it writes the CFB container's bytes (the
+  header, the FAT, the directory and the mini-FAT) with no new tool, no Node step and no new Python
+  package, and it writes the hostile shapes too (a FAT that cycles, a directory over
+  `LIMITS.cfbEntries`, a container with no `WordDocument`). The part must prove the generator's writer
+  agrees with this plan's probe containers byte for byte.**
 - **The four "real producer" pairs of section 9** (`real-01-odt-from-libreoffice`,
   `real-02-rtf-from-libreoffice`, `real-03-doc-from-libreoffice`, `real-04-odt-resaved`), made by
   **LibreOffice, which the owner installs himself** (13.16): the owner or the part runs

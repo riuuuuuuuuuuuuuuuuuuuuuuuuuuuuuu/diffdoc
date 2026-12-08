@@ -721,7 +721,7 @@ and size limits (300 pages, 50 MB). The pairing rule stays: a document is compar
 format. This stage is **not planned in detail yet**: the plan is written when the stage starts,
 after Stage 12's own parts are done.
 
-**The plan is written (2026-12-08): `docs/STAGE13_PLAN.md`, on branch `claude/s13-plan`; it is a plan only, and no code is built until the owner has answered its questions 13.1 to 13.17.**
+**The plan is written (2026-12-08): `docs/STAGE13_PLAN.md`, on branch `claude/s13-plan`; it is a plan only, the owner has answered all its questions (13.1 to 13.17), and Part B is next.**
 
 ---
 
