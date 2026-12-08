@@ -1,10 +1,11 @@
 # Stage 13 plan: More Documents (ODT, RTF, DOC)
 
-**State (2026-12-08: Part A, the plan, is written. No part is built.)** Branch `claude/s13-plan` from
-master (`41a02ac`). **PLAN ONLY: no product code, no test change, no answer-key change, no
-`expected.json` change, no new dependency in the repository.** Every probe was run in `/tmp`
-(`/tmp/s13-probe`, `/tmp/s13-probe2`, `/tmp/s13-probe3`, `/tmp/s13-probe4`, `/tmp/s13-probe5`,
-outside the repository); the raw output is in the sections below and in appendix A.
+**State (2026-12-08, round 2: Part A, the plan, is written and holds the owner's answers of
+2026-12-08. No part is built. Part B is next.)** Branch `claude/s13-plan` from master (`41a02ac`).
+**PLAN ONLY: no product code, no test change, no answer-key change, no `expected.json` change, no new
+dependency in the repository.** Every probe was run in `/tmp` (`/tmp/s13-probe`, `/tmp/s13-probe2`,
+`/tmp/s13-probe3`, `/tmp/s13-probe4`, `/tmp/s13-probe5`, outside the repository); the raw output is in
+the sections below and in appendix A.
 
 **Stage 13 is the second of four new-format stages** (the owner's order of 2026-11-24): Stage 12
 Text & Code (done, SPEC decision 206), Stage 13 more Documents (ODT and RTF first, then DOC),
@@ -52,7 +53,36 @@ Documents card grows by ODT, RTF and DOC only when each one is built.
 **1.4 What is still the owner's to decide.** Everything in section 10: the reader of each format,
 whether a document may be compared with a document of another format, the page count when a file
 has no page boundaries we can count, the limits on top of 300 pages and 50 MB, the wording, how the
-answer key's files are made, and whether LibreOffice is installed.
+answer key's files are made, and whether LibreOffice is installed. **The owner answered 13.1 to 13.16
+on 2026-12-08 (section 1a); 13.17 is new in round 2 and is still open.**
+
+---
+
+## 1a. The owner's answers of 2026-12-08
+
+Word for word, as the owner gave them:
+
+- 13.1: Option A. Same format only: ODT with ODT, RTF with RTF, DOC with DOC. The sub-question too: the bytes decide the format, and the pair is refused unless both real formats pair.
+- 13.2: ODT: Option A, our own reader. RTF: Option A, our own reader. DOC: Option B, OUR OWN READER on cfb 1.2.2 (SheetJS), NOT doc-codec.
+- 13.3: Option A. The built site is grepped for new Function, Function(, eval( and innerHTML, and the grep goes into scripts/check-release.mjs.
+- 13.4 to 13.14: Option A each, as the plan recommends.
+- 13.15: Option A, but for cfb 1.2.2 ONLY, pinned exactly, with its Apache-2.0 licence served from our own site and named in the Privacy section, and npm audit clean. No other new dependency.
+- 13.16: Option A. The owner will install LibreOffice himself. Never ask for or type a password for it.
+
+**What the answers settle.** The three readers are our own code: ODT on the package reader and XML
+parser we already ship, RTF on our own byte lexer, and **DOC on `cfb` 1.2.2 (SheetJS) and our own
+code on top of it**. The only new dependency of the stage is `cfb` 1.2.2, pinned exactly, with its
+Apache-2.0 licence served from our own site and named in the Privacy section, and `npm audit` clean.
+The pairing rule is "same format only", and the bytes decide the format. The release check greps the
+built site for `new Function`, `Function(`, `eval(` and `innerHTML`. LibreOffice is installed by the
+owner himself; nothing in this stage installs it, and no password is ever asked for or typed.
+
+**What the answers change in this plan.** Section 4.3's recommendation is now the owner's answer
+(our own reader on `cfb`, not `doc-codec`); section 4.3 and Part E say which streams the DOC reader
+reads and what it must read, and what is left out as a Known limits line; section 9 says how
+`generate.py` would write a DOC container and which pairs come from LibreOffice; section 11 carries
+the new risk of a young package; and the three tables of section 4 carry "first release", "versions"
+and "maintainers" for every candidate.
 
 ---
 
@@ -281,8 +311,8 @@ was not verified**: officeparser 8.9.0's own files contain no `document-statisti
 appendix A.4), so no library in the probes reads one, and no real ODT from an office program was
 available on this machine. **Part C reads the ODF specification for the element and attribute that
 hold it, or measures it on a file from a real office program, and then the reader takes the larger
-of the two, as the Word reader does.** Until then the count is an estimate, and question 13.4 asks
-the owner whether an estimate may refuse a file.
+of the two, as the Word reader does.** Until then the count is an estimate; 13.4's answer (Option A)
+says an estimate may refuse a file, as the Word reader does.
 
 **How the front desk knows the real type from the bytes, not the name.** The file is a zip, so the
 front desk must tell an ODT from a DOCX and from any other zip. Proposed rule, in the order the
@@ -300,8 +330,8 @@ front desk already works (`packages/engine/src/intake/intake.ts:96`-`:118`,
 
 The `mimetype` part is stored first and uncompressed in an ODF package, so it can be read from the
 head bytes as well as from the list; a zip that holds both `word/document.xml` and an ODT
-`mimetype` is ambiguous and is refused as damaged. **This is a proposal; the owner's answer to 13.2
-decides which reader the front desk feeds.**
+`mimetype` is ambiguous and is refused as damaged. **This is a proposal; 13.2's answer (our own
+reader) says which reader the front desk feeds.**
 
 ### 3.2 RTF (Rich Text Format)
 
@@ -329,7 +359,7 @@ output is in appendix A.5 to A.8):
 | Runs and formats | yes (`\b`, `\i`, `\ul`, `\fN`, `\fsN`, `\cfN`) | every reader read the bold run and the italic run |
 | Lists | yes (a list table, or the old `\pntext\bullet`) | officeparser read ours as a `list` node; rtf-codec read it as a plain paragraph (our file uses the old bullet, with no list table) |
 | Tables | yes (`\trowd`, `\cellxN`, `\cell`, `\row`) | officeparser and rtf-codec read ours as a table; rtf-parser and rtf-parser-wasm read the cells as text |
-| Headers and footers | yes (`{\header ...}`, `{\footer ...}`) | officeparser keeps them apart (`auxiliary.headers`, `auxiliary.footers`); rtf-parser, rtf-parser-wasm and @jonahschulte/rtf-toolkit mix them into the body; **rtf-codec drops them** with a diagnostic (question 13.6) |
+| Headers and footers | yes (`{\header ...}`, `{\footer ...}`) | officeparser keeps them apart (`auxiliary.headers`, `auxiliary.footers`); rtf-parser, rtf-parser-wasm and @jonahschulte/rtf-toolkit mix them into the body; **rtf-codec drops them** with a diagnostic (13.6 answered Option A: our own reader keeps them apart) |
 | Pictures | yes (`{\pict\pngblip ...}` with hex, or `\binN`) | officeparser and rtf-codec read ours as an image; **rtf-parser and rtf-parser-wasm turn the picture's hex into text** (a picture change would then be a text change) |
 | Page layout | yes (`\paperwN`, `\paperhN`, `\marglN` and the rest) | officeparser and rtf-codec read ours as 595.3 x 841.9 pt with 72 pt margins |
 | Document properties | yes (`{\info{\title ...}{\author ...}{\subject ...}}`) | rtf-codec read ours as `{"title":"Probe","author":"DiffDoc","subject":"Probe subject"}`; officeparser read none; rtf-parser drops the whole `\info` group |
@@ -343,7 +373,8 @@ output is in appendix A.5 to A.8):
 section breaks can be counted, so the count is a **lower bound**; a document that flows over many
 pages without a break counts as one page. The same is true today for a Word file with no page
 boundaries: `resolvePages` returns `known: false` and the locations fall back to "under the
-heading" (`packages/engine/src/readers/docx/body.ts:585`-`:607`, `:552`-`:554`). **Question 13.4.**
+heading" (`packages/engine/src/readers/docx/body.ts:585`-`:607`, `:552`-`:554`). **13.4 answered
+Option A: the same rule as Word.**
 
 **How the front desk knows the real type from the bytes, not the name.** The first five bytes are
 `{\rtf` (measured: `first 6 bytes: "{\rtf1"`). **The signature must be checked before the text-byte
@@ -373,9 +404,10 @@ shape and the `0x40000000` compressed bit) and `doc-codec` 6.1.30's own README (
 plus the style sheet, tables, sections, notes, header and footer stories, inline pictures and
 `isDocBytes`).
 
-**How it would be read.** One of three ways (section 4): a library (`doc-codec` 6.1.30), or our own
-reader on top of a container reader (`cfb` 1.2.2, or our own `packages/engine/src/intake/cfb.ts`
-grown into a stream reader), or nothing at all (question 13.2).
+**How it would be read.** With 13.2's answer: **our own reader on `cfb` 1.2.2** (the container reader),
+with our own code reading the FIB, the piece table, the paragraph and character formats, the section,
+the header and footer stories and the pictures (section 4.3 and Part E). `doc-codec` 6.1.30 was the
+alternative and is not used.
 
 **What it can carry that DOCX carries, and what it cannot** (measured on the hand-built
 `probe3.doc`; appendix A.9 and A.10):
@@ -397,8 +429,8 @@ grown into a stream reader), or nothing at all (question 13.2).
 | Password protection | a `.doc` can be encrypted; **which FIB field says so is not verified in this plan** (word-extractor reads only `0x0200` from the flags) | not probed |
 
 **How its page count is found or estimated for the 300-page limit.** As for RTF: explicit page
-breaks and section ends give a lower bound, and no stored page count was verified. **Question
-13.4.**
+breaks and section ends give a lower bound, and no stored page count was verified. **13.4 answered
+Option A: the same rule as Word.**
 
 **How the front desk knows the real type from the bytes, not the name.** Three checks, in order:
 
@@ -414,7 +446,7 @@ A container without `WordDocument` is not a Word file: today the front desk refu
 is a container as damaged (measured above), and a container named `.doc` must be refused as
 unsupported, not read. **A `.doc` whose bytes are an RTF or a zip is not a `.doc`**: the signature
 checks of 3.1 and 3.2 come first, so a file named `.doc` that is really an RTF is read as an RTF
-(question 13.1 asks what such a pair may be compared with).
+(13.1's answer: the same format only).
 
 ---
 
@@ -428,8 +460,11 @@ Every candidate below was probed in `/tmp` on a file this plan built itself: `pr
 
 **How each column was measured.** "Version", "licence", "unpacked size" and "last release" come
 from `npm view <package> version license dist.unpackedSize` and `npm view <package> time --json`
-(the date of the latest version). "In a worker" is what the probe showed: a library that needs
-`document`, `window`, Node's `fs` or `child_process`, or Node's streams, cannot run in our
+(the date of the latest version). **"First release", "versions" and "maintainers" come from
+`npm view <package> time.created time.modified maintainers repository.url` and from the number of
+keys in `npm view <package> time --json` minus the two keys `created` and `modified` (the raw output
+is in appendix A.14, run on 2026-12-08).** "In a worker" is what the probe showed: a library that
+needs `document`, `window`, Node's `fs` or `child_process`, or Node's streams, cannot run in our
 comparison worker. "`eval` / `new Function`" counts `eval(`, `new Function` and `innerHTML` in the
 package's own files, and the "In a worker?" column counts `document.` and `window.` the same way:
 over **every** `.js`, `.mjs` and `.cjs` file of the package's `dist` (or `lib`) folder, which is why
@@ -441,16 +476,25 @@ and, for the three codecs, in a bundle made with the repository's own bundler (r
 `Function(` is counted separately, because a minified bundle can hold one without the words
 `new Function` (the `odf.js` and `rtf-codec` bundles hold one each, appendix A.11).
 
+**What the three new columns say.** The four packages of the codec family are months old and have
+many versions from one maintainer: `odf.js` since 2026-07-31 with 235 versions, `doc-codec` and
+`rtf-codec` since 2026-09-03 with 91 and 83, `document-schema.js` since 2026-08-01 with 134. `cfb`
+is thirteen years old, has 44 versions, one maintainer (SheetJS) and no release since 2022-06-13.
+That is a risk in both directions (section 11): a young package with one maintainer can change or
+vanish, and an old package with no release for years is unmaintained. **The owner's answer of
+2026-12-08 (13.2) reads the DOC file with our own code on `cfb` 1.2.2, so no package of the young
+family is a dependency of this stage.**
+
 ### 4.1 ODT
 
-| Candidate | Version | Licence | Unpacked size | Last release | In a worker? | `eval` / `new Function` / `innerHTML` | What the probe showed |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **No new library: our own reader** on the package reader and XML parser we already ship (`fflate` 0.8.3, `saxes` 6.0.0) | already installed | already served | 0 new bytes | n/a | yes (they are what the Word reader uses) | 0 / 0 / 0 (our own code) | reads every part, counts every element, reads the text (appendix A.2) |
-| `odf.js` | 11.2.11 | MIT | 1,335,066 bytes (its own `dist` is 958,081 bytes in 170 files) | 2026-12-03 | not proved: 150 `document.` in its own `dist`; the bundle has 1 `document.` and 3 `window.`; it ran in Node, where neither exists | own files 0 / 0 / 0; **bundle 0 / 0 / 0, and one `Function("")` call** (zod's own check for whether code can be generated, inside a `try`/`catch`; with code generation from strings forbidden the bundle still reads the file, appendix A.11); its dependencies' own files hold `new Function` (zod 4.6.6: 8; document-schema.js 7.16.6: 2) | read our ODT fully: metadata, page size and margins, a heading with its level, runs with bold and italic, a list, a table, an image with its bytes, and two header and footer parts (appendix A.8) |
-| `officeparser` | 8.9.0 | MIT | 37,891,196 bytes (its browser bundle is 6,329,195 bytes) | 2026-11-18 | not proved: its browser bundle has 419 `document.`, 154 `window.`, 56 `fetch(` and 1 `importScripts`; it asks for Node 22.23.4 or newer and this machine has 22.23.2 | 0 / 0 / 0 in its own files | read our ODT and our RTF (heading, paragraph, list, table, image, and headers and footers in `auxiliary`), and **refused our `.doc`**: "Sorry, OfficeParser currently supports docx, pptx, xlsx, odt, odp, ods, odg, pdf, rtf, md, html, csv, epub, tex files only." It sets `allowRemoteAssets: true` by default, and its default config names three CDN addresses (`pdfWorkerSrc`, `pdfCMapUrl`, `pdfDecoderUrl` on `cdn.jsdelivr.net`, appendix A.4) |
-| `webodf` | 0.5.10 | **AGPL-3.0** | not measured | 2016-09-26 | not probed (not installed) | not measured | **not a candidate**: the licence is AGPL-3.0 and it is a DOM editor |
-| `word-extractor` | 1.0.4 | MIT | 74,207 bytes | 2021-07-26 | no (see 4.3) | 0 / 0 / 0 in its own files | **does not read ODT**: "Invalid Open Office XML: missing content types" (its "Open Office" reader is an OOXML reader) |
-| `mammoth` | 1.13.1 | BSD-2-Clause | 1,672,817 bytes | 2026-12-05 | n/a | n/a | **not a candidate**: its own description is "Convert Word documents from docx to simple HTML and Markdown" |
+| Candidate | Version | Licence | Unpacked size | First release | Versions | Maintainers | Last release | In a worker? | `eval` / `new Function` / `innerHTML` | What the probe showed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **No new library: our own reader** on the package reader and XML parser we already ship (`fflate` 0.8.3, `saxes` 6.0.0) | already installed | already served | 0 new bytes | n/a (our own code) | n/a (our own code) | n/a (our own code) | n/a | yes (they are what the Word reader uses) | 0 / 0 / 0 (our own code) | reads every part, counts every element, reads the text (appendix A.2) |
+| `odf.js` | 11.2.11 | MIT | 1,335,066 bytes (its own `dist` is 958,081 bytes in 170 files) | 2026-07-31 | 235 | `jmearman <joseph@mearman.co.uk>` (one) | 2026-12-03 | not proved: 150 `document.` in its own `dist`; the bundle has 1 `document.` and 3 `window.`; it ran in Node, where neither exists | own files 0 / 0 / 0; **bundle 0 / 0 / 0, and one `Function("")` call** (zod's own check for whether code can be generated, inside a `try`/`catch`; with code generation from strings forbidden the bundle still reads the file, appendix A.11); its dependencies' own files hold `new Function` (zod 4.6.6: 8; document-schema.js 7.16.6: 2) | read our ODT fully: metadata, page size and margins, a heading with its level, runs with bold and italic, a list, a table, an image with its bytes, and two header and footer parts (appendix A.8) |
+| `officeparser` | 8.9.0 | MIT | 37,891,196 bytes (its browser bundle is 6,329,195 bytes) | 2019-04-15 | 85 | `harshankur <harshankur@outlook.com>` (one) | 2026-11-18 | not proved: its browser bundle has 419 `document.`, 154 `window.`, 56 `fetch(` and 1 `importScripts`; it asks for Node 22.23.4 or newer and this machine has 22.23.2 | 0 / 0 / 0 in its own files | read our ODT and our RTF (heading, paragraph, list, table, image, and headers and footers in `auxiliary`), and **refused our `.doc`**: "Sorry, OfficeParser currently supports docx, pptx, xlsx, odt, odp, ods, odg, pdf, rtf, md, html, csv, epub, tex files only." It sets `allowRemoteAssets: true` by default, and its default config names three CDN addresses (`pdfWorkerSrc`, `pdfCMapUrl`, `pdfDecoderUrl` on `cdn.jsdelivr.net`, appendix A.4) |
+| `webodf` | 0.5.10 | **AGPL-3.0** | not measured | 2016-09-26 | 2 | `vandenoever <jos@vandenoever.info>` (one) | 2016-09-26 | not probed (not installed) | not measured | **not a candidate**: the licence is AGPL-3.0 and it is a DOM editor |
+| `word-extractor` | 1.0.4 | MIT | 74,207 bytes | 2016-01-14 | 13 | `morungos <stuart@morungos.com>` (one) | 2021-07-26 | no (see 4.3) | 0 / 0 / 0 in its own files | **does not read ODT**: "Invalid Open Office XML: missing content types" (its "Open Office" reader is an OOXML reader) |
+| `mammoth` | 1.13.1 | BSD-2-Clause | 1,672,817 bytes | 2013-05-06 | 103 | `mwilliamson <mike@zwobble.org>` (one) | 2026-12-05 | n/a | n/a | **not a candidate**: its own description is "Convert Word documents from docx to simple HTML and Markdown" |
 
 **Recommended for ODT: no new library; our own reader on the package reader and the XML parser we
 already ship.** The probe shows the parts and the elements are already readable with them, the same
@@ -461,27 +505,29 @@ is **308,367 bytes** with **0** `new Function` and **one `Function("")` call** (
 whether code can be generated, inside a `try`/`catch`; measured: with code generation from strings
 forbidden the bundle still reads the file, appendix A.11); and its own dependency files contain
 `new Function` (zod 4.6.6: 8; document-schema.js 7.16.6: 2), which our rule forbids in the engine and
-the site (question 13.3), and its publisher marks the family "under active development".
-**The owner decides (13.2).**
+the site (question 13.3, answered Option A), and its publisher marks the family "under active
+development".
+**Answered (13.2, 2026-12-08): Option A, our own reader.** The row above is the recommendation the
+owner took; `odf.js` is not a dependency of this stage.
 
 ### 4.2 RTF
 
-| Candidate | Version | Licence | Unpacked size | Last release | In a worker? | `eval` / `new Function` / `innerHTML` | What the probe showed |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **No new library: our own reader** | n/a | n/a | 0 new bytes | n/a | yes, if it is a byte lexer with a nesting limit and no streams | 0 / 0 / 0 (our own code) | not built; the probes below show what it must do better than the libraries |
-| `rtf-codec` | 8.1.31 | MIT | 1,505,104 bytes (its own `dist` is 1,110,457 bytes in 74 files) | 2026-12-03 | not proved: 18 `document.` in its own `dist`; the bundle has 0 | own files 0 / 0 / 0; **bundle 0 / 0 / 0, and one `Function("")` call** as for odf.js; dependencies as for odf.js | read our RTF in 13.1 ms: a heading with style and level, bold and italic runs, a table, an image with its bytes, `pageSize`, and the `\info` properties; **it drops the header and the footer** and **drops the `\object`** (both with a diagnostic); it keeps a field's result text and no address; it **refused `deep.rtf`**: "group nesting exceeded the 256-level limit" in 14.5 ms. Its own limits: `DEFAULT_MAX_GROUP_DEPTH` 256, `DEFAULT_MAX_INPUT_BYTES` 67,108,864. Bundle: **591,184 bytes** |
-| `rtf-parser` | 1.3.3 | ISC | 27,687 bytes | 2019-10-23 | no: it is Node streams (`readable-stream`) and `iconv-lite` | 0 / 0 / 0 in its own files | paragraphs and spans with styles, but **the picture's hex becomes text**, the table is two spans, **the header and the footer are ordinary paragraphs**, the list is a plain paragraph, `\info` is dropped, and **an unbalanced file threw an uncaught `TypeError` from inside its stream** (appendix A.5). A 10,000-deep file took **2,924.7 ms** and 83 MB; a 5 MB file 1,407.6 ms and 323 MB |
-| `rtf-parser-fixes` | 1.3.4 | ISC | 24,689 bytes | 2025-02-27 | no (the same dependencies as `rtf-parser`) | not measured | not probed (a fork of `rtf-parser` with the same dependencies) |
-| `@bacali/rtf-parser` | 1.0.1 | ISC | 89,250 bytes | 2020-07-17 | no (the same dependencies) | not measured | not probed (a fork of `rtf-parser`) |
-| `@kenyog/rtf-parser` | 1.2.2 | ISC | 60,696 bytes | 2018-05-21 | no (the same dependencies) | not measured | not probed (a fork of `rtf-parser`) |
-| `rtf2text` | 1.0.1 | ISC | 107,618 bytes | 2018-05-25 | no (it uses `rtf-parser`) | 0 / 0 / 0 in its own files | plain text only, **with the picture's hex in it** |
-| `@iarna/rtf-to-html` | 1.1.0 | ISC | 12,466 bytes | 2018-07-07 | no (it uses `rtf-parser`) | 0 / 0 / 0 in its own files | **HTML with inline `style` attributes**, which our policy forbids in parsed HTML; not a reader for us |
-| `rtf-parse` | 0.1.0 | MIT | not measured | 2017-02-26 | no: it depends on `fs-promise` | not measured | a token tree only (`Document`, `Group`, `Command`, `Text`), with no styles and no document model |
-| `rtf-stream-parser` | 4.0.0 | MIT | 139,431 bytes | 2026-08-10 | not probed | 0 / 0 / 0 in its own files (64 files) | **not a reader for RTF documents**: it de-encapsulates RTF mail bodies; on our file it threw "Not encapsulated HTML or text file" |
-| `rtf-parser-wasm` | 0.4.3 | MIT | 243,427 bytes (its `.wasm` is 198,718 bytes) | 2026-06-11 | yes in Node with `initSync`; its glue has 0 `document.` and 1 `fetch(` (the `init()` path) | 0 / 0 / 0 in its own files | parsed our RTF in 4.1 ms with a `Painter` a block (bold, italic, size, font), but **`\info`, the header and the footer are one block of text**, **the picture's hex is text**, tables and lists are text, `to_text()` returned an empty string, and it parsed the 10,000-deep file in 15.1 ms with **no nesting limit** |
-| `@jonahschulte/rtf-toolkit` | 0.5.0 | MIT | 171,598 bytes | 2026-01-02 | not proved: 8 `document.` in its own files (11 files); 0 `fetch(`, 0 `fs` | 0 / 0 / 0 in its own files | a document with `fontTable`, `colorTable`, `stylesheetTable`, `revisionTable` and paragraphs of text nodes with formatting, but **`\info`, the header and the footer are text nodes of the first paragraph**; it **refused `deep.rtf`**: "Maximum group nesting depth (100) exceeded." in 42.5 ms; it also converts to HTML and reads track changes |
-| `rtf.js` | 3.0.9 | MIT | 11,451,978 bytes | 2022-07-16 | **no** | not measured | it needs a DOM: `render()` threw `ReferenceError: document is not defined` in Node (its `metadata()` did read our `\info`); its package entry `require('rtf.js')` fails in Node ("Cannot find module .../dist/RTFJS.bundle") |
-| `unrtf` | 0.2.1 | MIT | not measured | 2014-08-19 | **no** | not measured | **it runs a program**: it spawns `python` with `rtf2html.py`; on this machine "Error: spawn python ENOENT". Disqualified by section 5 |
+| Candidate | Version | Licence | Unpacked size | First release | Versions | Maintainers | Last release | In a worker? | `eval` / `new Function` / `innerHTML` | What the probe showed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **No new library: our own reader** | n/a | n/a | 0 new bytes | n/a (our own code) | n/a (our own code) | n/a (our own code) | n/a | yes, if it is a byte lexer with a nesting limit and no streams | 0 / 0 / 0 (our own code) | not built; the probes below show what it must do better than the libraries |
+| `rtf-codec` | 8.1.31 | MIT | 1,505,104 bytes (its own `dist` is 1,110,457 bytes in 74 files) | 2026-09-03 | 83 | `jmearman <joseph@mearman.co.uk>` (one) | 2026-12-03 | not proved: 18 `document.` in its own `dist`; the bundle has 0 | own files 0 / 0 / 0; **bundle 0 / 0 / 0, and one `Function("")` call** as for odf.js; dependencies as for odf.js | read our RTF in 13.1 ms: a heading with style and level, bold and italic runs, a table, an image with its bytes, `pageSize`, and the `\info` properties; **it drops the header and the footer** and **drops the `\object`** (both with a diagnostic); it keeps a field's result text and no address; it **refused `deep.rtf`**: "group nesting exceeded the 256-level limit" in 14.5 ms. Its own limits: `DEFAULT_MAX_GROUP_DEPTH` 256, `DEFAULT_MAX_INPUT_BYTES` 67,108,864. Bundle: **591,184 bytes** |
+| `rtf-parser` | 1.3.3 | ISC | 27,687 bytes | 2017-01-15 | 12 | `iarna <me@re-becca.org>` (one) | 2019-10-23 | no: it is Node streams (`readable-stream`) and `iconv-lite` | 0 / 0 / 0 in its own files | paragraphs and spans with styles, but **the picture's hex becomes text**, the table is two spans, **the header and the footer are ordinary paragraphs**, the list is a plain paragraph, `\info` is dropped, and **an unbalanced file threw an uncaught `TypeError` from inside its stream** (appendix A.5). A 10,000-deep file took **2,924.7 ms** and 83 MB; a 5 MB file 1,407.6 ms and 323 MB |
+| `rtf-parser-fixes` | 1.3.4 | ISC | 24,689 bytes | 2025-02-27 | 1 | `pivotdude <egor.corostin@gmail.com>` (one) | 2025-02-27 | no (the same dependencies as `rtf-parser`) | not measured | not probed (a fork of `rtf-parser` with the same dependencies) |
+| `@bacali/rtf-parser` | 1.0.1 | ISC | 89,250 bytes | 2020-07-17 | 2 | `bacali <nasreddine.bacali95@gmail.com>` (one) | 2020-07-17 | no (the same dependencies) | not measured | not probed (a fork of `rtf-parser` with the same dependencies) |
+| `@kenyog/rtf-parser` | 1.2.2 | ISC | 60,696 bytes | 2018-05-21 | 4 | `kenyog <kenyog.it@gmail.com>` (one) | 2018-05-21 | no (the same dependencies) | not measured | not probed (a fork of `rtf-parser` with the same dependencies) |
+| `rtf2text` | 1.0.1 | ISC | 107,618 bytes | 2018-05-25 | 2 | `haakon <haakon.nessjoen@gmail.com>` (one) | 2018-05-25 | no (it uses `rtf-parser`) | 0 / 0 / 0 in its own files | plain text only, **with the picture's hex in it** |
+| `@iarna/rtf-to-html` | 1.1.0 | ISC | 12,466 bytes | 2017-01-15 | 5 | `iarna <me@re-becca.org>` (one) | 2018-07-07 | no (it uses `rtf-parser`) | 0 / 0 / 0 in its own files | **HTML with inline `style` attributes**, which our policy forbids in parsed HTML; not a reader for us |
+| `rtf-parse` | 0.1.0 | MIT | not measured | 2017-02-26 | 1 | `mlewand <npm@mlewandowski.com>` (one) | 2017-02-26 | no: it depends on `fs-promise` | not measured | a token tree only (`Document`, `Group`, `Command`, `Text`), with no styles and no document model |
+| `rtf-stream-parser` | 4.0.0 | MIT | 139,431 bytes | 2017-04-10 | 24 | `rossj <ross@mazira.com>` (one) | 2026-08-10 | not probed | 0 / 0 / 0 in its own files (64 files) | **not a reader for RTF documents**: it de-encapsulates RTF mail bodies; on our file it threw "Not encapsulated HTML or text file" |
+| `rtf-parser-wasm` | 0.4.3 | MIT | 243,427 bytes (its `.wasm` is 198,718 bytes) | 2024-09-15 | 5 | `dorianb <dorian.beauchesne@icloud.com>` (one) | 2026-06-11 | yes in Node with `initSync`; its glue has 0 `document.` and 1 `fetch(` (the `init()` path) | 0 / 0 / 0 in its own files | parsed our RTF in 4.1 ms with a `Painter` a block (bold, italic, size, font), but **`\info`, the header and the footer are one block of text**, **the picture's hex is text**, tables and lists are text, `to_text()` returned an empty string, and it parsed the 10,000-deep file in 15.1 ms with **no nesting limit** |
+| `@jonahschulte/rtf-toolkit` | 0.5.0 | MIT | 171,598 bytes | 2025-12-31 | 5 | `jonahschulte <jonah@jonahschulte.com>` (one) | 2026-01-02 | not proved: 8 `document.` in its own files (11 files); 0 `fetch(`, 0 `fs` | 0 / 0 / 0 in its own files | a document with `fontTable`, `colorTable`, `stylesheetTable`, `revisionTable` and paragraphs of text nodes with formatting, but **`\info`, the header and the footer are text nodes of the first paragraph**; it **refused `deep.rtf`**: "Maximum group nesting depth (100) exceeded." in 42.5 ms; it also converts to HTML and reads track changes |
+| `rtf.js` | 3.0.9 | MIT | 11,451,978 bytes | 2015-01-02 | 21 | `zoehneto <tom@zoehner.net>`, `tbluemel <thomas@reactsoft.com>` (two) | 2022-07-16 | **no** | not measured | it needs a DOM: `render()` threw `ReferenceError: document is not defined` in Node (its `metadata()` did read our `\info`); its package entry `require('rtf.js')` fails in Node ("Cannot find module .../dist/RTFJS.bundle") |
+| `unrtf` | 0.2.1 | MIT | not measured | 2014-08-18 | 3 | `walling <bwp@bwp.dk>` (one) | 2014-08-19 | **no** | not measured | **it runs a program**: it spawns `python` with `rtf2html.py`; on this machine "Error: spawn python ENOENT". Disqualified by section 5 |
 
 **Recommended for RTF: our own reader** (a byte lexer, a destination state machine, a nesting
 limit of 256 groups and no streams), because every library that runs in a worker either **drops the
@@ -492,33 +538,76 @@ mixes the header, the footer and the properties into the body** (`rtf-parser-was
 `rtf-codec` 8.1.31 is the alternative: it read everything else our file holds, it refused the
 10,000-deep file in 14.5 ms with its own 256-level limit, and its bundle is 591,184 bytes with 0
 `new Function` and one `Function("")` call (appendix A.11), but **it discards the header and the
-footer**, which SPEC 3.6 and DOC-8 require us to compare. **The owner decides (13.2 and 13.6).**
+footer**, which SPEC 3.6 and DOC-8 require us to compare. **Answered (13.2 and 13.6, 2026-12-08):
+Option A, our own reader, and the reader keeps headers and footers apart.** `rtf-codec` is not a
+dependency of this stage.
 
 ### 4.3 DOC
 
-| Candidate | Version | Licence | Unpacked size | Last release | In a worker? | `eval` / `new Function` / `innerHTML` | What the probe showed |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `doc-codec` | 6.1.30 | MIT | 908,622 bytes (its own `dist` is 529,163 bytes in 86 files) | 2026-12-03 | not proved: 59 `document.` and 4 `window.` in its own `dist`; the bundle has 0 and 0 | own files 0 / 0 / 0; **bundle 0 / 0 / 0**; dependencies as for odf.js | read our hand-built `.doc` (`probe3.doc`): 1 section, 3 paragraphs with runs, and **`headerFooterStories` with `oddHeader` and `oddFooter`**; `isDocBytes` true; it **refused `cycle.doc`** ("a FAT chain visits more sectors than the file holds, so it must cycle", 27 ms) and **`many.doc`** ("a mini-FAT chain steps to mini sector 521, which is outside the mini stream's 0 mini sectors", 75 ms). Its README says it reads the FIB, the piece table, character and paragraph formatting, the style sheet, tables (nested too), every section's page size and margins, footnotes, endnotes and comments, header and footer stories, inline JPEG and PNG pictures and the `\x05SummaryInformation` properties; it does not read floating objects, text boxes or other picture formats. Bundle: **99,727 bytes** |
-| **No new library: our own reader** on a container reader (`cfb` 1.2.2, or our own `cfb.ts` grown into a stream reader) | n/a | n/a | 0 new bytes (or `cfb`'s 370,889 bytes) | n/a | `cfb` is built for browsers (its `browser` field maps `node`, `process` and `fs` to false) | 0 / 0 / 0 in `cfb`'s own files (5 files, 279,837 bytes) | `cfb` read all the containers (4 entries in 2.70 ms and 0.61 ms; 2,004 entries in 53.23 ms; 40,004 entries in 279.0 ms). Our own `cfb.ts` walk: 0.58 ms, 0.09 ms and 8.30 ms on the first three |
-| `word-extractor` | 1.0.4 | MIT | 74,207 bytes | 2021-07-26 | **no**: it requires Node's `buffer`, `stream`, `path` and `fs`, and `yauzl` | 0 / 0 / 0 in its own files | it read our `.doc` (body, headers and footers as plain text; no formatting, no tables, no pictures), but **a 3 KB file with a two-sector FAT cycle made the process die of memory** (SIGABRT after 3.6 s at a 512 MB heap cap), and a 2,000-stream container made it throw a `RangeError` in 18 ms |
-| `@mdgate/doc` | 0.6.26 | MIT | 31,623 bytes | 2026-11-16 | not proved (its own files are clean; its five scoped `@mdgate` dependencies were not scanned) | 0 / 0 / 0 in its own files | it converts to **Markdown**: our file gave "Heading one", "Hello bold and italic words." and "List item one" as three paragraphs (no headers, no footers, no format marks in this file); on `cycle.doc` it threw "document is encrypted" in 5 ms, which is not the real reason (that file carries no encryption) |
-| `officeparser` | 8.9.0 | MIT | 37,891,196 bytes | 2026-11-18 | see 4.1 | 0 / 0 / 0 | **does not read `.doc`** (the message is quoted in 4.1) |
-| `textract` | 2.5.0 | MIT | 118,700 bytes | 2023-08-09 | **no** | not measured | **not a candidate**: its own README says "DOC extraction requires antiword be installed, unless on OSX in which case textutil (installed by default) is used" and "Some extractors (dxf) use node's exec functionality" |
-| `officecrypto-tool` | 0.0.19 | MIT | 140,584 bytes | 2025-08-20 | not probed | not measured | **not a candidate**: it decrypts and encrypts, and DiffDoc never decrypts (SPEC section 9: a password-protected file gets a clear message) |
-| `@file-viewer/renderer-word` | 3.4.0 | Apache-2.0 | 121,767 bytes | 2026-12-08 | not probed | not measured | not probed: it is a **renderer** (it draws the file), which is not what a reader does |
+| Candidate | Version | Licence | Unpacked size | First release | Versions | Maintainers | Last release | In a worker? | `eval` / `new Function` / `innerHTML` | What the probe showed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Our own reader on `cfb` (the owner's answer of 2026-12-08, 13.2 option B)** | our own code; `cfb` 1.2.2 pinned exactly | Apache-2.0 (`cfb`) | 0 new bytes of our own code, plus `cfb`'s 370,889 bytes | `cfb`: 2013-09-05 | `cfb`: 44 | `cfb`: `sheetjs <dev@sheetjs.com>` (one) | `cfb`: 2022-06-13 | `cfb` is built for browsers (its `browser` field maps `node`, `process` and `fs` to false) | 0 / 0 / 0 in `cfb`'s own files (5 files, 279,837 bytes) | `cfb` read all the containers (4 entries in 2.70 ms and 0.61 ms; 2,004 entries in 53.23 ms; 40,004 entries in 279.0 ms). Our own `cfb.ts` walk: 0.58 ms, 0.09 ms and 8.30 ms on the first three. **The reader on top of it is not built; Part E says what it must read** |
+| `doc-codec` | 6.1.30 | MIT | 908,622 bytes (its own `dist` is 529,163 bytes in 86 files) | 2026-09-03 | 91 | `jmearman <joseph@mearman.co.uk>` (one) | 2026-12-03 | not proved: 59 `document.` and 4 `window.` in its own `dist`; the bundle has 0 and 0 | own files 0 / 0 / 0; **bundle 0 / 0 / 0**; dependencies as for odf.js | read our hand-built `.doc` (`probe3.doc`): 1 section, 3 paragraphs with runs, and **`headerFooterStories` with `oddHeader` and `oddFooter`**; `isDocBytes` true; it **refused `cycle.doc`** ("a FAT chain visits more sectors than the file holds, so it must cycle", 27 ms) and **`many.doc`** ("a mini-FAT chain steps to mini sector 521, which is outside the mini stream's 0 mini sectors", 75 ms). Its README says it reads the FIB, the piece table, character and paragraph formatting, the style sheet, tables (nested too), every section's page size and margins, footnotes, endnotes and comments, header and footer stories, inline JPEG and PNG pictures and the `\x05SummaryInformation` properties; it does not read floating objects, text boxes or other picture formats. Bundle: **99,727 bytes**. **Not chosen (13.2): it is three months old, has 91 versions and one maintainer** |
+| `word-extractor` | 1.0.4 | MIT | 74,207 bytes | 2016-01-14 | 13 | `morungos <stuart@morungos.com>` (one) | 2021-07-26 | **no**: it requires Node's `buffer`, `stream`, `path` and `fs`, and `yauzl` | 0 / 0 / 0 in its own files | it read our `.doc` (body, headers and footers as plain text; no formatting, no tables, no pictures), but **a 3 KB file with a two-sector FAT cycle made the process die of memory** (SIGABRT after 3.6 s at a 512 MB heap cap), and a 2,000-stream container made it throw a `RangeError` in 18 ms |
+| `@mdgate/doc` | 0.6.26 | MIT | 31,623 bytes | 2026-08-17 | 38 | `asiones <asionesjia@gmail.com>` (one) | 2026-11-16 | not proved (its own files are clean; its five scoped `@mdgate` dependencies were not scanned) | 0 / 0 / 0 in its own files | it converts to **Markdown**: our file gave "Heading one", "Hello bold and italic words." and "List item one" as three paragraphs (no headers, no footers, no format marks in this file); on `cycle.doc` it threw "document is encrypted" in 5 ms, which is not the real reason (that file carries no encryption) |
+| `officeparser` | 8.9.0 | MIT | 37,891,196 bytes | 2019-04-15 | 85 | `harshankur <harshankur@outlook.com>` (one) | 2026-11-18 | see 4.1 | 0 / 0 / 0 | **does not read `.doc`** (the message is quoted in 4.1) |
+| `textract` | 2.5.0 | MIT | 118,700 bytes | 2013-04-26 | 46 | `dbashford <dbashford@hotmail.com>` (one) | 2023-08-09 | **no** | not measured | **not a candidate**: its own README says "DOC extraction requires antiword be installed, unless on OSX in which case textutil (installed by default) is used" and "Some extractors (dxf) use node's exec functionality" |
+| `officecrypto-tool` | 0.0.19 | MIT | 140,584 bytes | 2023-05-27 | 19 | `zurmokeeper <3382272560@qq.com>` (one) | 2025-08-20 | not probed | not measured | **not a candidate**: it decrypts and encrypts, and DiffDoc never decrypts (SPEC section 9: a password-protected file gets a clear message) |
+| `@file-viewer/renderer-word` | 3.4.0 | Apache-2.0 | 121,767 bytes | 2026-06-23 | 64 | `wybaby168 <wybaby168@gmail.com>` (one) | 2026-12-08 | not probed | not measured | not probed: it is a **renderer** (it draws the file), which is not what a reader does |
 
-**Recommended for DOC: `doc-codec` 6.1.30**, because it is the only candidate that read our
-hand-built file's structure (paragraphs with runs, the section, and the odd header and the odd
-footer as separate stories), that tells a `.doc` from another container by its bytes (`isDocBytes`),
-and that refused both hostile containers we built in under 80 ms; its bundle is 99,727 bytes with
-0 `new Function` and 0 `Function(` (appendix A.11). **What is not proved:** it was measured on a file
-this plan built by hand, with no formatting, no table, no picture and no style sheet; the parts of
-its README that describe formatting, tables, pictures and notes were not exercised; its own files
-contain 59 `document.` references (the bundle has none); and it is marked "under active
-development". `word-extractor` is **not safe** for a hostile file: a two-sector FAT cycle in a 3 KB
-container made it allocate until the process died (measured). **The owner decides (13.2); if the
-owner wants no new document library at all, the alternative is our own reader on `cfb`, which this
-plan did not build.**
+**The DOC reader, as the owner answered (13.2, 2026-12-08): Option B, our own reader on `cfb` 1.2.2
+(SheetJS), NOT `doc-codec`.** `cfb` 1.2.2 is the only new dependency of the stage (13.15): it is
+pinned exactly, its Apache-2.0 licence is served from our own site and named in the Privacy section,
+and `npm audit` must be clean. It is thirteen years old, has 44 versions and one maintainer, and has
+had no release since 2022-06-13; it does one thing only, and everything above it is our own code.
+The young codec family (`doc-codec` 6.1.30: three months old, 91 versions, one maintainer) is **not**
+a dependency.
+
+**What our reader reads from the container.** Four streams, and nothing else:
+
+1. `WordDocument`: the text, the FIB, and the inline picture bytes that sit in the stream;
+2. the table stream the FIB names, `1Table` or `0Table`: the piece table, the paragraph and character
+   formatting, the section table, the header and footer table and the style sheet;
+3. `Data`: the bytes of pictures and of other inline data the FIB points at;
+4. `\x05SummaryInformation` (and `\x05DocumentSummaryInformation` when it is there): the document
+   properties.
+
+Every other stream and storage is counted for `LIMITS.cfbEntries` and is never read: a macro storage
+(`Macros`, `_VBA_PROJECT_CUR`), an OLE object's storage, an embedded package. **Nothing in the
+container is ever run** (section 5).
+
+**What it must read from those streams.**
+
+- **The FIB**: where the text is, where the tables are, whether the text is compressed 8-bit or
+  UTF-16, which table stream to use, and the counts of characters in the body and in each story.
+- **The piece table** (the CLX): the pieces of text and where each one starts and ends, so a moved
+  paragraph can be told from a deleted one.
+- **The paragraph and character formats** (the PAPX and CHPX bins and their FKP pages): bold, italic,
+  underline, font, size, colour, alignment, indentation and spacing, as the Word reader resolves them
+  today (`packages/engine/src/readers/docx/format.ts:76`).
+- **The section** (the PlcfSed and its SEPX): the page size, the margins and which header and footer
+  stories belong to which section.
+- **The header and footer stories** (the Plcfhdd and the story texts), kept apart from the body, as
+  SPEC 3.6 and DOC-8 require.
+- **The pictures**: the inline shapes, compared as pictures when they are PNG, JPEG or WebP, and by
+  their bytes only when they are anything else, exactly as the Word reader does
+  (`packages/engine/src/readers/docx/pictures.ts:28`).
+
+**What is left out, as a Known limits line** (one line in the site's About section, drawn from
+`MESSAGES.knownLimitGroups`, in the owner's wording at build time; the wording proposed here is a
+proposal; 13.13's answer is Option A):
+
+> In a Word 97-2003 file, floating objects, text boxes, embedded objects and macros are not compared.
+
+**What the bounds must do, and what was measured.** `cfb` 1.2.2 lists 2,004 entries in 53.23 ms and
+40,004 entries in 279.0 ms, and **it read `cycle.doc` without refusing it** (4 entries in 0.61 ms,
+`WordDocument` content 1,024 bytes for a two-sector cycle), where `doc-codec` refused the same file in
+27 ms. So the bounds cannot be left to `cfb`: our own code counts the directory's entries against
+`LIMITS.cfbEntries` (2,000) and cuts every sector chain after as many steps as the file has sectors,
+as `packages/engine/src/intake/cfb.ts:59`-`:61` already does for the directory, **before** any stream
+is read. `word-extractor` 1.0.4 is **not safe** for a hostile file: a two-sector FAT cycle in a 3 KB
+container made it allocate until the process died (measured). **Part E builds this reader and says
+when it is done.**
 
 ### 4.4 What the codecs' family brings with it (odf.js, rtf-codec, doc-codec)
 
@@ -526,7 +615,7 @@ The three come from one publisher and share `document-schema.js` 7.16.6, `byte-c
 `archive-codec` 1.11.31; `odf.js` adds `fast-xml-parser` 5.12.1; all three add `zod` 4.6.6. The
 measured sizes of those packages on disk: `document-schema.js` 3.8 MB, `byte-codec` 832 KB,
 `archive-codec` 500 KB, `fast-xml-parser` 1.4 MB, `zod` 8.1 MB, `fflate` 828 KB (the version we
-already ship is `^0.8.3`). **Measured facts that the owner must weigh (question 13.3):**
+already ship is `^0.8.3`). **Measured facts the owner weighed (question 13.3, answered Option A):**
 
 - `document-schema.js`'s own published files contain `new Function("exports", snapshotContents)(data)`
   inside bundled Vitest snapshot code, and strings about `child_process` and `vi.useFakeTimers`
@@ -540,6 +629,14 @@ already ship is `^0.8.3`). **Measured facts that the owner must weigh (question 
   `try`/`catch`); measured with Node's `--disallow-code-generation-from-strings` (what the site's
   policy does in a browser), all three bundles still read their probe files (appendix A.11).
 - The packages say they are "under active development" (doc-codec, rtf-codec).
+- **How old the family is** (measured 2026-12-08, appendix A.14): `odf.js` first released 2026-07-31
+  with 235 versions, `document-schema.js` 2026-08-01 with 134, `byte-codec` 2026-08-05 with 59,
+  `archive-codec` 2026-08-17 with 71, `doc-codec` and `rtf-codec` 2026-09-03 with 91 and 83. All
+  six come from one maintainer (`jmearman <joseph@mearman.co.uk>`) and one repository
+  (`git+https://github.com/ExaDev/documents.js.git`). Their older dependencies are not young:
+  `fast-xml-parser` since 2017-01-28 with 203 versions, `zod` since 2020-03-07 with 1,013. **The
+  owner's answer of 2026-12-08 (13.2 and 13.15) takes none of them: the stage's only new dependency
+  is `cfb` 1.2.2.**
 
 ---
 
@@ -598,21 +695,25 @@ with DOC; each pair is read by its own reader and compared by the same comparers
 (`MESSAGES.cannotPair`, `packages/engine/src/model/messages.ts:162`) names the pairs the engine
 really compares, so it must be reworded when the new formats exist.
 
-**The questions the rule leaves, which only the owner can answer (they are in section 10):**
+**The questions the rule left, and the owner's answers of 2026-12-08:**
 
 - **13.1** May an ODT be compared with a DOCX, an RTF with a DOCX, a DOC with a DOCX? They are all
   "Word documents" to a user, and the Word reader, the ODT reader and the RTF reader all produce the
   same shared language; but a pair read by two different readers can differ in ways that show as
   false changes (a heading read as a heading on one side and as a bold paragraph on the other),
-  which is the very reason "Word against PDF" is not in V1.
+  which is the very reason "Word against PDF" is not in V1. **Answered: no. Same format only: ODT
+  with ODT, RTF with RTF, DOC with DOC.**
 - **13.1** May a file whose **name** is `.doc` but whose **bytes** are an RTF or a zip be compared
   with a `.doc`? The front desk decides by the bytes, so such a pair is really RTF with DOC (or
-  DOCX with DOC), and the rule above must say what happens.
+  DOCX with DOC), and the rule above must say what happens. **Answered: the bytes decide the format,
+  and the pair is refused unless both real formats pair.**
 - **13.7** Does a cross-format document pair need a new label (the image family has "Format
-  changed" for a PNG that became a WEBP, SPEC 3.8)? Nothing is proposed without the owner's answer.
+  changed" for a PNG that became a WEBP, SPEC 3.8)? **Answered: no new label; with 13.1's answer no
+  such pair is ever compared.**
 
-**Nothing is decided here.** The plan's own probes and parts assume only that a format is compared
-with itself.
+**What this settles for the parts:** the pairing rule is one function, `canPair`, and it refuses every
+pair whose two real formats differ (Part B). No new label is added, and the refusal message is
+reworded to name the new formats.
 
 ---
 
@@ -645,15 +746,16 @@ with itself.
 | The worker | `viewOf` builds the Word view for `docx` and `pdf` today; the new formats must be added there to get the Word-style view (bands for headers and footers, picture rows) | `packages/engine/src/worker/handler.ts:93`-`:95` |
 | The Ignore row | a row per new format, as the Word row (spacing, capitals, punctuation, formatting) | `apps/web/src/Result.tsx:226`-`:229` |
 | The File details panel | the name shown for a file (`displayNameOf`) and the page count when the reader knows it | `packages/engine/src/intake/displayName.ts:28`; `packages/engine/src/model/file.ts:26` |
-| The PDF report | its note that a Word picture card holds no picture is written for `format === 'docx'`; it must cover the new formats that carry pictures (question 13.10) | `apps/web/src/export/pdfReport.ts:240` |
+| The PDF report | its note that a Word picture card holds no picture is written for `format === 'docx'`; it must cover the new formats that carry pictures (13.10 answered Option A) | `apps/web/src/export/pdfReport.ts:240` |
 | The home screen | the Documents card's "Word documents" group grows by ODT, RTF and DOC **when each is built**, and the card's summary line with it; nothing says "coming soon" | `apps/web/src/Home.tsx:88`-`:103` |
 | The wording | the "it compares" sentence, the pairing refusal, the unsupported-format message, the About section's format sentence, the page-limit message (today "This Word file has N pages..."), the password message, the notes notice, the Known limits | `packages/engine/src/model/messages.ts:17`, `:162`, `:165`, `:501`, `:154`, `:170`, `:195`, `:64`-`:133` |
 | The Privacy section | every new tool the site ships has its licence served beside it and is named in the list; the release check grows a line | `packages/engine/src/model/messages.ts:531`; `scripts/check-release.mjs` |
 | The browser checks | the walk, the exports check, the privacy proof, the states check and the safety check learn the new formats | `tools/browser-checks/` |
 
-**No new label is proposed.** Two things could ask for one, and both are questions for the owner: a
-cross-format document pair (13.7) and a card for "this file has a macro or an embedded object"
-(13.12; today such things are a notice, not a card: `MESSAGES.wordNotesNotCompared`).
+**No new label is proposed, and with the answers of 2026-12-08 none is added.** The two things that
+could have asked for one are both answered: a cross-format document pair (13.7, Option A, and with
+13.1's answer no such pair is ever compared) and a card for "this file has a macro or an embedded
+object" (13.12, Option A: such things stay a notice, as `MESSAGES.wordNotesNotCompared` is today).
 
 ---
 
@@ -670,12 +772,13 @@ MB)".
 | **RTF** | a **nesting limit**, checked before the body is parsed | **`LIMITS.rtfMaxDepth` = 256 groups** (the same number as `xmlMaxDepth`, and the number `rtf-codec` 8.1.31 uses by default) | a 10,000-deep file (40,011 bytes): `rtf-codec` refused it in **14.5 ms** ("group nesting exceeded the 256-level limit"); `@jonahschulte/rtf-toolkit` refused it in **42.5 ms** ("Maximum group nesting depth (100) exceeded"); `rtf-parser` took **2,924.7 ms** and 83 MB; `rtf-parser-wasm` parsed it in 15.1 ms with no limit; **a plain depth scan of the same bytes took 1.56 ms** |
 | **RTF** | the bytes | the 50 MB file limit, as for every file | a 5,000,045-byte RTF of ordinary paragraphs: `rtf-parser` read it in **1,407.6 ms** with **323 MB** of memory and 84,934 paragraphs |
 | **DOC** | a **bound on the container's directory** (streams and storages) | **`LIMITS.cfbEntries` = 2,000** (the same number as `zipEntries`; a real `.doc` holds a handful: `WordDocument`, `1Table` or `0Table`, `Data`, `\x05SummaryInformation`, and whatever storages a file happens to carry) | our own directory walk (`hasEncryptedPackage`, `packages/engine/src/intake/cfb.ts:30`): **0.58 ms** on `probe.doc`, **0.09 ms** on `cycle.doc`, **8.30 ms** on a 2,000-stream container (1,291,264 bytes); `doc-codec` refused the 2,000-stream container in **75 ms**; `cfb` listed 2,004 entries in **53.23 ms** and 40,004 entries (25,801,216 bytes) in **279.0 ms**; `word-extractor` threw a `RangeError` in 18 ms and in 64 ms on the two |
-| **DOC** | a bound on every sector chain, so a cycle cannot loop | every chain is cut off after as many steps as the file has sectors, as `cfb.ts:59`-`:61` already does for the directory | **a 3,072-byte container with a two-sector cycle made `word-extractor` 1.0.4 allocate until the process died** (SIGABRT after 3.6 s at a 512 MB heap cap, appendix A.9); our own walk answered in 0.09 ms; `doc-codec` refused it in 27 ms |
-| **all three** | the page limit | 300 pages, as for Word: the larger of what the file claims and what the reader counts | **no stored page count was verified for any of the three** (section 3); what can be counted is a lower bound (explicit breaks and section ends). Question 13.4 |
+| **DOC** | a bound on every sector chain, so a cycle cannot loop | every chain is cut off after as many steps as the file has sectors, as `cfb.ts:59`-`:61` already does for the directory | **a 3,072-byte container with a two-sector cycle made `word-extractor` 1.0.4 allocate until the process died** (SIGABRT after 3.6 s at a 512 MB heap cap, appendix A.9); our own walk answered in 0.09 ms; `doc-codec` refused it in 27 ms; **`cfb` 1.2.2 did not refuse it** (4 entries in 0.61 ms, `WordDocument` content 1,024 bytes), so with 13.2's answer the bound must be our own code, before any stream is read |
+| **all three** | the page limit | 300 pages, as for Word: the larger of what the file claims and what the reader counts | **no stored page count was verified for any of the three** (section 3); what can be counted is a lower bound (explicit breaks and section ends). 13.4 answered Option A |
 
 **The numbers proposed here are proposals.** `LIMITS.rtfMaxDepth` and `LIMITS.cfbEntries` are new
 constants in `packages/engine/src/model/limits.ts`, each read by the message that names it, as every
-other limit is (`packages/engine/src/model/messages.ts:3`). **The owner decides (13.5).**
+other limit is (`packages/engine/src/model/messages.ts:3`). **Answered (13.5, 2026-12-08): Option A,
+as the plan proposes.**
 
 ---
 
@@ -685,8 +788,8 @@ other limit is (`packages/engine/src/model/messages.ts:3`). **The owner decides 
 changes.** The Word path is not touched by the new readers, and the prose path stays protected by
 `packages/engine/src/compare/txt-golden.json`.
 
-**The pairs proposed** (the names follow the answer key's own convention; the count is a proposal,
-question 13.9):
+**The pairs proposed** (the names follow the answer key's own convention; 13.9 answered Option A, so
+the list below is the list):
 
 | Format | Find-it | Leave-alone | Safety |
 | --- | --- | --- | --- |
@@ -694,34 +797,71 @@ question 13.9):
 | **RTF** | `rtf-01-text-edited`, `rtf-02-bold-added`, `rtf-03-paragraph-added`, `rtf-04-paragraph-moved`, `rtf-05-table-row-changed`, `rtf-06-header-edited`, `rtf-07-footer-edited`, `rtf-08-image-swapped`, `rtf-09-properties` (`\info` title and author), `rtf-10-page-layout` (`\paperw` and `\paperh`), `rtf-11-unicode-escape` (`\uN` against the code-page byte) | `rtf-12-same-text-other-codepage` (`\ansicpg1252` against `\ansicpg1251` with the same words), `rtf-13-crlf-vs-lf` (the same RTF with other line endings), `rtf-14-ignorable-destination` (an added `{\*\...}` group: no change) | `unsafe-52-rtf-deep-groups` (10,000 nested groups: refused by the nesting limit), `unsafe-53-rtf-unbalanced` (one `}` too many), `unsafe-54-rtf-object` (an `\object` with `\objdata` and the marker-file proof), `unsafe-55-rtf-huge-bin` (a `\binN` of 50 MB of NUL bytes), `unsafe-56-rtf-named-doc` (an RTF named `.doc`) |
 | **DOC** | `doc-01-text-edited`, `doc-02-bold-added`, `doc-03-paragraph-added`, `doc-04-paragraph-moved`, `doc-05-table-row-changed`, `doc-06-header-edited`, `doc-07-footer-edited`, `doc-08-image-swapped`, `doc-09-properties` (SummaryInformation title and author), `doc-10-page-layout` (a section's page size), `doc-11-compressed-piece` (8-bit text against UTF-16 text with the same words) | `doc-12-same-content-new-container` (the same streams packed again), `doc-13-footer-page-numbers`, `doc-14-properties-ignored` (only dates differ) | `unsafe-57-doc-fat-cycle` (a two-sector cycle: refused), `unsafe-58-doc-many-streams` (over `LIMITS.cfbEntries`), `unsafe-59-doc-not-word` (a container with no `WordDocument`), `unsafe-60-doc-macro-storage` (with the marker-file proof), `unsafe-61-doc-encrypted` (the password message) |
 
-**How the files will be made.** Three ways, and the choice is the owner's (13.9):
+**How the files will be made.** Three ways (13.9 answered Option A, and 13.16 answered Option A):
 
 1. **By code in `tools/answer-key/generate.py`**, as every other pair is made today. This plan built
    one file of each format by hand in `/tmp` (`build-odt.py`, `build-rtf.mjs`, `build-doc3.mjs`), so
    the generator can do it: an ODT is a zip of XML parts written by the generator; an RTF is text; a
-   DOC is a container whose streams the generator writes (the probe used the `cfb` package to write
-   the container, which would be a new tool in the generator's environment).
-2. **By a real office program.** **LibreOffice is not installed on this machine** (measured: `which
-   libreoffice soffice` prints nothing; the ROADMAP says the same for Stages 6 and 7: "LibreOffice is
-   not installed on the development machine (WSL), and every fixture is hand-built"). Files from a
-   real producer are the only way to know that the readers handle what Word and LibreOffice really
-   write: an RTF with a list table, an ODT with a real master page, a DOC with real `ChpxFkp` pages,
-   a real `Plcfhdd` and a real style sheet. **Whether to install LibreOffice is question 13.16.**
+   DOC is a container whose streams the generator writes.
+
+   **How the generator writes a DOC container.** A `.doc` is a CFB container: a header, a FAT, a
+   directory of stream entries, and a mini-FAT for the streams that are smaller than 512 bytes. The
+   generator must write the four streams the reader reads (`WordDocument`, `1Table`, `Data`,
+   `\x05SummaryInformation`) with the FIB, the piece table, the paragraph and character formatting
+   bins, the section table and the header and footer table that the reader of section 4.3 expects.
+   This plan's probe wrote such a container in Node with `cfb` 1.2.2
+   (`/tmp/s13-probe/build-doc3.mjs`, appendix A.1). **Whether the generator uses a tool for that (a
+   Node script with `cfb`, or a Python package) or writes the bytes itself is question 13.17, and this
+   plan does not decide it.**
+
+2. **By a real office program: LibreOffice, which the owner installs himself** (13.16 answered Option
+   A; the developers do not install it and do not run it, and no password is ever asked for or typed).
+   It is not installed on this machine today (measured: `which libreoffice soffice` prints nothing).
+   **The command, run by the owner or by the part once it is installed:**
+
+   ```
+   soffice --headless --convert-to odt --outdir <the pair's folder> <the source document>
+   soffice --headless --convert-to rtf --outdir <the pair's folder> <the source document>
+   soffice --headless --convert-to doc:"MS Word 97" --outdir <the pair's folder> <the source document>
+   ```
+
+   The first argument after `--convert-to` is the format; for a `.doc` the filter name is written in
+   quotes (`doc:"MS Word 97"`), and **the part must run each command once and write down the filter
+   name LibreOffice accepts**, because this plan could not run it here. **Which pairs come from it:**
+   a handful of "real producer" pairs, so that the readers are checked on what an office program
+   really writes and not only on hand-built files:
+
+   | Pair | Made by | What it proves |
+   | --- | --- | --- |
+   | `real-01-odt-from-libreoffice` (find-it) | two source documents converted with `--convert-to odt` | a real ODT's master page, automatic styles and manifest are read |
+   | `real-02-rtf-from-libreoffice` (find-it) | two source documents converted with `--convert-to rtf` | a real RTF's list table, stylesheet and `{\*\...}` destinations are read |
+   | `real-03-doc-from-libreoffice` (find-it) | two source documents converted with `--convert-to doc:"MS Word 97"` | a real DOC's `ChpxFkp` and `PapxFkp` pages, `Plcfhdd` and style sheet are read |
+   | `real-04-odt-resaved` (leave-alone) | one ODT converted to ODT again | a re-save that changes only the zip and the metadata's dates is not a change |
+
+   **The files LibreOffice writes are committed as files** in `answer-key/pairs/<pair>/old` and
+   `.../new`, exactly as the other pairs' files are; `generate.py` does not call LibreOffice, so the
+   answer key stays re-runnable on a machine that has no office program. The expected cards of these
+   four pairs are written by hand from what the two files really contain, and the generator does not
+   regenerate the files.
+
 3. **By a library's writer** (`doc-codec`'s `writeDocContent` writes genuine `.doc` bytes, and its
    README says LibreOffice opens its output). That gives rich `.doc` fixtures without an office
-   program, but a file written by the same family that reads it is not an independent check.
+   program, but a file written by the same family that reads it is not an independent check, and with
+   13.2's answer that family is not a dependency of the stage.
 
-**The recommendation:** both (1) and (2): the generator builds the pairs the plan needs so that they
-are re-runnable on every commit, and a handful of pairs made by a real office program (LibreOffice,
-if the owner installs it) are added to the answer key as the "real producer" cases.
-`answer-key/scored.json` grows by the new names, and `scripts/eval.mjs`'s own list of formats grows
-with them, so the pairs are scored and not left "not scored yet".
+**The recommendation (13.9 answered Option A):** both (1) and (2): the generator builds the pairs the
+plan needs so that they are re-runnable on every commit, and the four "real producer" pairs of the
+table above are added to the answer key as files. `answer-key/scored.json` grows by the new names,
+and `scripts/eval.mjs`'s own list of formats grows with them, so the pairs are scored and not left
+"not scored yet". **The DOC pairs of (1) wait for 13.17.**
 
 ---
 
 ## 10. Questions for the owner
 
-Each question has options and a recommendation. **Nothing is decided in this plan.**
+Each question has options and a recommendation. **Nothing is decided in this plan.** The owner's
+answers of 2026-12-08 (section 1a) are written under each question; **13.1 to 13.16 are answered**,
+and **13.17 is new in round 2 and is still open**.
 
 **13.1 The pairing of the new document formats.** The ROADMAP says "a document is compared with the
 same format". May a document be compared with a document of another format?
@@ -738,6 +878,10 @@ same format". May a document be compared with a document of another format?
   bytes decide the format (as today for every other file), and the pair is refused unless both
   files' real formats pair under the rule above.
 
+**Answered (2026-12-08): Option A, and the sub-question as recommended.** Same format only: ODT with
+ODT, RTF with RTF, DOC with DOC. The bytes decide the format, and the pair is refused unless both
+real formats pair.
+
 **13.2 The reader of each format.**
 
 - **ODT. Option A (recommended): our own reader** on the package reader and XML parser we already
@@ -750,11 +894,16 @@ same format". May a document be compared with a document of another format?
   `Function("")` call; **drops the header and the footer**). Option C: `rtf-parser-wasm` 0.4.3 (MIT;
   a 198,718-byte `.wasm`; mixes the header, the footer and the properties into the body and has no
   nesting limit).
-- **DOC. Option A (recommended): `doc-codec` 6.1.30** (MIT; read our file's paragraphs, section and
-  both header and footer stories; refused both hostile containers; bundle 99,727 bytes). Option B:
-  **our own reader** on `cfb` 1.2.2 (Apache-2.0) or on our own container code: no new document
-  library, and a great deal more work. Option C: **DOC is not built in this stage** (the ROADMAP
-  says "ODT and RTF first, then DOC"; see 13.14).
+- **DOC. Option A: `doc-codec` 6.1.30** (MIT; read our file's paragraphs, section and both header and
+  footer stories; refused both hostile containers; bundle 99,727 bytes; three months old, 91 versions,
+  one maintainer). **Option B (the owner's answer): our own reader on `cfb` 1.2.2** (Apache-2.0; a
+  container reader only, thirteen years old, 44 versions, no release since 2022-06-13; everything
+  above it is our own code). Option C: **DOC is not built in this stage** (the ROADMAP says "ODT and
+  RTF first, then DOC"; see 13.14).
+
+**Answered (2026-12-08): ODT Option A, RTF Option A, DOC Option B.** ODT: our own reader. RTF: our own
+reader. DOC: **our own reader on `cfb` 1.2.2 (SheetJS), not `doc-codec`.** Section 4.3 says which
+streams the reader reads and what it must read.
 
 **13.3 A library whose own files contain `new Function`.** `odf.js`, `rtf-codec` and `doc-codec`
 depend on `zod` 4.6.6 (8 `new Function` in its optional compile path) and `document-schema.js`
@@ -775,6 +924,11 @@ the three bundles still read their probe files, appendix A.11), and the rule say
   all (then ODT and RTF are read by our own readers, and DOC by 13.2's option B or C).
 - Option C: the owner allows it for these packages only, in writing, with the release check.
 
+**Answered (2026-12-08): Option A.** The built site is grepped for `new Function`, `Function(`,
+`eval(` and `innerHTML`, and the grep goes into `scripts/check-release.mjs`. With the owner's answer
+to 13.2 the stage's only new dependency is `cfb` 1.2.2, whose own files hold none of the four
+(appendix A.12), so the grep is a guard for the future rather than a present problem.
+
 **13.4 The page count when a file has no page count we can trust.** Today the Word reader takes the
 larger of what `docProps/app.xml` claims and the pages it counts, and refuses over 300. For ODT, RTF
 and DOC no stored page count was verified in this plan, and what can be counted (explicit breaks,
@@ -788,6 +942,8 @@ section ends) is a lower bound.
   wrong count could let a 400-page file through or refuse a 20-page one.
 - Option C: no page limit for these formats at all (the file limit of 50 MB still holds).
 
+**Answered (2026-12-08): Option A, as the plan recommends.**
+
 **13.5 The limits on top of 300 pages and 50 MB.**
 
 - **Option A (recommended): `LIMITS.rtfMaxDepth` = 256 groups** (the number `xmlMaxDepth` and
@@ -799,6 +955,9 @@ section ends) is a lower bound.
 - Option B: other numbers (the owner names them).
 - Option C: no new limits; the 50 MB file limit and the reader's own bounds are all there is.
 
+**Answered (2026-12-08): Option A, as the plan recommends.** `LIMITS.rtfMaxDepth` = 256 and
+`LIMITS.cfbEntries` = 2,000, and no new limit for ODT.
+
 **13.6 RTF headers and footers.** SPEC 3.6 and DOC-8 require headers and footers to be compared apart
 from the body. `rtf-codec` drops them (measured, with a diagnostic); `officeparser` keeps them apart;
 the other worker-capable libraries mix them into the body.
@@ -808,6 +967,9 @@ the other worker-capable libraries mix them into the body.
 - Option B: `rtf-codec` is used and the result carries a notice that headers and footers in RTF
   files are not compared (new wording, the owner's).
 
+**Answered (2026-12-08): Option A, as the plan recommends.** The RTF reader keeps headers and footers
+apart.
+
 **13.7 A cross-format document pair, and its label.** If 13.1 allows a pair of two document formats,
 does it get a card?
 
@@ -815,6 +977,9 @@ does it get a card?
   panel shows each file's own format (as it does for a mixed Text & Code pair today).
 - Option B: a new label "Format changed" for a document pair of two formats (the image family has it,
   SPEC 3.8).
+
+**Answered (2026-12-08): Option A, as the plan recommends.** With 13.1's answer no cross-format
+document pair is ever compared, so no new label is needed.
 
 **13.8 The home screen and the wording.** The Documents card's "Word documents" group lists DOCX
 today (`apps/web/src/Home.tsx:88`-`:89`).
@@ -826,13 +991,18 @@ today (`apps/web/src/Home.tsx:88`-`:89`).
 - Option B: a new group "Other documents" beside "Word documents".
 - Option C: the formats are shown only in the About section.
 
+**Answered (2026-12-08): Option A, as the plan recommends.**
+
 **13.9 The answer key: how many pairs and how the files are made.**
 
 - **Option A (recommended): the pairs of section 9** (15 find-it, 3 leave-alone and 6 safety for ODT;
-  11, 3 and 5 for RTF; 11, 3 and 5 for DOC), the files made by the generator, plus a few pairs from a
-  real office program if 13.16 installs one.
+  11, 3 and 5 for RTF; 11, 3 and 5 for DOC), the files made by the generator, plus the four pairs from
+  LibreOffice that 13.16's answer brings.
 - Option B: fewer pairs (the owner names which of section 9 to keep).
 - Option C: more pairs, including every Word pair's ODT twin.
+
+**Answered (2026-12-08): Option A, as the plan recommends.** The pairs of section 9, the files made by
+the generator, plus the four real-producer pairs of section 9 (13.16).
 
 **13.10 The PDF report's note for a picture card.** Today the report says a Word picture card holds no
 picture (`apps/web/src/export/pdfReport.ts:240`, `format === 'docx'`).
@@ -842,6 +1012,8 @@ picture (`apps/web/src/export/pdfReport.ts:240`, `format === 'docx'`).
 - Option B: the note stays for DOCX only, and the new formats' picture cards are drawn the same way
   without a note.
 
+**Answered (2026-12-08): Option A, as the plan recommends.**
+
 **13.11 A password-protected file of the three formats.**
 
 - **Option A (recommended): refused with a message that names the format**, in the words of the Word
@@ -849,6 +1021,8 @@ picture (`apps/web/src/export/pdfReport.ts:240`, `format === 'docx'`).
   again."), and the owner approves the three new sentences.
 - Option B: the existing Word message is reused word for word for all three.
 - Option C: the generic damaged message.
+
+**Answered (2026-12-08): Option A, as the plan recommends.**
 
 **13.12 What is not compared, and how it is said.** Macros, embedded objects, notes, comments and text
 boxes are never compared. Today the notice says "Notes, comments and text boxes inside Word files
@@ -860,6 +1034,8 @@ aren't compared." (`MESSAGES.wordNotesNotCompared`).
 - Option B: the existing notice is widened to name Word, ODT, RTF and DOC files.
 - Option C: no notice for the new formats.
 
+**Answered (2026-12-08): Option A, as the plan recommends.**
+
 **13.13 The Known limits.** The Word group holds one line: "DiffDoc does not show where the lines and
 pages fall in a Word file." (`packages/engine/src/model/messages.ts:126`-`:131`).
 
@@ -868,12 +1044,17 @@ pages fall in a Word file." (`packages/engine/src/model/messages.ts:126`-`:131`)
   from `LIMITS`.
 - Option B: no new lines.
 
+**Answered (2026-12-08): Option A, as the plan recommends.**
+
 **13.14 The order of the parts.** The ROADMAP says "ODT and RTF first, then DOC".
 
 - **Option A (recommended): ODT, then RTF, then DOC**, each its own part with its own branch and
   report, and the site shows each format only when it is built.
 - Option B: ODT and RTF together in one part, DOC in another.
 - Option C: DOC is not built in this stage (13.2's option C).
+
+**Answered (2026-12-08): Option A, as the plan recommends.** ODT, then RTF, then DOC, each its own
+part with its own branch and report.
 
 **13.15 May the engine take a new dependency?** This plan adds none. If 13.2 chooses a library, the
 stage adds it to `packages/engine/package.json` pinned exactly, with its licence served from our own
@@ -882,6 +1063,10 @@ site and named in the Privacy section, and `npm audit` clean.
 - **Option A (recommended): yes, for the reader the owner picks, pinned exactly.**
 - Option B: no new dependency at all; our own readers only (13.2's option A for ODT and RTF, and B or
   C for DOC).
+
+**Answered (2026-12-08): Option A, but for `cfb` 1.2.2 ONLY**, pinned exactly, with its Apache-2.0
+licence served from our own site and named in the Privacy section, and `npm audit` clean. **No other
+new dependency.**
 
 **13.16 LibreOffice.** It is not installed on this machine (measured). Should it be installed, so that
 some answer-key files come from a real office program?
@@ -892,6 +1077,29 @@ some answer-key files come from a real office program?
 - Option B: no; every pair is made by the generator, and the readers are checked only on hand-built
   files (the risk is in section 11).
 
+**Answered (2026-12-08): Option A.** **The owner installs LibreOffice himself. Never ask for or type a
+password for it.** The developers do not install it and do not run it; section 9 and Part H say how
+the pairs are made once it is there.
+
+**13.17 The tool that writes a DOC container for the answer key** (new in round 2; **not decided
+here**). With 13.2's answer the DOC reader is our own code on `cfb` 1.2.2, and the answer key needs
+`.doc` files to read. `tools/answer-key/generate.py` writes every other pair today; this plan's
+probes wrote their containers with `cfb` 1.2.2 in Node (`/tmp/s13-probe/build-doc3.mjs`), so a tool
+may be needed in the generator's environment.
+
+- Option A: a **Node script** under `tools/answer-key/` that writes the container with `cfb` 1.2.2
+  (the package the engine already pins), called by `generate.py`.
+- Option B: a **Python package** that writes CFB containers, added to
+  `tools/answer-key/requirements.txt` (the owner names it).
+- Option C: **no tool**: `generate.py` writes the container's bytes itself (the FAT, the directory and
+  the mini-FAT), as this plan's probes did by hand.
+- Option D: the DOC pairs are **not** made by the generator at all; they come only from LibreOffice
+  (13.16) or from a real producer.
+
+**This plan does not decide it**, and names no recommendation: the choice depends on what the owner
+wants in the generator's environment, and on whether the answer key must stay re-runnable without a
+Node step. Until it is answered, Part H cannot make the DOC pairs.
+
 ---
 
 ## 11. Risks
@@ -901,11 +1109,24 @@ some answer-key files come from a real office program?
   `Plcfhdd` with six stories a section and a `\x05SummaryInformation` stream; a real RTF has a list
   table, a stylesheet and `{\*\...}` destinations a hand-written file does not; a real ODT has
   automatic styles, master pages and a manifest a hand-written file only imitates. **The first thing
-  each reader part must do is read a file from a real producer, if 13.16 installs LibreOffice.**
+  each reader part must do is read a file from a real producer; with 13.16's answer the owner
+  installs LibreOffice himself, and section 9 says which four pairs come from it.**
 - **A library that carries `new Function` in its own files** (zod 4.6.6: 8; document-schema.js
   7.16.6: 2), measured as absent from the bundles, and **one `Function("")` call in the `odf.js` and
   `rtf-codec` bundles** (zod's own check for whether code can be generated; with code generation
-  forbidden the bundles still read their files, appendix A.11): question 13.3.
+  forbidden the bundles still read their files, appendix A.11): question 13.3, answered Option A.
+- **A package that is months old, has many versions and has one maintainer is a supply-chain and
+  stability risk for a reader of hostile files** (measured 2026-12-08, appendix A.14). `doc-codec`
+  was first released 2026-09-03 and has 91 versions; `rtf-codec` 2026-09-03 with 83; `odf.js`
+  2026-07-31 with 235; `document-schema.js` 2026-08-01 with 134; all from one maintainer
+  (`jmearman <joseph@mearman.co.uk>`) and one repository. A reader of hostile files must be
+  predictable: many versions in a few months mean the code the answer key was measured on can be
+  replaced within days, and one maintainer means the package can change hands or vanish. **The
+  owner's answer of 2026-12-08 (13.2, 13.15) takes none of them; the stage's only new dependency is
+  `cfb` 1.2.2.** The other half of the same risk is the opposite one: `cfb` is thirteen years old
+  (first release 2013-09-05, 44 versions, maintainer `sheetjs <dev@sheetjs.com>`) and has had no
+  release since 2022-06-13, so it must be pinned exactly, its own files must be scanned for the four
+  patterns the release check greps for, and a test must fail when the pinned version changes.
 - **A library that is "under active development"** (doc-codec and rtf-codec say so in their own
   READMEs): a version bump can change what a reader accepts; the versions must be pinned exactly and
   a test must fail when the pinned version changes.
@@ -959,6 +1180,10 @@ answered section 10.**
 **Done when:** the plan exists; the owner's decisions of section 1 are in it word for word with their
 source; every probe is in it with its raw output; **the questions of section 10 are answered by the
 owner** and the answers are written into the plan as a section 1a, as Stage 12's plan does.
+**Round 2 (2026-12-08) did this:** 13.1 to 13.16 are answered and written in section 1a, the three
+tables of section 4 carry "first release", "versions" and "maintainers" with their raw output in
+appendix A.14, section 11 carries the risk of a young package, and 13.17 (the tool that writes a DOC
+container for the answer key) is new and open. **Part B is next.**
 
 ### Part B: the front desk and the shared language
 
@@ -968,8 +1193,8 @@ owner** and the answers are written into the plan as a section 1a, as Stage 12's
   `{\rtf` signature before the text check, DOC by the container signature, the `WordDocument` stream
   and the `0xA5EC` magic.
 - `DOCUMENT_FORMATS` (`packages/engine/src/model/file.ts:8`), the endings
-  (`packages/engine/src/intake/intake.ts:34`), the pairing rule as the owner decides (13.1), the
-  limits of 13.5.
+  (`packages/engine/src/intake/intake.ts:34`), the pairing rule of 13.1's answer (the same format
+  only, and the bytes decide the format), the limits of 13.5's answer.
 - The wording of 13.8 and 13.11, approved by the owner before it goes on the site.
 - The tests: a file of each format is recognised; a DOCX named `.odt`, an RTF named `.doc`, a
   container with no `WordDocument` and a zip that is neither are refused with the right message; the
@@ -986,8 +1211,8 @@ existing `expected.json` changed; `npm run check` is green.
 
 **Goal:** an ODT pair is read into the shared language and compared like a Word pair.
 
-- The reader of 13.2, in `packages/engine/src/readers/odt/`: the package reader and XML parser
-  already shipped (or the library the owner picked), `content.xml` for the story, `styles.xml` for
+- The reader of 13.2's answer (our own reader), in `packages/engine/src/readers/odt/`: the package
+  reader and XML parser already shipped, `content.xml` for the story, `styles.xml` for
   the master pages' headers and footers and the page layouts, `meta.xml` for the properties, and the
   pictures from their parts.
 - The page count of section 3.1, with the ODF specification read for the file's own count (or
@@ -1006,14 +1231,14 @@ limit works; `npm run check` is green; no existing `expected.json` changed.
 
 **Goal:** an RTF pair is read into the shared language and compared like a Word pair.
 
-- The reader of 13.2, in `packages/engine/src/readers/rtf/`: bytes in, the code page the file
+- The reader of 13.2's answer (our own reader), in `packages/engine/src/readers/rtf/`: bytes in, the code page the file
   declares, `\uN` and `\'hh`, the destinations the reader keeps (text, formatting, lists, tables,
   headers and footers, pictures, properties, page layout) and the ones it skips (`\object`,
   `\objdata`, a field's code, `{\*\...}` groups it does not know).
 - The nesting limit of 13.5, checked before the body is parsed.
 - The tests: the probe files of this plan; a picture's bytes are never text; headers and footers are
-  apart from the body (if 13.6 option A); an unbalanced file and a 10,000-deep file are refused or
-  read within a measured time; `\binN` data with NUL bytes is read.
+  apart from the body (13.6 answered Option A); an unbalanced file and a 10,000-deep file are refused
+  or read within a measured time; `\binN` data with NUL bytes is read.
 
 **Files touched:** `packages/engine/src/readers/rtf/**` (new), `packages/engine/src/compare.ts`,
 `packages/engine/src/worker/handler.ts`, `packages/engine/src/model/limits.ts`, the tests.
@@ -1024,24 +1249,42 @@ measured time; nothing is run (section 5); `npm run check` is green.
 
 ### Part E: the DOC reader
 
-**Goal:** a DOC pair is read into the shared language and compared like a Word pair.
+**Goal:** a DOC pair is read into the shared language and compared like a Word pair, by **our own
+code on `cfb` 1.2.2** (the owner's answer to 13.2; section 4.3 says what the reader reads).
 
-- The reader of 13.2, in `packages/engine/src/readers/doc/`: the container, the FIB, the piece table,
-  the text, the character and paragraph formatting, the header and footer stories, the sections, the
-  pictures and the properties that the chosen reader gives; the streams it does not name are never
-  read.
-- The bounds of 13.5: the directory's entries and every sector chain.
+- The reader, in `packages/engine/src/readers/doc/`: `cfb` 1.2.2 opens the container and our own code
+  reads the four streams `WordDocument`, the table stream the FIB names (`1Table` or `0Table`),
+  `Data` and `\x05SummaryInformation`. **The streams it does not name are never read**: a macro
+  storage, an OLE object's storage and an embedded package are counted for the limit and skipped.
+- What it must read: the FIB; the piece table; the paragraph and character formats; the section (page
+  size, margins, and which header and footer stories belong to it); the header and footer stories,
+  kept apart from the body; and the pictures (PNG, JPEG and WebP compared as pictures, anything else
+  by its bytes only, as the Word reader does).
+- The bounds of 13.5, in our own code and **before** any stream is read: `LIMITS.cfbEntries` = 2,000
+  on the directory's entries, and every sector chain cut off after as many steps as the file has
+  sectors. `cfb` itself does not refuse a cycle (measured: it read `cycle.doc` in 0.61 ms), so the
+  bounds cannot be left to it.
 - The password message of 13.11 (once the part has verified which FIB field says a file is
   encrypted).
-- The tests: the probe files of this plan (including `cycle.doc` and `many.doc`, which must be refused
-  in a measured time); a container with no `WordDocument` is refused; a macro storage is never read.
+- The Known limits line of section 4.3 for what is left out (floating objects, text boxes, embedded
+  objects and macros), in the owner's wording, added to `MESSAGES.knownLimitGroups`.
+- `cfb` 1.2.2 pinned exactly in `packages/engine/package.json`, its Apache-2.0 licence served from
+  our own site (`apps/web/public/`) and named in the Privacy section, `npm audit` clean, and a test
+  that fails when the pinned version changes.
+- The tests: the probe files of this plan (`probe3.doc` for the structure, and `cycle.doc` and
+  `many.doc`, which must be refused in a measured time); a container with no `WordDocument` is
+  refused; a macro storage is never read; a picture's bytes are never text.
 
-**Files touched:** `packages/engine/src/readers/doc/**` (new), `packages/engine/src/compare.ts`,
-`packages/engine/src/worker/handler.ts`, `packages/engine/src/model/limits.ts`,
-`packages/engine/src/model/messages.ts`, the tests.
+**Files touched:** `packages/engine/src/readers/doc/**` (new), `packages/engine/package.json`,
+`packages/engine/src/compare.ts`, `packages/engine/src/worker/handler.ts`,
+`packages/engine/src/model/limits.ts`, `packages/engine/src/model/messages.ts`, `apps/web/public/`,
+the tests.
 
-**Done when:** a DOC pair gives the Word cards and locations; both hostile containers are refused in
-a measured time with no hang and no memory growth; nothing is run; `npm run check` is green.
+**Done when:** a DOC pair read by our own code on `cfb` gives the Word cards and locations (text,
+formatting, tables, headers and footers apart from the body, pictures, page layout, properties); both
+hostile containers are refused in a measured time with no hang and no memory growth; the four streams
+are the only ones ever read; nothing is run (section 5); the Known limits line is on the site and the
+`cfb` licence is served and named; `npm run check` is green; no existing `expected.json` changed.
 
 ### Part F: the views, the exports and the home screen
 
@@ -1068,8 +1311,8 @@ lists only formats that are built; the keyboard walk and the names check pass.
 **Goal:** every limit and every sentence is true.
 
 - The one limits line and the Known limits groups
-  (`packages/engine/src/model/messages.ts:64`-`:133`) with the owner's words (13.12, 13.13), every
-  number read from `LIMITS`, no line written twice.
+  (`packages/engine/src/model/messages.ts:64`-`:133`) with the owner's words (13.12 and 13.13, both
+  answered Option A), every number read from `LIMITS`, no line written twice.
 - The About sentence, the "it compares" sentence, the pairing refusal, the unsupported-format
   message, the page message, the password message, the notices.
 - The Privacy section's list of tools, with the licence of every new tool served from our own site
@@ -1087,16 +1330,26 @@ and the release check fails when a new tool's licence is missing.
 
 **Goal:** the new pairs are scored, and every old pair stays at 0 / 0.
 
-- The pairs of section 9 (as the owner trims them in 13.9), written by
-  `tools/answer-key/generate.py`; `answer-key/scored.json` grows; `scripts/eval.mjs`'s list of
-  formats grows.
+- The pairs of section 9 (13.9 answered Option A), written by `tools/answer-key/generate.py`;
+  `answer-key/scored.json` grows; `scripts/eval.mjs`'s list of formats grows. The DOC pairs wait for
+  13.17, which says how the generator writes a DOC container.
+- **The four "real producer" pairs of section 9** (`real-01-odt-from-libreoffice`,
+  `real-02-rtf-from-libreoffice`, `real-03-doc-from-libreoffice`, `real-04-odt-resaved`), made by
+  **LibreOffice, which the owner installs himself** (13.16): the owner or the part runs
+  `soffice --headless --convert-to odt|rtf|doc:"MS Word 97" --outdir <the pair's folder> <the source
+  document>`, **the output files are committed as files** in `answer-key/pairs/<pair>/old` and
+  `.../new`, and their expected cards are written by hand from what the two files really contain.
+  `generate.py` never calls LibreOffice, so the answer key stays re-runnable without an office
+  program. **The developers do not install LibreOffice and do not run it before the owner has
+  installed it, and no password is ever asked for or typed.**
 - **No existing `expected.json` changes.**
 
 **Files touched:** `tools/answer-key/generate.py`, `answer-key/scored.json`, `answer-key/pairs/**`,
 `scripts/eval.mjs`.
 
 **Done when:** `npm run eval` reports 0 missed changes and 0 false alarms for every scored pair, the
-new pairs included; `npm run eval:slow` passes; no existing `expected.json` changed.
+new pairs and the four real-producer pairs included; `npm run eval:slow` passes; no existing
+`expected.json` changed.
 
 ### Part I: the safety
 
@@ -1917,3 +2170,200 @@ and 327 MB, `rtf-codec` 8.7 ms, 0.3 ms and 12.0 ms, `rtf-parser-wasm` 2.8 ms and
 `cfb` 2.85 ms, 0.74 ms, 54.02 ms, 32.0 ms and 505.0 ms, `doc-codec` 8 ms, 13 ms, 12 ms and 64 ms, and
 `word-extractor` 30 ms, 80 ms, 196 ms and 97 MB. No size, no count and no message differs between the
 runs.
+
+### A.14 How old each package is, how many versions it has and who maintains it (round 2, 2026-12-08)
+
+The three columns "first release", "versions" and "maintainers" of the tables of section 4 come from
+these two commands. "Versions" is the number of keys in `npm view <package> time --json` minus the
+two keys `created` and `modified`.
+
+```
+$ for p in doc-codec rtf-codec odf.js document-schema.js cfb word-extractor officeparser rtf-parser-wasm @jonahschulte/rtf-toolkit; do echo "== $p"; npm view $p time.created time.modified maintainers repository.url; npm view $p time --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log('versions:',Object.keys(JSON.parse(s)).length-2))"; done
+== doc-codec
+time.created = '2026-09-03T05:13:46.978Z'
+time.modified = '2026-12-03T02:07:42.377Z'
+maintainers = 'jmearman <joseph@mearman.co.uk>'
+repository.url = 'git+https://github.com/ExaDev/documents.js.git'
+versions: 91
+== rtf-codec
+time.created = '2026-09-03T05:16:31.843Z'
+time.modified = '2026-12-03T02:10:40.364Z'
+maintainers = 'jmearman <joseph@mearman.co.uk>'
+repository.url = 'git+https://github.com/ExaDev/documents.js.git'
+versions: 83
+== odf.js
+time.created = '2026-07-31T07:58:46.956Z'
+time.modified = '2026-12-03T03:03:49.205Z'
+maintainers = 'jmearman <joseph@mearman.co.uk>'
+repository.url = 'git+https://github.com/ExaDev/documents.js.git'
+versions: 235
+== document-schema.js
+time.created = '2026-08-01T08:25:49.424Z'
+time.modified = '2026-12-03T02:04:54.425Z'
+maintainers = 'jmearman <joseph@mearman.co.uk>'
+repository.url = 'git+https://github.com/ExaDev/documents.js.git'
+versions: 134
+== cfb
+time.created = '2013-09-05T23:26:16.279Z'
+time.modified = '2022-06-13T05:49:50.743Z'
+maintainers = 'sheetjs <dev@sheetjs.com>'
+repository.url = 'git://github.com/SheetJS/js-cfb.git'
+versions: 44
+== word-extractor
+time.created = '2016-01-14T15:51:16.061Z'
+time.modified = '2022-06-29T03:10:16.162Z'
+maintainers = 'morungos <stuart@morungos.com>'
+repository.url = 'git+https://github.com/morungos/node-word-extractor.git'
+versions: 13
+== officeparser
+time.created = '2019-04-15T10:37:25.848Z'
+time.modified = '2026-11-18T10:24:13.850Z'
+maintainers = 'harshankur <harshankur@outlook.com>'
+repository.url = 'git+https://github.com/harshankur/officeParser.git'
+versions: 85
+== rtf-parser-wasm
+time.created = '2024-09-15T16:35:01.575Z'
+time.modified = '2026-06-11T08:41:16.402Z'
+maintainers = 'dorianb <dorian.beauchesne@icloud.com>'
+repository.url = 'git+https://github.com/d0rianb/rtf-parser.git'
+versions: 5
+== @jonahschulte/rtf-toolkit
+time.created = '2025-12-31T03:40:20.857Z'
+time.modified = '2026-01-02T06:05:12.337Z'
+maintainers = 'jonahschulte <jonah@jonahschulte.com>'
+repository.url = 'git+https://github.com/jonahschulte/rtf-toolkit.git'
+versions: 5
+```
+
+The same two commands for every other candidate of the three tables of section 4, and for the
+dependencies of the codec family:
+
+```
+$ for p in webodf mammoth rtf-parser rtf-parser-fixes @bacali/rtf-parser @kenyog/rtf-parser rtf2text @iarna/rtf-to-html rtf-parse rtf-stream-parser rtf.js unrtf textract officecrypto-tool @file-viewer/renderer-word @mdgate/doc byte-codec archive-codec fast-xml-parser zod fflate; do echo "== $p"; npm view $p time.created time.modified maintainers repository.url; npm view $p time --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log('versions:',Object.keys(JSON.parse(s)).length-2))"; done
+== webodf
+time.created = '2016-09-26T10:24:34.309Z'
+time.modified = '2022-06-28T23:35:51.639Z'
+maintainers = 'vandenoever <jos@vandenoever.info>'
+repository.url = 'git+ssh://git@github.com/kogmbh/WebODF.git'
+versions: 2
+== mammoth
+time.created = '2013-05-06T13:36:08.339Z'
+time.modified = '2026-12-05T19:48:15.261Z'
+maintainers = 'mwilliamson <mike@zwobble.org>'
+repository.url = 'git+https://github.com/mwilliamson/mammoth.js.git'
+versions: 103
+== rtf-parser
+time.created = '2017-01-15T02:38:28.501Z'
+time.modified = '2022-06-26T14:38:46.862Z'
+maintainers = 'iarna <me@re-becca.org>'
+repository.url = 'git+https://github.com/iarna/rtf-parser.git'
+versions: 12
+== rtf-parser-fixes
+time.created = '2025-02-27T15:11:57.360Z'
+time.modified = '2025-02-27T15:11:57.753Z'
+maintainers = 'pivotdude <egor.corostin@gmail.com>'
+repository.url = 'git+https://github.com/iconicompany/rtf-parser-fixes.git'
+versions: 1
+== @bacali/rtf-parser
+time.created = '2020-07-17T15:14:48.579Z'
+time.modified = '2022-04-04T17:26:28.187Z'
+maintainers = 'bacali <nasreddine.bacali95@gmail.com>'
+repository.url = 'git+https://github.com/bacali/rtf-parser.git'
+versions: 2
+== @kenyog/rtf-parser
+time.created = '2018-05-21T14:51:25.309Z'
+time.modified = '2022-04-05T23:24:53.305Z'
+maintainers = 'kenyog <kenyog.it@gmail.com>'
+repository.url = 'git+https://github.com/kenyog/rtf-parser.git'
+versions: 4
+== rtf2text
+time.created = '2018-05-25T16:49:29.359Z'
+time.modified = '2022-05-16T07:02:38.012Z'
+maintainers = 'haakon <haakon.nessjoen@gmail.com>'
+repository.url = 'git+https://github.com/bitfocus/rtf2text.git'
+versions: 2
+== @iarna/rtf-to-html
+time.created = '2017-01-15T04:58:34.047Z'
+time.modified = '2022-06-12T19:48:26.070Z'
+maintainers = 'iarna <me@re-becca.org>'
+repository.url = 'git+https://github.com/iarna/rtf-to-html.git'
+versions: 5
+== rtf-parse
+time.created = '2017-02-26T00:58:50.630Z'
+time.modified = '2022-06-26T14:38:45.852Z'
+maintainers = 'mlewand <npm@mlewandowski.com>'
+repository.url = 'git+https://github.com/mlewand/rtf-parse.git'
+versions: 1
+== rtf-stream-parser
+time.created = '2017-04-10T17:06:30.015Z'
+time.modified = '2026-08-10T20:59:46.005Z'
+maintainers = 'rossj <ross@mazira.com>'
+repository.url = 'git+https://github.com/mazira/rtf-stream-parser.git'
+versions: 24
+== rtf.js
+time.created = '2015-01-02T19:19:48.820Z'
+time.modified = '2022-07-16T08:23:43.831Z'
+maintainers = [ 'zoehneto <tom@zoehner.net>', 'tbluemel <thomas@reactsoft.com>' ]
+repository.url = 'git+https://github.com/tbluemel/rtf.js.git'
+versions: 21
+== unrtf
+time.created = '2014-08-18T14:37:08.277Z'
+time.modified = '2022-06-28T05:17:36.056Z'
+maintainers = 'walling <bwp@bwp.dk>'
+repository.url = 'https://github.com/walling/node-unrtf.git'
+versions: 3
+== textract
+time.created = '2013-04-26T20:20:42.612Z'
+time.modified = '2023-08-09T19:43:26.558Z'
+maintainers = 'dbashford <dbashford@hotmail.com>'
+repository.url = 'git+https://github.com/dbashford/textract.git'
+versions: 46
+== officecrypto-tool
+time.created = '2023-05-27T14:59:53.891Z'
+time.modified = '2025-08-20T09:32:53.436Z'
+maintainers = 'zurmokeeper <3382272560@qq.com>'
+repository.url = 'git+ssh://git@github.com/zurmokeeper/officecrypto-tool.git'
+versions: 19
+== @file-viewer/renderer-word
+time.created = '2026-06-23T06:20:45.806Z'
+time.modified = '2026-12-08T02:13:59.549Z'
+maintainers = 'wybaby168 <wybaby168@gmail.com>'
+repository.url = 'git+https://github.com/flyfish-dev/file-viewer.git'
+versions: 64
+== @mdgate/doc
+time.created = '2026-08-17T11:06:32.347Z'
+time.modified = '2026-11-16T06:40:34.450Z'
+maintainers = 'asiones <asionesjia@gmail.com>'
+repository.url = 'git+https://github.com/mdgate/converters.git'
+versions: 38
+== byte-codec
+time.created = '2026-08-05T14:46:12.235Z'
+time.modified = '2026-12-03T02:03:52.766Z'
+maintainers = 'jmearman <joseph@mearman.co.uk>'
+repository.url = 'git+https://github.com/ExaDev/documents.js.git'
+versions: 59
+== archive-codec
+time.created = '2026-08-17T20:51:54.184Z'
+time.modified = '2026-12-03T02:04:44.610Z'
+maintainers = 'jmearman <joseph@mearman.co.uk>'
+repository.url = 'git+https://github.com/ExaDev/documents.js.git'
+versions: 71
+== fast-xml-parser
+time.created = '2017-01-28T23:53:05.426Z'
+time.modified = '2026-11-13T09:55:51.414Z'
+maintainers = 'amitgupta <amitgupta.gwl@gmail.com>'
+repository.url = 'git+https://github.com/NaturalIntelligence/fast-xml-parser.git'
+versions: 203
+== zod
+time.created = '2020-03-07T21:19:15.387Z'
+time.modified = '2026-10-12T16:29:38.042Z'
+maintainers = 'colinhacks <colinmcd94@gmail.com>'
+repository.url = 'git+https://github.com/colinhacks/zod.git'
+versions: 1013
+== fflate
+time.created = '2020-09-20T19:52:45.868Z'
+time.modified = '2026-12-07T05:46:00.346Z'
+maintainers = '101arrowz <arjunbarrett@gmail.com>'
+repository.url = 'git+https://github.com/101arrowz/fflate.git'
+versions: 59
+```
