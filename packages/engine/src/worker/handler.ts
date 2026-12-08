@@ -86,11 +86,14 @@ export function holdsFiles(): boolean {
   return keptFiles !== undefined;
 }
 
-/** The document views of a result (PERF-1: the page never parses a file): Word and PDF, or TXT and Markdown. */
+/** The document views of a result (PERF-1: the page never parses a file): Word, ODT and PDF, or TXT and Markdown. */
 function viewOf(docs: readonly [DocumentModel, DocumentModel] | undefined, outcome: ComparisonOutcome, options: CompareOptions) {
   if (!docs || outcome.kind !== 'result') return undefined;
   const [oldDoc, newDoc] = docs;
-  return oldDoc.format === 'docx' || oldDoc.format === 'pdf'
+  // Stage 13 Part C: an ODT result is drawn like a Word one (the same bands for headers and
+  // footers, the same picture rows). The front desk still refuses an ODT file, so the site does
+  // not reach this yet.
+  return oldDoc.format === 'docx' || oldDoc.format === 'pdf' || oldDoc.format === 'odt'
     ? buildWordView(oldDoc, newDoc, outcome.changes, options)
     : buildDocumentView(oldDoc, newDoc, outcome.changes, options);
 }

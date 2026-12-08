@@ -5,6 +5,7 @@ import { readTxt } from './readers/txt/read.ts';
 import { readMd } from './readers/md/read.ts';
 import { readCode } from './readers/code/read.ts';
 import { readDocx } from './readers/docx/read.ts';
+import { readOdt } from './readers/odt/read.ts';
 import { readPdf, type Item } from './readers/pdf/read.ts';
 import { readPng } from './readers/png/read.ts';
 import { readJpg } from './readers/jpg/read.ts';
@@ -376,6 +377,10 @@ const DOCUMENT_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: str
   docx: readDocx,
   // The code family (Stage 12 Part D): one block per line, so a change names its line.
   code: readCode,
+  // Stage 13 Part C: the ODT reader. The front desk still refuses an ODT file (it is on
+  // NOT_READABLE_YET until the owner approves the wording), so this reader is reached by the
+  // engine's own tests and by nothing on the site yet.
+  odt: readOdt,
 };
 
 /** Read a document file into the shared language. Undefined for a format with no reader yet. */
@@ -447,6 +452,26 @@ export function compareFiles(
   oldFile: InputFile, newFile: InputFile, options: CompareOptions = {}, hooks: CompareHooks = {},
 ): Promise<ComparisonOutcome> {
   return run(oldFile, newFile, options, hooks);
+}
+
+/**
+ * The comparison of two documents that are already read, with `options` (Stage 13 Part C).
+ *
+ * `compareFiles` runs its front desk first, so a pair of a format that is recognised but not
+ * readable yet never reaches the comparer. This is the same comparison, from the two documents a
+ * reader gave: the ODT reader's own tests reach the comparers this way, and nothing else does.
+ * It is not part of the engine's public surface (index.ts does not export it).
+ */
+export function compareReadDocuments(
+  oldFile: InputFile, newFile: InputFile, oldDoc: DocumentModel, newDoc: DocumentModel,
+  options: CompareOptions = {}, hooks: CompareHooks = {},
+): Promise<ComparisonOutcome> {
+  const read: ReadDocuments = {
+    oldFile, newFile, oldDoc, newDoc,
+    identical: sameBytes(oldFile.bytes, newFile.bytes),
+    wordPictures: new Map(), pagePictures: new Map(),
+  };
+  return compareDocuments(read, options, hooks, (f) => { hooks.signal?.throwIfAborted(); hooks.onProgress?.(f); });
 }
 
 async function run(
