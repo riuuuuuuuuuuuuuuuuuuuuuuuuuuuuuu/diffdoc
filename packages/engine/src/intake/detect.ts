@@ -1,8 +1,10 @@
 // IN-3: the real file type comes from the bytes, not the name.
 
 import type { FileFormat } from '../model/file.ts';
+import { LIMITS } from '../model/limits.ts';
 import { entryForFile, FORMAT_OF_READER } from './codeFormats.ts';
-import { isWordListing, zipNames } from './zip.ts';
+import { inspectContainer, isCompoundFile } from './cfb.ts';
+import { zipKind, zipNames } from './zip.ts';
 
 export type Detection =
   | { readonly supported: true; readonly format: FileFormat }
@@ -38,6 +40,32 @@ export const HEAD_BYTES = TEXT_SAMPLE;
 
 export const isZip = (bytes: Uint8Array) => startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]);
 
+/** Every RTF file starts with these five bytes (Stage 13, the plan's section 3.2). */
+const RTF_SIGNATURE = ascii('{\\rtf');
+
+/**
+ * Whether an RTF's groups nest no deeper than `LIMITS.rtfMaxDepth` (Stage 13 Part B, the owner's
+ * answer of 2026-12-08, 13.5). It is a scan of the bytes, so it runs before anything parses the
+ * body: a 10,000-deep file is refused without a parser ever seeing it.
+ *
+ * A brace that follows a backslash is text (`\{`, `\}`, `\\`) and a `\'hh` escape is one byte of
+ * text, so neither is a group. Everything else that looks like a brace is counted, including the
+ * bytes of a `\bin` group, which can only make the count larger, never smaller.
+ */
+export function rtfDepthWithinLimit(bytes: Uint8Array): boolean {
+  let depth = 0;
+  let escaped = false;
+  let hex = 0;
+  for (const byte of bytes) {
+    if (hex > 0) { hex--; continue; }
+    if (escaped) { escaped = false; if (byte === 0x27) hex = 2; continue; }
+    if (byte === 0x5c) { escaped = true; continue; }
+    if (byte === 0x7b) { if (++depth > LIMITS.rtfMaxDepth) return false; }
+    else if (byte === 0x7d && depth > 0) depth--;
+  }
+  return true;
+}
+
 export function detectFormat(bytes: Uint8Array, name: string): Detection {
   if (startsWith(bytes, ascii('%PDF-'))) return { supported: true, format: 'pdf' };
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return { supported: true, format: 'png' };
@@ -46,7 +74,18 @@ export function detectFormat(bytes: Uint8Array, name: string): Detection {
   if (isZip(bytes)) {
     // `bytes` must be the whole zip here: its file list is at the end.
     const names = zipNames(bytes);
-    return names && isWordListing(names) ? { supported: true, format: 'docx' } : { supported: false };
+    const kind = names && zipKind(bytes, names);
+    return kind ? { supported: true, format: kind } : { supported: false };
+  }
+  // A Compound File container is a Word 97-2003 file only when it holds a `WordDocument` stream
+  // whose first two bytes are 0xA5EC; our own code decides that on the raw bytes (cfb.ts).
+  if (isCompoundFile(bytes)) {
+    return inspectContainer(bytes).kind === 'word' ? { supported: true, format: 'doc' } : { supported: false };
+  }
+  // The RTF signature comes before the text check: a `\bin` group holds NUL bytes, so an RTF
+  // with a picture in it is not text (the plan's section 3.2, measured).
+  if (startsWith(bytes, RTF_SIGNATURE)) {
+    return rtfDepthWithinLimit(bytes) ? { supported: true, format: 'rtf' } : { supported: false };
   }
 
   const sample = bytes.subarray(0, TEXT_SAMPLE);

@@ -122,6 +122,49 @@ export const entryNames = (directory: Uint8Array): string[] | undefined => readE
 /** A Word file is a zip that holds word/document.xml. Other zips (pptx, xlsx, plain archives) are not supported. */
 export const isWordListing = (names: readonly string[]) => names.includes('word/document.xml');
 
+const LOCAL_SIGNATURE = 0x04034b50;
+/** The media type an OpenDocument Text package's `mimetype` part holds (ODF 1.2 part 3, 3.3). */
+export const ODT_MEDIA_TYPE = 'application/vnd.oasis.opendocument.text';
+/** How many bytes of a `mimetype` part are read to tell an ODF package apart. */
+const MAX_MIMETYPE_BYTES = 1_024;
+
+/**
+ * The text of a zip's first entry, when that entry is `mimetype`, stored uncompressed and small.
+ *
+ * An ODF package must hold its `mimetype` part first and stored (ODF 1.2 part 3, 3.3), so it can
+ * be read from the start of the zip without unpacking anything and without reading the rest of
+ * the file. Undefined when the first entry is something else, is compressed, or does not fit in
+ * `head`.
+ */
+export function leadingMimetype(head: Uint8Array): string | undefined {
+  if (head.length < 30) return undefined;
+  const data = view(head);
+  if (data.getUint32(0, true) !== LOCAL_SIGNATURE) return undefined;
+  const method = data.getUint16(8, true);
+  const packed = data.getUint32(18, true);
+  const unpacked = data.getUint32(22, true);
+  const nameLength = data.getUint16(26, true);
+  const extraLength = data.getUint16(28, true);
+  if (method !== 0 || packed !== unpacked || unpacked > MAX_MIMETYPE_BYTES) return undefined;
+  const start = 30 + nameLength + extraLength;
+  if (start + unpacked > head.length) return undefined;
+  const decoder = new TextDecoder('utf-8');
+  if (decoder.decode(head.subarray(30, 30 + nameLength)) !== 'mimetype') return undefined;
+  return decoder.decode(head.subarray(start, start + unpacked)).trim();
+}
+
+/**
+ * Which package a zip is, from its file list and its first entry: a Word file, an OpenDocument
+ * Text file, or neither. A zip that is both (it holds `word/document.xml` and an ODT `mimetype`)
+ * is neither: it is refused, as the Stage 13 plan's section 3.1 says.
+ */
+export function zipKind(head: Uint8Array, names: readonly string[]): 'docx' | 'odt' | undefined {
+  const word = isWordListing(names);
+  const odt = names.includes('mimetype') && leadingMimetype(head) === ODT_MEDIA_TYPE;
+  if (word && odt) return undefined;
+  return odt ? 'odt' : word ? 'docx' : undefined;
+}
+
 /** The file list of a zip held whole in memory. */
 export function zipNames(zip: Uint8Array): string[] | undefined {
   const directory = findCentralDirectory(zip.subarray(Math.max(0, zip.length - ZIP_TAIL_BYTES)), zip.length);

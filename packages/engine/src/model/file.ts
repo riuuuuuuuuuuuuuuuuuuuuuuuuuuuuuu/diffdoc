@@ -1,15 +1,25 @@
 // Formats, file details and the small value types shared by every model.
 
 /**
- * The document formats (locked decision 2, and Stage 12's code family). JPG and JPEG
- * are one format. `code` is the Text & Code family's own format: the files the line
- * reader reads, one block per line (Stage 12 Part D).
+ * The document formats (locked decision 2, Stage 12's code family, and Stage 13's ODT, RTF and
+ * DOC). JPG and JPEG are one format. `code` is the Text & Code family's own format: the files the
+ * line reader reads, one block per line (Stage 12 Part D).
  */
-export const DOCUMENT_FORMATS = ['pdf', 'docx', 'txt', 'md', 'code'] as const;
+export const DOCUMENT_FORMATS = ['pdf', 'docx', 'txt', 'md', 'code', 'odt', 'rtf', 'doc'] as const;
 export const RASTER_FORMATS = ['png', 'jpg', 'webp'] as const;
 export type DocumentFormat = (typeof DOCUMENT_FORMATS)[number];
 export type RasterFormat = (typeof RASTER_FORMATS)[number];
 export type FileFormat = DocumentFormat | RasterFormat | 'svg';
+
+/**
+ * The formats the engine recognises from their bytes but has no reader for yet (Stage 13 Part B).
+ *
+ * This is the one list: the front desk refuses a file of one of these formats exactly as it
+ * refused it before the format was recognised, with the message it gave then, word for word. A
+ * format leaves the list in the part that builds its reader (Part C: ODT, Part D: RTF, Part E:
+ * DOC), and nothing else may add to it or take from it.
+ */
+export const NOT_READABLE_YET: readonly FileFormat[] = ['odt', 'rtf', 'doc'];
 
 export interface Size { readonly width: number; readonly height: number }
 

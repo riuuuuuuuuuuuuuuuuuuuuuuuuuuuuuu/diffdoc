@@ -82,6 +82,18 @@ export const LIMITS = {
   /** XML nested deeper than this is refused as unsafe (SPEC Stage 4 decision 48). */
   xmlMaxDepth: 256,
   /**
+   * How deep an RTF file's groups may nest (Stage 13 Part B, the owner's answer of 2026-12-08,
+   * 13.5). Deeper than this is refused before the body is parsed, by a scan of the bytes: the
+   * same number as `xmlMaxDepth`.
+   */
+  rtfMaxDepth: 256,
+  /**
+   * How many streams and storages one Compound File container's directory may hold (Stage 13
+   * Part B, the owner's answer of 2026-12-08, 13.5). The same number as `zipEntries`. The count
+   * is made on the raw bytes, before any library opens the container.
+   */
+  cfbEntries: 2_000,
+  /**
    * How deep a Markdown file may nest (SPEC Stage 10 decision 187). Deeper than
    * this is refused as unsafe, and the refusal is decided by a cheap count
    * before the CommonMark parser runs, because the parser reads a block's
