@@ -357,21 +357,91 @@ test('the code page the file declares decodes its bytes, and \\uN gives the same
   // Windows 1251 is another code page: the same byte is another letter.
   const cp1251 = readRtf(buildRtf({ head: '\\ansi\\ansicpg1251\\deff0', body: '\\pard\\plain caf\\\'e9\\par' }), 'a.rtf');
   assert.deepEqual(storyText(cp1251), ['caf\u0439']);
+  // \ansicpg866 is the DOS Cyrillic code page, whose label in the Encoding Standard is ibm866.
+  const cp866 = readRtf(buildRtf({ head: '\\ansi\\ansicpg866\\deff0', body: '\\pard\\plain caf\\\'e9\\par' }), 'a.rtf');
+  assert.deepEqual(storyText(cp866), ['caf\u0449']);
+  assert.equal(decoderFor(866, undefined).label, 'ibm866');
   // \mac is Macintosh Roman, \ansi without a code page is Windows 1252.
   assert.deepEqual(storyText(readRtf(buildRtf({ head: '\\mac\\deff0', body: '\\pard\\plain caf\\\'e9\\par' }), 'a.rtf')), ['caf\u00c8']);
   assert.deepEqual(storyText(readRtf(buildRtf({ head: '\\ansi\\deff0', body: '\\pard\\plain caf\\\'e9\\par' }), 'a.rtf')), ['caf\u00e9']);
   // A character outside the basic plane is a pair of \uN values.
   const emoji = readRtf(buildRtf({ body: '\\pard\\plain\\u-10179?\\u-8704?\\par' }), 'a.rtf');
   assert.deepEqual(storyText(emoji), ['\u{1f600}']);
-  // A code page TextDecoder does not know is read one byte per character: it is never refused.
-  const unknown = readRtf(buildRtf({ head: '\\pc\\deff0', body: '\\pard\\plain caf\\\'e9\\par' }), 'a.rtf');
+  // A code page with neither a TextDecoder label nor one of our two tables is read one byte per
+  // character: it is never refused.
+  const unknown = readRtf(buildRtf({ head: '\\ansi\\ansicpg855\\deff0', body: '\\pard\\plain caf\\\'e9\\par' }), 'a.rtf');
   assert.deepEqual(storyText(unknown), ['caf\u00e9']);
-  assert.equal(decoderFor(undefined, 'pc').supported, false);
+  assert.equal(decoderFor(855, undefined).supported, false);
+  assert.equal(decoderFor(855, undefined).source, 'fallback');
   assert.equal(decoderFor(1252, undefined).label, 'windows-1252');
+  assert.equal(decoderFor(1252, undefined).source, 'TextDecoder');
   // Every label the reader asks TextDecoder for is one it knows (Node and the browsers, measured).
   for (const [codePage, label] of Object.entries(CODE_PAGE_LABELS)) {
     assert.equal(decoderFor(Number(codePage), undefined).supported, true, `${codePage} -> ${label}`);
   }
+});
+
+test('code pages 437 and 850 are decoded by our own tables, byte for byte', () => {
+  // The two expected strings are Python's own codecs, which follow the Unicode Consortium's
+  // mapping tables: bytes(range(128, 256)).decode('cp437') and bytes(range(128, 256)).decode('cp850')
+  // (the raw output is in review-shots/s13-d-r2/python-code-page-tables.txt). TextDecoder has no
+  // label for either code page, so reading them one byte per character gave the wrong text.
+  const CP437 =
+    'Çüéâäàåç'
+    + 'êëèïîìÄÅ'
+    + 'ÉæÆôöòûù'
+    + 'ÿÖÜ¢£¥₧ƒ'
+    + 'áíóúñÑªº'
+    + '¿⌐¬½¼¡«»'
+    + '░▒▓│┤╡╢╖'
+    + '╕╣║╗╝╜╛┐'
+    + '└┴┬├─┼╞╟'
+    + '╚╔╩╦╠═╬╧'
+    + '╨╤╥╙╘╒╓╫'
+    + '╪┘┌█▄▌▐▀'
+    + 'αßΓπΣσµτ'
+    + 'ΦΘΩδ∞φε∩'
+    + '≡±≥≤⌠⌡÷≈'
+    + '°∙·√ⁿ²■ ';
+  const CP850 =
+    'Çüéâäàåç'
+    + 'êëèïîìÄÅ'
+    + 'ÉæÆôöòûù'
+    + 'ÿÖÜø£Ø×ƒ'
+    + 'áíóúñÑªº'
+    + '¿®¬½¼¡«»'
+    + '░▒▓│┤ÁÂÀ'
+    + '©╣║╗╝¢¥┐'
+    + '└┴┬├─┼ãÃ'
+    + '╚╔╩╦╠═╬¤'
+    + 'ðÐÊËÈıÍÎ'
+    + 'Ï┘┌█▄¦Ì▀'
+    + 'ÓßÔÒõÕµþ'
+    + 'ÞÚÛÙýÝ¯´'
+    + '­±‗¾¶§÷¸'
+    + '°¨·¹³²■ ';
+
+  assert.equal(CP437.length, 128);
+  assert.equal(CP850.length, 128);
+  // Every high byte, written as \'hh in the file, and read back through the reader.
+  const everyHighByte = Array.from({ length: 128 }, (_, k) => `\\'${(k + 128).toString(16).padStart(2, '0')}`).join('');
+  const readAll = (head: string) => storyText(readRtf(buildRtf({ head, body: `\\pard\\plain ${everyHighByte}\\par` }), 'a.rtf'))[0]!;
+  assert.equal(readAll('\\pc\\deff0'), CP437);
+  assert.equal(readAll('\\ansi\\ansicpg437\\deff0'), CP437);
+  assert.equal(readAll('\\pca\\deff0'), CP850);
+  assert.equal(readAll('\\ansi\\ansicpg850\\deff0'), CP850);
+  assert.equal(decoderFor(undefined, 'pc').source, 'table');
+  assert.equal(decoderFor(850, undefined).source, 'table');
+  // The two bytes the reviewer's check names: 0xE9 is a Greek theta in 437 and U-acute in 850.
+  assert.equal(CP437[0xe9 - 0x80], '\u0398');
+  assert.equal(CP850[0xe9 - 0x80], '\u00da');
+  assert.deepEqual(storyText(readRtf(buildRtf({ head: '\\pc\\deff0', body: "\\pard\\plain caf\\'e9\\par" }), 'a.rtf')), ['caf\u0398']);
+  assert.deepEqual(storyText(readRtf(buildRtf({ head: '\\pca\\deff0', body: "\\pard\\plain caf\\'e9\\par" }), 'a.rtf')), ['caf\u00da']);
+  // The same word in Windows 1252 is a different letter again: the code page decides.
+  assert.deepEqual(storyText(readRtf(buildRtf({ head: '\\ansi\\ansicpg1252\\deff0', body: "\\pard\\plain caf\\'e9\\par" }), 'a.rtf')), ['caf\u00e9']);
+  // Bytes below 0x80 are ASCII in both tables.
+  const ascii = storyText(readRtf(buildRtf({ head: '\\pc\\deff0', body: '\\pard\\plain Ab3~\\par' }), 'a.rtf'))[0]!;
+  assert.equal(ascii, 'Ab3~');
 });
 
 test('the plan\'s own probe file gives the plan\'s measured answers', () => {
