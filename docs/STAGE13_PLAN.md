@@ -1,11 +1,12 @@
 # Stage 13 plan: More Documents (ODT, RTF, DOC)
 
-**State (2026-12-08, round 3: the plan is complete. All of 13.1 to 13.17 are answered. No part is
-built. Part B is next.)** Branch `claude/s13-plan` from master (`41a02ac`). **PLAN ONLY: no product
-code, no test change, no answer-key change, no `expected.json` change, no new dependency in the
-repository.** Every probe was run in `/tmp` (`/tmp/s13-probe`, `/tmp/s13-probe2`, `/tmp/s13-probe3`,
-`/tmp/s13-probe4`, `/tmp/s13-probe5`, outside the repository); the raw output is in the sections
-below and in appendix A.
+**State (2026-12-09, round 2: Part B and Part C are built on `claude/s13-c`; the front desk still
+refuses ODT, RTF and DOC, so the ODT reader is reached by the engine's own tests only. Part D is
+next.)** The plan was written on `claude/s13-plan` from master (`41a02ac`). The owner's round-2
+correction is in section 1a: the new byte checks run only under `.odt`, `.rtf` and `.doc`, and every
+other ending keeps master `85d13d5`'s exact answer. Every probe was run in `/tmp`
+(`/tmp/s13-probe`, `/tmp/s13-probe2`, `/tmp/s13-probe3`, `/tmp/s13-probe4`, `/tmp/s13-probe5`,
+outside the repository); the raw output is in the sections below and in appendix A.
 
 **Stage 13 is the second of four new-format stages** (the owner's order of 2026-11-24): Stage 12
 Text & Code (done, SPEC decision 206), Stage 13 more Documents (ODT and RTF first, then DOC),
@@ -62,7 +63,7 @@ on 2026-12-08 (section 1a); no question is open.**
 
 Word for word, as the owner gave them:
 
-- 13.1: Option A. Same format only: ODT with ODT, RTF with RTF, DOC with DOC. The sub-question too: the bytes decide the format, and the pair is refused unless both real formats pair.
+- 13.1: Option A. Same format only: ODT with ODT, RTF with RTF, DOC with DOC. The sub-question too: the bytes decide the format, and the pair is refused unless both real formats pair. **The detection part is corrected for names outside the three new endings below.**
 - 13.2: ODT: Option A, our own reader. RTF: Option A, our own reader. DOC: Option B, OUR OWN READER on cfb 1.2.2 (SheetJS), NOT doc-codec.
 - 13.3: Option A. The built site is grepped for new Function, Function(, eval( and innerHTML, and the grep goes into scripts/check-release.mjs.
 - 13.4 to 13.14: Option A each, as the plan recommends.
@@ -70,11 +71,26 @@ Word for word, as the owner gave them:
 - 13.16: Option A. The owner will install LibreOffice himself. Never ask for or type a password for it.
 - 13.17: Option C. generate.py writes the CFB container's bytes itself (the header, the FAT, the directory and the mini-FAT), with no new tool, no Node step and no new Python package. Reason: the DOC reader uses cfb, so files written by cfb would be checked by the same library that wrote them; bytes written by the generator are an independent check, and they are also the only way to make the hostile containers (the FAT cycle, too many streams, no WordDocument).
 
+**The owner's correction of 2026-12-09 (round 2).** This supersedes the "bytes decide" part of
+13.1's sub-question for every name outside the three new endings:
+
+- a file ending in `.odt`, `.rtf` or `.doc` runs Stage 13's byte checks;
+- a file with any other ending, or with no ending, gets master `85d13d5`'s exact answer, word for
+  word;
+- a hybrid zip holding both `word/document.xml` and an ODT `mimetype` is Word under every name, as
+  it is on master;
+- the hybrid refusal, and letting the bytes decide a misnamed file, wait for the part that turns the
+  reader on and are open for the owner in Part F.
+
+The rule was proved by running the same 29-file, 841-ordered-pair matrix against master and the
+working tree: the whole output is identical. `packages/engine/src/intake/misnamedFiles.test.ts`
+holds those master answers, and `review-shots/s13-r2/` holds the raw outputs.
+
 **What the answers settle.** The three readers are our own code: ODT on the package reader and XML
 parser we already ship, RTF on our own byte lexer, and **DOC on `cfb` 1.2.2 (SheetJS) and our own
 code on top of it**. The only new dependency of the stage is `cfb` 1.2.2, pinned exactly, with its
 Apache-2.0 licence served from our own site and named in the Privacy section, and `npm audit` clean.
-The pairing rule is "same format only", and the bytes decide the format. The release check greps the
+The pairing rule is "same format only"; the detection rule is the round-2 correction above. The release check greps the
 built site for `new Function`, `Function(`, `eval(` and `innerHTML`. LibreOffice is installed by the
 owner himself; nothing in this stage installs it, and no password is ever asked for or typed. **The
 answer key's DOC files are written by `generate.py` itself, byte by byte, with no new tool: no Node
@@ -321,23 +337,21 @@ of the two, as the Word reader does.** Until then the count is an estimate; 13.4
 says an estimate may refuse a file, as the Word reader does.
 
 **How the front desk knows the real type from the bytes, not the name.** The file is a zip, so the
-front desk must tell an ODT from a DOCX and from any other zip. Proposed rule, in the order the
-front desk already works (`packages/engine/src/intake/intake.ts:96`-`:118`,
-`packages/engine/src/intake/detect.ts:46`-`:50`):
+front desk must tell an ODT from a DOCX and from any other zip. The owner's round-2 correction
+settles when the ODT check runs, in the order the front desk already works
+(`packages/engine/src/intake/intake.ts:96`-`:118`, `packages/engine/src/intake/detect.ts:46`-`:50`):
 
 1. the first four bytes are a zip signature (`isZip`, `packages/engine/src/intake/detect.ts:39`);
-2. the file list at the end of the zip is read (only the tail, as `isWordZip` does,
-   `packages/engine/src/intake/intake.ts:157`);
-3. **the `mimetype` part decides**: `application/vnd.oasis.opendocument.text` is an ODT;
-   the WordprocessingML types are a DOCX, which is what `MAIN_TYPES` already accepts
-   (`packages/engine/src/readers/docx/opc.ts:15`);
-4. a zip that holds neither is refused as it is today (unsupported, or damaged when its name claims
-   one of our formats).
+2. the file list at the end of the zip is read;
+3. a list holding `word/document.xml` is a DOCX under every name, as on master;
+4. only a name ending in `.odt`, `.rtf` or `.doc` may then read the first entry's `mimetype`:
+   `application/vnd.oasis.opendocument.text` is an ODT;
+5. every other name keeps master's rule: Word or not Word, with no ODT check.
 
 The `mimetype` part is stored first and uncompressed in an ODF package, so it can be read from the
-head bytes as well as from the list; a zip that holds both `word/document.xml` and an ODT
-`mimetype` is ambiguous and is refused as damaged. **This is a proposal; 13.2's answer (our own
-reader) says which reader the front desk feeds.**
+head bytes as well as from the list. A zip that holds both `word/document.xml` and an ODT
+`mimetype` is Word for now; refusing that hybrid, and letting the bytes decide a misnamed file, are
+open for the owner in Part F.
 
 ### 3.2 RTF (Rich Text Format)
 
@@ -383,12 +397,12 @@ heading" (`packages/engine/src/readers/docx/body.ts:585`-`:607`, `:552`-`:554`).
 Option A: the same rule as Word.**
 
 **How the front desk knows the real type from the bytes, not the name.** The first five bytes are
-`{\rtf` (measured: `first 6 bytes: "{\rtf1"`). **The signature must be checked before the text-byte
-check**, because an RTF with `\bin` data holds NUL bytes (measured: `looksBinary(first 8 KB): true`
-for `bin.rtf`, and `detectFormat` answered `{"supported":false}`). A file whose bytes are not
-`{\rtf` is not an RTF whatever its name says; a file whose name is `.rtf` and whose bytes are
-something else is refused as damaged, the rule of SPEC Stage 3 decision 27
-(`packages/engine/src/intake/intake.ts:81`-`:88`).
+`{\rtf` (measured: `first 6 bytes: "{\rtf1"`). Under `.odt`, `.rtf` or `.doc`, **the signature is
+checked before the text-byte check**, because an RTF with `\bin` data holds NUL bytes (measured:
+`looksBinary(first 8 KB): true` for `bin.rtf`). Under every other ending the RTF check does not run:
+a plain RTF named `.txt`, `.md`, `.py` or `.json` keeps master's text or code answer, and an RTF
+with NUL bytes under one of those names keeps master's damaged answer. Letting the bytes decide a
+misnamed RTF after the RTF reader is on is open for the owner in Part F.
 
 ### 3.3 DOC (Word 97-2003, the binary format)
 
@@ -438,7 +452,8 @@ alternative and is not used.
 breaks and section ends give a lower bound, and no stored page count was verified. **13.4 answered
 Option A: the same rule as Word.**
 
-**How the front desk knows the real type from the bytes, not the name.** Three checks, in order:
+**How the front desk knows the real type from the bytes, not the name.** Under `.odt`, `.rtf` or
+`.doc`, three checks run in order:
 
 1. the container signature (`isCompoundFile`, `packages/engine/src/intake/cfb.ts:21`);
 2. a stream named `WordDocument` must exist (doc-codec's `isDocBytes` "distinguishes a `.doc` from
@@ -448,11 +463,10 @@ Option A: the same rule as Word.**
 3. the first two bytes of that stream are `0xA5EC` (word-extractor's own check: "This does not seem
    to be a Word document: Invalid magic number").
 
-A container without `WordDocument` is not a Word file: today the front desk refuses a `.docx` that
-is a container as damaged (measured above), and a container named `.doc` must be refused as
-unsupported, not read. **A `.doc` whose bytes are an RTF or a zip is not a `.doc`**: the signature
-checks of 3.1 and 3.2 come first, so a file named `.doc` that is really an RTF is read as an RTF
-(13.1's answer: the same format only).
+Under every other ending these checks do not run, so a container named `.docx` keeps master's
+damaged answer and a container named `.txt` keeps master's damaged answer. A container without
+`WordDocument` is not a Word file. Letting the bytes decide a misnamed DOC after the DOC reader is
+on is open for the owner in Part F.
 
 ---
 
@@ -712,16 +726,18 @@ really compares, so it must be reworded when the new formats exist.
   which is the very reason "Word against PDF" is not in V1. **Answered: no. Same format only: ODT
   with ODT, RTF with RTF, DOC with DOC.**
 - **13.1** May a file whose **name** is `.doc` but whose **bytes** are an RTF or a zip be compared
-  with a `.doc`? The front desk decides by the bytes, so such a pair is really RTF with DOC (or
-  DOCX with DOC), and the rule above must say what happens. **Answered: the bytes decide the format,
-  and the pair is refused unless both real formats pair.**
+  with a `.doc`? **Answered on 2026-12-08: the bytes decide the format, and the pair is refused
+  unless both real formats pair. Corrected on 2026-12-09:** this byte decision runs only under
+  `.odt`, `.rtf` and `.doc`; every other ending keeps master's exact answer, and the wider
+  bytes-decide rule waits for the part that turns the reader on.
 - **13.7** Does a cross-format document pair need a new label (the image family has "Format
   changed" for a PNG that became a WEBP, SPEC 3.8)? **Answered: no new label; with 13.1's answer no
   such pair is ever compared.**
 
 **What this settles for the parts:** the pairing rule is one function, `canPair`, and it refuses every
-pair whose two real formats differ (Part B). No new label is added, and the refusal message is
-reworded to name the new formats.
+pair whose two detected formats differ (Part B). Only the three new endings may detect ODT, RTF or
+DOC; every other ending keeps master `85d13d5`'s detection and pairing answer. No new label is
+added, and the refusal message is reworded to name the new formats when they are turned on.
 
 ---
 
@@ -804,6 +820,39 @@ the list below is the list):
 | **ODT** | `odt-01-text-edited` (a word changed in a paragraph), `odt-02-heading-changed`, `odt-03-paragraph-added`, `odt-04-paragraph-moved`, `odt-05-bold-added` (Formatting changed), `odt-06-heading-became-paragraph` (Style changed), `odt-07-table-row-changed`, `odt-08-table-row-added`, `odt-09-header-edited`, `odt-10-footer-edited`, `odt-11-image-added`, `odt-12-image-swapped`, `odt-13-properties` (title and author), `odt-14-page-layout` (page size or orientation), `odt-15-list-item-changed` | `odt-16-same-content-new-zip` (the same parts packed again, in another order and another compression: no changes), `odt-17-footer-page-numbers` (a page number that counts up), `odt-18-properties-ignored` (only dates differ) | `unsafe-46-odt-zip-bomb` (declares more than `zipUnpackedBytes`), `unsafe-47-odt-too-many-entries`, `unsafe-48-odt-doctype` (a DOCTYPE in `content.xml`), `unsafe-49-odt-deep-xml` (nesting over 256), `unsafe-50-odt-script-part` (a script part in the package, with the marker-file proof), `unsafe-51-odt-renamed` (a DOCX named `.odt`) |
 | **RTF** | `rtf-01-text-edited`, `rtf-02-bold-added`, `rtf-03-paragraph-added`, `rtf-04-paragraph-moved`, `rtf-05-table-row-changed`, `rtf-06-header-edited`, `rtf-07-footer-edited`, `rtf-08-image-swapped`, `rtf-09-properties` (`\info` title and author), `rtf-10-page-layout` (`\paperw` and `\paperh`), `rtf-11-unicode-escape` (`\uN` against the code-page byte) | `rtf-12-same-text-other-codepage` (`\ansicpg1252` against `\ansicpg1251` with the same words), `rtf-13-crlf-vs-lf` (the same RTF with other line endings), `rtf-14-ignorable-destination` (an added `{\*\...}` group: no change) | `unsafe-52-rtf-deep-groups` (10,000 nested groups: refused by the nesting limit), `unsafe-53-rtf-unbalanced` (one `}` too many), `unsafe-54-rtf-object` (an `\object` with `\objdata` and the marker-file proof), `unsafe-55-rtf-huge-bin` (a `\binN` of 50 MB of NUL bytes), `unsafe-56-rtf-named-doc` (an RTF named `.doc`) |
 | **DOC** | `doc-01-text-edited`, `doc-02-bold-added`, `doc-03-paragraph-added`, `doc-04-paragraph-moved`, `doc-05-table-row-changed`, `doc-06-header-edited`, `doc-07-footer-edited`, `doc-08-image-swapped`, `doc-09-properties` (SummaryInformation title and author), `doc-10-page-layout` (a section's page size), `doc-11-compressed-piece` (8-bit text against UTF-16 text with the same words) | `doc-12-same-content-new-container` (the same streams packed again), `doc-13-footer-page-numbers`, `doc-14-properties-ignored` (only dates differ) | `unsafe-57-doc-fat-cycle` (a two-sector cycle: refused), `unsafe-58-doc-many-streams` (over `LIMITS.cfbEntries`), `unsafe-59-doc-not-word` (a container with no `WordDocument`), `unsafe-60-doc-macro-storage` (with the marker-file proof), `unsafe-61-doc-encrypted` (the password message) |
+
+**The round-2 misnamed matrix pairs (25, built in Part H).** Each pair holds the same bytes on both
+sides. An accepted pair uses a file the reader can read and expects no changes; a refused pair
+expects the exact front-desk refusal. The four own-ending controls (`rtf-no-nul.rtf`, `rtf-bin.rtf`,
+`odt.odt`, `doc.doc`) are not misnamed cases.
+
+| Pair | Bytes under another name | Master `85d13d5` answer |
+| --- | --- | --- |
+| `misnamed-01-rtf-no-nul-txt` | RTF without NUL bytes named `.txt` | accepted as TXT |
+| `misnamed-02-rtf-no-nul-md` | RTF without NUL bytes named `.md` | accepted as Markdown |
+| `misnamed-03-rtf-no-nul-py` | RTF without NUL bytes named `.py` | accepted as code |
+| `misnamed-04-rtf-no-nul-json` | RTF without NUL bytes named `.json` | accepted as code |
+| `misnamed-05-rtf-no-nul-docx` | RTF without NUL bytes named `.docx` | damaged |
+| `misnamed-06-rtf-no-nul-doc` | RTF without NUL bytes named `.doc` | unsupported `.doc` |
+| `misnamed-07-rtf-no-nul-no-ending` | RTF without NUL bytes with no ending | unsupported kind |
+| `misnamed-08-rtf-bin-txt` | RTF with a `\bin` group named `.txt` | damaged |
+| `misnamed-09-rtf-bin-md` | RTF with a `\bin` group named `.md` | damaged |
+| `misnamed-10-rtf-bin-py` | RTF with a `\bin` group named `.py` | damaged |
+| `misnamed-11-rtf-bin-json` | RTF with a `\bin` group named `.json` | damaged |
+| `misnamed-12-rtf-bin-docx` | RTF with a `\bin` group named `.docx` | damaged |
+| `misnamed-13-rtf-bin-doc` | RTF with a `\bin` group named `.doc` | unsupported `.doc` |
+| `misnamed-14-rtf-bin-no-ending` | RTF with a `\bin` group and no ending | unsupported kind |
+| `misnamed-15-odt-docx` | ODT named `.docx` | damaged |
+| `misnamed-16-odt-zip` | ODT named `.zip` | unsupported `.zip` |
+| `misnamed-17-odt-txt` | ODT named `.txt` | damaged |
+| `misnamed-18-doc-docx` | DOC named `.docx` | damaged |
+| `misnamed-19-doc-xls` | DOC named `.xls` | unsupported `.xls` |
+| `misnamed-20-doc-txt` | DOC named `.txt` | damaged |
+| `misnamed-21-doc-no-ending` | DOC with no ending | unsupported kind |
+| `misnamed-22-hybrid-docx` | valid Word package with an ODT `mimetype`, named `.docx` | accepted as DOCX |
+| `misnamed-23-hybrid-odt` | valid Word package with an ODT `mimetype`, named `.odt` | accepted as DOCX |
+| `misnamed-24-no-word-document-doc` | container without `WordDocument`, named `.doc` | unsupported `.doc` |
+| `misnamed-25-no-word-document-docx` | container without `WordDocument`, named `.docx` | damaged |
 
 **How the files will be made.** Three ways (13.9 answered Option A, and 13.16 answered Option A):
 
@@ -897,8 +946,9 @@ same format". May a document be compared with a document of another format?
   files' real formats pair under the rule above.
 
 **Answered (2026-12-08): Option A, and the sub-question as recommended.** Same format only: ODT with
-ODT, RTF with RTF, DOC with DOC. The bytes decide the format, and the pair is refused unless both
-real formats pair.
+ODT, RTF with RTF, DOC with DOC. **Corrected on 2026-12-09:** the new byte checks run only under
+`.odt`, `.rtf` and `.doc`; every other ending keeps master `85d13d5`'s exact answer. The wider
+bytes-decide rule and the hybrid refusal are open for the owner in Part F.
 
 **13.2 The reader of each format.**
 
@@ -1207,8 +1257,8 @@ appendix A.14, section 11 carries the risk of a young package, and 13.17 was ask
 (2026-12-08) did this:** 13.17 is answered (Option C: `generate.py` writes the CFB container's bytes
 itself, with no new tool), section 4.3 and Part E say that our own code checks the container on the
 raw bytes before the bytes are given to `cfb` at all, and a test must prove that `cfb` is never called
-on a container that fails the check. **All of 13.1 to 13.17 are answered; the plan is complete and
-Part B is next.**
+on a container that fails the check. **All of 13.1 to 13.17 are answered; Part B and Part C are
+built, and Part D is next.**
 
 ### Part B: the front desk and the shared language
 
@@ -1219,11 +1269,11 @@ Part B is next.**
   and the `0xA5EC` magic.
 - `DOCUMENT_FORMATS` (`packages/engine/src/model/file.ts:8`), the endings
   (`packages/engine/src/intake/intake.ts:34`), the pairing rule of 13.1's answer (the same format
-  only, and the bytes decide the format), the limits of 13.5's answer.
+  only), the round-2 ending rule for detection, the limits of 13.5's answer.
 - The wording of 13.8 and 13.11, approved by the owner before it goes on the site.
-- The tests: a file of each format is recognised; a DOCX named `.odt`, an RTF named `.doc`, a
-  container with no `WordDocument` and a zip that is neither are refused with the right message; the
-  bytes decide, never the name; no existing pair's answer changes.
+- The tests: a file of each format is recognised under `.odt`, `.rtf` or `.doc`; every other ending
+  keeps master `85d13d5`'s exact answer; the hybrid stays Word under every name; the 29-file,
+  841-ordered-pair master matrix is a repo test; no existing pair's answer changes.
 
 **Files touched:** `packages/engine/src/intake/detect.ts`, `intake.ts`, `zip.ts`, `cfb.ts`,
 `packages/engine/src/model/file.ts`, `messages.ts` and their tests.
@@ -1330,6 +1380,10 @@ the formats DiffDoc really compares.
   mockup written down for the owner.
 - The browser checks: the walk, the exports check, the states check, the keyboard walk, the names
   check and the dark mode over one pair of each new format, on a desktop and a phone.
+- **Open, to the owner at the start of Part F:** once the readers are on, should a hybrid zip holding
+  both `word/document.xml` and an ODT `mimetype` be refused, and should the bytes decide a misnamed
+  file? Until the owner answers, the Word listing wins under every name and every ending outside
+  `.odt`, `.rtf` and `.doc` keeps master `85d13d5`'s exact answer.
 
 **Files touched:** `apps/web/src/Home.tsx`, `apps/web/src/Result.tsx`, `apps/web/src/export/*`,
 `apps/web/src/styles.css`, the tests and the browser checks.
@@ -1362,6 +1416,10 @@ and the release check fails when a new tool's licence is missing.
 
 **Goal:** the new pairs are scored, and every old pair stays at 0 / 0.
 
+- The 25 round-2 misnamed matrix pairs of section 9, written by `tools/answer-key/generate.py` with
+  their expected answers copied from master `85d13d5`; the repo test
+  `packages/engine/src/intake/misnamedFiles.test.ts` holds the same 29-file, 841-ordered-pair
+  front-desk matrix, and Part H must keep the generated pairs' front-desk answers equal to it.
 - The pairs of section 9 (13.9 answered Option A), written by `tools/answer-key/generate.py`;
   `answer-key/scored.json` grows; `scripts/eval.mjs`'s list of formats grows. **The DOC pairs are
   written by `generate.py` itself (13.17 answered Option C): it writes the CFB container's bytes (the
@@ -1378,7 +1436,8 @@ and the release check fails when a new tool's licence is missing.
   `generate.py` never calls LibreOffice, so the answer key stays re-runnable without an office
   program. **The developers do not install LibreOffice and do not run it before the owner has
   installed it, and no password is ever asked for or typed.**
-- **No existing `expected.json` changes.**
+- **No existing `expected.json` changes.** The 25 round-2 pairs are new; they do not change a file
+  already in the answer key.
 
 **Files touched:** `tools/answer-key/generate.py`, `answer-key/scored.json`, `answer-key/pairs/**`,
 `scripts/eval.mjs`.

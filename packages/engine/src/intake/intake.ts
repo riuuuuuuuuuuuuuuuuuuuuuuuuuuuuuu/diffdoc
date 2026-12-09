@@ -5,12 +5,12 @@
 
 import { LIMITS } from '../model/limits.ts';
 import { MESSAGES, type RefusalMessage } from '../model/messages.ts';
-import { NOT_READABLE_YET, type FileFormat } from '../model/file.ts';
+import { NEW_FORMAT_ENDINGS, NOT_READABLE_YET, type FileFormat } from '../model/file.ts';
 import type { Refusal } from '../model/result.ts';
 import { HEAD_BYTES, detectFormat, extensionOf, isZip, looksBinary, type Detection } from './detect.ts';
 import { entryForFile, FORMAT_OF_READER, isPlainTxt, pairReader, type CodeFormat } from './codeFormats.ts';
 import { hasEncryptedPackage, isCompoundFile } from './cfb.ts';
-import { ZIP_TAIL_BYTES, findCentralDirectory, readEntries, zipKind } from './zip.ts';
+import { ZIP_TAIL_BYTES, findCentralDirectory, isWordListing, readEntries, zipKind } from './zip.ts';
 
 export interface InputFile {
   readonly name: string;
@@ -183,7 +183,8 @@ const bytesOf = async (file: FileSource, start: number, end: number) =>
  * OpenDocument Text file, or neither. The list sits at the end of the zip, so only the end is
  * read: first the last ZIP_TAIL_BYTES, then the list itself if the tail did not reach all of it.
  * The `mimetype` part that tells an ODF package apart is its first entry, so it is read from the
- * start of the file (`head`, already read).
+ * start of the file (`head`, already read). A name without one of the three new endings keeps the
+ * old rule (Word or not Word) and never runs the ODT check.
  */
 async function zipKindOf(file: FileSource, head: Uint8Array): Promise<'docx' | 'odt' | undefined> {
   const tailStart = Math.max(0, file.size - ZIP_TAIL_BYTES);
@@ -194,7 +195,10 @@ async function zipKindOf(file: FileSource, head: Uint8Array): Promise<'docx' | '
     ? tail.subarray(directory.offset - tailStart, directory.offset - tailStart + directory.size)
     : await bytesOf(file, directory.offset, directory.offset + directory.size);
   const entries = readEntries(listing);
-  return entries && zipKind(head, entries.map((e) => e.name));
+  if (!entries) return undefined;
+  const names = entries.map((entry) => entry.name);
+  if (!NEW_FORMAT_ENDINGS.includes(extensionOf(file.name))) return isWordListing(names) ? 'docx' : undefined;
+  return zipKind(head, names);
 }
 
 /**

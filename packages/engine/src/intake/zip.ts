@@ -155,14 +155,13 @@ export function leadingMimetype(head: Uint8Array): string | undefined {
 
 /**
  * Which package a zip is, from its file list and its first entry: a Word file, an OpenDocument
- * Text file, or neither. A zip that is both (it holds `word/document.xml` and an ODT `mimetype`)
- * is neither: it is refused, as the Stage 13 plan's section 3.1 says.
+ * Text file, or neither. The Word file listing comes first, so a zip that holds both
+ * `word/document.xml` and an ODT `mimetype` is still Word. Refusing that hybrid, and letting the
+ * bytes decide a misnamed file, are open for the part that turns the ODT reader on.
  */
 export function zipKind(head: Uint8Array, names: readonly string[]): 'docx' | 'odt' | undefined {
-  const word = isWordListing(names);
-  const odt = names.includes('mimetype') && leadingMimetype(head) === ODT_MEDIA_TYPE;
-  if (word && odt) return undefined;
-  return odt ? 'odt' : word ? 'docx' : undefined;
+  if (isWordListing(names)) return 'docx';
+  return names.includes('mimetype') && leadingMimetype(head) === ODT_MEDIA_TYPE ? 'odt' : undefined;
 }
 
 /** The file list of a zip held whole in memory. */

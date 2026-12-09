@@ -1,10 +1,10 @@
 // IN-3: the real file type comes from the bytes, not the name.
 
-import type { FileFormat } from '../model/file.ts';
+import { NEW_FORMAT_ENDINGS, type FileFormat } from '../model/file.ts';
 import { LIMITS } from '../model/limits.ts';
 import { entryForFile, FORMAT_OF_READER } from './codeFormats.ts';
 import { inspectContainer, isCompoundFile } from './cfb.ts';
-import { zipKind, zipNames } from './zip.ts';
+import { isWordListing, zipKind, zipNames } from './zip.ts';
 
 export type Detection =
   | { readonly supported: true; readonly format: FileFormat }
@@ -67,6 +67,7 @@ export function rtfDepthWithinLimit(bytes: Uint8Array): boolean {
 }
 
 export function detectFormat(bytes: Uint8Array, name: string): Detection {
+  const checksNewFormats = NEW_FORMAT_ENDINGS.includes(extensionOf(name));
   if (startsWith(bytes, ascii('%PDF-'))) return { supported: true, format: 'pdf' };
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return { supported: true, format: 'png' };
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return { supported: true, format: 'jpg' };
@@ -74,17 +75,17 @@ export function detectFormat(bytes: Uint8Array, name: string): Detection {
   if (isZip(bytes)) {
     // `bytes` must be the whole zip here: its file list is at the end.
     const names = zipNames(bytes);
-    const kind = names && zipKind(bytes, names);
+    const kind = names && (checksNewFormats ? zipKind(bytes, names) : isWordListing(names) ? 'docx' : undefined);
     return kind ? { supported: true, format: kind } : { supported: false };
   }
   // A Compound File container is a Word 97-2003 file only when it holds a `WordDocument` stream
   // whose first two bytes are 0xA5EC; our own code decides that on the raw bytes (cfb.ts).
-  if (isCompoundFile(bytes)) {
+  if (checksNewFormats && isCompoundFile(bytes)) {
     return inspectContainer(bytes).kind === 'word' ? { supported: true, format: 'doc' } : { supported: false };
   }
   // The RTF signature comes before the text check: a `\bin` group holds NUL bytes, so an RTF
   // with a picture in it is not text (the plan's section 3.2, measured).
-  if (startsWith(bytes, RTF_SIGNATURE)) {
+  if (checksNewFormats && startsWith(bytes, RTF_SIGNATURE)) {
     return rtfDepthWithinLimit(bytes) ? { supported: true, format: 'rtf' } : { supported: false };
   }
 

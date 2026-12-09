@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { checkFiles, canPair, readFile, type FileSource } from './intake.ts';
 import { detectFormat, rtfDepthWithinLimit } from './detect.ts';
 import { hasEncryptedPackage, inspectContainer, isCompoundFile } from './cfb.ts';
-import { DOCUMENT_FORMATS, NOT_READABLE_YET, RASTER_FORMATS, type FileFormat } from '../model/file.ts';
+import { DOCUMENT_FORMATS, NEW_FORMAT_ENDINGS, NOT_READABLE_YET, RASTER_FORMATS, type FileFormat } from '../model/file.ts';
 import { LIMITS } from '../model/limits.ts';
 
 const encoder = new TextEncoder();
@@ -251,7 +251,7 @@ const source = (name: string, content: Uint8Array): FileSource => ({
 
 // ---------------------------------------------------------------------------
 
-test('a file of each format is recognised from its bytes, as its real format (Stage 13 Part B)', () => {
+test('the three byte checks run only under .odt, .rtf or .doc, and every other ending keeps master\'s answer (Stage 13 round 2)', () => {
   assert.deepEqual(detectFormat(ODT, 'probe.odt'), { supported: true, format: 'odt' });
   assert.deepEqual(detectFormat(RTF, 'probe.rtf'), { supported: true, format: 'rtf' });
   assert.deepEqual(detectFormat(DOC, 'probe.doc'), { supported: true, format: 'doc' });
@@ -259,12 +259,26 @@ test('a file of each format is recognised from its bytes, as its real format (St
   assert.deepEqual(detectFormat(SMALL_DOC, 'probe.doc'), { supported: true, format: 'doc' });
   // An RTF with a `\bin` group holds NUL bytes: the signature comes before the text check.
   assert.deepEqual(detectFormat(RTF_WITH_BIN, 'probe.rtf'), { supported: true, format: 'rtf' });
-  // The bytes decide, never the name.
-  assert.deepEqual(detectFormat(ODT, 'probe.docx'), { supported: true, format: 'odt' });
+  assert.deepEqual(detectFormat(ODT, 'probe.rtf'), { supported: true, format: 'odt' });
   assert.deepEqual(detectFormat(ODT, 'probe.doc'), { supported: true, format: 'odt' });
   assert.deepEqual(detectFormat(DOC, 'probe.odt'), { supported: true, format: 'doc' });
+  assert.deepEqual(detectFormat(DOC, 'probe.rtf'), { supported: true, format: 'doc' });
+  assert.deepEqual(detectFormat(RTF, 'probe.odt'), { supported: true, format: 'rtf' });
   assert.deepEqual(detectFormat(RTF, 'probe.doc'), { supported: true, format: 'rtf' });
-  assert.deepEqual(detectFormat(RTF, 'probe.txt'), { supported: true, format: 'rtf' });
+  assert.deepEqual(detectFormat(RTF, 'probe.txt'), { supported: true, format: 'txt' });
+  assert.deepEqual(detectFormat(RTF, 'probe.md'), { supported: true, format: 'md' });
+  assert.deepEqual(detectFormat(RTF, 'probe.py'), { supported: true, format: 'code' });
+  assert.deepEqual(detectFormat(RTF, 'probe.json'), { supported: true, format: 'code' });
+  assert.deepEqual(detectFormat(RTF, 'probe.docx'), { supported: false });
+  assert.deepEqual(detectFormat(RTF, 'probe'), { supported: false });
+  assert.deepEqual(detectFormat(RTF_WITH_BIN, 'probe.txt'), { supported: false });
+  assert.deepEqual(detectFormat(ODT, 'probe.docx'), { supported: false });
+  assert.deepEqual(detectFormat(ODT, 'probe.zip'), { supported: false });
+  assert.deepEqual(detectFormat(ODT, 'probe.txt'), { supported: false });
+  assert.deepEqual(detectFormat(DOC, 'probe.docx'), { supported: false });
+  assert.deepEqual(detectFormat(DOC, 'probe.xls'), { supported: false });
+  assert.deepEqual(detectFormat(DOC, 'probe.txt'), { supported: false });
+  assert.deepEqual(detectFormat(DOC, 'probe'), { supported: false });
   assert.deepEqual(detectFormat(DOCX, 'probe.odt'), { supported: true, format: 'docx' });
   assert.deepEqual(detectFormat(DOCX, 'probe.doc'), { supported: true, format: 'docx' });
   // What is not one of the three is not one of them, whatever the name says.
@@ -272,9 +286,8 @@ test('a file of each format is recognised from its bytes, as its real format (St
   assert.deepEqual(detectFormat(NOT_WORD, 'probe.doc'), { supported: false });
   assert.deepEqual(detectFormat(NO_MAGIC, 'probe.doc'), { supported: false });
   assert.deepEqual(detectFormat(bytes('hello'), 'probe.rtf'), { supported: false });
-  // A zip that claims to be both a Word file and an ODF package is neither (the plan's 3.1).
-  assert.deepEqual(detectFormat(BOTH, 'probe.odt'), { supported: false });
-  assert.deepEqual(detectFormat(BOTH, 'probe.docx'), { supported: false });
+  assert.deepEqual(detectFormat(BOTH, 'probe.odt'), { supported: true, format: 'docx' });
+  assert.deepEqual(detectFormat(BOTH, 'probe.docx'), { supported: true, format: 'docx' });
 });
 
 test('the three new formats are in the model, and the not-readable-yet list is the one list', () => {
@@ -283,6 +296,7 @@ test('the three new formats are in the model, and the not-readable-yet list is t
     assert.ok(NOT_READABLE_YET.includes(format), format);
   }
   assert.deepEqual([...NOT_READABLE_YET].sort(), ['doc', 'odt', 'rtf']);
+  assert.deepEqual([...NEW_FORMAT_ENDINGS].sort(), ['doc', 'odt', 'rtf']);
   // Nothing else is on the list: every other format has a reader.
   for (const format of [...DOCUMENT_FORMATS, ...RASTER_FORMATS, 'svg'] as FileFormat[]) {
     if (['odt', 'rtf', 'doc'].includes(format)) continue;
@@ -290,9 +304,7 @@ test('the three new formats are in the model, and the not-readable-yet list is t
   }
 });
 
-test('a DOCX named .odt, an RTF named .doc, a container with no WordDocument and a zip that is neither are each refused with the right message', () => {
-  // A DOCX named .odt is a DOCX: the bytes decide. Against a real ODT the pair is refused, and
-  // the refusal is the ODT's own, exactly as it is today.
+test('under the three endings the pair answers are Part B\'s, and the hybrid stays Word under every name (Stage 13 round 2)', () => {
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: DOCX }, { name: 'new.odt', bytes: ODT }),
     { kind: 'refused', file: 'new', message: unsupportedToday('odt') });
   // An RTF named .doc is an RTF, and a real DOC is refused as it is today.
@@ -308,11 +320,12 @@ test('a DOCX named .odt, an RTF named .doc, a container with no WordDocument and
     { kind: 'refused', file: 'old', message: unsupportedToday('odt') });
   assert.deepEqual(checkFiles({ name: 'old.zip', bytes: PLAIN_ZIP }, { name: 'new.zip', bytes: PLAIN_ZIP }),
     { kind: 'refused', file: 'old', message: unsupportedToday('zip') });
-  // A zip that claims to be both is refused as damaged when its name claims a format of ours.
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: BOTH }, { name: 'new.odt', bytes: BOTH }),
-    { kind: 'refused', file: 'old', message: unsupportedToday('odt') });
+    { kind: 'accepted', old: 'docx', new: 'docx' });
   assert.deepEqual(checkFiles({ name: 'old.docx', bytes: BOTH }, { name: 'new.docx', bytes: BOTH }),
-    { kind: 'refused', file: 'old', message: DAMAGED });
+    { kind: 'accepted', old: 'docx', new: 'docx' });
+  assert.deepEqual(checkFiles({ name: 'old.odt', bytes: BOTH }, { name: 'new.odt', bytes: ODT }),
+    { kind: 'refused', file: 'new', message: unsupportedToday('odt') });
   // A DOCX named .odt against another DOCX is still two Word files: nothing changes for it.
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: DOCX }, { name: 'new.docx', bytes: DOCX }),
     { kind: 'accepted', old: 'docx', new: 'docx' });
@@ -346,6 +359,14 @@ test('the site-facing refusal of each of the three formats is today\'s message, 
   }
   // A file of the three formats under the name of a format DiffDoc reads keeps today's message too.
   assert.deepEqual(checkFiles({ name: 'probe.docx', bytes: ODT }, { name: 'probe.docx', bytes: ODT }),
+    { kind: 'refused', file: 'old', message: DAMAGED });
+  for (const [name, format] of [['probe.txt', 'txt'], ['probe.md', 'md'], ['probe.py', 'code'], ['probe.json', 'code']] as const) {
+    assert.deepEqual(checkFiles({ name, bytes: RTF }, { name, bytes: RTF }),
+      { kind: 'accepted', old: format, new: format }, name);
+    assert.deepEqual(await readFile(source(name, RTF), 'old'),
+      { kind: 'read', file: { name, bytes: RTF } }, name);
+  }
+  assert.deepEqual(checkFiles({ name: 'probe.py', bytes: RTF_WITH_BIN }, { name: 'probe.py', bytes: RTF_WITH_BIN }),
     { kind: 'refused', file: 'old', message: DAMAGED });
   assert.deepEqual(checkFiles({ name: 'probe.pdf', bytes: DOC }, { name: 'probe.pdf', bytes: DOC }),
     { kind: 'refused', file: 'old', message: DAMAGED });

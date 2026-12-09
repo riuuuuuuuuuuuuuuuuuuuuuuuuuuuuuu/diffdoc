@@ -7,6 +7,8 @@
  */
 export const DOCUMENT_FORMATS = ['pdf', 'docx', 'txt', 'md', 'code', 'odt', 'rtf', 'doc'] as const;
 export const RASTER_FORMATS = ['png', 'jpg', 'webp'] as const;
+
+export const NEW_FORMAT_ENDINGS: readonly string[] = ['odt', 'rtf', 'doc'];
 export type DocumentFormat = (typeof DOCUMENT_FORMATS)[number];
 export type RasterFormat = (typeof RASTER_FORMATS)[number];
 export type FileFormat = DocumentFormat | RasterFormat | 'svg';
