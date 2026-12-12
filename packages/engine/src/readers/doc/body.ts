@@ -6,7 +6,7 @@
 // - the text of the main document, character by character through the piece table (2.4.1), with
 //   the character properties of every run (2.4.6.2) and the paragraph properties of every
 //   paragraph (2.4.6.1);
-// - the paragraph's style and outline level, which make a heading (2.4.6.6, 2.9.273);
+// - the paragraph's style and outline level, which make a heading (2.4.6.6, 2.9.260);
 // - the tables: a paragraph at table depth 1 that ends with a cell mark (0x07) closes a cell,
 //   one that ends with a TTP mark (0x07 with sprmPFTtp) closes a row (2.4.3);
 // - the header and footer stories, kept APART from the body (2.3.3, DOC-8);
@@ -50,7 +50,7 @@ const FIELD_BEGIN = 0x13;
 const FIELD_SEPARATOR = 0x14;
 const FIELD_END = 0x15;
 
-/** The Ico palette of [MS-DOC] 2.9.103: the value 0 is the automatic colour. */
+/** The Ico palette of [MS-DOC] 2.9.119: the value 0 is the automatic colour. */
 const ICO: readonly (string | undefined)[] = [
   undefined, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#FF0000', '#FFFF00', '#FFFFFF',
   '#000080', '#008080', '#008000', '#800080', '#800080', '#808000', '#808080', '#C0C0C0',
@@ -548,7 +548,7 @@ interface CharState {
 function applyChar(state: CharState, prl: Prl): void {
   const toggle = (key: 'bold' | 'italic') => {
     const value = operand8(prl);
-    // A ToggleOperand: 0 off, 1 on, 0x80 the style's own value, 0x81 its opposite (2.9.290).
+    // A ToggleOperand: 0 off, 1 on, 0x80 the style's own value, 0x81 its opposite (2.9.327).
     if (value === 0) state[key] = false;
     else if (value === 1) state[key] = true;
     else if (value === 0x81) state[key] = !state[key];
@@ -580,7 +580,7 @@ function applyChar(state: CharState, prl: Prl): void {
  * Page numbers from the marks (the Word reader's rule):
  * - a hard break (a manual page break) always starts a page, even right after another boundary;
  * - the end of a section starts a page unless the section's break is continuous or a column
- *   break ([MS-DOC] 2.9.190 SBkcOperand);
+ *   break ([MS-DOC] 2.9.235 SBkcOperand);
  * - a page break before a paragraph starts a page unless the paragraph is already at the top of one.
  */
 export function resolvePages(marks: readonly (Mark | undefined)[], breakKinds: readonly (number | undefined)[]): {

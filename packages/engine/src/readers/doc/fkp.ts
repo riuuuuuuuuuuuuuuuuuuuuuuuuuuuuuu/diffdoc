@@ -1,5 +1,5 @@
 // The formatted-property pages of a Word 97-2003 file ([MS-DOC] 2.8.5 PlcBteChpx, 2.8.6
-// PlcBtePapx, 2.9.33 ChpxFkp, 2.9.32 Chpx, 2.9.175 PapxFkp and 2.9.176 PapxInFkp).
+// PlcBtePapx, 2.9.33 ChpxFkp, 2.9.32 Chpx, 2.9.174 PapxFkp and 2.9.175 PapxInFkp).
 //
 // Character and paragraph formatting are sparse exceptions kept on 512-byte pages of the
 // `WordDocument` stream. A PlcBteChpx (or PlcBtePapx) in the Table stream maps a stream offset to
@@ -17,7 +17,7 @@ import { readGrpprl, type Prl } from './sprm.ts';
 const PAGE = 512;
 /** ChpxFkp.crun MUST NOT exceed 0x65 ([MS-DOC] 2.9.33). */
 const MAX_CHPX_RUNS = 0x65;
-/** PapxFkp.cpara MUST NOT exceed 0x1D ([MS-DOC] 2.9.175). */
+/** PapxFkp.cpara MUST NOT exceed 0x1D ([MS-DOC] 2.9.174). */
 const MAX_PAPX_RUNS = 0x1d;
 
 /** One stretch of the WordDocument stream with the character properties that apply to it. */
@@ -114,7 +114,7 @@ export function readParaSegments(word: Uint8Array, table: Uint8Array, fc: number
     const view = new DataView(page.buffer, page.byteOffset, PAGE);
     const rgfcAt = 4 * (cpara + 1);
     const rgbxAt = rgfcAt;
-    // Every BxPap is 13 bytes: one byte of offset and twelve reserved bytes (2.9.24).
+    // Every BxPap is 13 bytes: one byte of offset and twelve reserved bytes (2.9.23).
     if (rgbxAt + 13 * cpara > PAGE - 1) throw damaged();
     for (let k = 0; k < cpara; k++) {
       const from = view.getUint32(4 * k, true);
@@ -127,7 +127,7 @@ export function readParaSegments(word: Uint8Array, table: Uint8Array, fc: number
       if (offset !== 0) {
         if (offset >= PAGE - 1) throw damaged();
         const cb = page[offset]!;
-        // PapxInFkp (2.9.176): cb is the size of grpprlInPapx; when it is zero the first byte of
+        // PapxInFkp (2.9.175): cb is the size of grpprlInPapx; when it is zero the first byte of
         // grpprlInPapx gives the size instead. Both forms hold a GrpPrlAndIstd: istd, then grpprl.
         let start: number;
         let end: number;

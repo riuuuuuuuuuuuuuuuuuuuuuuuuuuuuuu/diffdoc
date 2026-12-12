@@ -1,5 +1,5 @@
 // The piece table of a Word 97-2003 file and the text it points at ([MS-DOC] 2.9.38 Clx,
-// 2.9.198 Pcdt, 2.8.35 PlcPcd, 2.9.73 FcCompressed and 2.4.1 Retrieving Text).
+// 2.9.178 Pcdt, 2.8.35 PlcPcd, 2.9.73 FcCompressed and 2.4.1 Retrieving Text).
 //
 // The text is not stored contiguously: the Clx in the Table stream holds a PlcPcd, whose `aCP`
 // array gives the character position where each piece starts and whose `aPcd` array gives, for

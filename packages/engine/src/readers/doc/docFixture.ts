@@ -4,15 +4,17 @@
 //
 // Every structure is written as [MS-DOC] says, and the reader is checked on them:
 // - FibBase, FibRgW97, FibRgLw97 and FibRgFcLcb97 (2.5.1 to 2.5.6);
-// - Clx, Pcdt, PlcPcd, Pcd and FcCompressed (2.9.38, 2.9.198, 2.8.35, 2.9.174, 2.9.73);
+// - Clx, Pcdt, PlcPcd, Pcd and FcCompressed (2.9.38, 2.9.178, 2.8.35, 2.9.177, 2.9.73);
 // - PlcBteChpx, PlcBtePapx, ChpxFkp, Chpx, PapxFkp, PapxInFkp, GrpPrlAndIstd and BxPap (2.8.5,
-//   2.8.6, 2.9.33, 2.9.32, 2.9.175, 2.9.176, 2.9.117, 2.9.24);
-// - PlcfSed, Sed and Sepx (2.8.26, 2.9.176, 2.9.175);
+//   2.8.6, 2.9.33, 2.9.32, 2.9.174, 2.9.175, 2.9.114, 2.9.23);
+// - PlcfSed, Sed and Sepx (2.8.26, 2.9.243, 2.9.245);
 // - Plcfhdd (2.8.22);
-// - STSH, STSHI, Stshif, STD, StdfBase, UpxPapx and UpxChpx (2.9.269 to 2.9.282);
-// - SttbfFfn and FFN (2.9.117, 2.9.76);
+// - STSH, STSHI, Stshif, STD, StdfBase, UpxPapx and UpxChpx (2.9.271, 2.9.272, 2.9.274,
+//   2.9.258, 2.9.260, 2.9.338 and 2.9.336);
+// - SttbfFfn and FFN (2.9.286, 2.9.82);
 // - DopBase (2.7.2);
-// - PICF, PICMID, MFPF and the OfficeArt BLIP records ([MS-DOC] 2.9.191 to 2.9.193, [MS-ODRAW]
+// - PICF, PICMID, MFPF and the OfficeArt BLIP records ([MS-DOC] 2.9.190, 2.9.193 and 2.9.156,
+//   [MS-ODRAW]
 //   2.2.1, 2.2.23 and 2.2.28);
 // - the SummaryInformation property set ([MS-OLEPS] 2.21, 2.20, 2.15 and 3.1).
 
@@ -261,7 +263,7 @@ function chpxFkp(runs: readonly { from: number; to: number; prls: readonly numbe
   return page;
 }
 
-/** One PapxFkp page ([MS-DOC] 2.9.175): the paragraphs of a stretch and their properties. */
+/** One PapxFkp page ([MS-DOC] 2.9.174): the paragraphs of a stretch and their properties. */
 function papxFkp(paras: readonly { from: number; to: number; istd: number; prls: readonly number[] }[]): Uint8Array {
   const page = new Uint8Array(SECTOR);
   const view = new DataView(page.buffer);
@@ -275,7 +277,7 @@ function papxFkp(paras: readonly { from: number; to: number; istd: number; prls:
   paras.forEach((para, k) => {
     page[4 * (count + 1) + 13 * k] = at / 2;
     const body = [para.istd & 0xff, (para.istd >> 8) & 0xff, ...para.prls];
-    // PapxInFkp (2.9.176): cb is the size of the GrpPrlAndIstd in bytes when that size is odd;
+    // PapxInFkp (2.9.175): cb is the size of the GrpPrlAndIstd in bytes when that size is odd;
     // when it is even the other form is used, whose first byte is half the size.
     if (body.length % 2 === 1) {
       page[at] = (body.length + 1) / 2;
@@ -310,7 +312,7 @@ function pack<T>(items: readonly T[], fixed: (count: number) => number, size: (i
   return pages;
 }
 
-/** The SttbfFfn ([MS-DOC] 2.9.117): the font names, each in an FFN. */
+/** The SttbfFfn ([MS-DOC] 2.9.286): the font names, each in an FFN. */
 function fontTable(fonts: readonly string[]): Uint8Array {
   const out = new Bytes();
   u16(out, 0, fonts.length);
@@ -330,7 +332,7 @@ function fontTable(fonts: readonly string[]): Uint8Array {
   return out.toBytes();
 }
 
-/** The STSH ([MS-DOC] 2.9.269): the style sheet, with the fixed-index styles the file must hold. */
+/** The STSH ([MS-DOC] 2.9.271): the style sheet, with the fixed-index styles the file must hold. */
 function styleSheet(styles: readonly DocStyle[]): Uint8Array {
   const fixed: DocStyle[] = [
     { name: 'Normal', sti: 0, stk: 1 },
@@ -362,13 +364,13 @@ function styleSheet(styles: readonly DocStyle[]): Uint8Array {
   let at = 2 + stshi.length;
   entries.forEach((style, istd) => {
     const std = new Bytes();
-    // StdfBase (2.9.273): sti and stk in the first two bytes, istdBase and cupx in the next.
+    // StdfBase (2.9.260): sti and stk in the first two bytes, istdBase and cupx in the next.
     u16(std, 0, (((style.stk ?? 1) << 12) | ((style.sti ?? 0x0ffe) & 0x0fff)) & 0xffff);
     u16(std, 2, (((style.stk ?? 1) === 1 ? 2 : 1) << 12) | ((style.basedOn ?? 0x0fff) & 0x0fff));
     u16(std, 4, istd); // istdNext
     u16(std, 6, 0); // bchUpe
     u16(std, 8, 0); // grfstd
-    // xstzName (2.9.305): cch, the characters, then the terminating null.
+    // xstzName (2.9.354): cch, the characters, then the terminating null.
     u16(std, 10, style.name.length);
     let nameAt = 12;
     for (const character of style.name) { u16(std, nameAt, character.charCodeAt(0)); nameAt += 2; }
@@ -590,7 +592,7 @@ export function buildDoc(parts: DocParts = {}): Uint8Array {
   const chpxSize = (range: { prls: number[] }) => 1 + range.prls.length + ((1 + range.prls.length) % 2);
   const chpxPages = pack(charRanges, (count) => 4 * (count + 1) + count + (4 * (count + 1) + count) % 2, chpxSize, 0x65);
   // A PapxInFkp is one byte of size and the GrpPrlAndIstd (istd and the properties); when that
-  // body is even the other form is used, which adds one more byte ([MS-DOC] 2.9.176).
+  // body is even the other form is used, which adds one more byte ([MS-DOC] 2.9.175).
   const papxSize = (range: { prls: number[] }) => {
     const body = 2 + range.prls.length;
     return body + (body % 2 === 0 ? 2 : 1);
@@ -637,7 +639,7 @@ export function buildDoc(parts: DocParts = {}): Uint8Array {
   const sttbfFfn = place(fontTable(parts.fonts ?? ['Times New Roman']));
   const dopRange = place(dop(parts.dopPages, parts.facingPages === true));
 
-  // The Clx: a Pcdt holding the PlcPcd (2.9.38, 2.9.198, 2.8.35).
+  // The Clx: a Pcdt holding the PlcPcd (2.9.38, 2.9.178, 2.8.35).
   const clx = new Bytes();
   clx.set(0, 0x02);
   u32(clx, 1, 4 + 12 * (pieceStarts.length - 1));

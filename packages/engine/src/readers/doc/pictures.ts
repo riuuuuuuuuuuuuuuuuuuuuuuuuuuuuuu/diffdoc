@@ -1,5 +1,5 @@
-// The pictures of a Word 97-2003 file ([MS-DOC] 2.9.192 PICFAndOfficeArtData, 2.9.191 PICF,
-// 2.9.190 PICMID, 2.9.193 MFPF and [MS-ODRAW] 2.2.1 OfficeArtRecordHeader, 2.2.15
+// The pictures of a Word 97-2003 file ([MS-DOC] 2.9.192 PICFAndOfficeArtData, 2.9.190 PICF,
+// 2.9.193 PICMID, 2.9.156 MFPF and [MS-ODRAW] 2.2.1 OfficeArtRecordHeader, 2.2.15
 // OfficeArtInlineSpContainer, 2.2.22 OfficeArtBStoreContainerFileBlock and 2.2.23 OfficeArtBlip).
 //
 // An inline picture is one character of the text (U+0001 with sprmCFSpec, [MS-DOC] 2.6.1), and
@@ -24,9 +24,9 @@ import { checkCeiling, headerSize } from '../raster/size.ts';
 import { ReadRefusal } from '../refusal.ts';
 import type { RasterFormat } from '../../model/file.ts';
 
-/** PICF.cbHeader MUST be 0x44, the size of a PICF ([MS-DOC] 2.9.191). */
+/** PICF.cbHeader MUST be 0x44, the size of a PICF ([MS-DOC] 2.9.190). */
 const PICF_HEADER = 0x44;
-/** MFPF.mm is MM_SHAPEFILE when a picture's own file name follows the PICF ([MS-DOC] 2.9.193). */
+/** MFPF.mm is MM_SHAPEFILE when a picture's own file name follows the PICF ([MS-DOC] 2.9.156). */
 const MM_SHAPEFILE = 0x0066;
 
 /** The BLIP record types of [MS-ODRAW] 2.2.23, and the name the views show for each. */
@@ -124,7 +124,7 @@ export function readPicture(data: Uint8Array | undefined, position: number): Doc
   const cbHeader = view.getUint16(4, true);
   if (cbHeader !== PICF_HEADER || lcb < cbHeader) return undefined;
   const mm = view.getInt16(6, true);
-  // PICMID (2.9.190): dxaGoal and dyaGoal in twips, then mx and my in tenths of a percent.
+  // PICMID (2.9.193): dxaGoal and dyaGoal in twips, then mx and my in tenths of a percent.
   const dxaGoal = view.getInt16(0x1c, true);
   const dyaGoal = view.getInt16(0x1e, true);
   const mx = view.getUint16(0x20, true);

@@ -8,8 +8,8 @@
 // not be an independent check, and the hostile shapes (a FAT cycle, too many entries, no
 // `WordDocument`) can only be made by a writer of our own.
 //
-// The structures are written as [MS-CFB] 2.2 (the header), 2.6.1 (a directory entry), 2.6.2 (the
-// FAT), 2.6.3 (the mini FAT) and [MS-DOC] as each writer says.
+// The structures are written as [MS-CFB] 2.2 (the header) and 2.6.1 (a directory entry), the FAT
+// and the mini FAT as the same specification defines them, and [MS-DOC] as each writer says.
 
 /** One stream of the container. */
 export interface StreamSpec {

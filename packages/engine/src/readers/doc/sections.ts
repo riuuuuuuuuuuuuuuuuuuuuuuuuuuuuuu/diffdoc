@@ -1,5 +1,5 @@
 // The sections of a Word 97-2003 file and the stories of its headers and footers ([MS-DOC]
-// 2.8.26 PlcfSed, 2.9.175 Sepx, 2.8.22 Plcfhdd, 2.3.3 Headers and 2.6.4 Section Properties).
+// 2.8.26 PlcfSed, 2.9.245 Sepx, 2.8.22 Plcfhdd, 2.3.3 Headers and 2.6.4 Section Properties).
 //
 // A PlcfSed gives the character position where each section of the main document begins, and a
 // Sed for each one that points at a Sepx in the `WordDocument` stream: the section's page size,
@@ -25,7 +25,7 @@ export interface DocSection {
   readonly titlePage: boolean;
   /**
    * sprmSBkc: the kind of break that terminates the section, as the SBkcOperand value
-   * ([MS-DOC] 2.9.190): 0 continuous, 1 new column, 2 new page, 3 even page, 4 odd page. Absent
+   * ([MS-DOC] 2.9.235 SBkcOperand): 0 continuous, 1 new column, 2 new page, 3 even page, 4 odd page. Absent
    * when the section says nothing, which is a new page.
    */
   readonly breakKind: number | undefined;
