@@ -7,6 +7,7 @@ import { readCode } from './readers/code/read.ts';
 import { readDocx } from './readers/docx/read.ts';
 import { readOdt } from './readers/odt/read.ts';
 import { readRtf } from './readers/rtf/read.ts';
+import { readDoc } from './readers/doc/read.ts';
 import { readPdf, type Item } from './readers/pdf/read.ts';
 import { readPng } from './readers/png/read.ts';
 import { readJpg } from './readers/jpg/read.ts';
@@ -386,6 +387,11 @@ const DOCUMENT_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: str
   // ODT, the front desk still refuses an RTF file, so this reader is reached by the engine's own
   // tests and by nothing on the site yet.
   rtf: readRtf,
+  // Stage 13 Part E: the Word 97-2003 reader, our own code on cfb 1.2.2, whose container bounds
+  // run before the bytes are given to cfb at all. As for ODT and RTF, the front desk still
+  // refuses a DOC file, so this reader is reached by the engine's own tests and by nothing on
+  // the site yet.
+  doc: readDoc,
 };
 
 /** Read a document file into the shared language. Undefined for a format with no reader yet. */

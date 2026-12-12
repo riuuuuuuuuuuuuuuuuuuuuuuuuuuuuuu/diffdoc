@@ -86,14 +86,14 @@ export function holdsFiles(): boolean {
   return keptFiles !== undefined;
 }
 
-/** The document views of a result (PERF-1: the page never parses a file): Word, ODT, RTF and PDF, or TXT and Markdown. */
+/** The document views of a result (PERF-1: the page never parses a file): Word, ODT, RTF, DOC and PDF, or TXT and Markdown. */
 function viewOf(docs: readonly [DocumentModel, DocumentModel] | undefined, outcome: ComparisonOutcome, options: CompareOptions) {
   if (!docs || outcome.kind !== 'result') return undefined;
   const [oldDoc, newDoc] = docs;
-  // Stage 13 Part C and Part D: an ODT or RTF result is drawn like a Word one (the same bands for
-  // headers and footers, the same picture rows). The front desk still refuses both formats, so the
-  // site does not reach this yet.
-  return oldDoc.format === 'docx' || oldDoc.format === 'pdf' || oldDoc.format === 'odt' || oldDoc.format === 'rtf'
+  // Stage 13 Parts C, D and E: an ODT, RTF or DOC result is drawn like a Word one (the same bands
+  // for headers and footers, the same picture rows). The front desk still refuses all three
+  // formats, so the site does not reach this yet.
+  return oldDoc.format === 'docx' || oldDoc.format === 'pdf' || oldDoc.format === 'odt' || oldDoc.format === 'rtf' || oldDoc.format === 'doc'
     ? buildWordView(oldDoc, newDoc, outcome.changes, options)
     : buildDocumentView(oldDoc, newDoc, outcome.changes, options);
 }

@@ -9,6 +9,7 @@
     "./worker": "./src/worker/compare.worker.ts"
   },
   "dependencies": {
+    "cfb": "1.2.2",
     "diff": "^9.0.0",
     "fast-png": "^8.0.0",
     "fflate": "^0.8.3",
