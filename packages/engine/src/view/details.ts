@@ -19,8 +19,8 @@ export interface DetailRow {
   readonly new: string;
 }
 
-/** Formats with pages (3.11: "page count, for documents"). TXT and Markdown have none. */
-const PAGED = new Set(['docx', 'pdf']);
+/** Formats with pages (3.11: "page count, for documents"). TXT and Markdown have none. Stage 13 Part F: ODT, RTF and DOC have one too. */
+const PAGED = new Set(['docx', 'pdf', 'odt', 'rtf', 'doc']);
 
 /**
  * The rows of the panel: file name, size and format, and the page count for

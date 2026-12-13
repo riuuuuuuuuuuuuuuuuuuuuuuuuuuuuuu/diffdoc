@@ -42,6 +42,8 @@ export interface OdtParts {
   readonly meta?: string;
   /** A whole meta.xml, when a test writes one itself. */
   readonly metaXml?: string;
+  /** A whole META-INF/manifest.xml, when a test writes one itself (an encrypted package's manifest). */
+  readonly manifestXml?: string;
   /** The mimetype part's content. */
   readonly mimetype?: string;
   /** Picture parts, under Pictures/. */
@@ -91,7 +93,7 @@ export function buildOdt(parts: OdtParts = {}): Uint8Array {
     ...(parts.declaredSize !== undefined ? { declaredSize: parts.declaredSize } : {}),
   });
   const rest: FixtureEntry[] = [
-    entry('META-INF/manifest.xml', '<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"/>'),
+    entry('META-INF/manifest.xml', parts.manifestXml ?? '<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"/>'),
     entry('content.xml', contentPart(parts)),
     ...(parts.noStyles ? [] : [entry('styles.xml', stylesPart(parts))]),
     entry('meta.xml', metaPart(parts)),

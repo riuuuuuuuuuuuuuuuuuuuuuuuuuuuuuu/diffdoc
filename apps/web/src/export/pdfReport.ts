@@ -110,6 +110,14 @@ const DOCUMENT_IMAGE_LABELS: ReadonlySet<string> = new Set([
   'Image added', 'Image removed', 'Image changed', 'Image moved', 'Image resized',
 ]);
 
+/**
+ * The document formats whose picture card holds no picture in the report: the engine does not give
+ * the page the picture's pixels. Word since Stage 9 Part E2a (the owner's answer of 2026-11-16),
+ * and ODT, RTF and DOC since Stage 13 Part F (the owner's answer of 2026-12-08 to 13.10, Option A:
+ * the note covers every document format that can carry pictures).
+ */
+const NO_PICTURE_FORMATS: ReadonlySet<string> = new Set(['docx', 'odt', 'rtf', 'doc']);
+
 /** The cards the text views cannot show: their page is the only place to see them (decision 148). */
 const PAGE_ONLY_LABELS: ReadonlySet<string> = new Set([
   'Image added', 'Image removed', 'Image changed', 'Image moved', 'Image resized', 'Page layout changed',
@@ -236,8 +244,9 @@ export function buildReport(data: PdfReportInput): PdfReport {
       ...(words ? { words } : {}),
       ...(muted ? { muted } : {}),
       // A Word picture card holds no picture in the report: the engine does not give the page the
-      // picture's pixels (the owner's answer of 2026-11-16). The report says so.
-      ...(model.files.old.format === 'docx' && DOCUMENT_IMAGE_LABELS.has(change.label)
+      // picture's pixels (the owner's answer of 2026-11-16). The report says so, and so does the
+      // card of an ODT, RTF or DOC file (13.10).
+      ...(NO_PICTURE_FORMATS.has(model.files.old.format) && DOCUMENT_IMAGE_LABELS.has(change.label)
         ? { note: MESSAGES.pdfNoPicture } : {}),
       ...(picture ? { picture } : {}),
     };

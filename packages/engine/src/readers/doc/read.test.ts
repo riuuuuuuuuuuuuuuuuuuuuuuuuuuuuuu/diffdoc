@@ -30,7 +30,7 @@ const textOf = (model: DocumentModel) => model.story.flatMap((block) => (block.k
 test('an encrypted file is refused before its text is read', () => {
   const bytes = buildDoc({ body: [{ text: 'Secret words' }], encrypted: true });
   const streams: string[] = [];
-  refuses(bytes, MESSAGES.passwordProtectedWord, { onStream: (stream) => streams.push(stream) });
+  refuses(bytes, MESSAGES.passwordProtectedDoc, { onStream: (stream) => streams.push(stream) });
   // Only the WordDocument stream was taken out of the container, and only its FIB was read: the
   // table stream, which holds the piece table, is never asked for.
   assert.deepEqual(streams, ['WordDocument']);
@@ -65,16 +65,16 @@ test('a field\'s code is never text, and its result is', () => {
 
 test('a file over the page limit is refused, from the count the file stores', () => {
   const bytes = buildDoc({ body: [{ text: 'One page' }], dopPages: LIMITS.documentPages + 100 });
-  refuses(bytes, MESSAGES.tooManyPagesWord(LIMITS.documentPages + 100));
+  refuses(bytes, MESSAGES.tooManyPagesDoc(LIMITS.documentPages + 100));
   const summary = buildDoc({ body: [{ text: 'One page' }], properties: { pageCount: LIMITS.documentPages + 1 } });
-  refuses(summary, MESSAGES.tooManyPagesWord(LIMITS.documentPages + 1));
+  refuses(summary, MESSAGES.tooManyPagesDoc(LIMITS.documentPages + 1));
 });
 
 test('a file over the page limit is refused, from the pages the reader counts', () => {
   // Every paragraph ends with a manual page break, so 300 breaks make 301 pages.
   const body: DocParagraph[] = [];
   for (let k = 0; k < LIMITS.documentPages; k++) body.push({ runs: [{ text: `Page ${k}` }, { pageBreak: true }] });
-  refuses(buildDoc({ body }), MESSAGES.tooManyPagesWord(LIMITS.documentPages + 1));
+  refuses(buildDoc({ body }), MESSAGES.tooManyPagesDoc(LIMITS.documentPages + 1));
 });
 
 test('a file at the page limit is read', () => {

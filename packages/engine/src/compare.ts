@@ -379,18 +379,12 @@ const DOCUMENT_READERS: Partial<Record<FileFormat, (bytes: Uint8Array, name: str
   docx: readDocx,
   // The code family (Stage 12 Part D): one block per line, so a change names its line.
   code: readCode,
-  // Stage 13 Part C: the ODT reader. The front desk still refuses an ODT file (it is on
-  // NOT_READABLE_YET until the owner approves the wording), so this reader is reached by the
-  // engine's own tests and by nothing on the site yet.
+  // Stage 13 Part C: the ODT reader.
   odt: readOdt,
-  // Stage 13 Part D: the RTF reader, our own byte lexer and destination state machine. As for
-  // ODT, the front desk still refuses an RTF file, so this reader is reached by the engine's own
-  // tests and by nothing on the site yet.
+  // Stage 13 Part D: the RTF reader, our own byte lexer and destination state machine.
   rtf: readRtf,
   // Stage 13 Part E: the Word 97-2003 reader, our own code on cfb 1.2.2, whose container bounds
-  // run before the bytes are given to cfb at all. As for ODT and RTF, the front desk still
-  // refuses a DOC file, so this reader is reached by the engine's own tests and by nothing on
-  // the site yet.
+  // run before the bytes are given to cfb at all.
   doc: readDoc,
 };
 

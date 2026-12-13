@@ -201,13 +201,13 @@ test('the stored page count is \\info\'s \\nofpages, and the limit takes the lar
     body: `${info(2)}\\pard\\plain One\\par\\pard\\plain\\pagebb Two\\par\\pard\\plain\\pagebb Three\\par`,
   }), 'a.rtf');
   assert.equal(larger.details.pageCount, 3);
-  // Over the limit, by either count, the file is refused with the Word message (the wording for
-  // RTF is the owner's, the plan's 13.8).
-  assert.equal(outcome(() => readRtf(buildRtf({ body: `${info(LIMITS.documentPages + 1)}\\pard\\plain Hello\\par` }), 'a.rtf')), MESSAGES.tooManyPagesWord(LIMITS.documentPages + 1));
+  // Over the limit, by either count, the file is refused with the RTF message (the owner's
+  // answer of 2026-12-12, 13.20).
+  assert.equal(outcome(() => readRtf(buildRtf({ body: `${info(LIMITS.documentPages + 1)}\\pard\\plain Hello\\par` }), 'a.rtf')), MESSAGES.tooManyPagesRtf(LIMITS.documentPages + 1));
   // 301 paragraphs that each break before themselves are 301 pages.
   const page = '\\pard\\plain\\pagebb Page\\par';
   const breaks = (pages: number) => buildRtf({ body: page.repeat(pages) });
-  assert.equal(outcome(() => readRtf(breaks(LIMITS.documentPages + 1), 'a.rtf')), MESSAGES.tooManyPagesWord(LIMITS.documentPages + 1));
+  assert.equal(outcome(() => readRtf(breaks(LIMITS.documentPages + 1), 'a.rtf')), MESSAGES.tooManyPagesRtf(LIMITS.documentPages + 1));
   // Exactly at the limit is read, by either count.
   assert.equal(outcome(() => readRtf(buildRtf({ body: `${info(LIMITS.documentPages)}\\pard\\plain Hello\\par` }), 'a.rtf')), 'read');
   assert.equal(readRtf(breaks(LIMITS.documentPages), 'a.rtf').details.pageCount, LIMITS.documentPages);
@@ -492,4 +492,23 @@ test('a file that is not an RTF at all is damaged, and an empty one is an empty 
   assert.deepEqual(empty.headers, []);
   assert.deepEqual(empty.footers, []);
   assert.deepEqual(empty.sections, [{ width: undefined, height: undefined, orient: undefined, marginTop: undefined, marginRight: undefined, marginBottom: undefined, marginLeft: undefined }]);
+});
+
+test('RTF has no password feature of its own: what the reader does with a file that claims one (Stage 13 Part F, 13.20)', () => {
+  // The owner asked for the behaviour to be written down, and for no message to be added. The
+  // reader is not changed: `\password` is not a destination it knows.
+  const opened: string[] = [];
+  // `{\*\password ...}` is an ignorable destination: it is skipped whole, and the file is read.
+  const ignorable = readRtf(buildRtf({ body: '{\\*\\password 12345}\\pard\\plain Hello\\par' }), 'a.rtf', (destination, action) => opened.push(`${destination}:${action}`));
+  assert.deepEqual(storyText(ignorable), ['Hello']);
+  assert.ok(opened.includes('password:skipped'), 'the group is reported as skipped');
+  // `{\password ...}` without the star is an ordinary formatting group, so its content is the
+  // document's text: the reader reads it, and says nothing about a password.
+  const plain = readRtf(buildRtf({ body: '{\\password 12345}\\pard\\plain Hello\\par' }), 'a.rtf');
+  assert.deepEqual(storyText(plain), ['12345Hello']);
+  // `\passwordN` as a control word in the text is an unknown control word: it is ignored.
+  const control = readRtf(buildRtf({ body: '\\password12345\\pard\\plain Hello\\par' }), 'a.rtf');
+  assert.deepEqual(storyText(control), ['Hello']);
+  // No property is set by any of them, and no refusal: the file is read like any other.
+  assert.deepEqual(plain.properties, {});
 });

@@ -156,12 +156,27 @@ export function leadingMimetype(head: Uint8Array): string | undefined {
 /**
  * Which package a zip is, from its file list and its first entry: a Word file, an OpenDocument
  * Text file, or neither. The Word file listing comes first, so a zip that holds both
- * `word/document.xml` and an ODT `mimetype` is still Word. Refusing that hybrid, and letting the
- * bytes decide a misnamed file, are open for the part that turns the ODT reader on.
+ * `word/document.xml` and an ODT `mimetype` is still Word; the front desk refuses that hybrid
+ * under every name (Stage 13 Part F, the owner's answer of 2026-12-12, 13.25) with
+ * `isHybridPackage` below, before it asks this function.
  */
 export function zipKind(head: Uint8Array, names: readonly string[]): 'docx' | 'odt' | undefined {
   if (isWordListing(names)) return 'docx';
   return names.includes('mimetype') && leadingMimetype(head) === ODT_MEDIA_TYPE ? 'odt' : undefined;
+}
+
+/**
+ * A zip that is BOTH a Word file and an OpenDocument Text package (Stage 13 Part F, the owner's
+ * answer of 2026-12-12, 13.25): its file list holds `word/document.xml` and its first entry is a
+ * stored `mimetype` holding the ODT media type. Such a file has two real formats at once, so the
+ * front desk refuses it as unsafe under every name and ending.
+ *
+ * `head` must hold the start of the zip (the `mimetype` entry is its first entry). A zip whose
+ * `mimetype` is not first, not stored, or not the ODT media type is not this hybrid, and keeps
+ * the answer it has always had.
+ */
+export function isHybridPackage(head: Uint8Array, names: readonly string[]): boolean {
+  return isWordListing(names) && names.includes('mimetype') && leadingMimetype(head) === ODT_MEDIA_TYPE;
 }
 
 /** The file list of a zip held whole in memory. */

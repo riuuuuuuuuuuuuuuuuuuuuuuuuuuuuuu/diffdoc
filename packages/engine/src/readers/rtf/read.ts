@@ -11,9 +11,8 @@
 // Nothing in the file is ever run (the plan's section 5): an embedded object, a field's code and
 // every unknown `{\*\...}` group are skipped, and a picture's bytes are never text.
 //
-// Nothing in the site calls this reader yet: RTF is still on the front desk's list of the formats
-// that are recognised but not readable (Stage 13 Part B), because the wording that would let it
-// through is the owner's to approve (the plan's 13.8). The engine's own tests reach it.
+// Stage 13 Part F: the front desk accepts an RTF file under its own ending, so the site reaches
+// this reader.
 
 import type { DocumentModel } from '../../model/document.ts';
 import type { FileDetails } from '../../model/file.ts';
@@ -42,11 +41,11 @@ export function readRtf(
   reader.read(bytes);
   // The page limit (the owner's answer of 2026-12-08 to 13.4: Word's rule): the larger of the
   // count `\info`'s `\nofpages` stores and the pages counted from the document's own boundaries.
-  // It is checked before any picture is checked, as the Word reader does. The message is the Word
-  // one until the owner approves a wording for RTF (the plan's 13.8).
+  // It is checked before any picture is checked, as the Word reader does. The message is the
+  // owner's of 2026-12-12 (13.20).
   const counted = reader.finish();
   const pages = Math.max(counted.storedPages ?? 0, counted.pagesKnown ? counted.pageCount : 0);
-  if (pages > LIMITS.documentPages) throw new ReadRefusal(MESSAGES.tooManyPagesWord(pages));
+  if (pages > LIMITS.documentPages) throw new ReadRefusal(MESSAGES.tooManyPagesRtf(pages));
 
   const content = reader.finish(pictureResolver(counted.pictures));
   const details: FileDetails = { name, sizeBytes: bytes.length, format: 'rtf', ...(pages > 0 ? { pageCount: pages } : {}) };

@@ -227,6 +227,11 @@ const IGNORE_SWITCHES: Partial<Record<FileFormat, readonly Switch[]>> = {
   txt: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],
   md: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'],
   docx: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'],
+  // Stage 13 Part F: ODT, RTF and DOC are read into the Word reader's own shared language, so they
+  // have the Word row: the same four switches, formatting included.
+  odt: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'],
+  rtf: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'],
+  doc: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation', 'ignoreFormatting'],
   pdf: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],
   svg: ['ignoreCapitals', 'ignorePunctuation'],
   code: ['ignoreSpacing', 'ignoreCapitals', 'ignorePunctuation'],

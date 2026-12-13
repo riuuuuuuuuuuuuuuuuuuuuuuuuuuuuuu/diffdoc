@@ -181,6 +181,19 @@ const totalOf = async (page) => {
 /** A short name for screenshots: "pdf-33", "text-08". */
 const short = (dir) => dir.split('-').slice(0, 2).join('-');
 
+/**
+ * Stage 13 Part F: pairs of the three new formats, made on demand (`--extra <dir>` holds an
+ * `odt/`, an `rtf/` and a `doc/` folder, each with `old.<ext>` and `new.<ext>`). Without the
+ * option the check runs exactly as it did before; with it, the three pairs are walked like the
+ * other formats.
+ */
+const extra = option('--extra', '');
+const EXTRA_FORMATS = extra ? [
+  { label: 'ODT', dir: 's13-odt', files: ['old.odt', 'new.odt'], root: extra },
+  { label: 'RTF', dir: 's13-rtf', files: ['old.rtf', 'new.rtf'], root: extra },
+  { label: 'DOC', dir: 's13-doc', files: ['old.doc', 'new.doc'], root: extra },
+] : [];
+
 const PER_FORMAT = [
   { label: 'PDF pdf-33', dir: 'pdf-33-repeated-swap', files: ['old.pdf', 'new.pdf'], tabs: ['side', 'redline', 'text', 'raw'], pages: ['pages', ...PICTURE] },
   { label: 'Word docx-20', dir: 'docx-20-repeated-swap', files: ['old.docx', 'new.docx'], tabs: ['side', 'redline', 'text', 'raw'] },
@@ -198,6 +211,8 @@ const PER_FORMAT = [
   { label: 'code code-01', dir: 'code-01-js-word-changed', files: ['old.js', 'new.js'], tabs: ['side', 'redline', 'text', 'raw'] },
   { label: 'code mix-01 (.txt against .py)', dir: 'mix-01-txt-vs-py', files: ['old.txt', 'new.py'], tabs: ['side', 'redline', 'text', 'raw'] },
   { label: 'code a result over the window (3,001 lines)', dir: 'export-big-code', files: ['old.js', 'new.js'], root: scratch, tabs: ['side', 'redline', 'text', 'raw'] },
+  // Stage 13 Part F: ODT, RTF and DOC (`--extra <dir>`), each with the four document tabs.
+  ...EXTRA_FORMATS.map((p) => ({ ...p, tabs: ['side', 'redline', 'text', 'raw'] })),
 ];
 
 const browser = await browserType.launch();

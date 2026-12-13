@@ -108,6 +108,41 @@ new risk of a young package; and the three tables of section 4 carry "first rele
 
 ---
 
+## 1b. The owner's answers of 2026-12-12
+
+Word for word, as the owner gave them:
+
+- 13.18 The "it compares" sentence (COMPARES in messages.ts, used by every unsupported-format message):
+  "It compares PDF, Word (DOCX and DOC), ODT and RTF files, text and code files, images (PNG, JPG, WEBP) and SVG files."
+
+- 13.19 The pairing refusal (cannotPair):
+  "These two files can't be compared with each other. Choose two files of the same kind: two PDF, DOCX, DOC, ODT or RTF files, two text or code files, two images, or two SVG files."
+
+- 13.20 The new formats are named ODT, RTF and DOC in the password and page-limit messages. The existing PDF and Word (DOCX) messages do not change:
+  "This ODT file is password-protected, so DiffDoc can't open it. Remove the password and try again."
+  "This DOC file is password-protected, so DiffDoc can't open it. Remove the password and try again."
+  "This ODT file has N pages. DiffDoc compares up to 300 pages."
+  "This RTF file has N pages. DiffDoc compares up to 300 pages."
+  "This DOC file has N pages. DiffDoc compares up to 300 pages."
+  (N is the file's own count, and 300 is read from LIMITS. RTF has no password feature of its own: write down what the reader does with a file that claims one, and add no message for it.)
+
+- 13.21 The About sentence (aboutFormats):
+  "It compares PDF and Word (DOCX and DOC) files, ODT and RTF files, text and code files (plain text, Markdown, and many kinds of code, settings and project files), images (PNG, JPG, WEBP) and SVG files."
+
+- 13.22 The notes notice, one sentence for every document format (DOCX, DOC, ODT and RTF). It replaces "...inside Word files...":
+  "Notes, comments and text boxes inside document files aren't compared."
+
+- 13.23 The Known limits line, in the Word group:
+  "In a DOC file, list numbers, merged table cells, text boxes, floating objects, embedded objects and macros are not compared."
+  And in the Privacy section's tools list: "cfb, which opens DOC files (Apache-2.0)", with cfb's licence served from our own site like the other licences.
+  If the ODT or RTF reader leaves something out, add a matching line for it, worded the same way ("In an ODT file, ... are not compared." / "In an RTF file, ... are not compared."), and quote it in your report for the owner.
+
+- 13.24 Misnamed files: keep today's answer. The ending decides, as now (the round-2 rule). The 25 misnamed pairs keep today's answers.
+
+- 13.25 The hybrid zip (a file that is both a Word file and an ODT package) is refused as unsafe, with the existing MESSAGES.unsafe, under EVERY name and ending. It is the only change to the misnamed matrix: update ONLY the hybrid lines of misnamedFiles.test.ts, and show the diff.
+
+---
+
 ## 2. What exists today, checked in the code (2026-12-08)
 
 ### 2.1 How a DOCX file is read

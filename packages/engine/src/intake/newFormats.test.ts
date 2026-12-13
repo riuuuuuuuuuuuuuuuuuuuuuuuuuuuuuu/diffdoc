@@ -15,10 +15,12 @@ import { LIMITS } from '../model/limits.ts';
 const encoder = new TextEncoder();
 const bytes = (s: string) => encoder.encode(s);
 
-/** Today's unsupported-format message, word for word (the file's own ending is put in). */
+/** The unsupported-format message, word for word (the file's own ending is put in; the owner's answer 13.18). */
 const unsupportedToday = (extension: string) =>
-  `DiffDoc doesn't support .${extension} files. It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files.`;
+  `DiffDoc doesn't support .${extension} files. It compares PDF, Word (DOCX and DOC), ODT and RTF files, text and code files, images (PNG, JPG, WEBP) and SVG files.`;
 const DAMAGED = "This file is damaged and couldn't be opened.";
+const UNSAFE = "This file couldn't be opened safely, so DiffDoc stopped.";
+const CANNOT_PAIR = "These two files can't be compared with each other. Choose two files of the same kind: two PDF, DOCX, DOC, ODT or RTF files, two text or code files, two images, or two SVG files.";
 
 // ---------------------------------------------------------------------------
 // A zip of stored entries, in order (CRCs are left at 0: nothing here reads them).
@@ -290,26 +292,39 @@ test('the three byte checks run only under .odt, .rtf or .doc, and every other e
   assert.deepEqual(detectFormat(BOTH, 'probe.docx'), { supported: true, format: 'docx' });
 });
 
-test('the three new formats are in the model, and the not-readable-yet list is the one list', () => {
+test('the three new formats are in the model, and nothing is on the not-readable-yet list any more (Stage 13 Part F)', () => {
   for (const format of ['odt', 'rtf', 'doc'] as const) {
     assert.ok(DOCUMENT_FORMATS.includes(format), format);
-    assert.ok(NOT_READABLE_YET.includes(format), format);
   }
-  assert.deepEqual([...NOT_READABLE_YET].sort(), ['doc', 'odt', 'rtf']);
   assert.deepEqual([...NEW_FORMAT_ENDINGS].sort(), ['doc', 'odt', 'rtf']);
-  // Nothing else is on the list: every other format has a reader.
+  // Stage 13 Part F turned the three readers on, so the list is empty: every format the engine
+  // recognises has a reader.
+  assert.deepEqual([...NOT_READABLE_YET], []);
   for (const format of [...DOCUMENT_FORMATS, ...RASTER_FORMATS, 'svg'] as FileFormat[]) {
-    if (['odt', 'rtf', 'doc'].includes(format)) continue;
     assert.ok(!NOT_READABLE_YET.includes(format), format);
   }
 });
 
-test('under the three endings the pair answers are Part B\'s, and the hybrid stays Word under every name (Stage 13 round 2)', () => {
-  assert.deepEqual(checkFiles({ name: 'old.odt', bytes: DOCX }, { name: 'new.odt', bytes: ODT }),
-    { kind: 'refused', file: 'new', message: unsupportedToday('odt') });
-  // An RTF named .doc is an RTF, and a real DOC is refused as it is today.
-  assert.deepEqual(checkFiles({ name: 'old.doc', bytes: RTF }, { name: 'new.doc', bytes: DOC }),
+test('under the three endings the ending decides (13.24), and the hybrid is refused under every name (13.25)', async () => {
+  // Stage 13 Part F: each of the three formats is read under its own ending.
+  assert.deepEqual(checkFiles({ name: 'old.odt', bytes: ODT }, { name: 'new.odt', bytes: ODT }),
+    { kind: 'accepted', old: 'odt', new: 'odt' });
+  assert.deepEqual(checkFiles({ name: 'old.rtf', bytes: RTF }, { name: 'new.rtf', bytes: RTF }),
+    { kind: 'accepted', old: 'rtf', new: 'rtf' });
+  assert.deepEqual(checkFiles({ name: 'old.doc', bytes: DOC }, { name: 'new.doc', bytes: DOC }),
+    { kind: 'accepted', old: 'doc', new: 'doc' });
+  // The ending decides: a file whose bytes are one of the three keeps today's refusal under any
+  // other name (the owner's answer of 2026-12-12, 13.24).
+  assert.deepEqual(checkFiles({ name: 'old.doc', bytes: RTF }, { name: 'new.doc', bytes: RTF }),
     { kind: 'refused', file: 'old', message: unsupportedToday('doc') });
+  assert.deepEqual(checkFiles({ name: 'old.odt', bytes: RTF }, { name: 'new.odt', bytes: RTF }),
+    { kind: 'refused', file: 'old', message: unsupportedToday('odt') });
+  assert.deepEqual(checkFiles({ name: 'old.rtf', bytes: ODT }, { name: 'new.rtf', bytes: ODT }),
+    { kind: 'refused', file: 'old', message: unsupportedToday('rtf') });
+  assert.deepEqual(checkFiles({ name: 'old.doc', bytes: ODT }, { name: 'new.doc', bytes: ODT }),
+    { kind: 'refused', file: 'old', message: unsupportedToday('doc') });
+  assert.deepEqual(checkFiles({ name: 'old.odt', bytes: DOC }, { name: 'new.odt', bytes: DOC }),
+    { kind: 'refused', file: 'old', message: unsupportedToday('odt') });
   // A container with no WordDocument is not a Word file.
   assert.deepEqual(checkFiles({ name: 'old.doc', bytes: NOT_WORD }, { name: 'new.doc', bytes: NOT_WORD }),
     { kind: 'refused', file: 'old', message: unsupportedToday('doc') });
@@ -320,15 +335,22 @@ test('under the three endings the pair answers are Part B\'s, and the hybrid sta
     { kind: 'refused', file: 'old', message: unsupportedToday('odt') });
   assert.deepEqual(checkFiles({ name: 'old.zip', bytes: PLAIN_ZIP }, { name: 'new.zip', bytes: PLAIN_ZIP }),
     { kind: 'refused', file: 'old', message: unsupportedToday('zip') });
-  assert.deepEqual(checkFiles({ name: 'old.odt', bytes: BOTH }, { name: 'new.odt', bytes: BOTH }),
-    { kind: 'accepted', old: 'docx', new: 'docx' });
-  assert.deepEqual(checkFiles({ name: 'old.docx', bytes: BOTH }, { name: 'new.docx', bytes: BOTH }),
-    { kind: 'accepted', old: 'docx', new: 'docx' });
+  // The hybrid of a Word file and an ODT package: refused as unsafe under EVERY name and ending.
+  for (const name of ['hybrid.odt', 'hybrid.docx', 'hybrid.rtf', 'hybrid.doc', 'hybrid.zip', 'hybrid']) {
+    assert.deepEqual(checkFiles({ name, bytes: BOTH }, { name, bytes: BOTH }),
+      { kind: 'refused', file: 'old', message: UNSAFE }, name);
+    assert.deepEqual(await readFile(source(name, BOTH), 'old'),
+      { kind: 'refused', file: 'old', message: UNSAFE }, name);
+  }
+  // A hybrid against a file that would be read: the hybrid is the one refused.
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: BOTH }, { name: 'new.odt', bytes: ODT }),
-    { kind: 'refused', file: 'new', message: unsupportedToday('odt') });
+    { kind: 'refused', file: 'old', message: UNSAFE });
   // A DOCX named .odt against another DOCX is still two Word files: nothing changes for it.
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: DOCX }, { name: 'new.docx', bytes: DOCX }),
     { kind: 'accepted', old: 'docx', new: 'docx' });
+  // A DOCX named .odt against an ODT: they cannot be paired, and the misnamed one is named.
+  assert.deepEqual(checkFiles({ name: 'old.odt', bytes: DOCX }, { name: 'new.odt', bytes: ODT }),
+    { kind: 'refused', file: 'old', message: CANNOT_PAIR });
 });
 
 test('the pairing rule of 13.1 is one function: the same format only, by the real formats', () => {
@@ -345,17 +367,16 @@ test('the pairing rule of 13.1 is one function: the same format only, by the rea
   }
 });
 
-test('the site-facing refusal of each of the three formats is today\'s message, word for word', async () => {
+test('the site-facing answer of each of the three formats is that it is read, under its own ending (Stage 13 Part F)', async () => {
   for (const [extension, content] of [['odt', ODT], ['rtf', RTF], ['doc', DOC]] as const) {
     const name = `probe.${extension}`;
-    const today = unsupportedToday(extension);
     assert.deepEqual(checkFiles({ name, bytes: content }, { name, bytes: content }),
-      { kind: 'refused', file: 'old', message: today }, extension);
+      { kind: 'accepted', old: extension, new: extension }, extension);
     assert.deepEqual(await readFile(source(name, content), 'old'),
-      { kind: 'refused', file: 'old', message: today }, extension);
-    // The other side is named when it is the one that is refused.
+      { kind: 'read', file: { name, bytes: content } }, extension);
+    // The pairing rule of 13.1 (the same format only): a .txt and a file of one of the three.
     assert.deepEqual(checkFiles({ name: 'b.txt', bytes: bytes('b') }, { name, bytes: content }),
-      { kind: 'refused', file: 'new', message: today }, extension);
+      { kind: 'refused', file: 'both', message: CANNOT_PAIR }, extension);
   }
   // A file of the three formats under the name of a format DiffDoc reads keeps today's message too.
   assert.deepEqual(checkFiles({ name: 'probe.docx', bytes: ODT }, { name: 'probe.docx', bytes: ODT }),

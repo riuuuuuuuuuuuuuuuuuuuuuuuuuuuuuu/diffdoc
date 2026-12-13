@@ -40,10 +40,11 @@ MSG_UNSAFE = "This file couldn't be opened safely, so DiffDoc stopped."
 # Stage 4 decision 47: the Word version of the section 8 password message.
 MSG_WORD_PASSWORD = ("This Word file is password-protected, so DiffDoc can't open it. "
                      "Remove the password and try again.")
-# Stage 12 Part H, the owner's answer of 2026-11-30, 12.19: the pairing refusal names every
-# pair the engine really compares, and no other (a PDF with a Word file is refused).
-MSG_CANT_PAIR = ("These two files can't be compared with each other. Choose two PDF files, "
-                 "two Word files, two text or code files, two images, or two SVG files.")
+# Stage 13 Part F, the owner's answer of 2026-12-12, 13.19: the pairing refusal. It replaces the
+# sentence of Stage 12 Part H, the owner's answer of 2026-11-30, 12.19.
+MSG_CANT_PAIR = ("These two files can't be compared with each other. Choose two files of the "
+                 "same kind: two PDF, DOCX, DOC, ODT or RTF files, two text or code files, "
+                 "two images, or two SVG files.")
 
 # Stage 11 Part B (SPEC decision 198): the message of a picture over the ceiling, and the
 # ceiling itself. The size is the picture's own, read from its header, and it is rounded the

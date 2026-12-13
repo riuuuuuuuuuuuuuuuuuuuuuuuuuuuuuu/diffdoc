@@ -13,9 +13,8 @@
 // embedded package are never read, a field's code is never text, and a picture's bytes are never
 // text.
 //
-// Nothing in the site calls this reader yet: DOC is still on the front desk's list of the formats
-// that are recognised but not readable (Stage 13 Part B), because the wording that would let it
-// through is the owner's to approve (the plan's 13.8). The engine's own tests reach it.
+// Stage 13 Part F: the front desk accepts a DOC file under its own ending, so the site reaches
+// this reader.
 
 import type { DocumentModel } from '../../model/document.ts';
 import type { FileDetails } from '../../model/file.ts';
@@ -85,11 +84,11 @@ export function readDoc(bytes: Uint8Array, name: string, hooks?: ContainerHooks)
   // count the file stores and the pages counted from the document's own boundaries. The stored
   // count is the larger of the Dop's own (DopBase.cPg) and the SummaryInformation one
   // (PIDSI_PAGECOUNT). It is checked before any picture is read, as the Word reader does. The
-  // message is the Word one until the owner approves a wording for DOC (the plan's 13.8).
+  // message is the owner's of 2026-12-12 (13.20).
   const counted = reader.finish();
   const stored = Math.max(claimedPages(table, fib.dop.fc, fib.dop.lcb) ?? 0, summary.pageCount ?? 0);
   const pages = Math.max(stored, counted.pagesKnown ? counted.pageCount : 0);
-  if (pages > LIMITS.documentPages) throw new ReadRefusal(MESSAGES.tooManyPagesWord(pages));
+  if (pages > LIMITS.documentPages) throw new ReadRefusal(MESSAGES.tooManyPagesDoc(pages));
 
   const cache = new Map<number, ReturnType<typeof readPicture>>();
   const content = reader.finish((index) => {

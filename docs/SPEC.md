@@ -450,6 +450,7 @@ These come from locked decision 5. They are checked before a comparison starts, 
 | --- | --- |
 | Any file | 50 MB |
 | PDF and Word | 300 pages |
+| ODT, RTF and DOC | the same two limits as Word: any file up to 50 MB, and 300 pages, the larger of the count the file stores and the pages counted from the document's own boundaries (Stage 13 Part F, the owner's answer of 2026-12-08 to 13.4 and the ROADMAP's Stage 13 line; the page messages are the owner's answer of 2026-12-12, 13.20) |
 | Scanned pages read by OCR | 50 pages a file. A file with more is refused before any page is read, with "This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages." (Stage 7 Part F, decision 161) |
 | Images | 50 megapixels. Larger images are compared at reduced size, and DiffDoc says so |
 | Images, ceiling | Above 120 megapixels, an image is refused as "This picture is 400 megapixels. DiffDoc opens pictures up to 120 megapixels.", from its header, before it is decoded (Stage 5 decision 94; the wording of Stage 11 Part B, decision 198 (c)) |
@@ -485,17 +486,21 @@ Plain, specific, and never blaming the user. Each message says what happened and
 | A Markdown file the reading of which takes too long | "This Markdown file is too complex for DiffDoc to read, so DiffDoc stopped." (Stage 10 decision 188) |
 | Too many pages | "This PDF has 412 pages. DiffDoc compares up to 300 pages." |
 | Too many pages in a Word file | "This Word file has 412 pages. DiffDoc compares up to 300 pages." (Stage 4 decision 38) |
-| Files can't be paired | "These two files can't be compared with each other. Choose two PDF files, two Word files, two text or code files, two images, or two SVG files." (Stage 12 Part H, the owner's answer 12.19) |
-| Unsupported format | "DiffDoc doesn't support .pptx files. It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files." (Stage 12 Part H, the owner's answer 12.20) |
+| Too many pages in an ODT, RTF or DOC file | "This ODT file has 412 pages. DiffDoc compares up to 300 pages." / "This RTF file has 412 pages. DiffDoc compares up to 300 pages." / "This DOC file has 412 pages. DiffDoc compares up to 300 pages." (Stage 13 Part F, the owner's answer of 2026-12-12, 13.20: N is the file's own count and 300 is read from `LIMITS`) |
+| Files can't be paired | "These two files can't be compared with each other. Choose two files of the same kind: two PDF, DOCX, DOC, ODT or RTF files, two text or code files, two images, or two SVG files." (Stage 13 Part F, the owner's answer of 2026-12-12, 13.19; it replaces the sentence of Stage 12 Part H, the owner's answer 12.19) |
+| Unsupported format | "DiffDoc doesn't support .pptx files. It compares PDF, Word (DOCX and DOC), ODT and RTF files, text and code files, images (PNG, JPG, WEBP) and SVG files." (Stage 13 Part F, the owner's answer of 2026-12-12, 13.18; it replaces the sentence of Stage 12 Part H, the owner's answer 12.20) |
 | Password-protected PDF | "This PDF is password-protected, so DiffDoc can't open it. Remove the password and try again." |
 | Password-protected Word file | "This Word file is password-protected, so DiffDoc can't open it. Remove the password and try again." (Stage 4 decision 47) |
+| Password-protected ODT file | "This ODT file is password-protected, so DiffDoc can't open it. Remove the password and try again." The package's manifest (`META-INF/manifest.xml`) says which parts are encrypted, so the file is refused before any other part is read (Stage 13 Part F, the owner's answer of 2026-12-12, 13.20) |
+| Password-protected DOC file | "This DOC file is password-protected, so DiffDoc can't open it. Remove the password and try again." The file's FIB says it is encrypted, so it is refused before one character of its text is read (Stage 13 Part F, the owner's answer of 2026-12-12, 13.20) |
+| A zip that is both a Word file and an ODT package | "This file couldn't be opened safely, so DiffDoc stopped." Refused under every name and ending (Stage 13 Part F, the owner's answer of 2026-12-12, 13.25) |
 | Damaged file | "This file is damaged and couldn't be opened." |
 | File that can't be opened safely | "This file couldn't be opened safely, so DiffDoc stopped." |
 | A picture over 120 megapixels | "This picture is 400 megapixels. DiffDoc opens pictures up to 120 megapixels." The file is refused from its header, before a pixel is decoded (Stage 11 Part B, decision 198 (c)) |
 | Identical files | "These two files are identical." |
 | No changes found | "No differences found." |
 | Notice: a Word file has pictures | Removed in Stage 6 Part G (decision 149): pictures inside Word files are compared. It read "Pictures inside Word files aren't compared yet, so a changed picture will not appear in this list." (Stage 4 decision 64) |
-| Notice: a Word file has notes, comments or text boxes | "Notes, comments and text boxes inside Word files aren't compared." Information, not an error (Stage 4 decisions 52 and 64) |
+| Notice: a document file has notes, comments or text boxes | "Notes, comments and text boxes inside document files aren't compared." One sentence for every document format (DOCX, DOC, ODT and RTF). Information, not an error (Stage 4 decisions 52 and 64; Stage 13 Part F, the owner's answer of 2026-12-12, 13.22, which replaced the sentence that said "inside Word files") |
 | Notice: any PDF result | Removed in Stage 6 Part E (decision 147): pictures and page layout in PDF files are compared. It read "Pictures and page layout in PDF files aren't compared yet, so changes to them will not appear in this list." (Stage 4 decision 83) |
 | Notice: a PDF page has no text | Removed in Stage 7 Part F (decision 162): the pages are read from a scan now, so no result says anything about pages without text. It read "Some pages in these files have no text to read, so they may be scans. Those pages aren't compared yet." (Stage 4 decision 83) |
 | Too many scanned pages | "This PDF has 51 scanned pages. DiffDoc reads up to 50 scanned pages." The file is refused before any page is read (Stage 7 Part F, decision 161) |
@@ -537,6 +542,23 @@ sections, and each is the owner's:
   line (the owner's answer 12.36).
 - **"The syntax colours"**, "To colour the code of a code file." — a fifth tool in the Privacy
   section's list, with its licence served beside it (Part E2).
+
+**The wording Stage 13 Part F added outside this table** (the owner's answers of 2026-12-12). These
+are not messages of a situation; they are the words of the About and Privacy sections and of the
+Known limits, and each is the owner's:
+
+- **"It compares PDF and Word (DOCX and DOC) files, ODT and RTF files, text and code files (plain
+  text, Markdown, and many kinds of code, settings and project files), images (PNG, JPG, WEBP) and
+  SVG files."** — the About section's format sentence (the owner's answer 13.21).
+- **"In a DOC file, list numbers, merged table cells, text boxes, floating objects, embedded
+  objects and macros are not compared."** — a Known limits line in the Word group (the owner's
+  answer 13.23).
+- **"In an ODT file, embedded objects and macros are not compared."** and **"In an RTF file, list
+  numbers and embedded objects are not compared."** — the matching lines 13.23 asks for when a
+  reader leaves something out; each is the developer's wording, in the owner's shape, and is
+  quoted for the owner in the report of the part.
+- **"cfb"**, "which opens DOC files", "Apache-2.0" — a tool in the Privacy section's list: the
+  owner's words of 13.23, with cfb's licence served from our own site beside the others.
 
 ---
 

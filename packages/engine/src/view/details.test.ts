@@ -75,3 +75,24 @@ test('pictures: Dimensions and Resolution rows, no Pages row', () => {
   assert.equal(rows(pic('a.png', 'png', 8, 6), pic('b.png', 'png', 8, 6, { x: 96, y: 96 })).at(-1), 'Resolution: Unknown | 96 DPI');
   assert.deepEqual(rows(pic('a.png', 'png', 8, 6), pic('b.png', 'png', 8, 6)).map((r) => r.split(':')[0]), ['File name', 'File size', 'Format', 'Dimensions']);
 });
+
+test('ODT, RTF and DOC: the name, the format and the page count (Stage 13 Part F)', async () => {
+  // The files are the three readers' own fixtures: each one stores a page count of 5.
+  const { buildOdt } = await import('../readers/odt/fixture.ts');
+  const { buildRtf } = await import('../readers/rtf/fixture.ts');
+  const { buildDoc } = await import('../readers/doc/docFixture.ts');
+  const files = [
+    ['odt', buildOdt({ meta: '<meta:document-statistic meta:page-count="5"/>' })],
+    ['rtf', buildRtf({ body: '{\\info{\\nofpages5}}\\pard\\plain Hello\\par' })],
+    ['doc', buildDoc({ body: [{ text: 'One page' }], dopPages: 5 })],
+  ] as const;
+  for (const [extension, bytes] of files) {
+    const { rows } = await rowsOf({ name: `old.${extension}`, bytes }, { name: `new.${extension}`, bytes });
+    assert.equal(rows[0], `File name: old.${extension} | new.${extension}`, extension);
+    assert.equal(rows[2], `Format: ${extension.toUpperCase()} | ${extension.toUpperCase()}`, extension);
+    assert.equal(rows.at(-1), 'Pages: 5 | 5', extension);
+  }
+  // A file of one of the three that does not know its pages says "Unknown", as a Word file does.
+  const unknown = await rowsOf({ name: 'old.odt', bytes: buildOdt({}) }, { name: 'new.odt', bytes: buildOdt({}) });
+  assert.equal(unknown.rows.at(-1), 'Pages: Unknown | Unknown');
+});

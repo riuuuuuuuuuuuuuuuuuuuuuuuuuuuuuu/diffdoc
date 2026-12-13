@@ -44,9 +44,9 @@ test('the refusal of a file with too many scanned pages (Stage 7 Part F)', () =>
 
 test('the known limits of reading scanned pages are one line each, and name the limit (Stage 7 Part F)', () => {
   const limits = MESSAGES.knownLimits;
-  // 23 lines since Stage 12 Part J, round 4 (the owner's answer 12.36 added the line about a
-  // very big result).
-  assert.equal(limits.length, 23);
+  // 26 lines since Stage 13 Part F (the owner's answer 13.23 added the DOC line, and the two
+  // matching lines for what the ODT and RTF readers leave out).
+  assert.equal(limits.length, 26);
   assert.ok(limits.every((line) => line.length > 0 && line.endsWith('.')));
   assert.ok(limits.some((line) => line.includes(`${LIMITS.scannedPages} scanned pages`)));
   // The plain words of the plan's section 7, in its order.
@@ -59,10 +59,10 @@ test('the Known limits are four groups of lines (Stage 11 Part B, decision 198)'
   // The four headings of the owner's answer (plan section 10 item 8).
   assert.deepEqual(groups.map((group) => group.heading), ['Scanned pages', 'Pictures', 'Files and sizes', 'Word']);
   const lines = groups.flatMap((group) => group.lines);
-  // 23 lines in 4 groups (15, 3, 4 and 1) since the owner's answer 12.36 (the new line is in
-  // the "Files and sizes" group).
-  assert.deepEqual(groups.map((group) => group.lines.length), [15, 3, 4, 1]);
-  assert.equal(lines.length, 23);
+  // 26 lines in 4 groups (15, 3, 4 and 4) since Stage 13 Part F (the three new lines are in the
+  // "Word" group: the owner's DOC line of 13.23 and the two matching lines).
+  assert.deepEqual(groups.map((group) => group.lines.length), [15, 3, 4, 4]);
+  assert.equal(lines.length, 26);
   // No line is lost: the flat list is the one the section has always shown.
   assert.deepEqual(lines, [...MESSAGES.knownLimits]);
   // No line is written twice.
@@ -157,19 +157,18 @@ test('the limits line names the text files and the code family with their own nu
   assert.equal(MESSAGES.coloursOff, 'Colours are off for files over 100 KB, so the view stays fast.');
 });
 
-test("the wording of Stage 12 Part H (the owner's answers of 2026-11-30, 12.19 to 12.22)", () => {
-  // 12.19: the pairing refusal names every pair the engine really compares, and no other: a PDF
-  // with a Word file is refused, so the sentence must never invite it.
+test("the wording of Stage 12 Part H (the owner's answers of 2026-11-30, 12.19 to 12.22), as Stage 13 Part F changed it (13.18 to 13.22)", () => {
+  // 13.19 (it replaces 12.19): the pairing refusal.
   assert.equal(MESSAGES.cannotPair,
-    "These two files can't be compared with each other. Choose two PDF files, two Word files, two text or code files, two images, or two SVG files.");
-  // 12.20: the sentence the two refusals carry.
+    "These two files can't be compared with each other. Choose two files of the same kind: two PDF, DOCX, DOC, ODT or RTF files, two text or code files, two images, or two SVG files.");
+  // 13.18 (it replaces 12.20): the sentence the two refusals carry.
   assert.equal(MESSAGES.unsupportedFormat('pptx'),
-    "DiffDoc doesn't support .pptx files. It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files.");
+    "DiffDoc doesn't support .pptx files. It compares PDF, Word (DOCX and DOC), ODT and RTF files, text and code files, images (PNG, JPG, WEBP) and SVG files.");
   assert.equal(MESSAGES.unsupportedKind,
-    "DiffDoc doesn't support this kind of file. It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files.");
-  // 12.21: the About section's sentence.
+    "DiffDoc doesn't support this kind of file. It compares PDF, Word (DOCX and DOC), ODT and RTF files, text and code files, images (PNG, JPG, WEBP) and SVG files.");
+  // 13.21 (it replaces 12.21): the About section's sentence.
   assert.equal(MESSAGES.aboutFormats,
-    'It compares PDF and Word (DOCX) files, text and code files (plain text, Markdown, and many kinds of code, settings and project files), images (PNG, JPG, WEBP) and SVG files.');
+    'It compares PDF and Word (DOCX and DOC) files, ODT and RTF files, text and code files (plain text, Markdown, and many kinds of code, settings and project files), images (PNG, JPG, WEBP) and SVG files.');
   // 12.22: a pasted text over its limit is a text and not a file.
   assert.equal(MESSAGES.pastedTextTooLarge(2_000_001, LIMITS.textBytes),
     'This text is 2.1 MB. DiffDoc compares pasted text up to 2 MB.');
@@ -178,6 +177,47 @@ test("the wording of Stage 12 Part H (the owner's answers of 2026-11-30, 12.19 t
     'This file is 2.1 MB. DiffDoc compares files up to 2 MB.');
   // The old sentences are gone.
   assert.ok(!Object.values(MESSAGES).some((m) => typeof m === 'string' && m.includes('Choose two documents of the same type')));
+  assert.ok(!Object.values(MESSAGES).some((m) => typeof m === 'string' && m.includes('It compares PDF and Word files')));
+  assert.ok(!Object.values(MESSAGES).some((m) => typeof m === 'string' && m.includes('It compares PDF and Word (DOCX) files')));
+  assert.ok(!Object.values(MESSAGES).some((m) => typeof m === 'string' && m.includes("Choose two PDF files, two Word files")));
+});
+
+test("every sentence of the owner's answers of 2026-12-12 (13.18 to 13.23) is in the shared language, word for word", () => {
+  // 13.20: the password messages and the page messages of the three new formats. The PDF and
+  // Word (DOCX) messages do not change.
+  assert.equal(MESSAGES.passwordProtectedOdt, "This ODT file is password-protected, so DiffDoc can't open it. Remove the password and try again.");
+  assert.equal(MESSAGES.passwordProtectedDoc, "This DOC file is password-protected, so DiffDoc can't open it. Remove the password and try again.");
+  assert.equal(MESSAGES.tooManyPagesOdt(412), 'This ODT file has 412 pages. DiffDoc compares up to 300 pages.');
+  assert.equal(MESSAGES.tooManyPagesRtf(412), 'This RTF file has 412 pages. DiffDoc compares up to 300 pages.');
+  assert.equal(MESSAGES.tooManyPagesDoc(412), 'This DOC file has 412 pages. DiffDoc compares up to 300 pages.');
+  assert.equal(MESSAGES.passwordProtected, "This PDF is password-protected, so DiffDoc can't open it. Remove the password and try again.");
+  assert.equal(MESSAGES.passwordProtectedWord, "This Word file is password-protected, so DiffDoc can't open it. Remove the password and try again.");
+  assert.equal(MESSAGES.tooManyPages(412), 'This PDF has 412 pages. DiffDoc compares up to 300 pages.');
+  assert.equal(MESSAGES.tooManyPagesWord(412), 'This Word file has 412 pages. DiffDoc compares up to 300 pages.');
+  // 13.20: 300 is read from LIMITS, so raising the limit changes the messages with it.
+  const limits = LIMITS as { -readonly [K in keyof typeof LIMITS]: number };
+  const saved = { ...limits };
+  try {
+    limits.documentPages = 500;
+    assert.equal(MESSAGES.tooManyPagesOdt(612), 'This ODT file has 612 pages. DiffDoc compares up to 500 pages.');
+    assert.equal(MESSAGES.tooManyPagesRtf(612), 'This RTF file has 612 pages. DiffDoc compares up to 500 pages.');
+    assert.equal(MESSAGES.tooManyPagesDoc(612), 'This DOC file has 612 pages. DiffDoc compares up to 500 pages.');
+  } finally {
+    Object.assign(limits, saved);
+  }
+  // 13.22: the notes notice, one sentence for every document format.
+  assert.equal(MESSAGES.wordNotesNotCompared, "Notes, comments and text boxes inside document files aren't compared.");
+  assert.ok(!Object.values(MESSAGES).some((m) => typeof m === 'string' && m.includes('inside Word files')));
+  // 13.23: the DOC Known limits line, in the Word group.
+  const word = MESSAGES.knownLimitGroups.find((group) => group.heading === 'Word')!;
+  assert.ok(word.lines.includes('In a DOC file, list numbers, merged table cells, text boxes, floating objects, embedded objects and macros are not compared.'));
+  // 13.23: the Privacy section's tools list names cfb and what it is for, with its licence.
+  const cfb = MESSAGES.loadedTools.find((tool) => tool.name === 'cfb')!;
+  assert.equal(`${cfb.name}, ${cfb.why} (${cfb.licences[0]!.label})`, 'cfb, which opens DOC files (Apache-2.0)');
+  assert.equal(cfb.licences[0]!.path, 'licences/cfb-LICENSE.txt');
+  // 13.23: the matching lines for what the ODT and RTF readers leave out, worded the same way.
+  assert.ok(word.lines.includes('In an ODT file, embedded objects and macros are not compared.'));
+  assert.ok(word.lines.includes('In an RTF file, list numbers and embedded objects are not compared.'));
 });
 
 test('a page drawn smaller than its full size says so (Stage 10 Part F2, decision 195)', () => {

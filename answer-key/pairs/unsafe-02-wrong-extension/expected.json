@@ -18,7 +18,7 @@
   "outcome": "refuse",
   "file": "new",
   "detectedType": "PNG",
-  "message": "These two files can't be compared with each other. Choose two PDF files, two Word files, two text or code files, two images, or two SVG files.",
+  "message": "These two files can't be compared with each other. Choose two files of the same kind: two PDF, DOCX, DOC, ODT or RTF files, two text or code files, two images, or two SVG files.",
   "changes": [],
   "unscored": [],
   "notes": [

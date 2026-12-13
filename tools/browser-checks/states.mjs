@@ -13,6 +13,12 @@ import { join, extname, resolve, dirname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { buildPdf } from '../../packages/engine/src/readers/pdf/fixture.ts';
+// Stage 13 Part F: the three new formats' own fixtures, so a state can be produced without a
+// file in the answer key.
+import { buildOdt } from '../../packages/engine/src/readers/odt/fixture.ts';
+import { buildRtf } from '../../packages/engine/src/readers/rtf/fixture.ts';
+import { buildDoc } from '../../packages/engine/src/readers/doc/docFixture.ts';
+import { buildZip } from '../../packages/engine/src/readers/docx/fixture.ts';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); if (i < 0) return fallback; const [v] = args.splice(i, 2).slice(1); return v; };
@@ -73,6 +79,28 @@ const CASES = [
     new: f('unsafe-07-docx-pages', 'new.docx'),
     expect: /This Word file has \d+ pages\. DiffDoc compares up to 300 pages\./,
   },
+  // Stage 13 Part F: the three new page-limit messages (13.20), each from the file's own count.
+  {
+    id: '04b-odt-too-many-pages',
+    what: 'An ODT file with more than 300 pages',
+    old: 'TEMP:pages.odt',
+    new: 'TEMP:pages.odt',
+    expect: /This ODT file has \d+ pages\. DiffDoc compares up to 300 pages\./,
+  },
+  {
+    id: '04c-rtf-too-many-pages',
+    what: 'An RTF file with more than 300 pages',
+    old: 'TEMP:pages.rtf',
+    new: 'TEMP:pages.rtf',
+    expect: /This RTF file has \d+ pages\. DiffDoc compares up to 300 pages\./,
+  },
+  {
+    id: '04d-doc-too-many-pages',
+    what: 'A DOC file with more than 300 pages',
+    old: 'TEMP:pages.doc',
+    new: 'TEMP:pages.doc',
+    expect: /This DOC file has \d+ pages\. DiffDoc compares up to 300 pages\./,
+  },
   {
     id: '05-cannot-pair',
     what: 'Two files that cannot be compared with each other',
@@ -100,6 +128,35 @@ const CASES = [
     old: f('pdf-01-text-edited', 'old.pdf'),
     new: 'TEMP:locked.pdf',
     expect: /This PDF is password-protected, so DiffDoc can't open it\./,
+  },
+  // Stage 13 Part F: the ODT and DOC password messages (13.20), and the hybrid zip (13.25).
+  {
+    id: '07c-password-odt',
+    what: 'A password-protected ODT file',
+    old: 'TEMP:locked.odt',
+    new: 'TEMP:locked.odt',
+    expect: /This ODT file is password-protected, so DiffDoc can't open it\./,
+  },
+  {
+    id: '07d-password-doc',
+    what: 'A password-protected DOC file',
+    old: 'TEMP:locked.doc',
+    new: 'TEMP:locked.doc',
+    expect: /This DOC file is password-protected, so DiffDoc can't open it\./,
+  },
+  {
+    id: '09b-hybrid-unsafe-odt',
+    what: 'A zip that is both a Word file and an ODT package, named .odt',
+    old: null,
+    new: 'TEMP:hybrid.odt',
+    expect: /This file couldn't be opened safely, so DiffDoc stopped\./,
+  },
+  {
+    id: '09c-hybrid-unsafe-docx',
+    what: 'The same zip, named .docx',
+    old: null,
+    new: 'TEMP:hybrid.docx',
+    expect: /This file couldn't be opened safely, so DiffDoc stopped\./,
   },
   {
     id: '08-damaged',
@@ -353,6 +410,24 @@ for (const c of CASES) {
             objects: [`<< /Filter /Standard /V 2 /R 3 /Length 128 /P -3904 /O <${hex(32, 11)}> /U <${hex(32, 29)}> >>`],
             trailerExtra: `/Encrypt 7 0 R /ID [<${hex(16, 3)}> <${hex(16, 3)}>]`,
           });
+          writeFileSync(tmp, Buffer.from(bytes));
+        }
+        // Stage 13 Part F: the three page-limit files, the two password files and the hybrid zip.
+        else if (name === 'pages.odt') writeFileSync(tmp, Buffer.from(buildOdt({ meta: '<meta:document-statistic meta:page-count="301"/>' })));
+        else if (name === 'pages.rtf') writeFileSync(tmp, Buffer.from(buildRtf({ body: '{\\info{\\nofpages301}}\\pard\\plain Hello\\par' })));
+        else if (name === 'pages.doc') writeFileSync(tmp, Buffer.from(buildDoc({ body: [{ text: 'One page' }], dopPages: 301 })));
+        else if (name === 'locked.odt') {
+          const manifest = '<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">'
+            + '<manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data manifest:checksum-type="SHA1" manifest:checksum="0c9b2e5f"/></manifest:file-entry>'
+            + '</manifest:manifest>';
+          writeFileSync(tmp, Buffer.from(buildOdt({ manifestXml: manifest })));
+        }
+        else if (name === 'locked.doc') writeFileSync(tmp, Buffer.from(buildDoc({ body: [{ text: 'Secret words' }], encrypted: true })));
+        else if (name === 'hybrid.odt' || name === 'hybrid.docx') {
+          const bytes = buildZip([
+            { name: 'mimetype', data: 'application/vnd.oasis.opendocument.text', method: 0 },
+            { name: 'word/document.xml', data: '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>', method: 0 },
+          ]);
           writeFileSync(tmp, Buffer.from(bytes));
         }
         else if (name === 'changed.txt') cpSync(f('text-01-words-edited', 'old.txt'), tmp);

@@ -56,6 +56,18 @@ const MODES = [
  * The screens of the walk. Each one is a pair (or no pair) and what to do to the page before the
  * screenshot: a tab to open, a menu to open, a filter to turn on, a section to scroll to.
  */
+/**
+ * Stage 13 Part F: the three new formats as screens (`--extra <dir>` holds an `odt/`, an `rtf/`
+ * and a `doc/` folder, each with `old.<ext>` and `new.<ext>`). Without the option the check runs
+ * exactly as it did before.
+ */
+const extra = option('--extra', '');
+const EXTRA_SCREENS = extra ? [
+  { name: 's13-odt', dir: 's13-odt', files: ['old.odt', 'new.odt'], root: extra },
+  { name: 's13-rtf', dir: 's13-rtf', files: ['old.rtf', 'new.rtf'], root: extra },
+  { name: 's13-doc', dir: 's13-doc', files: ['old.doc', 'new.doc'], root: extra },
+] : [];
+
 const SCREENS = [
   { name: 'home', dir: undefined, files: [] },
   {
@@ -126,6 +138,8 @@ const SCREENS = [
   { name: 'svg-picture', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'], tab: 'side' },
   { name: 'pdf-pages', dir: 'pdf-06-image-swapped', files: ['old.pdf', 'new.pdf'], tab: 'pages' },
   { name: 'pdf-side', dir: 'pdf-06-image-swapped', files: ['old.pdf', 'new.pdf'], tab: 'side' },
+  // Stage 13 Part F: a result of each new format in Side by Side (`--extra <dir>`).
+  ...EXTRA_SCREENS.map((s) => ({ ...s, tab: 'side' })),
   {
     name: 'refusal', dir: undefined, files: [],
     // A refusal: a PDF and a text file cannot be compared with each other.
@@ -161,7 +175,7 @@ async function open(browser, screen, mode) {
     if (!dark) await page.getByRole('button', { name: /Switch to (dark|light) mode/ }).click();
   }
   if (screen.dir && !screen.prepare) {
-    for (const [k, name] of screen.files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(pairs, screen.dir, name));
+    for (const [k, name] of screen.files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(screen.root ?? pairs, screen.dir, name));
     await page.getByRole('button', { name: 'Compare Files' }).click();
     await page.waitForSelector('main.results', { timeout: 900000 });
     await page.waitForFunction(() => !document.querySelector('.pending'), undefined, { timeout: 900000 });
@@ -170,7 +184,7 @@ async function open(browser, screen, mode) {
   if (screen.dir && screen.prepare) {
     // The screens that show something of their own (a refusal, a progress line): the pair is chosen
     // first, and the screen's own steps follow.
-    for (const [k, name] of screen.files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(pairs, screen.dir, name));
+    for (const [k, name] of screen.files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(screen.root ?? pairs, screen.dir, name));
   }
   if (screen.tab) {
     const tab = page.locator(`#tab-${screen.tab}`);

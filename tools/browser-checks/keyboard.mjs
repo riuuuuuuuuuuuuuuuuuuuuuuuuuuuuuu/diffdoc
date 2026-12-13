@@ -51,6 +51,18 @@ const MODES = [
   { name: 'phone', viewport: { width: 390, height: 844 } },
 ];
 
+/**
+ * Stage 13 Part F: the three new formats as screens (`--extra <dir>` holds an `odt/`, an `rtf/`
+ * and a `doc/` folder, each with `old.<ext>` and `new.<ext>`). Without the option the check runs
+ * exactly as it did before.
+ */
+const extra = option('--extra', '');
+const EXTRA_SCREENS = extra ? [
+  { name: 's13-odt', dir: 's13-odt', files: ['old.odt', 'new.odt'], root: extra },
+  { name: 's13-rtf', dir: 's13-rtf', files: ['old.rtf', 'new.rtf'], root: extra },
+  { name: 's13-doc', dir: 's13-doc', files: ['old.doc', 'new.doc'], root: extra },
+] : [];
+
 const SCREENS = [
   { name: 'home', dir: undefined, files: [] },
   // The home screen with the "Paste text instead" disclosure open (Stage 12 Part F): its summary,
@@ -66,6 +78,8 @@ const SCREENS = [
   { name: 'svg', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'] },
   // The export menu, open: its four exports are controls too.
   { name: 'export menu', dir: 'text-01-words-edited', files: ['old.txt', 'new.txt'], menu: true },
+  // Stage 13 Part F: a result of each new format (`--extra <dir>`).
+  ...EXTRA_SCREENS,
 ];
 
 /**
@@ -227,7 +241,7 @@ window.__kbd = (() => {
 })();
 `;
 
-async function open(browser, dir, files, mode, menu, paste, cards) {
+async function open(browser, dir, files, mode, menu, paste, cards, root = pairs) {
   const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: 'reduce' });
   const page = await context.newPage();
   const errors = [];
@@ -262,7 +276,7 @@ async function open(browser, dir, files, mode, menu, paste, cards) {
     await page.waitForTimeout(200);
   }
   if (dir) {
-    for (const [k, name] of files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(pairs, dir, name));
+    for (const [k, name] of files.entries()) await page.locator('input[type=file]').nth(k).setInputFiles(join(root, dir, name));
     await page.getByRole('button', { name: 'Compare Files' }).click();
     await page.waitForSelector('main.results', { timeout: 900000 });
     await page.waitForFunction(() => !document.querySelector('.pending'), undefined, { timeout: 900000 });
@@ -381,7 +395,7 @@ try {
   for (const mode of MODES) {
     for (const screen of SCREENS) {
       if (only && !screen.name.startsWith(only)) continue;
-      const run = await open(browser, screen.dir, screen.files, mode, screen.menu, screen.paste, screen.cards);
+      const run = await open(browser, screen.dir, screen.files, mode, screen.menu, screen.paste, screen.cards, screen.root ?? pairs);
       const text = `${mode.name}, ${screen.name}`;
       const result = report(text, await walk(run.page));
       check(run.errors.length === 0, `${text}: no console or page error${run.errors.length ? `: ${run.errors.join(' | ')}` : ''}`);

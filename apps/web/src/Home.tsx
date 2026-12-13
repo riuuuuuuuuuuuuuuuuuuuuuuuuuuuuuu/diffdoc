@@ -79,14 +79,16 @@ const CODE_GROUPS_OF_THE_CARD: readonly FormatGroup[] = CODE_GROUPS.map((group) 
 }));
 
 /**
- * The groups of the Documents card (the plan's section 9): "PDF" (PDF) and "Word documents" (DOCX).
+ * The groups of the Documents card (the plan's section 9): "PDF" (PDF) and "Word documents".
  *
  * PDF is never listed under word-processing (the owner's decision 4), and only formats DiffDoc
  * really compares are ever shown: nothing is marked "coming soon" (the owner's decision 4).
+ * Stage 13 Part F (the owner's answer of 2026-12-08 to 13.8, Option A): the "Word documents" group
+ * grows to DOCX, ODT, RTF and DOC now that all three readers are on the site.
  */
 const DOCUMENT_GROUPS_OF_THE_CARD: readonly FormatGroup[] = [
   { id: 'document-pdf', name: 'PDF', formats: ['PDF'] },
-  { id: 'document-word', name: 'Word documents', formats: ['DOCX'] },
+  { id: 'document-word', name: 'Word documents', formats: ['DOCX', 'ODT', 'RTF', 'DOC'] },
 ];
 
 /**
@@ -94,10 +96,12 @@ const DOCUMENT_GROUPS_OF_THE_CARD: readonly FormatGroup[] = [
  *
  * Documents and Text & Code are real buttons with aria-expanded: they open their groups under
  * them, and each group opens its own formats. Images and Vector have no second level: they are
- * not buttons and they open nothing.
+ * not buttons and they open nothing. Stage 13 Part F: the Documents card's own line grows with
+ * the formats that are built (13.8, Option A); the mockup's own style (the formats written in the
+ * card) is kept.
  */
 const FORMAT_CARDS: readonly FormatCard[] = [
-  { id: 'documents', title: 'Documents', icon: <FileIcon />, tone: 'red', summary: ['PDF', 'DOCX'], groups: DOCUMENT_GROUPS_OF_THE_CARD },
+  { id: 'documents', title: 'Documents', icon: <FileIcon />, tone: 'red', summary: ['PDF', 'DOCX', 'ODT', 'RTF', 'DOC'], groups: DOCUMENT_GROUPS_OF_THE_CARD },
   { id: 'code', title: 'Text & Code', icon: <SourceIcon size={20} />, tone: 'blue', summary: ['TXT', 'MD', 'JS'], groups: CODE_GROUPS_OF_THE_CARD },
   { id: 'images', title: 'Images', icon: <ImageIcon />, tone: 'blue', summary: ['PNG', 'JPG', 'JPEG', 'WEBP'], groups: [] },
   { id: 'vector', title: 'Vector', icon: <PenIcon />, tone: 'blue', summary: ['SVG'], groups: [] },

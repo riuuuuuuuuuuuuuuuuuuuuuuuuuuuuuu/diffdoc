@@ -10,7 +10,7 @@ import type { Refusal } from '../model/result.ts';
 import { HEAD_BYTES, detectFormat, extensionOf, isZip, looksBinary, type Detection } from './detect.ts';
 import { entryForFile, FORMAT_OF_READER, isPlainTxt, pairReader, type CodeFormat } from './codeFormats.ts';
 import { hasEncryptedPackage, isCompoundFile } from './cfb.ts';
-import { ZIP_TAIL_BYTES, findCentralDirectory, isWordListing, readEntries, zipKind } from './zip.ts';
+import { ZIP_TAIL_BYTES, findCentralDirectory, isHybridPackage, isWordListing, readEntries, zipKind, zipNames } from './zip.ts';
 
 export interface InputFile {
   readonly name: string;
@@ -44,11 +44,10 @@ const EXTENSIONS: Record<FileFormat, readonly string[]> = {
  * The endings of the formats that have a reader: a name claiming one of them on bytes that are
  * not that format is a damaged file (SPEC "Stage 3 decisions" 27).
  *
- * The three formats of `NOT_READABLE_YET` are left out on purpose (Stage 13 Part B): widening
- * this set to them would change a message a user sees (a `.odt` file whose bytes are nothing we
- * know would say "damaged" where it says "DiffDoc doesn't support .odt files" today), and that
- * wording is the owner's to approve (the plan's 13.8). Until a reader exists, a name claiming one
- * of the three is refused as it always was.
+ * Stage 13 Part F: ODT, RTF and DOC have readers now, so their endings are in this set. The
+ * answer a misnamed file gets is decided by the ending (the owner's answer of 2026-12-12, 13.24,
+ * "keep today's answer. The ending decides, as now"), and `unsupported` below keeps the three new
+ * endings on the answer they gave before Part F.
  */
 const READABLE_ENDINGS: readonly string[] = Object.entries(EXTENSIONS)
   .filter(([format]) => !NOT_READABLE_YET.includes(format as FileFormat))
@@ -100,12 +99,19 @@ function formatLimit(format: FileFormat, name: string): number {
  * Stage 12 Part D: a name of the Text & Code family whose bytes are not text is a
  * damaged file as well (the rule of probe 8b), and now for the class (3) files
  * too: a binary .py file is damaged (probe 8), not "unsupported".
+ *
+ * Stage 13 Part F, the owner's answer of 2026-12-12, 13.24 ("Misnamed files: keep today's answer.
+ * The ending decides, as now (the round-2 rule)"): a name that claims `.odt`, `.rtf` or `.doc` on
+ * bytes that are not that format keeps the answer it gave before the three readers were turned on:
+ * the unsupported-format message for that ending, and not "damaged". No name of the Text & Code
+ * family carries one of the three endings, so this rule never touches a code file.
  */
 function unsupported(name: string, whole?: Uint8Array, head?: Uint8Array): RefusalMessage {
   const extension = extensionOf(name);
   if (whole && extension === 'docx' && isCompoundFile(whole) && hasEncryptedPackage(whole)) return MESSAGES.passwordProtectedWord;
   const entry = entryForFile(name, extension);
   if (entry && head && looksBinary(head)) return MESSAGES.damaged;
+  if (NEW_FORMAT_ENDINGS.includes(extension)) return MESSAGES.unsupportedFormat(extension);
   if (READABLE_ENDINGS.includes(extension)) return MESSAGES.damaged;
   return extension ? MESSAGES.unsupportedFormat(extension) : MESSAGES.unsupportedKind;
 }
@@ -120,12 +126,22 @@ function checkStart(name: string, size: number, bytes: Uint8Array, side: 'old' |
   const refuse = (message: RefusalMessage): Started => ({ ok: false, refusal: { kind: 'refused', file: side, message } });
   // The size check needs no parsing, so it runs first.
   if (size > LIMITS.anyFileBytes) return refuse(MESSAGES.fileTooLarge(size, LIMITS.anyFileBytes));
+  // Stage 13 Part F, the owner's answer of 2026-12-12, 13.25: a zip that is BOTH a Word file and an
+  // ODT package is refused as unsafe, under EVERY name and ending. Its file list is at the end of
+  // the zip, so this check needs the whole file; a longer file is decided in `readFile`, which
+  // reads the list from the end.
+  if (bytes.length === size && isZip(bytes)) {
+    const names = zipNames(bytes);
+    if (names && isHybridPackage(bytes, names)) return refuse(MESSAGES.unsafe);
+  }
   const detected = detectFormat(bytes, name);
   if (detected.supported) {
-    // Stage 13 Part B: a format the engine recognises but has no reader for yet is refused
-    // exactly as it was refused before it was recognised, with the message it gave then. No
-    // limit of a format without a reader is applied, and no new message is added.
-    if (NOT_READABLE_YET.includes(detected.format)) {
+    // Stage 13 Part F, the owner's answer of 2026-12-12, 13.24 ("the ending decides"): a file whose
+    // bytes are ODT, RTF or DOC is read only under that format's own ending. Under any other name
+    // it is refused exactly as it was refused before the three readers were turned on, and no
+    // limit of the format is applied to it. (A zip or a container under a name outside the three
+    // endings never runs the new byte checks at all, so its answer is untouched.)
+    if (NEW_FORMAT_ENDINGS.includes(detected.format) && extensionOf(name) !== detected.format) {
       return refuse(unsupported(name, bytes.length === size ? bytes : undefined, bytes));
     }
     const limit = formatLimit(detected.format, name);
@@ -141,10 +157,12 @@ function checkStart(name: string, size: number, bytes: Uint8Array, side: 'old' |
 /**
  * Files the first bytes cannot decide: a zip, told apart from its end, and a
  * Compound File container named .docx, which may be a password-protected Word
- * file (decision 47).
+ * file (decision 47). Stage 13 Part F: a Compound File container named .doc is
+ * one too, because its directory can sit anywhere in the file, so it is read
+ * whole and decided on its whole bytes.
  */
 const waitsForMore = (name: string, head: Uint8Array) =>
-  isZip(head) || (isCompoundFile(head) && extensionOf(name) === 'docx');
+  isZip(head) || (isCompoundFile(head) && (extensionOf(name) === 'docx' || extensionOf(name) === 'doc'));
 
 type Checked = { ok: true; format: FileFormat; code?: CodeFormat } | { ok: false; refusal: Refusal };
 
@@ -180,13 +198,14 @@ const bytesOf = async (file: FileSource, start: number, end: number) =>
 
 /**
  * Which package a zip is, from its file list at the end of the file: a Word file, an
- * OpenDocument Text file, or neither. The list sits at the end of the zip, so only the end is
- * read: first the last ZIP_TAIL_BYTES, then the list itself if the tail did not reach all of it.
- * The `mimetype` part that tells an ODF package apart is its first entry, so it is read from the
- * start of the file (`head`, already read). A name without one of the three new endings keeps the
- * old rule (Word or not Word) and never runs the ODT check.
+ * OpenDocument Text file, the hybrid of both (13.25), or neither. The list sits at the end of the
+ * zip, so only the end is read: first the last ZIP_TAIL_BYTES, then the list itself if the tail
+ * did not reach all of it. The `mimetype` part that tells an ODF package apart is its first entry,
+ * so it is read from the start of the file (`head`, already read). A name without one of the three
+ * new endings keeps the old rule (Word or not Word) and never runs the ODT check; the hybrid is
+ * refused under every name, so it is looked for first.
  */
-async function zipKindOf(file: FileSource, head: Uint8Array): Promise<'docx' | 'odt' | undefined> {
+async function zipKindOf(file: FileSource, head: Uint8Array): Promise<'docx' | 'odt' | 'hybrid' | undefined> {
   const tailStart = Math.max(0, file.size - ZIP_TAIL_BYTES);
   const tail = await bytesOf(file, tailStart, file.size);
   const directory = findCentralDirectory(tail, file.size);
@@ -197,9 +216,17 @@ async function zipKindOf(file: FileSource, head: Uint8Array): Promise<'docx' | '
   const entries = readEntries(listing);
   if (!entries) return undefined;
   const names = entries.map((entry) => entry.name);
+  if (isHybridPackage(head, names)) return 'hybrid';
   if (!NEW_FORMAT_ENDINGS.includes(extensionOf(file.name))) return isWordListing(names) ? 'docx' : undefined;
   return zipKind(head, names);
 }
+
+/**
+ * Whether the package the file list names may be read under this name. A Word file is read under
+ * any name, as it always was; an ODT package only under `.odt` (the ending decides, 13.24).
+ */
+const packageFits = (kind: 'docx' | 'odt' | 'hybrid' | undefined, name: string): boolean =>
+  kind === 'docx' || (kind === 'odt' && extensionOf(name) === 'odt');
 
 /**
  * Reads one file, but only once it is known to be within its limits (IN-5,
@@ -218,14 +245,22 @@ export async function readFile(file: FileSource, side: 'old' | 'new'): Promise<R
   if (!start.ok) return start.refusal;
   // Only a file longer than its head that waitsForMore gets here unrecognised (checkStart).
   if (!start.detected.supported && isZip(head)) {
-    // An OpenDocument Text file is recognised here too, and refused as it is today: the message
-    // is the one `unsupported` gives for a zip that is not a Word file.
-    if ((await zipKindOf(file, head)) !== 'docx') {
+    // An OpenDocument Text file is read under its own ending (Stage 13 Part F); the hybrid of a
+    // Word file and an ODT package is refused as unsafe under every name (13.25); anything else
+    // is refused as it is today: the message is the one `unsupported` gives for a zip that is not
+    // a Word file.
+    const kind = await zipKindOf(file, head);
+    if (kind === 'hybrid') return { kind: 'refused', file: side, message: MESSAGES.unsafe };
+    if (!packageFits(kind, file.name)) {
       return { kind: 'refused', file: side, message: unsupported(file.name, undefined, head) };
     }
   } else if (!start.detected.supported) {
-    // A Compound File named .docx: its directory can sit anywhere, so it is read whole (50 MB at most).
-    return { kind: 'refused', file: side, message: unsupported(file.name, new Uint8Array(await file.arrayBuffer()), head) };
+    // A Compound File named .docx (a password-protected Word file) or .doc (a Word 97-2003 file):
+    // its directory can sit anywhere, so it is read whole (50 MB at most) and decided on its
+    // whole bytes, by the same checks every other file goes through.
+    const whole = new Uint8Array(await file.arrayBuffer());
+    const again = checkOne({ name: file.name, bytes: whole }, side);
+    if (!again.ok) return again.refusal;
   }
   return { kind: 'read', file: { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } };
 }

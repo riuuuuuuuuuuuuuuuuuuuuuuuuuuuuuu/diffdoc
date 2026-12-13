@@ -193,10 +193,10 @@ describe('Home: the four cards of the "Supported formats" row (Stage 12 Part G)'
     expect(titles(container)).toEqual(['Documents', 'Text & Code', 'Images', 'Vector']);
   });
 
-  it('Documents shows only PDF and DOCX: TXT and MD are under Text & Code', () => {
+  it('Documents shows only the formats it compares: PDF, DOCX, ODT, RTF and DOC; TXT and MD are under Text & Code (Stage 13 Part F)', () => {
     home();
-    const documents = screen.getByRole('button', { name: 'Documents PDF DOCX and more' });
-    expect(documents.textContent!.replace(/\s+/g, ' ').trim()).toBe('Documents PDF DOCX and more');
+    const documents = screen.getByRole('button', { name: 'Documents PDF DOCX ODT RTF DOC and more' });
+    expect(documents.textContent!.replace(/\s+/g, ' ').trim()).toBe('Documents PDF DOCX ODT RTF DOC and more');
     // TXT and MD are nowhere on the closed Documents card.
     expect(documents.textContent).not.toContain('TXT');
     expect(documents.textContent).not.toContain('MD');
@@ -204,7 +204,7 @@ describe('Home: the four cards of the "Supported formats" row (Stage 12 Part G)'
 
   it('the two cards that open their groups are real buttons with aria-expanded, and their names start with the words on them', () => {
     home();
-    for (const name of ['Documents PDF DOCX and more', 'Text & Code TXT MD JS and more']) {
+    for (const name of ['Documents PDF DOCX ODT RTF DOC and more', 'Text & Code TXT MD JS and more']) {
       const button = screen.getByRole('button', { name });
       expect(button.tagName).toBe('BUTTON');
       expect(button.getAttribute('aria-expanded')).toBe('false');
@@ -274,8 +274,9 @@ describe('Home: the four cards of the "Supported formats" row (Stage 12 Part G)'
     fireEvent.click(screen.getByRole('button', { name: /^Documents/ }));
     fireEvent.click(screen.getByRole('button', { name: 'PDF' }));
     expect(theFormatsOnScreen()).toEqual(['PDF']);
+    // Stage 13 Part F: the group lists the four word-processing formats DiffDoc compares.
     fireEvent.click(screen.getByRole('button', { name: 'Word documents' }));
-    expect(theFormatsOnScreen()).toEqual(['DOCX']);
+    expect(theFormatsOnScreen()).toEqual(['DOCX', 'ODT', 'RTF', 'DOC']);
   });
 
   it('on a desktop the groups open in ONE panel under the whole row of cards', () => {
@@ -767,9 +768,9 @@ describe('Home: the About page (Stage 7 Part F)', () => {
     expect(about).toBeTruthy();
     const lines = Array.from(about!.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '');
     expect(lines).toEqual([...MESSAGES.knownLimits]);
-    // 23 lines since Stage 12 Part J, round 4 (the owner's answer 12.36 added the line about a
-    // very big result).
-    expect(lines.length).toBe(23);
+    // 26 lines since Stage 13 Part F (the owner's DOC line of 13.23 and the two matching lines
+    // for what the ODT and RTF readers leave out).
+    expect(lines.length).toBe(26);
     // No line is written twice (Stage 10 Part F2, decision 195).
     expect(new Set(lines).size).toBe(lines.length);
   });
@@ -786,9 +787,9 @@ describe('Home: the About page (Stage 7 Part F)', () => {
     // Every line is inside exactly one group, and no line is lost.
     const lines = Array.from(container.querySelectorAll('#about li')).map((li) => li.textContent?.trim() ?? '');
     expect(lines).toEqual([...MESSAGES.knownLimits]);
-    // 23 lines since Stage 12 Part J, round 4 (the owner's answer 12.36 added the line about a
-    // very big result).
-    expect(lines.length).toBe(23);
+    // 26 lines since Stage 13 Part F (the owner's DOC line of 13.23 and the two matching lines
+    // for what the ODT and RTF readers leave out).
+    expect(lines.length).toBe(26);
     for (const group of groups) {
       const own = Array.from(group.querySelectorAll('li')).map((li) => li.textContent?.trim() ?? '');
       expect(own.length).toBeGreaterThan(0);
@@ -861,8 +862,8 @@ describe('the About and Privacy sections (Stage 11 Part C, decision 199)', () =>
     expect(text).toContain(MESSAGES.aboutWhat);
     expect(text).toContain(MESSAGES.aboutFormats);
     expect(text).toContain(MESSAGES.aboutCost);
-    // The formats, by name (Stage 12 Part H, the owner's answer 12.21).
-    for (const format of ['PDF', 'DOCX', 'plain text', 'Markdown', 'PNG', 'JPG', 'WEBP', 'SVG']) {
+    // The formats, by name (Stage 12 Part H, the owner's answer 12.21; Stage 13 Part F, 13.21).
+    for (const format of ['PDF', 'DOCX', 'DOC', 'ODT', 'RTF', 'plain text', 'Markdown', 'PNG', 'JPG', 'WEBP', 'SVG']) {
       expect(MESSAGES.aboutFormats).toContain(format);
     }
     // The button the user presses is named.

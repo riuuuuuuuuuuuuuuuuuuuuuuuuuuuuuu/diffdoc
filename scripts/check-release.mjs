@@ -9,7 +9,9 @@
 //
 // It needs one more file that **is** in the repository: the licence of the syntax colours
 // (`licences/refractor-LICENSE.txt`, Stage 12 Part E2), which the build copies into the
-// built site and the Privacy section names.
+// built site and the Privacy section names. Stage 13 Part F adds the licence of `cfb`
+// (`licences/cfb-LICENSE.txt`, the Apache-2.0 licence of the package that opens DOC files),
+// which the Privacy section names the same way.
 //
 // The build only **warns** when one of them is missing (apps/web/vite.config.ts), so a
 // site without them can be built and would ship a **broken reading of scanned pages and a
@@ -68,14 +70,19 @@ const REQUIRED = [
 
 /**
  * The files the built site must hold that are IN the repository: the licence of the syntax
- * colours (Stage 12 Part E2). The check compares the built site's copy with the repository's
- * own, byte for byte, so the two cannot drift apart.
+ * colours (Stage 12 Part E2) and the licence of `cfb` (Stage 13 Part F). The check compares the
+ * built site's copy with the repository's own, byte for byte, so the two cannot drift apart.
  */
 const LICENCE_FILES = [
   {
     path: 'licences/refractor-LICENSE.txt',
     what: "the licence of the syntax colours (refractor's and Prism's, MIT)",
     source: join(root, 'apps', 'web', 'public', 'licences', 'refractor-LICENSE.txt'),
+  },
+  {
+    path: 'licences/cfb-LICENSE.txt',
+    what: "the licence of cfb, which opens DOC files (Apache-2.0)",
+    source: join(root, 'apps', 'web', 'public', 'licences', 'cfb-LICENSE.txt'),
   },
 ];
 
@@ -144,7 +151,7 @@ for (const { path, what, source } of REQUIRED) {
   const bytes = statSync(join(dist, path)).size;
   console.log(`  - ${path}: ${bytes.toLocaleString('en')} bytes (${what})`);
 }
-console.log('And the licence of the syntax colours, byte for byte the repository\'s own copy:');
+console.log('And the licences the Privacy section names, byte for byte the repository\'s own copies:');
 for (const { path, what } of LICENCE_FILES) {
   const bytes = statSync(join(dist, path)).size;
   console.log(`  - ${path}: ${bytes.toLocaleString('en')} bytes (${what})`);

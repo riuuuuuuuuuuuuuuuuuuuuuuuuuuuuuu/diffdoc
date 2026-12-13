@@ -161,16 +161,16 @@ test('the stored page count is meta:document-statistic\'s meta:page-count, and t
     body: '<text:p>One</text:p><text:p text:style-name="P1">Two</text:p><text:p text:style-name="P1">Three</text:p>',
   }), 'a.odt');
   assert.equal(larger.details.pageCount, 3);
-  // Over the limit, by either count, the file is refused with the Word message (the wording for
-  // ODT is the owner's, the plan's 13.8).
-  assert.equal(outcome(() => readOdt(buildOdt({ meta: statistic(LIMITS.documentPages + 1) }), 'a.odt')), MESSAGES.tooManyPagesWord(LIMITS.documentPages + 1));
+  // Over the limit, by either count, the file is refused with the ODT message (the owner's
+  // answer of 2026-12-12, 13.20).
+  assert.equal(outcome(() => readOdt(buildOdt({ meta: statistic(LIMITS.documentPages + 1) }), 'a.odt')), MESSAGES.tooManyPagesOdt(LIMITS.documentPages + 1));
   // 301 paragraphs that each break before themselves are 301 pages.
   const page = '<text:p text:style-name="P1">Page</text:p>';
   const breaks = (pages: number) => buildOdt({
     contentStyles: '<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>',
     body: page.repeat(pages),
   });
-  assert.equal(outcome(() => readOdt(breaks(LIMITS.documentPages + 1), 'a.odt')), MESSAGES.tooManyPagesWord(LIMITS.documentPages + 1));
+  assert.equal(outcome(() => readOdt(breaks(LIMITS.documentPages + 1), 'a.odt')), MESSAGES.tooManyPagesOdt(LIMITS.documentPages + 1));
   // Exactly at the limit is read, by either count.
   assert.equal(outcome(() => readOdt(buildOdt({ meta: statistic(LIMITS.documentPages) }), 'a.odt')), 'read');
   assert.equal(readOdt(breaks(LIMITS.documentPages), 'a.odt').details.pageCount, LIMITS.documentPages);
@@ -240,7 +240,9 @@ test('the reader reads only the parts it names: a script part and an object\'s s
       { name: 'Object 1/content.xml', data: '<office:document-content/>' },
     ],
   }), 'a.odt', (part) => parts.push(part));
-  assert.deepEqual(parts, ['mimetype', 'styles.xml', 'content.xml', 'meta.xml', 'Pictures/pic.png']);
+  // The manifest is the package's index, so it is read first (Stage 13 Part F: it says whether
+  // any part is encrypted); no script part and no object's sub-document is ever unpacked.
+  assert.deepEqual(parts, ['META-INF/manifest.xml', 'mimetype', 'styles.xml', 'content.xml', 'meta.xml', 'Pictures/pic.png']);
   assert.deepEqual(storyText(doc), ['Hello']);
   // A picture part is read once, however many frames point at it.
   const twice: string[] = [];
@@ -249,7 +251,7 @@ test('the reader reads only the parts it names: a script part and an object\'s s
     body: '<text:p><draw:frame><draw:image xlink:href="Pictures/pic.png"/></draw:frame></text:p>'
       + '<text:p><draw:frame><draw:image xlink:href="Pictures/pic.png"/></draw:frame></text:p>',
   }), 'a.odt', (part) => twice.push(part));
-  assert.deepEqual(twice, ['mimetype', 'styles.xml', 'content.xml', 'meta.xml', 'Pictures/pic.png']);
+  assert.deepEqual(twice, ['META-INF/manifest.xml', 'mimetype', 'styles.xml', 'content.xml', 'meta.xml', 'Pictures/pic.png']);
 });
 
 test('a link outside the file is never fetched: its text stands in for its bytes', () => {
@@ -307,4 +309,28 @@ test('a file with no styles part is read: no headers, no footers and no section'
 test('the mimetype part of the package this reader opens is the OpenDocument Text type', () => {
   assert.equal(readOdt(buildOdt(), 'a.odt').details.format, 'odt');
   assert.equal(ODT_TYPE, 'application/vnd.oasis.opendocument.text');
+});
+
+test('an encrypted package is refused with the ODT password message, before any part but the manifest is read (Stage 13 Part F, 13.20)', () => {
+  const manifest = (entry: string) => '<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">'
+    + entry + '</manifest:manifest>';
+  const encrypted = manifest('<manifest:file-entry manifest:full-path="content.xml">'
+    + '<manifest:encryption-data manifest:checksum-type="SHA1" manifest:checksum="0c9b2e5f" manifest:algorithm-name="http://www.w3.org/2001/04/xmlenc#aes256-cbc"/>'
+    + '<manifest:key-derivation manifest:key-derivation-name="PBKDF2" manifest:iteration-count="100000" manifest:salt="c2FsdA=="/></manifest:file-entry>');
+  const parts: string[] = [];
+  // The manifest is the only part unpacked: the mimetype part, the styles, the content, the
+  // properties and the pictures are never read.
+  assert.equal(outcome(() => readOdt(buildOdt({ manifestXml: encrypted }), 'a.odt', (part) => parts.push(part))), MESSAGES.passwordProtectedOdt);
+  assert.deepEqual(parts, ['META-INF/manifest.xml']);
+  // A manifest that marks any other part as encrypted refuses the file the same way.
+  for (const path of ['styles.xml', 'meta.xml', 'Pictures/pic.png', '/']) {
+    const other = manifest(`<manifest:file-entry manifest:full-path="${path}"><manifest:encryption-data manifest:checksum="x"/></manifest:file-entry>`);
+    assert.equal(outcome(() => readOdt(buildOdt({ manifestXml: other }), 'a.odt')), MESSAGES.passwordProtectedOdt, path);
+  }
+  // A manifest with no encryption-data is an ordinary package: it is read.
+  const plain = manifest('<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>');
+  assert.equal(outcome(() => readOdt(buildOdt({ manifestXml: plain }), 'a.odt')), 'read');
+  // An element of another namespace that happens to be called encryption-data is not the ODF one.
+  const foreign = manifest('<manifest:file-entry manifest:full-path="content.xml"><other:encryption-data xmlns:other="urn:example"/></manifest:file-entry>');
+  assert.equal(outcome(() => readOdt(buildOdt({ manifestXml: foreign }), 'a.odt')), 'read');
 });

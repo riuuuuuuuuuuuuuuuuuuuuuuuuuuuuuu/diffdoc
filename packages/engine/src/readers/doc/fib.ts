@@ -63,8 +63,7 @@ export interface Fib {
  *
  * A password-protected file is refused here, before a single character of its text is read:
  * FibBase.fEncrypted says the file is encrypted or obfuscated ([MS-DOC] 2.5.2 and 2.2.6), and
- * DiffDoc never decrypts. The message is the engine's existing Word one; the wording that names
- * the format is the owner's to approve (the plan's 13.11, Part F).
+ * DiffDoc never decrypts. The message is the one the owner approved on 2026-12-12 (13.20).
  */
 export function readFib(word: Uint8Array): Fib {
   const view = new DataView(word.buffer, word.byteOffset, word.byteLength);
@@ -77,7 +76,7 @@ export function readFib(word: Uint8Array): Fib {
   if (flags === undefined) throw damaged();
   // Before anything else: a password-protected file is refused before one character of its text
   // is read, and before any other structure of the file is looked at.
-  if (flags & FLAG_ENCRYPTED) throw new ReadRefusal(MESSAGES.passwordProtectedWord);
+  if (flags & FLAG_ENCRYPTED) throw new ReadRefusal(MESSAGES.passwordProtectedDoc);
   const nFib = u16(0x02) ?? 0;
   if (nFib < 0x00c1) throw damaged();
 

@@ -14,14 +14,19 @@ export type RasterFormat = (typeof RASTER_FORMATS)[number];
 export type FileFormat = DocumentFormat | RasterFormat | 'svg';
 
 /**
- * The formats the engine recognises from their bytes but has no reader for yet (Stage 13 Part B).
+ * The formats the engine recognises from their bytes but has no reader for yet.
  *
  * This is the one list: the front desk refuses a file of one of these formats exactly as it
  * refused it before the format was recognised, with the message it gave then, word for word. A
  * format leaves the list in the part that builds its reader (Part C: ODT, Part D: RTF, Part E:
  * DOC), and nothing else may add to it or take from it.
+ *
+ * Stage 13 Part F (the owner's answers of 2026-12-12): ODT, RTF and DOC are read now, so the list
+ * is empty. The three formats are still told apart only under their own endings, and a name that
+ * claims one of them on bytes that are not that format keeps the answer it had before Part F
+ * (13.24, "the ending decides"); the front desk holds that rule in `intake.ts`.
  */
-export const NOT_READABLE_YET: readonly FileFormat[] = ['odt', 'rtf', 'doc'];
+export const NOT_READABLE_YET: readonly FileFormat[] = [];
 
 export interface Size { readonly width: number; readonly height: number }
 

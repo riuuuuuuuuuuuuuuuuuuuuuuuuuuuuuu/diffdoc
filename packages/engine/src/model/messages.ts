@@ -13,8 +13,11 @@ const MEGAPIXEL = 1_000_000; // a megapixel is 1,000,000 pixels (SPEC decision 9
  * Stage 12 Part H, the owner's answer of 2026-11-30, 12.20: the sentence names the four kinds
  * of file the site shows ("Documents", "Text & Code", "Images", "Vector") and the three image
  * formats by name. It names only what DiffDoc really compares.
+ *
+ * Stage 13 Part F, the owner's answer of 2026-12-12, 13.18, word for word: the sentence now names
+ * the three formats Part F turns on (ODT, RTF and DOC).
  */
-const COMPARES = 'It compares PDF and Word files, text and code files, images (PNG, JPG, WEBP) and SVG files.';
+const COMPARES = 'It compares PDF, Word (DOCX and DOC), ODT and RTF files, text and code files, images (PNG, JPG, WEBP) and SVG files.';
 
 /**
  * A size over a limit, in whole MB. When rounding would make it look no bigger
@@ -127,6 +130,16 @@ function knownLimitGroups(): readonly KnownLimitGroup[] {
       lines: [
         // Stage 10 Part F2 (SPEC decision 195), (d): the exact Word page layout, written once, here.
         'DiffDoc does not show where the lines and pages fall in a Word file.',
+        // Stage 13 Part F, the owner's answer of 2026-12-12, 13.23, word for word: what the DOC
+        // reader leaves out.
+        'In a DOC file, list numbers, merged table cells, text boxes, floating objects, embedded objects and macros are not compared.',
+        // Stage 13 Part F, 13.23: "If the ODT or RTF reader leaves something out, add a matching
+        // line for it, worded the same way". What each reader leaves out is its own file's own
+        // list (readers/odt/body.ts: an embedded object's sub-document is never unpacked and
+        // office:scripts is never read; readers/rtf/destinations.ts: the text of a list marker
+        // and \object are skipped). Notes, comments and text boxes are the notice of 13.22.
+        'In an ODT file, embedded objects and macros are not compared.',
+        'In an RTF file, list numbers and embedded objects are not compared.',
       ],
     },
   ];
@@ -154,13 +167,25 @@ export const MESSAGES = {
   tooManyPagesWord: (pages: number) =>
     `This Word file has ${pages} pages. DiffDoc compares up to ${LIMITS.documentPages} pages.` as const,
   /**
+   * Stage 13 Part F, the owner's answer of 2026-12-12, 13.20: the three new formats are named in
+   * the page-limit message; N is the file's own count and the limit is read from LIMITS.
+   */
+  tooManyPagesOdt: (pages: number) =>
+    `This ODT file has ${pages} pages. DiffDoc compares up to ${LIMITS.documentPages} pages.` as const,
+  tooManyPagesRtf: (pages: number) =>
+    `This RTF file has ${pages} pages. DiffDoc compares up to ${LIMITS.documentPages} pages.` as const,
+  tooManyPagesDoc: (pages: number) =>
+    `This DOC file has ${pages} pages. DiffDoc compares up to ${LIMITS.documentPages} pages.` as const,
+  /**
    * Stage 12 Part H, the owner's answer of 2026-11-30, 12.19: the sentence names every pair
    * the engine really compares, and no other: two PDF files, two Word files, two text or code
    * files (any two of them, by the pairing rule of 12.1), two images, or two SVG files. It
    * never invites a PDF with a Word file, which the engine refuses.
+   *
+   * Stage 13 Part F, the owner's answer of 2026-12-12, 13.19, word for word.
    */
   cannotPair:
-    "These two files can't be compared with each other. Choose two PDF files, two Word files, two text or code files, two images, or two SVG files.",
+    "These two files can't be compared with each other. Choose two files of the same kind: two PDF, DOCX, DOC, ODT or RTF files, two text or code files, two images, or two SVG files.",
   /** `extension` is a real extension, without its dot. */
   unsupportedFormat: (extension: string) => `DiffDoc doesn't support .${extension} files. ${COMPARES}` as const,
   /** For a file with no extension whose bytes are no known type (SPEC "Stage 3 decisions" 27). */
@@ -168,6 +193,12 @@ export const MESSAGES = {
   passwordProtected: "This PDF is password-protected, so DiffDoc can't open it. Remove the password and try again.",
   /** The section 8 password message, for a Word file (SPEC Stage 4 decision 47). */
   passwordProtectedWord: "This Word file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
+  /**
+   * Stage 13 Part F, the owner's answer of 2026-12-12, 13.20, word for word: the two new formats
+   * that can be password-protected. RTF has no password feature of its own, so it has no message.
+   */
+  passwordProtectedOdt: "This ODT file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
+  passwordProtectedDoc: "This DOC file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
   damaged: "This file is damaged and couldn't be opened.",
   unsafe: "This file couldn't be opened safely, so DiffDoc stopped.",
   /**
@@ -191,8 +222,12 @@ export const MESSAGES = {
    */
   tooManyScannedPages: (pages: number) =>
     `This PDF has ${pages} scanned pages. DiffDoc reads up to ${LIMITS.scannedPages} scanned pages.` as const,
-  /** Decision 64: shown on Word results with notes, comments or text boxes, which are never compared (decision 52). */
-  wordNotesNotCompared: "Notes, comments and text boxes inside Word files aren't compared.",
+  /**
+   * Decision 64: shown on document results with notes, comments or text boxes, which are never compared (decision 52).
+   * Stage 13 Part F, the owner's answer of 2026-12-12, 13.22, word for word: one sentence for every
+   * document format (DOCX, DOC, ODT and RTF); it replaces the sentence that said "inside Word files".
+   */
+  wordNotesNotCompared: "Notes, comments and text boxes inside document files aren't compared.",
   get reducedSize() {
     return `This image is larger than ${LIMITS.imageMegapixels} megapixels, so it was compared at reduced size. Very small changes may not show.` as const;
   },
@@ -498,7 +533,7 @@ export const MESSAGES = {
   aboutTitle: 'About DiffDoc' as const,
   aboutWhatHeading: 'What DiffDoc does' as const,
   aboutWhat: 'DiffDoc compares two versions of a file. You choose an old file and a new file, press Compare Files, and DiffDoc shows you exactly what changed: the words that were added, removed or changed, the pictures that are different, and where each change is.' as const,
-  aboutFormats: 'It compares PDF and Word (DOCX) files, text and code files (plain text, Markdown, and many kinds of code, settings and project files), images (PNG, JPG, WEBP) and SVG files.' as const,
+  aboutFormats: 'It compares PDF and Word (DOCX and DOC) files, ODT and RTF files, text and code files (plain text, Markdown, and many kinds of code, settings and project files), images (PNG, JPG, WEBP) and SVG files.' as const,
   aboutCostHeading: 'What it costs' as const,
   aboutCost: 'Nothing. DiffDoc is free, there is no account, and there is nothing to sign up for.' as const,
   knownLimitsHeading: 'Known limits' as const,
@@ -572,6 +607,14 @@ export const MESSAGES = {
         why: 'To colour the code of a code file.',
         licences: [{ label: 'The highlighter\'s licence (MIT, with Prism\'s own copyright)', path: 'licences/refractor-LICENSE.txt' }],
       },
+      // Stage 13 Part F, the owner's answer of 2026-12-12, 13.23: "cfb, which opens DOC files
+      // (Apache-2.0)". The name, what it is for and the licence label are the owner's words, in
+      // the owner's order; the licence it names is served beside the others.
+      {
+        name: 'cfb',
+        why: 'which opens DOC files',
+        licences: [{ label: 'Apache-2.0', path: 'licences/cfb-LICENSE.txt' }],
+      },
     ];
   },
   /**
@@ -615,8 +658,10 @@ type MessageText<K extends keyof typeof MESSAGES> = Text<(typeof MESSAGES)[K]>;
 
 /** Why a comparison stopped before producing a result. */
 export type RefusalMessage = MessageText<
-  | 'fileTooLarge' | 'tooManyPages' | 'tooManyPagesWord' | 'tooManyScannedPages' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
-  | 'passwordProtected' | 'passwordProtectedWord' | 'damaged' | 'unsafe' | 'pictureTooLarge' | 'browserAltersPictures' | 'fileUnreadable'
+  | 'fileTooLarge' | 'tooManyPages' | 'tooManyPagesWord' | 'tooManyPagesOdt' | 'tooManyPagesRtf' | 'tooManyPagesDoc'
+  | 'tooManyScannedPages' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
+  | 'passwordProtected' | 'passwordProtectedWord' | 'passwordProtectedOdt' | 'passwordProtectedDoc'
+  | 'damaged' | 'unsafe' | 'pictureTooLarge' | 'browserAltersPictures' | 'fileUnreadable'
   | 'mdTooComplex'
 >;
 
