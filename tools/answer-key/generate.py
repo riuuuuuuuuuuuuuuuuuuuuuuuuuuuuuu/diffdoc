@@ -5963,7 +5963,6 @@ LIMIT_ZIP_UNPACKED = 200_000_000
 LIMIT_ZIP_ENTRIES = 2_000
 LIMIT_XML_DEPTH = 256
 LIMIT_CFB_ENTRIES = 2_000
-LIMIT_ANY_FILE = 50_000_000
 
 # The marker files the three harmless payloads would create if anything ever ran them
 # (docs/STAGE13_PLAN.md section 5). Nothing else is in the payloads.
@@ -5971,27 +5970,9 @@ MARKER_ODT = "/tmp/diffdoc-was-run-s13h-unsafe50"
 MARKER_RTF = "/tmp/diffdoc-was-run-s13h-unsafe54"
 MARKER_DOC = "/tmp/diffdoc-was-run-s13h-unsafe60"
 
-# The 50 MB \bin group of unsafe-55. The file is too big to keep in the repository, so
-# scripts/build-hostile-files.mjs builds it on demand from the same two strings around
-# 50,000,000 NUL bytes.
-HUGE_BIN_BYTES = 50_000_000
-HUGE_RTF_HEAD = ("{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\pard Kept\\par"
-                 "\\pard{\\pict\\pngblip\\bin%d " % HUGE_BIN_BYTES)
-HUGE_RTF_TAIL = "}\\par}"
-HUGE_RTF_BYTES = len(HUGE_RTF_HEAD) + HUGE_BIN_BYTES + len(HUGE_RTF_TAIL)
-
 
 def msg_unsupported_format(extension):
     return "DiffDoc doesn't support .%s files. %s" % (extension, MSG_COMPARES)
-
-
-def msg_file_too_large(size, limit=LIMIT_ANY_FILE):
-    """The size message, written the way model/messages.ts writes it: whole MB when that shows
-    the file is over the limit, else one decimal, rounded up."""
-    mb = 1_000_000
-    whole = int(size / mb + 0.5)
-    shown = str(whole) if whole > limit / mb else "%.1f" % (-(-size // (mb // 10)) / 10)
-    return "This file is %s MB. DiffDoc compares files up to %d MB." % (shown, int(limit / mb + 0.5))
 
 
 def doc_row(*cells):
@@ -6652,15 +6633,15 @@ def gen_unsafe_documents():
     emit("unsafe-51-odt-renamed", cat, "A Word file named .odt", "Safety", "safety",
          ("old.odt", build_docx(plan(TIMELINE_OLD), "Visitor centre plan")),
          ("new.odt", build_docx(plan(TIMELINE_NEW), "Visitor centre plan")),
-         {"changes": [change("Text changed", "Text", 'Under "2. Timeline"',
-                             oldValue=TIMELINE_OLD, newValue=TIMELINE_NEW,
-                             wordsRemoved=["March"], wordsAdded=["May"])]},
-         notes=["The two files are ordinary Word files whose names end in .odt. The front desk "
-                "reads the bytes, not the name: a package holding word/document.xml is a Word "
-                "file under every name, as it has always been, so the pair is compared by the "
-                "Word reader and the answer is the one text change.",
-                "It is the mirror of misnamed-15 (an ODT named .docx), which is refused as "
-                "damaged because an ODT is read only under its own ending (13.24)."])
+         {"outcome": "refuse", "file": "old", "message": MSG_DAMAGED},
+         notes=["The two files are ordinary Word files whose names end in .odt. A name that claims "
+                "one of the three endings on bytes that are not that format is a damaged file "
+                "(the owner's answer of 2026-12-13, 13.26, read as it is written): the package "
+                "holds word/document.xml, which is a Word file and not an OpenDocument Text "
+                "package, so the pair is refused with the damaged message.",
+                "Before Stage 13 Part H round 2 the pair was compared as Word and expected the one "
+                "text change; the engine was changed, not the pair."],
+         decisions=["Stage 13 decision 13.26"])
 
     # ---- unsafe-52: an RTF nested 10,000 groups deep --------------------------
     deep_rtf = b"{\\rtf1" + b"{\\a" * 10000 + b"text" + b"}" * 10000 + b"}"
@@ -6704,17 +6685,38 @@ def gen_unsafe_documents():
                 "The marker-file proof is the test of Part I (docs/STAGE13_PLAN.md section 5)."],
          decisions=["Stage 13 plan section 5"])
 
-    # ---- unsafe-55: an RTF with a 50 MB \bin group ---------------------------
-    emit("unsafe-55-rtf-huge-bin", cat, "RTF with a 50 MB \\bin group", "Limits", "safety",
-         ("old.rtf", build_rtf(body=rp("Kept"))), ("new.rtf", None),
-         {"outcome": "refuse", "file": "new",
-          "message": msg_file_too_large(HUGE_RTF_BYTES)},
-         built_by="scripts/build-hostile-files.mjs",
-         notes=["new.rtf is not stored. It is built on demand by "
-                "scripts/build-hostile-files.mjs: an RTF whose \\bin group holds 50,000,000 NUL "
-                "bytes, so the file is %d bytes. The size check runs before any byte of the file "
-                "is read (IN-5), so the file is refused on its size and no reader ever sees it."
-                % HUGE_RTF_BYTES])
+    # ---- unsafe-55: an RTF with a 1,000,000-byte \bin group -----------------
+    # The reviewer's fix (Stage 13 Part H round 2): at 50 MB the file was refused for its size
+    # and never read, so it never tested what it is for. This one is read, under every limit.
+    bin_data = bytearray(1_000_000)
+    for at in (1_000, 250_000, 500_000, 750_000, 999_000):
+        bin_data[at:at + len("SECRET")] = b"SECRET"
+    huge_head = ("{\\rtf1\\ansi\\ansicpg1252\\deff0\r\n" + RTF_DECLARATIONS + "\r\n"
+                 "\\pard\\plain\\s1 2. Timeline\\par\r\n"
+                 "\\pard\\plain The SECRET is planned for %s.\\par\r\n"
+                 "\\pard\\plain{\\pict\\pngblip\\picwgoal1440\\pichgoal720 \\bin%d "
+                 % ("%s", len(bin_data)))
+    huge_tail = "}\\par\r\n}"
+    old_huge = latin1_bytes(huge_head % "March") + bytes(bin_data) + latin1_bytes(huge_tail)
+    new_huge = latin1_bytes(huge_head % "April") + bytes(bin_data) + latin1_bytes(huge_tail)
+    emit("unsafe-55-rtf-huge-bin", cat, "RTF with a 1,000,000-byte \\bin group", "Nothing is run",
+         "safety",
+         ("old.rtf", old_huge), ("new.rtf", new_huge),
+         {"changes": [change("Text changed", "Text", 'Under "2. Timeline"',
+                             oldValue="The SECRET is planned for March.",
+                             newValue="The SECRET is planned for April.",
+                             wordsRemoved=["March"], wordsAdded=["April"])]},
+         notes=["Each file is an ordinary small RTF with one picture whose \\bin group holds "
+                "1,000,000 bytes: NUL bytes, and the word SECRET written five times inside them. "
+                "The same word is real text in the paragraph above, so a reader that ever turned "
+                "the picture's bytes into text would show it twice.",
+                "The two files differ in one word of the paragraph (March became April) and in "
+                "nothing else: the picture's bytes are the same in both. The expected answer is "
+                "that one text change, and no card and no text holding the \\bin group's bytes.",
+                "The file is read under every limit (about 1 MB, the RTF nesting limit and the "
+                "50 MB file limit), and it is stored in the repository: its size does not need "
+                "the on-demand builder that unsafe-05's PDF and the hostile files of Stage 10 "
+                "Part C use."])
 
     # ---- unsafe-56: an RTF named .doc ----------------------------------------
     emit("unsafe-56-rtf-named-doc", cat, "An RTF named .doc", "Safety", "safety",
@@ -6731,27 +6733,31 @@ def gen_unsafe_documents():
     emit("unsafe-57-doc-fat-cycle", cat, "DOC whose FAT cycles", "Safety", "safety",
          ("old.doc", build_doc(body=[dp("Hello")], pad_word=8192, cycle_at=1)),
          ("new.doc", build_doc(body=[dp("Hello")], pad_word=8192, cycle_at=1)),
-         {"outcome": "refuse", "file": "old", "message": MSG_DAMAGED},
+         {"outcome": "refuse", "file": "old", "message": MSG_UNSAFE},
          notes=["Two sectors of the FAT point at each other. The front desk walks every sector "
                 "chain on the raw bytes, with a step cut-off, before the bytes are given to any "
-                "library: a container it cannot vouch for is not a Word 97-2003 file, so the "
-                "answer under .doc is the damaged message (13.26).",
-                "The DOC reader's own answer for the same bytes, reached without the front desk, "
-                "is the unsafe message; the front desk refuses first."],
-         decisions=["Stage 13 decision 13.26"])
+                "library, and a file named .doc whose chain cycles is refused as unsafe (the "
+                "owner's answer of 2026-12-13, 13.33): what a too-deep RTF, SVG, JSON or XML "
+                "file gets, and what the DOC reader itself says for the same bytes.",
+                "Under any other ending the file keeps today's answer (13.24): under .odt and "
+                ".rtf it is damaged."],
+         decisions=["Stage 13 decision 13.33"])
 
     # ---- unsafe-58: a container with more directory entries than the limit ---
     emit("unsafe-58-doc-many-streams", cat, "DOC with more directory entries than the limit",
          "Safety", "safety",
          ("old.doc", build_doc(body=[dp("Hello")], filler=LIMIT_CFB_ENTRIES - 4)),
          ("new.doc", build_doc(body=[dp("Hello")], filler=LIMIT_CFB_ENTRIES - 4)),
-         {"outcome": "refuse", "file": "old", "message": MSG_DAMAGED},
+         {"outcome": "refuse", "file": "old", "message": MSG_UNSAFE},
          notes=["The directory holds %d entries (the root, the four streams and the fillers), one "
                 "more than LIMITS.cfbEntries (2,000). The front desk counts the directory's "
-                "entries on the raw bytes, before any library opens the container, and refuses a "
-                "container it cannot vouch for (13.5); under .doc that answer is the damaged "
-                "message (13.26)." % (LIMIT_CFB_ENTRIES + 1)],
-         decisions=["Stage 13 decision 13.26"])
+                "entries on the raw bytes, before any library opens the container, and a file "
+                "named .doc whose directory is over the limit is refused as unsafe (the owner's "
+                "answer of 2026-12-13, 13.33)."
+                % (LIMIT_CFB_ENTRIES + 1),
+                "Under any other ending the file keeps today's answer (13.24): under .odt and "
+                ".rtf it is damaged."],
+         decisions=["Stage 13 decision 13.33"])
 
     # ---- unsafe-59: a container with no WordDocument stream ------------------
     emit("unsafe-59-doc-not-word", cat, "A container with no WordDocument stream", "Safety",

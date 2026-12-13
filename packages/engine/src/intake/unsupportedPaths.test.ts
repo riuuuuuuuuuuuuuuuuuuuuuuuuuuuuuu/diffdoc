@@ -177,6 +177,56 @@ test('the search of 2026-12-13: no name whose ending is one DiffDoc compares is 
   assert.equal(onThePath, namesOnThePath.length * ZIP_WITHOUT_NUL.length * 2);
 });
 
+// Stage 13 Part H round 2 (the owner's answer 13.26 read as it is written): under the endings
+// .odt, .rtf and .doc, a file whose bytes are not that format is refused with MESSAGES.damaged.
+// The search above never saw the hole, because a file that is ACCEPTED is not answered the
+// unsupported message: a Word file named .odt, a PDF named .rtf or a picture named .doc were read
+// as what their bytes are. This table states the answer of the front desk for each of the three
+// endings and each of the 28 kinds of bytes above, and fails when a kind that is not the ending's
+// own format is ever accepted.
+
+/** The kinds of bytes above that ARE the format of the ending (its own format). */
+const OWN_FORMAT: Readonly<Record<string, readonly string[]>> = {
+  odt: ['an OpenDocument Text package', ZIP_WITHOUT_NUL[3]],
+  rtf: ['an RTF', 'an RTF with a picture (NUL bytes)', 'a 10,000-deep RTF',
+    'an RTF whose depth passes the limit only after the first 8,192 bytes'],
+  doc: ['a Word 97-2003 container'],
+};
+
+const answerOf = (answer: ReturnType<typeof checkFiles> | Awaited<ReturnType<typeof readFile>>): string =>
+  answer.kind === 'accepted' ? `accepted as ${answer.old}` : answer.kind === 'read' ? 'read' : `refused: ${answer.message}`;
+
+test('under .odt, .rtf and .doc, a kind of bytes that is not that format is never accepted (13.26; Stage 13 Part H round 2)', async () => {
+  const rows: string[] = [];
+  for (const ending of ['odt', 'rtf', 'doc'] as const) {
+    const name = `probe.${ending}`;
+    for (const [label, payload] of PAYLOADS) {
+      const check = checkFiles({ name, bytes: payload }, { name, bytes: payload });
+      const read = await readFile(source(name, payload), 'old');
+      const own = OWN_FORMAT[ending]!.includes(label);
+      rows.push(`  ${name.padEnd(9)} | ${own ? 'own format ' : 'something else'} | ${label.padEnd(72)} | checkFiles ${answerOf(check)} | readFile ${answerOf(read)}`);
+      if (!own) {
+        // The rule: bytes that are not the format of the ending are never accepted.
+        assert.equal(check.kind, 'refused', `${name} | ${label} | checkFiles`);
+        assert.equal(read.kind, 'refused', `${name} | ${label} | readFile`);
+      }
+      // The two refusals the owner gave stay as they are.
+      if (label === 'a zip that is both (the hybrid)') {
+        assert.equal(check.kind === 'refused' ? check.message : '', MESSAGES.unsafe, `${name} | the hybrid | checkFiles`);
+        assert.equal(read.kind === 'refused' ? read.message : '', MESSAGES.unsafe, `${name} | the hybrid | readFile`);
+      }
+      if (label === 'a 10,000-deep RTF') {
+        const want = ending === 'rtf' ? MESSAGES.unsafe : MESSAGES.damaged;
+        assert.equal(check.kind === 'refused' ? check.message : '', want, `${name} | a 10,000-deep RTF | checkFiles`);
+        assert.equal(read.kind === 'refused' ? read.message : '', want, `${name} | a 10,000-deep RTF | readFile`);
+      }
+    }
+  }
+  console.log(`  the three endings x the ${PAYLOADS.length} kinds of bytes (checkFiles with the whole file, readFile with the first 8,192 bytes first):`);
+  for (const row of rows) console.log(row);
+  assert.equal(rows.length, 3 * PAYLOADS.length);
+});
+
 test('the path the search found (13.31): a Text & Code file that starts with the zip signature and holds no NUL byte in its first 8,192 bytes is answered "This file is damaged and couldn\'t be opened."', async () => {
   const short = new Uint8Array([...ZIP, ...bytes('print("hello")\n')]);
   const long = new Uint8Array([...ZIP, ...bytes('a'.repeat(9_000))]);

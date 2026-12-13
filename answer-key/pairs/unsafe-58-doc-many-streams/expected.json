@@ -17,13 +17,14 @@
   "options": {},
   "outcome": "refuse",
   "file": "old",
-  "message": "This file is damaged and couldn't be opened.",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
   "changes": [],
   "unscored": [],
   "notes": [
-    "The directory holds 2001 entries (the root, the four streams and the fillers), one more than LIMITS.cfbEntries (2,000). The front desk counts the directory's entries on the raw bytes, before any library opens the container, and refuses a container it cannot vouch for (13.5); under .doc that answer is the damaged message (13.26)."
+    "The directory holds 2001 entries (the root, the four streams and the fillers), one more than LIMITS.cfbEntries (2,000). The front desk counts the directory's entries on the raw bytes, before any library opens the container, and a file named .doc whose directory is over the limit is refused as unsafe (the owner's answer of 2026-12-13, 13.33).",
+    "Under any other ending the file keeps today's answer (13.24): under .odt and .rtf it is damaged."
   ],
   "decisions": [
-    "Stage 13 decision 13.26"
+    "Stage 13 decision 13.33"
   ]
 }

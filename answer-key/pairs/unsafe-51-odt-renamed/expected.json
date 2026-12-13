@@ -15,33 +15,16 @@
     }
   },
   "options": {},
-  "changes": [
-    {
-      "type": "Modified",
-      "label": "Text changed",
-      "contentType": "Text",
-      "location": "Under \"2. Timeline\"",
-      "oldValue": "The first release is planned for March, followed by a review in April.",
-      "newValue": "The first release is planned for May, followed by a review in April.",
-      "wordsRemoved": [
-        "March"
-      ],
-      "wordsAdded": [
-        "May"
-      ]
-    }
-  ],
-  "outcome": "compare",
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
   "unscored": [],
-  "summary": {
-    "total": 1,
-    "added": 0,
-    "removed": 0,
-    "modified": 1
-  },
   "notes": [
-    "The two files are ordinary Word files whose names end in .odt. The front desk reads the bytes, not the name: a package holding word/document.xml is a Word file under every name, as it has always been, so the pair is compared by the Word reader and the answer is the one text change.",
-    "It is the mirror of misnamed-15 (an ODT named .docx), which is refused as damaged because an ODT is read only under its own ending (13.24)."
+    "The two files are ordinary Word files whose names end in .odt. A name that claims one of the three endings on bytes that are not that format is a damaged file (the owner's answer of 2026-12-13, 13.26, read as it is written): the package holds word/document.xml, which is a Word file and not an OpenDocument Text package, so the pair is refused with the damaged message.",
+    "Before Stage 13 Part H round 2 the pair was compared as Word and expected the one text change; the engine was changed, not the pair."
   ],
-  "decisions": []
+  "decisions": [
+    "Stage 13 decision 13.26"
+  ]
 }

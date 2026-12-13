@@ -2485,7 +2485,7 @@
       "old": "pairs/unsafe-51-odt-renamed/old.odt",
       "new": "pairs/unsafe-51-odt-renamed/new.odt",
       "expected": "pairs/unsafe-51-odt-renamed/expected.json",
-      "changeCount": 1
+      "changeCount": 0
     },
     {
       "id": "unsafe-52-rtf-deep-groups",
@@ -2520,12 +2520,12 @@
     {
       "id": "unsafe-55-rtf-huge-bin",
       "category": "Difficult and unsafe files",
-      "specRow": "RTF with a 50 MB \\bin group",
+      "specRow": "RTF with a 1,000,000-byte \\bin group",
       "kind": "safety",
       "old": "pairs/unsafe-55-rtf-huge-bin/old.rtf",
       "new": "pairs/unsafe-55-rtf-huge-bin/new.rtf",
       "expected": "pairs/unsafe-55-rtf-huge-bin/expected.json",
-      "changeCount": 0
+      "changeCount": 1
     },
     {
       "id": "unsafe-56-rtf-named-doc",

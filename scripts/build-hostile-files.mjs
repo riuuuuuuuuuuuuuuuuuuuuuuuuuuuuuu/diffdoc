@@ -21,9 +21,6 @@
 //   md-06-too-complex-links              1,000,000 bytes of "[a]" (the parser never finishes)
 //   md-07-too-complex-nesting            1,000,000 bytes of the depth-8 block (never finishes)
 //   md-08-one-mb                         1,000,000 bytes of ordinary Markdown, twice
-//
-// And the RTF file of Stage 13 Part H (docs/STAGE13_PLAN.md section 9):
-//   unsafe-55-rtf-huge-bin               an RTF whose \bin group holds 50,000,000 NUL bytes
 
 import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -46,23 +43,6 @@ const SVG_ELEMENTS = 100_001;
 /** The Markdown limit (SPEC Stage 10 decision 188): 1 MB. */
 const MD_BYTES = 1_000_000;
 const MD_OVER_BYTES = 1_000_001;
-/**
- * The 50 MB `\bin` group of `unsafe-55-rtf-huge-bin` (Stage 13 Part H): the same two strings
- * tools/answer-key/generate.py holds (HUGE_RTF_HEAD and HUGE_RTF_TAIL), around 50,000,000 NUL
- * bytes, so the file is over the 50 MB limit and the front desk refuses it on its size.
- */
-const HUGE_BIN_BYTES = 50_000_000;
-const HUGE_RTF_HEAD = '{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\pard Kept\\par\\pard{\\pict\\pngblip\\bin50000000 ';
-const HUGE_RTF_TAIL = '}\\par}';
-
-/** An RTF whose `\bin` group holds 50,000,000 NUL bytes. */
-function hugeBinRtf() {
-  return Buffer.concat([
-    Buffer.from(HUGE_RTF_HEAD, 'latin1'),
-    Buffer.alloc(HUGE_BIN_BYTES),
-    Buffer.from(HUGE_RTF_TAIL, 'latin1'),
-  ]);
-}
 
 /** Write a file unless it is already there with the right size. Returns its size. */
 function write(name, bytes, expected) {
@@ -321,10 +301,6 @@ export function ensureHostileFiles() {
     write('md-08-one-mb/old.md', ordinaryMarkdown(MD_BYTES), MD_BYTES)]);
   built.push(['md-08-one-mb/new.md',
     write('md-08-one-mb/new.md', ordinaryMarkdown(MD_BYTES, true), MD_BYTES)]);
-  // The RTF file of Stage 13 Part H: a 50 MB \bin group (over the 50 MB file limit).
-  const huge = hugeBinRtf();
-  built.push(['unsafe-55-rtf-huge-bin/new.rtf',
-    write('unsafe-55-rtf-huge-bin/new.rtf', huge, huge.length)]);
   return built;
 }
 

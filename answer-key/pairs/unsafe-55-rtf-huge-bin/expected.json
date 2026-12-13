@@ -1,28 +1,48 @@
 {
   "id": "unsafe-55-rtf-huge-bin",
   "category": "Difficult and unsafe files",
-  "specRow": "RTF with a 50 MB \\bin group",
-  "tests": "Limits",
+  "specRow": "RTF with a 1,000,000-byte \\bin group",
+  "tests": "Nothing is run",
   "kind": "safety",
   "files": {
     "old": {
       "name": "old.rtf",
-      "bytes": 242
+      "bytes": 1000372
     },
     "new": {
       "name": "new.rtf",
-      "bytes": null,
-      "builtBy": "scripts/build-hostile-files.mjs"
+      "bytes": 1000372
     }
   },
   "options": {},
-  "outcome": "refuse",
-  "file": "new",
-  "message": "This file is 50.1 MB. DiffDoc compares files up to 50 MB.",
-  "changes": [],
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Under \"2. Timeline\"",
+      "oldValue": "The SECRET is planned for March.",
+      "newValue": "The SECRET is planned for April.",
+      "wordsRemoved": [
+        "March"
+      ],
+      "wordsAdded": [
+        "April"
+      ]
+    }
+  ],
+  "outcome": "compare",
   "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
   "notes": [
-    "new.rtf is not stored. It is built on demand by scripts/build-hostile-files.mjs: an RTF whose \\bin group holds 50,000,000 NUL bytes, so the file is 50000091 bytes. The size check runs before any byte of the file is read (IN-5), so the file is refused on its size and no reader ever sees it."
+    "Each file is an ordinary small RTF with one picture whose \\bin group holds 1,000,000 bytes: NUL bytes, and the word SECRET written five times inside them. The same word is real text in the paragraph above, so a reader that ever turned the picture's bytes into text would show it twice.",
+    "The two files differ in one word of the paragraph (March became April) and in nothing else: the picture's bytes are the same in both. The expected answer is that one text change, and no card and no text holding the \\bin group's bytes.",
+    "The file is read under every limit (about 1 MB, the RTF nesting limit and the 50 MB file limit), and it is stored in the repository: its size does not need the on-demand builder that unsafe-05's PDF and the hostile files of Stage 10 Part C use."
   ],
   "decisions": []
 }

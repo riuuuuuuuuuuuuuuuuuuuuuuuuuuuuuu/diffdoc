@@ -9,7 +9,7 @@ import { NEW_FORMAT_ENDINGS, NOT_READABLE_YET, type FileFormat } from '../model/
 import type { Refusal } from '../model/result.ts';
 import { HEAD_BYTES, detectFormat, extensionOf, isRtfOverNestingLimit, isZip, looksBinary, type Detection } from './detect.ts';
 import { entryForFile, FORMAT_OF_READER, isPlainTxt, pairReader, type CodeFormat } from './codeFormats.ts';
-import { hasEncryptedPackage, isCompoundFile } from './cfb.ts';
+import { hasEncryptedPackage, inspectContainer, isCompoundFile } from './cfb.ts';
 import { ZIP_TAIL_BYTES, findCentralDirectory, isHybridPackage, isWordListing, readEntries, zipKind, zipNames } from './zip.ts';
 
 export interface InputFile {
@@ -120,6 +120,16 @@ function formatLimit(format: FileFormat, name: string): number {
 function unsupported(name: string, whole?: Uint8Array, head?: Uint8Array): RefusalMessage {
   const extension = extensionOf(name);
   if (whole && extension === 'docx' && isCompoundFile(whole) && hasEncryptedPackage(whole)) return MESSAGES.passwordProtectedWord;
+  // Stage 13 Part H round 2, the owner's answer of 2026-12-13, 13.33: a file named `.doc` whose
+  // container's sector chain cycles, or whose directory holds more entries than
+  // `LIMITS.cfbEntries`, is refused with `MESSAGES.unsafe`, what a too-deep RTF, SVG, JSON or XML
+  // file already gets and what the DOC reader itself says for the same bytes. A container with no
+  // `WordDocument` stream stays `MESSAGES.damaged`, and under any ending other than `.doc` these
+  // files keep today's answer (13.24), which is why the check is made only under `.doc`.
+  if (extension === 'doc' && whole && isCompoundFile(whole)) {
+    const verdict = inspectContainer(whole);
+    if (verdict.kind === 'unreadable' && (verdict.reason === 'entries' || verdict.reason === 'chain')) return MESSAGES.unsafe;
+  }
   const entry = entryForFile(name, extension);
   // A file of the Text & Code family whose bytes are not text is damaged: a NUL byte in the first
   // 8,192 bytes (Stage 12 Part D), or bytes that start with the zip signature, which the front
@@ -159,6 +169,18 @@ function checkStart(name: string, size: number, bytes: Uint8Array, side: 'old' |
     // (A zip or a container under a name outside the three endings never runs the new byte checks
     // at all, so its answer is untouched.)
     if (NEW_FORMAT_ENDINGS.includes(detected.format) && extensionOf(name) !== detected.format) {
+      return refuse(unsupported(name, bytes.length === size ? bytes : undefined, bytes));
+    }
+    // Stage 13 Part H round 2, the owner's answer 13.26 read as it is written ("A file whose ending
+    // is .odt, .rtf or .doc but whose bytes are something else ... is refused with the existing
+    // MESSAGES.damaged"): a name that claims one of the three endings on bytes of ANY other format
+    // is a damaged file. Before this, only bytes of one of the three under another of the three
+    // were refused, so a Word file named `.odt`, a PDF named `.rtf` or a picture named `.doc` were
+    // read as what their bytes are. The two refusals the owner gave come first and stay: the
+    // hybrid zip (13.25, unsafe, refused above before any of this) and an RTF over the nesting
+    // limit (13.30, unsafe, which is not "supported" and so is answered by `unsupported`); the
+    // two hostile containers of 13.33 are answered there too.
+    if (NEW_FORMAT_ENDINGS.includes(extensionOf(name)) && detected.format !== extensionOf(name)) {
       return refuse(unsupported(name, bytes.length === size ? bytes : undefined, bytes));
     }
     const limit = formatLimit(detected.format, name);
@@ -241,9 +263,16 @@ async function zipKindOf(file: FileSource, head: Uint8Array): Promise<'docx' | '
 /**
  * Whether the package the file list names may be read under this name. A Word file is read under
  * any name, as it always was; an ODT package only under `.odt` (the ending decides, 13.24).
+ *
+ * Stage 13 Part H round 2 (13.26 read as it is written): a name that claims one of the three
+ * endings reads only the package of that ending, so a Word package named `.odt`, `.rtf` or
+ * `.doc` is refused here as damaged, as it already is when the whole file is in hand.
  */
-const packageFits = (kind: 'docx' | 'odt' | 'hybrid' | undefined, name: string): boolean =>
-  kind === 'docx' || (kind === 'odt' && extensionOf(name) === 'odt');
+const packageFits = (kind: 'docx' | 'odt' | 'hybrid' | undefined, name: string): boolean => {
+  const extension = extensionOf(name);
+  if (NEW_FORMAT_ENDINGS.includes(extension)) return kind === extension;
+  return kind === 'docx';
+};
 
 /**
  * Reads one file, but only once it is known to be within its limits (IN-5,

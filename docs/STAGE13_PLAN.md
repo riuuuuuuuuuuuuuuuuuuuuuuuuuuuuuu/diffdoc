@@ -174,6 +174,33 @@ Word for word, as the owner gave them:
   - Show the diff of IgnoreRow.test.tsx whole, so the reviewer can see that only the timeouts changed.
   - Then run that file 5 times in a row on its own, and paste each result.
 
+### The owner's answer of 2026-12-13 (round 5)
+
+Word for word, as the owner gave it:
+
+- 13.33 A file named .doc whose container's sector chain cycles, or whose directory holds more entries than LIMITS.cfbEntries, is refused with the existing MESSAGES.unsafe: "This file couldn't be opened safely, so DiffDoc stopped." It is what the too-deep RTF, SVG, JSON and XML files get. A container with no WordDocument stream stays MESSAGES.damaged.
+  unsafe-57 and unsafe-58 then expect MESSAGES.unsafe; unsafe-59 stays damaged. Under any ending other than .doc, these files keep today's answer (13.24).
+
+**The reviewer's finding of the same day (Stage 13 Part H round 2), and the owner's instruction.** A
+DOCX named `.odt` was compared as Word, and the pair `unsafe-51-odt-renamed` expected that. But
+13.26 says: "A file whose ending is .odt, .rtf or .doc but whose bytes are something else ... is
+refused with the existing MESSAGES.damaged." A DOCX named `.odt` is exactly that case; the round-3
+search did not see it, because the file is accepted and not answered "doesn't support". The engine
+was changed, not the pair: **under the endings `.odt`, `.rtf` and `.doc`, a file whose bytes are not
+that format is refused with `MESSAGES.damaged`**, with the exceptions the owner already gave (the
+hybrid zip, 13.25, unsafe; an RTF over the nesting limit, 13.30, unsafe; and the two hostile
+containers of 13.33). `unsafe-51` then expects `MESSAGES.damaged`, and
+`packages/engine/src/intake/unsupportedPaths.test.ts` states the answer of the front desk for each
+of the three endings and each of the 28 kinds of bytes of its search, and fails when a kind that is
+not the ending's own format is ever accepted.
+
+**The reviewer's fix of the same day for `unsafe-55-rtf-huge-bin`.** At 50 MB the file was refused
+for its size and never read, so it never tested what it is for: binary data inside an RTF must
+never become text. The pair now holds a `\binN` group of 1,000,000 bytes (NUL bytes and the bytes of
+a word that is also real text) inside an otherwise small RTF, with one real text change outside the
+`\bin`; it is read under every limit, and its expected answer is that one text change only. The
+file is about 1 MB, so it is stored in the repository and needs no on-demand builder.
+
 ---
 
 ## 2. What exists today, checked in the code (2026-12-08)
@@ -885,30 +912,35 @@ the list below is the list):
 
 | Format | Find-it | Leave-alone | Safety |
 | --- | --- | --- | --- |
-| **ODT** | `odt-01-text-edited` (a word changed in a paragraph), `odt-02-heading-changed`, `odt-03-paragraph-added`, `odt-04-paragraph-moved`, `odt-05-bold-added` (Formatting changed), `odt-06-heading-became-paragraph` (Style changed), `odt-07-table-row-changed`, `odt-08-table-row-added`, `odt-09-header-edited`, `odt-10-footer-edited`, `odt-11-image-added`, `odt-12-image-swapped`, `odt-13-properties` (title and author), `odt-14-page-layout` (page size or orientation), `odt-15-list-item-changed` | `odt-16-same-content-new-zip` (the same parts packed again, in another order and another compression: no changes), `odt-17-footer-page-numbers` (a page number that counts up), `odt-18-properties-ignored` (only dates differ) | `unsafe-46-odt-zip-bomb` (declares more than `zipUnpackedBytes`), `unsafe-47-odt-too-many-entries`, `unsafe-48-odt-doctype` (a DOCTYPE in `content.xml`), `unsafe-49-odt-deep-xml` (nesting over 256), `unsafe-50-odt-script-part` (a script part in the package, with the marker-file proof), `unsafe-51-odt-renamed` (a DOCX named `.odt`) |
-| **RTF** | `rtf-01-text-edited`, `rtf-02-bold-added`, `rtf-03-paragraph-added`, `rtf-04-paragraph-moved`, `rtf-05-table-row-changed`, `rtf-06-header-edited`, `rtf-07-footer-edited`, `rtf-08-image-swapped`, `rtf-09-properties` (`\info` title and author), `rtf-10-page-layout` (`\paperw` and `\paperh`), `rtf-11-unicode-escape` (`\uN` against the code-page byte) | `rtf-12-same-text-other-codepage` (`\ansicpg1252` against `\ansicpg1251` with the same words), `rtf-13-crlf-vs-lf` (the same RTF with other line endings), `rtf-14-ignorable-destination` (an added `{\*\...}` group: no change) | `unsafe-52-rtf-deep-groups` (10,000 nested groups: refused by the nesting limit), `unsafe-53-rtf-unbalanced` (one `}` too many), `unsafe-54-rtf-object` (an `\object` with `\objdata` and the marker-file proof), `unsafe-55-rtf-huge-bin` (a `\binN` of 50 MB of NUL bytes), `unsafe-56-rtf-named-doc` (an RTF named `.doc`) |
-| **DOC** | `doc-01-text-edited`, `doc-02-bold-added`, `doc-03-paragraph-added`, `doc-04-paragraph-moved`, `doc-05-table-row-changed`, `doc-06-header-edited`, `doc-07-footer-edited`, `doc-08-image-swapped`, `doc-09-properties` (SummaryInformation title and author), `doc-10-page-layout` (a section's page size), `doc-11-compressed-piece` (8-bit text against UTF-16 text with the same words) | `doc-12-same-content-new-container` (the same streams packed again), `doc-13-footer-page-numbers`, `doc-14-properties-ignored` (only dates differ) | `unsafe-57-doc-fat-cycle` (a two-sector cycle: refused), `unsafe-58-doc-many-streams` (over `LIMITS.cfbEntries`), `unsafe-59-doc-not-word` (a container with no `WordDocument`), `unsafe-60-doc-macro-storage` (with the marker-file proof), `unsafe-61-doc-encrypted` (the password message) |
+| **ODT** | `odt-01-text-edited` (a word changed in a paragraph), `odt-02-heading-changed`, `odt-03-paragraph-added`, `odt-04-paragraph-moved`, `odt-05-bold-added` (Formatting changed), `odt-06-heading-became-paragraph` (Style changed), `odt-07-table-row-changed`, `odt-08-table-row-added`, `odt-09-header-edited`, `odt-10-footer-edited`, `odt-11-image-added`, `odt-12-image-swapped`, `odt-13-properties` (title and author), `odt-14-page-layout` (page size or orientation), `odt-15-list-item-changed` | `odt-16-same-content-new-zip` (the same parts packed again, in another order and another compression: no changes), `odt-17-footer-page-numbers` (a page number that counts up), `odt-18-properties-ignored` (only dates differ) | `unsafe-46-odt-zip-bomb` (declares more than `zipUnpackedBytes`), `unsafe-47-odt-too-many-entries`, `unsafe-48-odt-doctype` (a DOCTYPE in `content.xml`), `unsafe-49-odt-deep-xml` (nesting over 256), `unsafe-50-odt-script-part` (a script part in the package, with the marker-file proof), `unsafe-51-odt-renamed` (a DOCX named `.odt`: refused as damaged, 13.26) |
+| **RTF** | `rtf-01-text-edited`, `rtf-02-bold-added`, `rtf-03-paragraph-added`, `rtf-04-paragraph-moved`, `rtf-05-table-row-changed`, `rtf-06-header-edited`, `rtf-07-footer-edited`, `rtf-08-image-swapped`, `rtf-09-properties` (`\info` title and author), `rtf-10-page-layout` (`\paperw` and `\paperh`), `rtf-11-unicode-escape` (`\uN` against the code-page byte) | `rtf-12-same-text-other-codepage` (`\ansicpg1252` against `\ansicpg1251` with the same words), `rtf-13-crlf-vs-lf` (the same RTF with other line endings), `rtf-14-ignorable-destination` (an added `{\*\...}` group: no change) | `unsafe-52-rtf-deep-groups` (10,000 nested groups: refused by the nesting limit), `unsafe-53-rtf-unbalanced` (one `}` too many), `unsafe-54-rtf-object` (an `\object` with `\objdata` and the marker-file proof), `unsafe-55-rtf-huge-bin` (a `\binN` group of 1,000,000 bytes holding NUL bytes and the bytes of a word that is also real text: read, and the answer is the one text change only), `unsafe-56-rtf-named-doc` (an RTF named `.doc`) |
+| **DOC** | `doc-01-text-edited`, `doc-02-bold-added`, `doc-03-paragraph-added`, `doc-04-paragraph-moved`, `doc-05-table-row-changed`, `doc-06-header-edited`, `doc-07-footer-edited`, `doc-08-image-swapped`, `doc-09-properties` (SummaryInformation title and author), `doc-10-page-layout` (a section's page size), `doc-11-compressed-piece` (8-bit text against UTF-16 text with the same words) | `doc-12-same-content-new-container` (the same streams packed again), `doc-13-footer-page-numbers`, `doc-14-properties-ignored` (only dates differ) | `unsafe-57-doc-fat-cycle` (a two-sector cycle: refused as unsafe, 13.33), `unsafe-58-doc-many-streams` (over `LIMITS.cfbEntries`: refused as unsafe, 13.33), `unsafe-59-doc-not-word` (a container with no `WordDocument`: refused as damaged), `unsafe-60-doc-macro-storage` (with the marker-file proof), `unsafe-61-doc-encrypted` (the password message) |
 
 **The round-2 misnamed matrix pairs (25, built in Part H).** Each pair holds the same bytes on both
 sides. An accepted pair uses a file the reader can read and expects no changes; a refused pair
 expects the exact front-desk refusal. The four own-ending controls (`rtf-no-nul.rtf`, `rtf-bin.rtf`,
 `odt.odt`, `doc.doc`) are not misnamed cases.
 
-| Pair | Bytes under another name | Master `85d13d5` answer |
+The column below is **today's answer** (the matrix test at `e07ee2c` with the owner's answers
+13.25, 13.26 and 13.33), not master `85d13d5`'s: the five lines marked changed are the ones those
+answers moved (`misnamed-06`, `misnamed-13` and `misnamed-24` by 13.26, and the two hybrid lines by
+13.25).
+
+| Pair | Bytes under another name | Today's answer |
 | --- | --- | --- |
 | `misnamed-01-rtf-no-nul-txt` | RTF without NUL bytes named `.txt` | accepted as TXT |
 | `misnamed-02-rtf-no-nul-md` | RTF without NUL bytes named `.md` | accepted as Markdown |
 | `misnamed-03-rtf-no-nul-py` | RTF without NUL bytes named `.py` | accepted as code |
 | `misnamed-04-rtf-no-nul-json` | RTF without NUL bytes named `.json` | accepted as code |
 | `misnamed-05-rtf-no-nul-docx` | RTF without NUL bytes named `.docx` | damaged |
-| `misnamed-06-rtf-no-nul-doc` | RTF without NUL bytes named `.doc` | unsupported `.doc` |
+| `misnamed-06-rtf-no-nul-doc` | RTF without NUL bytes named `.doc` | damaged (changed by 13.26; master `85d13d5` said unsupported `.doc`) |
 | `misnamed-07-rtf-no-nul-no-ending` | RTF without NUL bytes with no ending | unsupported kind |
 | `misnamed-08-rtf-bin-txt` | RTF with a `\bin` group named `.txt` | damaged |
 | `misnamed-09-rtf-bin-md` | RTF with a `\bin` group named `.md` | damaged |
 | `misnamed-10-rtf-bin-py` | RTF with a `\bin` group named `.py` | damaged |
 | `misnamed-11-rtf-bin-json` | RTF with a `\bin` group named `.json` | damaged |
 | `misnamed-12-rtf-bin-docx` | RTF with a `\bin` group named `.docx` | damaged |
-| `misnamed-13-rtf-bin-doc` | RTF with a `\bin` group named `.doc` | unsupported `.doc` |
+| `misnamed-13-rtf-bin-doc` | RTF with a `\bin` group named `.doc` | damaged (changed by 13.26; master `85d13d5` said unsupported `.doc`) |
 | `misnamed-14-rtf-bin-no-ending` | RTF with a `\bin` group and no ending | unsupported kind |
 | `misnamed-15-odt-docx` | ODT named `.docx` | damaged |
 | `misnamed-16-odt-zip` | ODT named `.zip` | unsupported `.zip` |
@@ -917,9 +949,9 @@ expects the exact front-desk refusal. The four own-ending controls (`rtf-no-nul.
 | `misnamed-19-doc-xls` | DOC named `.xls` | unsupported `.xls` |
 | `misnamed-20-doc-txt` | DOC named `.txt` | damaged |
 | `misnamed-21-doc-no-ending` | DOC with no ending | unsupported kind |
-| `misnamed-22-hybrid-docx` | valid Word package with an ODT `mimetype`, named `.docx` | accepted as DOCX |
-| `misnamed-23-hybrid-odt` | valid Word package with an ODT `mimetype`, named `.odt` | accepted as DOCX |
-| `misnamed-24-no-word-document-doc` | container without `WordDocument`, named `.doc` | unsupported `.doc` |
+| `misnamed-22-hybrid-docx` | valid Word package with an ODT `mimetype`, named `.docx` | refused as unsafe (changed by 13.25; master `85d13d5` accepted it as DOCX) |
+| `misnamed-23-hybrid-odt` | valid Word package with an ODT `mimetype`, named `.odt` | refused as unsafe (changed by 13.25; master `85d13d5` accepted it as DOCX) |
+| `misnamed-24-no-word-document-doc` | container without `WordDocument`, named `.doc` | damaged (changed by 13.26; master `85d13d5` said unsupported `.doc`; 13.33 keeps it damaged) |
 | `misnamed-25-no-word-document-docx` | container without `WordDocument`, named `.docx` | damaged |
 
 **How the files will be made.** Three ways (13.9 answered Option A, and 13.16 answered Option A):
@@ -1489,17 +1521,17 @@ and the release check fails when a new tool's licence is missing.
   841-ordered-pair front-desk matrix, and Part H must keep the generated pairs' front-desk answers
   equal to it.
   - **Correction (Stage 13 Part H, 2026-12-13).** The line above used to say that the expected
-    answers are "copied from master `85d13d5`", and the table of section 9 still shows that
-    column. That is out of date: the owner's answer **13.26** changed three of the 25 lines to
-    `MESSAGES.damaged` (`misnamed-06-rtf-no-nul-doc`, `misnamed-13-rtf-bin-doc` and
-    `misnamed-24-no-word-document-doc`, which the table shows as "unsupported `.doc`"), and the
-    owner's answer **13.25** changed the two hybrid lines to `MESSAGES.unsafe`
-    (`misnamed-22-hybrid-docx` and `misnamed-23-hybrid-odt`, which the table shows as "accepted
-    as DOCX"). **The expected answers of the 25 pairs come from TODAY'S misnamed matrix test at
-    `e07ee2c`** (`packages/engine/src/intake/misnamedFiles.test.ts`), not from master `85d13d5`,
-    and the generated pairs must agree with it, line for line: `npm run eval` reads the test's own
-    `NAMES`, `EXPECTED_READS` and `EXPECTED_PAIRS` out of its source and fails when a generated
-    pair's front-desk answer is not the one that line says.
+    answers are "copied from master `85d13d5`". That is out of date: the owner's answer **13.26**
+    changed three of the 25 lines to `MESSAGES.damaged` (`misnamed-06-rtf-no-nul-doc`,
+    `misnamed-13-rtf-bin-doc` and `misnamed-24-no-word-document-doc`, which master answered
+    "unsupported `.doc`"), and the owner's answer **13.25** changed the two hybrid lines to
+    `MESSAGES.unsafe` (`misnamed-22-hybrid-docx` and `misnamed-23-hybrid-odt`, which master
+    accepted as DOCX). **The expected answers of the 25 pairs come from TODAY'S misnamed matrix
+    test at `e07ee2c`** (`packages/engine/src/intake/misnamedFiles.test.ts`), not from master
+    `85d13d5`, and the generated pairs must agree with it, line for line: `npm run eval` reads the
+    test's own `NAMES`, `EXPECTED_READS` and `EXPECTED_PAIRS` out of its source and fails when a
+    generated pair's front-desk answer is not the one that line says. The table of section 9 was
+    corrected to today's answers in round 2 (the five lines above are marked there).
 - The pairs of section 9 (13.9 answered Option A), written by `tools/answer-key/generate.py`;
   `answer-key/scored.json` grows; `scripts/eval.mjs`'s list of formats grows. **The DOC pairs are
   written by `generate.py` itself (13.17 answered Option C): it writes the CFB container's bytes (the

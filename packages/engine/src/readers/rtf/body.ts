@@ -828,12 +828,21 @@ export function rtfReader(onDestination?: (name: string, action: DestinationActi
           pending.push(token.byte);
           break;
         }
-        case 'bin':
+        case 'bin': {
           if (top().pending) settle();
           ucSkip = 0;
           // Raw bytes are data, never text: a picture's data is kept, anything else is dropped.
-          if (top().mode === 'pict') top().picture?.data.push(...token.data);
+          const frame = top();
+          if (frame.mode === 'pict' && frame.picture) {
+            // One byte at a time: `push(...token.data)` would build an argument list as long as
+            // the group, and a `\binN` of 1,000,000 bytes overflows the stack (measured: a spread
+            // of 1,000,000 arguments throws RangeError, one of 100,000 does not). The answer key's
+            // unsafe-55 reads such a group.
+            const data = frame.picture.data;
+            for (const byte of token.data) data.push(byte);
+          }
           break;
+        }
         case 'symbol': {
           const frame = top();
           if (frame.pending && token.byte === 0x2a) { frame.ignorable = true; break; }

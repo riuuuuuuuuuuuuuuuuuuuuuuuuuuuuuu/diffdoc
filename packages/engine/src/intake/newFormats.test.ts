@@ -347,12 +347,16 @@ test('under the three endings the ending decides (13.24), bytes that are somethi
   // A hybrid against a file that would be read: the hybrid is the one refused.
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: BOTH }, { name: 'new.odt', bytes: ODT }),
     { kind: 'refused', file: 'old', message: UNSAFE });
-  // A DOCX named .odt against another DOCX is still two Word files: nothing changes for it.
+  // A DOCX named .odt is bytes that are something else under one of the three endings (13.26):
+  // it is refused as damaged, whatever it is compared with. (Before Stage 13 Part H round 2 it
+  // was read as the Word file its bytes are.)
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: DOCX }, { name: 'new.docx', bytes: DOCX }),
-    { kind: 'accepted', old: 'docx', new: 'docx' });
-  // A DOCX named .odt against an ODT: they cannot be paired, and the misnamed one is named.
+    { kind: 'refused', file: 'old', message: DAMAGED });
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: DOCX }, { name: 'new.odt', bytes: ODT }),
-    { kind: 'refused', file: 'old', message: CANNOT_PAIR });
+    { kind: 'refused', file: 'old', message: DAMAGED });
+  // A DOCX under its own name is still read as Word: the rule is about the three endings only.
+  assert.deepEqual(checkFiles({ name: 'old.docx', bytes: DOCX }, { name: 'new.docx', bytes: DOCX }),
+    { kind: 'accepted', old: 'docx', new: 'docx' });
 });
 
 test('the pairing rule of 13.1 is one function: the same format only, by the real formats', () => {
@@ -432,7 +436,14 @@ test('a 10,000-deep RTF is refused as unsafe (13.30), a container with 2,001 ent
   const over = inspectContainer(overLimit);
   console.log(`  a container of ${LIMITS.cfbEntries + 1} entries (${overLimit.length} bytes): refused in ${(performance.now() - started).toFixed(2)} ms`);
   assert.deepEqual(over, { kind: 'unreadable', reason: 'entries' });
+  // The owner's answer of 2026-12-13, 13.33: a file named .doc whose directory holds more entries
+  // than LIMITS.cfbEntries is refused as unsafe (before Stage 13 Part H round 2 it was damaged).
   assert.deepEqual(checkFiles({ name: 'many.doc', bytes: overLimit }, { name: 'many.doc', bytes: overLimit }),
+    { kind: 'refused', file: 'old', message: UNSAFE });
+  // Under any other ending these files keep today's answer (13.24).
+  assert.deepEqual(checkFiles({ name: 'many.odt', bytes: overLimit }, { name: 'many.odt', bytes: overLimit }),
+    { kind: 'refused', file: 'old', message: DAMAGED });
+  assert.deepEqual(checkFiles({ name: 'many.rtf', bytes: overLimit }, { name: 'many.rtf', bytes: overLimit }),
     { kind: 'refused', file: 'old', message: DAMAGED });
 
   // A FAT that cycles: the chain is cut off, so nothing can loop.
@@ -441,7 +452,15 @@ test('a 10,000-deep RTF is refused as unsafe (13.30), a container with 2,001 ent
   console.log(`  a container whose FAT cycles (${CYCLE.length} bytes): refused in ${(performance.now() - started).toFixed(2)} ms`);
   assert.deepEqual(cycle, { kind: 'unreadable', reason: 'chain' });
   assert.deepEqual(detectFormat(CYCLE, 'cycle.doc'), { supported: false });
+  // 13.33: a file named .doc whose container's sector chain cycles is refused as unsafe.
   assert.deepEqual(checkFiles({ name: 'cycle.doc', bytes: CYCLE }, { name: 'cycle.doc', bytes: CYCLE }),
+    { kind: 'refused', file: 'old', message: UNSAFE });
+  assert.deepEqual(checkFiles({ name: 'cycle.odt', bytes: CYCLE }, { name: 'cycle.odt', bytes: CYCLE }),
+    { kind: 'refused', file: 'old', message: DAMAGED });
+  assert.deepEqual(checkFiles({ name: 'cycle.rtf', bytes: CYCLE }, { name: 'cycle.rtf', bytes: CYCLE }),
+    { kind: 'refused', file: 'old', message: DAMAGED });
+  // A container with no WordDocument stream stays damaged under .doc (13.33).
+  assert.deepEqual(checkFiles({ name: 'not-word.doc', bytes: NOT_WORD }, { name: 'not-word.doc', bytes: NOT_WORD }),
     { kind: 'refused', file: 'old', message: DAMAGED });
 });
 

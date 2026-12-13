@@ -114,9 +114,12 @@ way. The generator's writers mirror the readers' own test fixtures, and
 **25 misnamed pairs** hold the bytes of the engine's own misnamed matrix
 (`packages/engine/src/intake/misnamedFiles.fixture.ts`) on both sides and must
 answer exactly as `packages/engine/src/intake/misnamedFiles.test.ts` says, which
-`npm run eval` checks line for line against the lines read out of that test. One
-file is not stored: `unsafe-55-rtf-huge-bin/new.rtf` (50 MB), which
-`scripts/build-hostile-files.mjs` builds on demand. The four "real producer"
+`npm run eval` checks line for line against the lines read out of that test. The
+`unsafe-55-rtf-huge-bin` pair (Stage 13 Part H, rebuilt in its round 2) holds an
+RTF with a `\binN` group of 1,000,000 bytes, NUL bytes with the bytes of a word
+that is also real text, and one real text change outside the `\bin`; it is read
+under every limit and expects that one text change only. Both files are about
+1 MB and are stored in the repository. The four "real producer"
 pairs of the plan's section 9 (`real-01` to `real-04`) are not in the key: the
 machine this part was built on has no LibreOffice (`soffice --version` prints
 "command not found"), so no file of an office program was available to compare.
@@ -196,9 +199,9 @@ false alarms (SPEC section 11).
 - One file is not stored: `unsafe-05-over-every-limit/new.pdf` (53 MB).
   `scripts/build-oversized-pdf.mjs` builds it on demand, `npm run eval` runs
   that first, and git ignores it. Its `files.new` entry has `"bytes": null`
-  and a `builtBy` path. `unsafe-55-rtf-huge-bin/new.rtf` (50 MB, Stage 13
-  Part H) is not stored either: `scripts/build-hostile-files.mjs` builds it
-  the same way.
+  and a `builtBy` path. `unsafe-55-rtf-huge-bin` (Stage 13 Part H) is stored:
+  its round 2 holds a `\binN` group of 1,000,000 bytes, so each file is about
+  1 MB and needs no builder.
 
 Pair kinds:
 
