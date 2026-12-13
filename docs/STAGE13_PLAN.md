@@ -161,6 +161,19 @@ Word for word, as the owner gave it:
 
 - 13.30 An RTF file (bytes and ending both RTF) that nests deeper than LIMITS.rtfMaxDepth (256) is refused with the existing MESSAGES.unsafe: "This file couldn't be opened safely, so DiffDoc stopped." It is what a too-deep SVG, JSON or XML file already gets, and what the RTF reader itself says. It replaces "DiffDoc doesn't support .rtf files. It compares ...".
 
+### The owner's answers of 2026-12-13 (round 4)
+
+Word for word, as the owner gave them:
+
+- 13.31 The one path your search found: a Text & Code file whose bytes start with the zip signature PK\x03\x04 and hold no NUL byte in the first 8,192 bytes is refused with the existing MESSAGES.damaged: "This file is damaged and couldn't be opened." That is what a binary file named .py already gets (unsafe-41). It replaces "DiffDoc doesn't support .X files" and "DiffDoc doesn't support this kind of file" on that path.
+  - Update unsupportedPaths.test.ts so it holds the new answer. It must then find ZERO paths where a compared ending or a Text & Code name gets the unsupported message.
+  - The misnamed matrix must not change; show the diff against 63b9a23.
+
+- 13.32 In apps/web/src/IgnoreRow.test.tsx ONLY, every wait that uses the 1-second default (waitFor or findBy with no timeout of its own) gets an explicit timeout of 10,000 ms. The owner approved this change to a wait. Nothing else in the file changes: no assertion, no step, no test name, and no other file's test. The three tests the hook leaves out by name (decision 207) STAY left out. GitHub's Check and the Nightly still run everything.
+  - Add one line about 13.32 to SPEC decision 207, saying the IgnoreRow waits are 10 s since 13.32.
+  - Show the diff of IgnoreRow.test.tsx whole, so the reviewer can see that only the timeouts changed.
+  - Then run that file 5 times in a row on its own, and paste each result.
+
 ---
 
 ## 2. What exists today, checked in the code (2026-12-08)

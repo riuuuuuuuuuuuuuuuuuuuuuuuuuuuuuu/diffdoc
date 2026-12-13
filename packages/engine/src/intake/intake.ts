@@ -97,7 +97,11 @@ function formatLimit(format: FileFormat, name: string): number {
  *
  * Stage 12 Part D: a name of the Text & Code family whose bytes are not text is a
  * damaged file as well (the rule of probe 8b), and now for the class (3) files
- * too: a binary .py file is damaged (probe 8), not "unsupported".
+ * too: a binary .py file is damaged (probe 8), not "unsupported". Stage 13 Parts
+ * F and G, round 4 (the owner's answer of 2026-12-13, 13.31): bytes that start
+ * with the zip signature and hold no NUL byte in the first 8,192 bytes are not
+ * text either, and are damaged as well. That is the one path the search of round
+ * 3 found where such a file was answered "DiffDoc doesn't support .X files".
  *
  * Stage 13 Part F, the owner's answer of 2026-12-12, 13.24 ("Misnamed files: keep today's answer.
  * The ending decides, as now (the round-2 rule)"): a file whose bytes are ODT, RTF or DOC is read
@@ -117,7 +121,10 @@ function unsupported(name: string, whole?: Uint8Array, head?: Uint8Array): Refus
   const extension = extensionOf(name);
   if (whole && extension === 'docx' && isCompoundFile(whole) && hasEncryptedPackage(whole)) return MESSAGES.passwordProtectedWord;
   const entry = entryForFile(name, extension);
-  if (entry && head && looksBinary(head)) return MESSAGES.damaged;
+  // A file of the Text & Code family whose bytes are not text is damaged: a NUL byte in the first
+  // 8,192 bytes (Stage 12 Part D), or bytes that start with the zip signature, which the front
+  // desk takes for a zip (the owner's answer of 2026-12-13, 13.31).
+  if (entry && head && (looksBinary(head) || isZip(head))) return MESSAGES.damaged;
   if (READABLE_ENDINGS.includes(extension)) {
     if (extension === 'rtf' && head && isRtfOverNestingLimit(head)) return MESSAGES.unsafe;
     return MESSAGES.damaged;

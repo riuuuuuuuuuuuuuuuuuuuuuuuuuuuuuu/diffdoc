@@ -2462,3 +2462,5 @@ decisions here are written as the parts are built: Part A's is 196.
   except those three), prints one line saying which three it left out and that GitHub's Check runs
   them, and still blocks the commit when the typecheck, the engine tests, the other web tests or
   the answer key fail. The hook is still never bypassed.
+
+  Since 13.32 (2026-12-13), every wait in apps/web/src/IgnoreRow.test.tsx is 10 s.

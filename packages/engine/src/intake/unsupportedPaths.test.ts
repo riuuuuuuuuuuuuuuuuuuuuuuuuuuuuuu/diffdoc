@@ -1,8 +1,7 @@
 // The search of 2026-12-13 (Stage 13 Parts F and G, round 3). The owner asked for every path in
 // the front desk where a file whose ending is one DiffDoc compares (any ending named in the
 // COMPARES sentence, or any name of the Text & Code family) can still be answered "DiffDoc doesn't
-// support .X files. It compares ...". Nothing found here was changed: the paths are the owner's to
-// decide, and the tests below show them and hold them as they are.
+// support .X files. It compares ...".
 //
 // What the search looks at: every such name (13 endings and 156 family names), against 28 kinds of
 // bytes, through both ways into the front desk (`checkFiles` with the whole file, and `readFile`
@@ -16,11 +15,15 @@
 // byte in the head), bytes with and without a NUL byte, and the formats that are told apart by
 // their first bytes.
 //
-// What it finds: ONE path. A Text & Code file whose bytes start with the zip signature `PK\x03\x04`
-// and whose first 8,192 bytes hold no NUL byte is not "binary" (the Stage 12 Part D rule that makes
-// a binary .py file damaged needs a NUL byte), and its ending is not one of the readable endings
-// (txt, md, markdown), so the front desk falls through to the unsupported message. No name with an
-// ending named in COMPARES is answered that way.
+// What it found in round 3: ONE path. A Text & Code file whose bytes start with the zip signature
+// `PK\x03\x04` and whose first 8,192 bytes hold no NUL byte was answered "DiffDoc doesn't support
+// .X files" (or "DiffDoc doesn't support this kind of file." when the name has no ending), because
+// it is not "binary" (the Stage 12 Part D rule that makes a binary .py file damaged needs a NUL
+// byte) and its ending is not one of the readable endings.
+//
+// The owner's answer of 2026-12-13, 13.31: that path is answered with `MESSAGES.damaged`, what a
+// binary file named .py already gets (the answer key's unsafe-41). The search must now find ZERO
+// paths where a compared ending or a Text & Code name gets the unsupported message.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -142,64 +145,65 @@ const source = (name: string, content: Uint8Array): FileSource => ({
 const isUnsupported = (name: string, message: string) =>
   message === MESSAGES.unsupportedFormat(extensionOf(name)) || message === MESSAGES.unsupportedKind;
 
-test('the search of 2026-12-13: a name whose ending is one DiffDoc compares is never answered "DiffDoc doesn\'t support .X files", except on the one path that is listed (for the owner, not changed)', async () => {
+test('the search of 2026-12-13: no name whose ending is one DiffDoc compares is answered "DiffDoc doesn\'t support .X files" (13.31: the one path it found is answered damaged)', async () => {
   const hits: { name: string; label: string; way: string; message: string }[] = [];
   let answers = 0;
+  let onThePath = 0;
   for (const name of COMPARED_NAMES) {
     for (const [label, payload] of PAYLOADS) {
       const check = checkFiles({ name, bytes: payload }, { name, bytes: payload });
       const read = await readFile(source(name, payload), 'old');
       for (const [way, answer] of [['checkFiles', check], ['readFile', read]] as const) {
         answers++;
-        if (answer.kind === 'refused' && isUnsupported(name, answer.message)) hits.push({ name, label, way, message: answer.message });
+        if (answer.kind !== 'refused') continue;
+        if (isUnsupported(name, answer.message)) hits.push({ name, label, way, message: answer.message });
+        // The path of round 3: a Text & Code name whose ending is not a readable ending, on bytes
+        // that start with the zip signature and hold no NUL byte in the first 8,192 bytes.
+        if ((ZIP_WITHOUT_NUL as readonly string[]).includes(label) && !READABLE_ENDINGS.includes(extensionOf(name))) {
+          assert.equal(answer.message, MESSAGES.damaged, `${name} | ${label} | ${way}`);
+          onThePath++;
+        }
       }
     }
   }
-  console.log(`  the search: ${COMPARED_NAMES.length} names x ${PAYLOADS.length} kinds of bytes x 2 ways in = ${answers} answers; ${hits.length} of them are the unsupported message`);
-  for (const hit of hits) {
-    const short = hit.message === MESSAGES.unsupportedKind ? "DiffDoc doesn't support this kind of file." : hit.message.slice(0, hit.message.indexOf(' It compares'));
-    console.log(`  ${hit.name} | ${hit.label} | ${hit.way} | ${short}`);
-  }
-  // No ending named in the COMPARES sentence is answered that way.
-  assert.deepEqual(hits.filter((hit) => READABLE_ENDINGS.includes(extensionOf(hit.name))), []);
-  // Every hit is on the one path: a Text & Code name whose ending is not txt, md or markdown, on
-  // bytes that start with the zip signature and hold no NUL byte in their first 8,192 bytes.
-  const familyNamesOnThePath = COMPARED_NAMES.filter((name) => !READABLE_ENDINGS.includes(extensionOf(name)));
-  assert.deepEqual([...new Set(hits.map((hit) => hit.name))].sort(), [...familyNamesOnThePath].sort());
-  assert.deepEqual([...new Set(hits.map((hit) => hit.label))].sort(), [...ZIP_WITHOUT_NUL].sort());
-  assert.equal(hits.length, familyNamesOnThePath.length * ZIP_WITHOUT_NUL.length * 2);
+  console.log(`  the search: ${COMPARED_NAMES.length} names x ${PAYLOADS.length} kinds of bytes x 2 ways in = ${answers} answers; unsupported paths found: ${hits.length}`);
+  for (const hit of hits) console.log(`  ${hit.name} | ${hit.label} | ${hit.way} | ${hit.message}`);
+  console.log(`  the ${onThePath} answers on the path of round 3 are all "${MESSAGES.damaged}"`);
+  // ZERO paths: no ending named in the COMPARES sentence and no name of the Text & Code family is
+  // answered the unsupported message, for any kind of bytes.
+  assert.deepEqual(hits, []);
+  // The path of round 3 is still there, and every one of its answers is the damaged message.
+  const namesOnThePath = COMPARED_NAMES.filter((name) => !READABLE_ENDINGS.includes(extensionOf(name)));
+  assert.equal(onThePath, namesOnThePath.length * ZIP_WITHOUT_NUL.length * 2);
 });
 
-test('path 1 (for the owner, not changed): a Text & Code file that starts with the zip signature and holds no NUL byte in its first 8,192 bytes is answered "DiffDoc doesn\'t support .X files"', async () => {
+test('the path the search found (13.31): a Text & Code file that starts with the zip signature and holds no NUL byte in its first 8,192 bytes is answered "This file is damaged and couldn\'t be opened."', async () => {
   const short = new Uint8Array([...ZIP, ...bytes('print("hello")\n')]);
   const long = new Uint8Array([...ZIP, ...bytes('a'.repeat(9_000))]);
-  const show = (name: string, content: Uint8Array, message: string) =>
-    console.log(`  ${name} (${content.length} bytes): ${message === MESSAGES.unsupportedKind ? "DiffDoc doesn't support this kind of file. It compares ..." : message}`);
+  const show = (name: string, content: Uint8Array) => console.log(`  ${name} (${content.length} bytes): ${MESSAGES.damaged}`);
 
   // A code file, a data file, a whole name with an ending that is not in the family table, and
-  // two whole names with no ending at all.
-  for (const [name, message] of [
-    ['probe.py', MESSAGES.unsupportedFormat('py')],
-    ['probe.json', MESSAGES.unsupportedFormat('json')],
-    ['go.sum', MESSAGES.unsupportedFormat('sum')],
-    ['Makefile', MESSAGES.unsupportedKind],
-    ['.cursorrules', MESSAGES.unsupportedKind],
-  ] as const) {
-    assert.deepEqual(checkFiles({ name, bytes: short }, { name, bytes: short }), { kind: 'refused', file: 'old', message });
-    assert.deepEqual(await readFile(source(name, short), 'old'), { kind: 'refused', file: 'old', message });
-    show(name, short, message);
+  // two whole names with no ending at all. Before 13.31 the first three were answered "DiffDoc
+  // doesn't support .py / .json / .sum files" and the last two "DiffDoc doesn't support this kind
+  // of file."
+  for (const name of ['probe.py', 'probe.json', 'go.sum', 'Makefile', '.cursorrules']) {
+    assert.deepEqual(checkFiles({ name, bytes: short }, { name, bytes: short }), { kind: 'refused', file: 'old', message: MESSAGES.damaged }, name);
+    assert.deepEqual(await readFile(source(name, short), 'old'), { kind: 'refused', file: 'old', message: MESSAGES.damaged }, name);
+    show(name, short);
   }
   // The same for a file longer than the first 8,192 bytes, and for a real zip whose first 8,192
   // bytes hold no NUL byte: `readFile` looks at the head first and decides on the file list.
   for (const [label, content] of [['long', long], ['a real zip', withoutNulInHead(longZip)]] as const) {
-    const message = MESSAGES.unsupportedFormat('py');
-    assert.deepEqual(checkFiles({ name: 'probe.py', bytes: content }, { name: 'probe.py', bytes: content }), { kind: 'refused', file: 'old', message });
-    assert.deepEqual(await readFile(source('probe.py', content), 'old'), { kind: 'refused', file: 'old', message });
-    show(`probe.py, ${label}`, content, message);
+    assert.deepEqual(checkFiles({ name: 'probe.py', bytes: content }, { name: 'probe.py', bytes: content }), { kind: 'refused', file: 'old', message: MESSAGES.damaged }, label);
+    assert.deepEqual(await readFile(source('probe.py', content), 'old'), { kind: 'refused', file: 'old', message: MESSAGES.damaged }, label);
+    show(`probe.py, ${label}`, content);
   }
-  // What the same bytes get when they hold a NUL byte in the first 8,192 bytes (the Stage 12
-  // Part D rule: a binary file of the family is damaged), and when the ending is one of the
-  // readable endings (13.26: a name that claims a format it is not is damaged).
+  // It is what a binary file named .py already gets (the answer key's unsafe-41): the same
+  // message, with a NUL byte in the first 8,192 bytes instead of the zip signature.
+  const binary = new Uint8Array([...bytes('a'), 0, ...bytes('b')]);
+  assert.deepEqual(checkFiles({ name: 'probe.py', bytes: binary }, { name: 'probe.py', bytes: binary }), { kind: 'refused', file: 'old', message: MESSAGES.damaged });
+  // The same bytes with a NUL byte in the first 8,192 bytes, and under the readable endings, were
+  // damaged before 13.31 and are damaged still.
   const withNul = new Uint8Array([...ZIP, 0, 0, ...bytes('print("hello")\n')]);
   for (const name of ['probe.py', 'probe.txt', 'probe.md']) {
     assert.deepEqual(checkFiles({ name, bytes: withNul }, { name, bytes: withNul }), { kind: 'refused', file: 'old', message: MESSAGES.damaged }, name);

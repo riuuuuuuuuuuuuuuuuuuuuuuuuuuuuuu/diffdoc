@@ -123,7 +123,7 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     const spacing = screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement;
     expect(spacing.checked).toBe(false);
     fireEvent.click(spacing);
-    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true), { timeout: 10_000 });
 
     // A new comparison: every switch is off again. The comparison's number changes (Stage 9 Part F:
     // the switches belong to a comparison, not to a result object).
@@ -147,7 +147,7 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     const spacing = screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement;
     expect(spacing.checked).toBe(false);
     fireEvent.click(spacing);
-    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true), { timeout: 10_000 });
     // The hidden line is there: the engine's own count, for the switch that is on.
     expect(document.querySelector('.ignore__hidden')!.textContent).toContain('Ignore spacing');
   });
@@ -159,7 +159,7 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore spacing' }));
     // The real edit is still found, and the nine changes the switch hid are named.
-    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('1 change detected · 0 added · 0 removed · 1 modified'));
+    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('1 change detected · 0 added · 0 removed · 1 modified'), { timeout: 10_000 });
     expect(cardLabels(container)).toEqual(['Text changed']);
     expect(hiddenLine(container)).toBe('9 changes hidden by Ignore spacing · Show them');
     expect(screen.getByRole('button', { name: 'Show them' })).toBeTruthy();
@@ -169,10 +169,10 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     const files = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
     const { container } = render(<Result shown={files.shown} onBack={() => {}} recompare={files.recompare} />);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore spacing' }));
-    await waitFor(() => expect(hiddenLine(container)).toBe('9 changes hidden by Ignore spacing · Show them'));
+    await waitFor(() => expect(hiddenLine(container)).toBe('9 changes hidden by Ignore spacing · Show them'), { timeout: 10_000 });
 
     fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
-    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('10 changes detected · 0 added · 0 removed · 10 modified'));
+    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('10 changes detected · 0 added · 0 removed · 10 modified'), { timeout: 10_000 });
     expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(false);
     expect(screen.queryByText(/hidden by/)).toBeNull();
   });
@@ -183,7 +183,7 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     expect(container.querySelector('.summary')!.textContent).toBe('10 changes detected · 0 added · 0 removed · 10 modified');
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore capitals' }));
-    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('1 change detected · 0 added · 0 removed · 1 modified'));
+    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe('1 change detected · 0 added · 0 removed · 1 modified'), { timeout: 10_000 });
     expect(cardLabels(container)).toEqual(['Text changed']);
     expect(hiddenLine(container)).toBe('9 changes hidden by Ignore capitals · Show them');
   });
@@ -193,7 +193,7 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     const files = await kept(...pair('text-10-spacing-and-real-edit', 'old.txt', 'new.txt'));
     const { container } = render(<Result shown={files.shown} onBack={() => {}} recompare={files.recompare} />);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore capitals' }));
-    await waitFor(() => expect(hiddenLine(container)).toBe(MESSAGES.switchHidesNothing('Ignore capitals')));
+    await waitFor(() => expect(hiddenLine(container)).toBe(MESSAGES.switchHidesNothing('Ignore capitals')), { timeout: 10_000 });
     expect(screen.queryByRole('button', { name: 'Show them' })).toBeNull();
   });
 
@@ -208,7 +208,7 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore capitals' }));
     // The Text changed card is gone (the two texts differ only in capitals); the element's own
     // property change stays, and the picture areas are never counted.
-    await waitFor(() => expect(cardLabels(container)).toEqual(['Element changed']));
+    await waitFor(() => expect(cardLabels(container)).toEqual(['Element changed']), { timeout: 10_000 });
     expect(hiddenLine(container)).toBe('1 change hidden by Ignore capitals · Show them');
   });
 
@@ -218,7 +218,7 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     const spacing = screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement;
     spacing.focus();
     fireEvent.click(spacing);
-    await waitFor(() => expect(hiddenLine(container)).toBe('9 changes hidden by Ignore spacing · Show them'));
+    await waitFor(() => expect(hiddenLine(container)).toBe('9 changes hidden by Ignore spacing · Show them'), { timeout: 10_000 });
     // The same element, never drawn again, and it still has the focus.
     expect(screen.getByRole('checkbox', { name: 'Ignore spacing' })).toBe(spacing);
     expect(document.activeElement).toBe(spacing);
@@ -234,7 +234,7 @@ describe('the Ignore row (Stage 8 Part D, plan decision 12)', () => {
     expect(document.activeElement).toBe(spacing);
     fireEvent.keyDown(spacing, { key: ' ' });
     fireEvent.click(spacing);
-    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true), { timeout: 10_000 });
   });
 });
 
@@ -281,7 +281,7 @@ describe('a comparison again while it runs (Stage 8 Part D2, decision 172)', () 
 
     // The answer comes: the switch, the list, the summary and the hidden line change together.
     await worker.answer(0, { ignoreSpacing: true });
-    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe(ONE));
+    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe(ONE), { timeout: 10_000 });
     expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true);
     expect(cardLabels(container)).toEqual(['Text changed']);
     expect(hiddenLine(container)).toBe('9 changes hidden by Ignore spacing · Show them');
@@ -299,7 +299,7 @@ describe('a comparison again while it runs (Stage 8 Part D2, decision 172)', () 
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(cancelled).toBe(1);
-    await waitFor(() => expect(container.querySelector('.ignore__pending')).toBeNull());
+    await waitFor(() => expect(container.querySelector('.ignore__pending')).toBeNull(), { timeout: 10_000 });
     // The switches are as the result on screen: none of them is on, and the summary is the old one.
     expect(spacing.checked).toBe(false);
     expect(container.querySelector('.summary')!.textContent).toBe(SUMMARY);
@@ -325,7 +325,7 @@ describe('a comparison again while it runs (Stage 8 Part D2, decision 172)', () 
 
     // The latest answer comes first: both switches are on.
     await worker.answer(1, { ignoreSpacing: true, ignoreCapitals: true });
-    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe(ONE));
+    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe(ONE), { timeout: 10_000 });
     expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('checkbox', { name: 'Ignore capitals' }) as HTMLInputElement).checked).toBe(true);
 
@@ -355,7 +355,7 @@ describe('a comparison again while it runs (Stage 8 Part D2, decision 172)', () 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore capitals' }));
     expect(worker.calls).toHaveLength(3);
     expect(cancelled).toBe(1);
-    await waitFor(() => expect(container.querySelector('.ignore__pending')).toBeNull());
+    await waitFor(() => expect(container.querySelector('.ignore__pending')).toBeNull(), { timeout: 10_000 });
     expect(container.querySelector('.summary')!.textContent).toBe(SUMMARY);
   });
 
@@ -366,7 +366,7 @@ describe('a comparison again while it runs (Stage 8 Part D2, decision 172)', () 
     // The spacing switch is on in the result on screen.
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore spacing' }));
     await worker.answer(0, { ignoreSpacing: true });
-    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe(ONE));
+    await waitFor(() => expect(container.querySelector('.summary')!.textContent).toBe(ONE), { timeout: 10_000 });
     expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true);
 
     // A capitals change is asked for while that is on.
@@ -389,7 +389,7 @@ describe('a comparison again while it runs (Stage 8 Part D2, decision 172)', () 
     expect(container.querySelectorAll('.changes__list [data-change]')).toHaveLength(3);
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ignore spacing' }));
-    await waitFor(() => expect(container.querySelectorAll('.changes__list [data-change]')).toHaveLength(0));
+    await waitFor(() => expect(container.querySelectorAll('.changes__list [data-change]')).toHaveLength(0), { timeout: 10_000 });
     // The list is empty because the switch hid the changes, so there is no tick and no verdict.
     expect(container.querySelector('.changes__nothing')!.textContent).toBe('No changes shown with these switches on.');
     expect(container.querySelector('.changes__nothing .nothing__icon')).toBeNull();
@@ -430,7 +430,7 @@ describe('a comparison again while it runs (Stage 8 Part D2, decision 172)', () 
     expect(screen.getByRole('checkbox', { name: 'Ignore spacing' })).toBe(spacing);
     expect(document.activeElement).toBe(spacing);
     await worker.answer(0, { ignoreSpacing: true });
-    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Ignore spacing' }) as HTMLInputElement).checked).toBe(true), { timeout: 10_000 });
     expect(document.activeElement).toBe(spacing);
   });
 });
