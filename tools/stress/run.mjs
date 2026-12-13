@@ -173,16 +173,33 @@ function extraCase(random, index) {
 }
 
 /**
- * The answer key's safety pairs of the Text & Code family (Stage 12 Part J). They are run as
- * they are, not mutated: each one must end in a clear message of ours or in a correct result,
- * inside the same time and memory limits as every other case. The script pair is harmless: it
- * holds one command, `touch`, and it is never run (the plan's section 6).
+ * The answer key's safety pairs of the Text & Code family (Stage 12 Part J) and of ODT, RTF and
+ * DOC (Stage 13 Part I). They are run as they are, not mutated: each one must end in a clear
+ * message of ours or in a correct result, inside the same time and memory limits as every other
+ * case. The script pair is harmless: it holds one command, `touch`, and it is never run (the
+ * plan's section 6); so are the three payloads of the new formats.
  */
 const KEY_CASES = [
   { id: 'unsafe-41-binary-named-py', old: 'old.py', new: 'new.py' },
   { id: 'unsafe-43-deep-json', old: 'old.json', new: 'new.json' },
   { id: 'unsafe-44-deep-xml', old: 'old.xml', new: 'new.xml' },
   { id: 'unsafe-45-script-file', old: 'old.sh', new: 'new.sh' },
+  { id: 'unsafe-46-odt-zip-bomb', old: 'old.odt', new: 'new.odt', format: 'ODT' },
+  { id: 'unsafe-47-odt-too-many-entries', old: 'old.odt', new: 'new.odt', format: 'ODT' },
+  { id: 'unsafe-48-odt-doctype', old: 'old.odt', new: 'new.odt', format: 'ODT' },
+  { id: 'unsafe-49-odt-deep-xml', old: 'old.odt', new: 'new.odt', format: 'ODT' },
+  { id: 'unsafe-50-odt-script-part', old: 'old.odt', new: 'new.odt', format: 'ODT' },
+  { id: 'unsafe-51-odt-renamed', old: 'old.odt', new: 'new.odt', format: 'ODT' },
+  { id: 'unsafe-52-rtf-deep-groups', old: 'old.rtf', new: 'new.rtf', format: 'RTF' },
+  { id: 'unsafe-53-rtf-unbalanced', old: 'old.rtf', new: 'new.rtf', format: 'RTF' },
+  { id: 'unsafe-54-rtf-object', old: 'old.rtf', new: 'new.rtf', format: 'RTF' },
+  { id: 'unsafe-55-rtf-huge-bin', old: 'old.rtf', new: 'new.rtf', format: 'RTF' },
+  { id: 'unsafe-56-rtf-named-doc', old: 'old.doc', new: 'new.doc', format: 'RTF' },
+  { id: 'unsafe-57-doc-fat-cycle', old: 'old.doc', new: 'new.doc', format: 'DOC' },
+  { id: 'unsafe-58-doc-many-streams', old: 'old.doc', new: 'new.doc', format: 'DOC' },
+  { id: 'unsafe-59-doc-not-word', old: 'old.doc', new: 'new.doc', format: 'DOC' },
+  { id: 'unsafe-60-doc-macro-storage', old: 'old.doc', new: 'new.doc', format: 'DOC' },
+  { id: 'unsafe-61-doc-encrypted', old: 'old.doc', new: 'new.doc', format: 'DOC' },
 ];
 
 /** The cases: every format, every mutation, three of each, and the answer key's own pairs. */
@@ -219,12 +236,12 @@ function buildCases() {
       }
     }
   }
-  // The answer key's safety pairs of the Text & Code family, as they are.
+  // The answer key's safety pairs of the Text & Code family and of ODT, RTF and DOC, as they are.
   for (const c of KEY_CASES) {
     const dir = join(keyPairs, c.id);
     if (!existsSync(dir)) { console.log(`(no answer key pair for ${c.id})`); continue; }
     cases.push({
-      name: c.id, format: 'Code', mutation: `answer-key-${c.id}`,
+      name: c.id, format: c.format ?? 'Code', mutation: `answer-key-${c.id}`,
       oldPath: join(dir, c.old), oldName: c.old,
       newPath: join(dir, c.new), newName: c.new,
     });
