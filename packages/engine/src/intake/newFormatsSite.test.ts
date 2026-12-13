@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { compareFiles } from '../compare.ts';
 import { formatLocation } from '../model/location.ts';
 import { MESSAGES } from '../model/messages.ts';
+import { LIMITS } from '../model/limits.ts';
 import { checkFiles, readFile, type FileSource } from './intake.ts';
 import { buildOdt } from '../readers/odt/fixture.ts';
 import { buildRtf } from '../readers/rtf/fixture.ts';
@@ -84,6 +85,22 @@ test('a file of the three formats is refused when it is paired with another form
   // A Word file and an ODT file are two document formats of different kinds.
   const docx = await compareFiles({ name: 'old.doc', bytes: doc }, { name: 'new.odt', bytes: odt }, {});
   assert.deepEqual(docx, { kind: 'refused', file: 'both', message: MESSAGES.cannotPair });
+});
+
+test('an RTF whose deepest groups are past the first 8,192 bytes is refused as unsafe, by the same rule (13.30)', async () => {
+  // The page's front desk looks at the first 8,192 bytes only, and they are within the limit, so
+  // the file is read; the comparison sees the whole file and refuses it with the message a file
+  // whose depth shows in the first bytes gets (the owner's answer of 2026-12-13, 13.30).
+  const depth = LIMITS.rtfMaxDepth + 10;
+  const deep = buildRtf({ body: `\\pard\\plain ${'a'.repeat(9_000)}\\par${'{'.repeat(depth)}${'}'.repeat(depth)}` });
+  const source: FileSource = {
+    name: 'old.rtf', size: deep.length,
+    slice: (start = 0, end = deep.length) => ({ arrayBuffer: async () => new Uint8Array(deep.subarray(start, end)).buffer }),
+    arrayBuffer: async () => new Uint8Array(deep).buffer,
+  };
+  assert.equal((await readFile(source, 'old')).kind, 'read');
+  const outcome = await compareFiles({ name: 'old.rtf', bytes: deep }, { name: 'new.rtf', bytes: deep }, {});
+  assert.deepEqual(outcome, { kind: 'refused', file: 'old', message: MESSAGES.unsafe });
 });
 
 test('an encrypted ODT is refused with its own message, and the front desk lets it through', async () => {

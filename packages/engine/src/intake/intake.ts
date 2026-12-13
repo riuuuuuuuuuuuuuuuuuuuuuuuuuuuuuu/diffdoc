@@ -109,8 +109,9 @@ function formatLimit(format: FileFormat, name: string): number {
  *
  * One refusal under the three endings is not a file whose bytes are something else: an RTF whose
  * groups nest deeper than `LIMITS.rtfMaxDepth`. The detector refuses it before it can say "rtf",
- * so under `.rtf` it keeps the answer it gave before 13.26; the owner has not decided this case
- * (the reader's own answer for the same bytes is `MESSAGES.unsafe`).
+ * so under `.rtf` it is answered here, by the owner's answer of 2026-12-13, 13.30: `MESSAGES.unsafe`,
+ * what a too-deep SVG, JSON or XML file already gets and what the RTF reader itself says for the
+ * same bytes. Under `.doc` or `.odt` the same bytes are something else, and stay damaged (13.26).
  */
 function unsupported(name: string, whole?: Uint8Array, head?: Uint8Array): RefusalMessage {
   const extension = extensionOf(name);
@@ -118,7 +119,7 @@ function unsupported(name: string, whole?: Uint8Array, head?: Uint8Array): Refus
   const entry = entryForFile(name, extension);
   if (entry && head && looksBinary(head)) return MESSAGES.damaged;
   if (READABLE_ENDINGS.includes(extension)) {
-    if (extension === 'rtf' && head && isRtfOverNestingLimit(head)) return MESSAGES.unsupportedFormat(extension);
+    if (extension === 'rtf' && head && isRtfOverNestingLimit(head)) return MESSAGES.unsafe;
     return MESSAGES.damaged;
   }
   return extension ? MESSAGES.unsupportedFormat(extension) : MESSAGES.unsupportedKind;

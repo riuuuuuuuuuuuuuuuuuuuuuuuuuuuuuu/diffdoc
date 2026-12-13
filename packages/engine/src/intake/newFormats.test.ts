@@ -397,8 +397,12 @@ test('the site-facing answer of each of the three formats is that it is read, un
     { kind: 'refused', file: 'old', message: DAMAGED });
 });
 
-test('a 10,000-deep RTF, a container with 2,001 entries and a container whose FAT cycles are refused, each in a measured time', () => {
-  // The RTF nesting limit (13.5): a scan of the bytes, before anything could parse the body.
+test('a 10,000-deep RTF is refused as unsafe (13.30), a container with 2,001 entries and a container whose FAT cycles are refused, each in a measured time', async () => {
+  // The RTF nesting limit (13.5): a scan of the bytes, before anything could parse the body. The
+  // file's bytes and its ending are both RTF, so the owner's answer of 2026-12-13, 13.30, applies:
+  // it is refused as unsafe, what a too-deep SVG, JSON or XML file gets and what the RTF reader
+  // itself says for the same bytes. (Before 13.30 the front desk answered the unsupported-format
+  // message for .rtf here.)
   const deep = deepRtf(10_000);
   let started = performance.now();
   const within = rtfDepthWithinLimit(deep);
@@ -406,7 +410,12 @@ test('a 10,000-deep RTF, a container with 2,001 entries and a container whose FA
   assert.equal(within, false);
   assert.deepEqual(detectFormat(deep, 'deep.rtf'), { supported: false });
   assert.deepEqual(checkFiles({ name: 'deep.rtf', bytes: deep }, { name: 'deep.rtf', bytes: deep }),
-    { kind: 'refused', file: 'old', message: unsupportedToday('rtf') });
+    { kind: 'refused', file: 'old', message: UNSAFE });
+  assert.deepEqual(await readFile(source('deep.rtf', deep), 'old'),
+    { kind: 'refused', file: 'old', message: UNSAFE });
+  // Under `.doc` the same bytes are something else, and stay damaged (13.26).
+  assert.deepEqual(checkFiles({ name: 'deep.doc', bytes: deep }, { name: 'deep.doc', bytes: deep }),
+    { kind: 'refused', file: 'old', message: DAMAGED });
   // A file whose deepest group is exactly the limit is not refused by it; one group deeper is.
   assert.equal(rtfDepthWithinLimit(deepRtf(LIMITS.rtfMaxDepth - 1)), true);
   assert.equal(rtfDepthWithinLimit(deepRtf(LIMITS.rtfMaxDepth)), false);

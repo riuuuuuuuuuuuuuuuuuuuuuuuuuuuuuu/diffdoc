@@ -69,7 +69,8 @@ export function rtfDepthWithinLimit(bytes: Uint8Array): boolean {
 /**
  * Whether the bytes are an RTF file (they start with its signature) whose groups nest deeper than
  * `LIMITS.rtfMaxDepth`. `detectFormat` refuses such a file without saying "rtf", so the front desk
- * cannot tell it from bytes that are not an RTF at all; this lets it tell (intake.ts, 13.26).
+ * cannot tell it from bytes that are not an RTF at all; this lets it tell, so that under `.rtf`
+ * the file is answered as unsafe (the owner's answer of 2026-12-13, 13.30; intake.ts).
  */
 export const isRtfOverNestingLimit = (bytes: Uint8Array) =>
   startsWith(bytes, RTF_SIGNATURE) && !rtfDepthWithinLimit(bytes);

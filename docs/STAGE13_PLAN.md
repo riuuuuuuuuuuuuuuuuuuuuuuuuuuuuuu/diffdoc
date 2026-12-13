@@ -155,6 +155,12 @@ Word for word, as the owner gave them:
   "In an ODT file, embedded objects and macros are not compared."
   "In an RTF file, list numbers and embedded objects are not compared."
 
+### The owner's answer of 2026-12-13 (round 3)
+
+Word for word, as the owner gave it:
+
+- 13.30 An RTF file (bytes and ending both RTF) that nests deeper than LIMITS.rtfMaxDepth (256) is refused with the existing MESSAGES.unsafe: "This file couldn't be opened safely, so DiffDoc stopped." It is what a too-deep SVG, JSON or XML file already gets, and what the RTF reader itself says. It replaces "DiffDoc doesn't support .rtf files. It compares ...".
+
 ---
 
 ## 2. What exists today, checked in the code (2026-12-08)
