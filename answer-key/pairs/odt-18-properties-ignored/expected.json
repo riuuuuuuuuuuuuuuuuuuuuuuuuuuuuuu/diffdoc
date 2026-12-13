@@ -1,0 +1,33 @@
+{
+  "id": "odt-18-properties-ignored",
+  "category": "ODT",
+  "specRow": "Properties that are not compared",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1647
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1650
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "Same body, title and author. Only the creation date and the modification date differ, which are never compared (Stage 4 decision 41)."
+  ],
+  "decisions": [
+    "Stage 4 decision 41"
+  ]
+}

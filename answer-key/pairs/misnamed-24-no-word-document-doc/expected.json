@@ -1,0 +1,27 @@
+{
+  "id": "misnamed-24-no-word-document-doc",
+  "category": "Misnamed files",
+  "specRow": "Misnamed file: no-word-document.doc",
+  "tests": "Front desk",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 9728
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 9728
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Both files hold the same bytes: the no-word-document.doc of the misnamed matrix, byte for byte. The front desk refuses the pair with this exact message, which is the answer of today's matrix test (packages/engine/src/intake/misnamedFiles.test.ts at e07ee2c)."
+  ],
+  "decisions": []
+}

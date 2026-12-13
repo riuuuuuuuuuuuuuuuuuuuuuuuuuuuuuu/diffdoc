@@ -1,0 +1,31 @@
+{
+  "id": "rtf-13-crlf-vs-lf",
+  "category": "RTF",
+  "specRow": "The same file with other line endings",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 217
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 212
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "A carriage return and a line feed are not text in an RTF file, so the same document written with other line endings inside its source is the same document."
+  ],
+  "decisions": []
+}

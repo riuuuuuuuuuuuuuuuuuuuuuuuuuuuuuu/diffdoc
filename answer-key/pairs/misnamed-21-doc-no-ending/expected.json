@@ -1,0 +1,27 @@
+{
+  "id": "misnamed-21-doc-no-ending",
+  "category": "Misnamed files",
+  "specRow": "Misnamed file: doc",
+  "tests": "Front desk",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old",
+      "bytes": 17920
+    },
+    "new": {
+      "name": "new",
+      "bytes": 17920
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "DiffDoc doesn't support this kind of file. It compares PDF, Word (DOCX and DOC), ODT and RTF files, text and code files, images (PNG, JPG, WEBP) and SVG files.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Both files hold the same bytes: the doc of the misnamed matrix, byte for byte. The front desk refuses the pair with this exact message, which is the answer of today's matrix test (packages/engine/src/intake/misnamedFiles.test.ts at e07ee2c)."
+  ],
+  "decisions": []
+}

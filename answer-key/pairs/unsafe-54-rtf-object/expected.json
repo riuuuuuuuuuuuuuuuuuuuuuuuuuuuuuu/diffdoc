@@ -1,0 +1,50 @@
+{
+  "id": "unsafe-54-rtf-object",
+  "category": "Difficult and unsafe files",
+  "specRow": "RTF with an embedded object",
+  "tests": "Nothing is run",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 5567
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 5565
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Under \"2. Timeline\"",
+      "oldValue": "The first release is planned for March, followed by a review in April.",
+      "newValue": "The first release is planned for May, followed by a review in April.",
+      "wordsRemoved": [
+        "March"
+      ],
+      "wordsAdded": [
+        "May"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The \\object group's \\objdata is a real Compound File container (2560 bytes) holding one stream whose only content is the command `touch /tmp/diffdoc-was-run-s13h-unsafe54`. Nothing is deleted and nothing is changed by it.",
+    "The reader skips \\object, \\objdata, \\objclass, \\objname and \\result whole, so no word of the object reaches the text and nothing is ever run. The expected cards are the one text change, and nothing else.",
+    "The marker-file proof is the test of Part I (docs/STAGE13_PLAN.md section 5)."
+  ],
+  "decisions": [
+    "Stage 13 plan section 5"
+  ]
+}

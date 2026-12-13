@@ -1,0 +1,27 @@
+{
+  "id": "misnamed-20-doc-txt",
+  "category": "Misnamed files",
+  "specRow": "Misnamed file: doc.txt",
+  "tests": "Front desk",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 17920
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 17920
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Both files hold the same bytes: the doc.txt of the misnamed matrix, byte for byte. The front desk refuses the pair with this exact message, which is the answer of today's matrix test (packages/engine/src/intake/misnamedFiles.test.ts at e07ee2c)."
+  ],
+  "decisions": []
+}

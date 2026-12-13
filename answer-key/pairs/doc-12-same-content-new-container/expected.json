@@ -1,0 +1,31 @@
+{
+  "id": "doc-12-same-content-new-container",
+  "category": "DOC",
+  "specRow": "The same streams packed again",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 7168
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 7168
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same four streams, written in another order in the container's directory. A container is only how the streams are carried, so nothing changed."
+  ],
+  "decisions": []
+}

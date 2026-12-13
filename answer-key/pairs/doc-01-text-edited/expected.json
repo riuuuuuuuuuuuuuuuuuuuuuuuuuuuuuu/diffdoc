@@ -1,0 +1,46 @@
+{
+  "id": "doc-01-text-edited",
+  "category": "DOC",
+  "specRow": "Text edited",
+  "tests": "Baseline",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 7168
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 7168
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Under \"2. Timeline\"",
+      "oldValue": "The first release is planned for March, followed by a review in April.",
+      "newValue": "The first release is planned for May, followed by a review in April.",
+      "wordsRemoved": [
+        "March"
+      ],
+      "wordsAdded": [
+        "May"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "No page breaks, so the page is not known and the heading form is used (SPEC section 5)."
+  ],
+  "decisions": []
+}

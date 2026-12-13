@@ -1,0 +1,52 @@
+{
+  "id": "doc-09-properties",
+  "category": "DOC",
+  "specRow": "Document properties",
+  "tests": "Document properties",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 7168
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 7168
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Document property changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "property": "title",
+      "oldValue": "Visitor centre plan",
+      "newValue": "Visitor centre plan, second draft"
+    },
+    {
+      "type": "Modified",
+      "label": "Document property changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "property": "author",
+      "oldValue": "Ann Lee",
+      "newValue": "Bo Chan"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
+  "notes": [
+    "Same body. Only the title and the author of the SummaryInformation stream differ: one Document property changed per property, at Whole file (SPEC 3.7, Stage 4 decisions 34 and 41)."
+  ],
+  "decisions": [
+    "Stage 4 decisions 34, 41"
+  ]
+}

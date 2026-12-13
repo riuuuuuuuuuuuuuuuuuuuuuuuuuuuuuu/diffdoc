@@ -1,0 +1,40 @@
+{
+  "id": "doc-07-footer-edited",
+  "category": "DOC",
+  "specRow": "Footer edited",
+  "tests": "Footers",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 7168
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 7168
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Footer changed",
+      "contentType": "Text",
+      "location": "Footer",
+      "oldValue": "Page 1",
+      "newValue": "Page 1 of 2"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The footer is one of the six header and footer stories of the section, apart from the body."
+  ],
+  "decisions": []
+}

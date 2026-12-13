@@ -24,6 +24,10 @@ answer-key/pairs/md-07-too-complex-nesting/new.md
 answer-key/pairs/md-08-one-mb/old.md
 answer-key/pairs/md-08-one-mb/new.md
 
+# The 50 MB \bin group of unsafe-55 (Stage 13 Part H), built on demand by the
+# same script
+answer-key/pairs/unsafe-55-rtf-huge-bin/new.rtf
+
 # Fetched on demand by scripts/fetch-ocr-model.mjs (about 11 MB): the English
 # OCR model and its licence. Never in the repository.
 answer-key/.cache/

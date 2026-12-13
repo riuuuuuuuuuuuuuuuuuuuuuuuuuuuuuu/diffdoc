@@ -1484,10 +1484,22 @@ and the release check fails when a new tool's licence is missing.
 
 **Goal:** the new pairs are scored, and every old pair stays at 0 / 0.
 
-- The 25 round-2 misnamed matrix pairs of section 9, written by `tools/answer-key/generate.py` with
-  their expected answers copied from master `85d13d5`; the repo test
-  `packages/engine/src/intake/misnamedFiles.test.ts` holds the same 29-file, 841-ordered-pair
-  front-desk matrix, and Part H must keep the generated pairs' front-desk answers equal to it.
+- The 25 round-2 misnamed matrix pairs of section 9, written by `tools/answer-key/generate.py`;
+  the repo test `packages/engine/src/intake/misnamedFiles.test.ts` holds the same 29-file,
+  841-ordered-pair front-desk matrix, and Part H must keep the generated pairs' front-desk answers
+  equal to it.
+  - **Correction (Stage 13 Part H, 2026-12-13).** The line above used to say that the expected
+    answers are "copied from master `85d13d5`", and the table of section 9 still shows that
+    column. That is out of date: the owner's answer **13.26** changed three of the 25 lines to
+    `MESSAGES.damaged` (`misnamed-06-rtf-no-nul-doc`, `misnamed-13-rtf-bin-doc` and
+    `misnamed-24-no-word-document-doc`, which the table shows as "unsupported `.doc`"), and the
+    owner's answer **13.25** changed the two hybrid lines to `MESSAGES.unsafe`
+    (`misnamed-22-hybrid-docx` and `misnamed-23-hybrid-odt`, which the table shows as "accepted
+    as DOCX"). **The expected answers of the 25 pairs come from TODAY'S misnamed matrix test at
+    `e07ee2c`** (`packages/engine/src/intake/misnamedFiles.test.ts`), not from master `85d13d5`,
+    and the generated pairs must agree with it, line for line: `npm run eval` reads the test's own
+    `NAMES`, `EXPECTED_READS` and `EXPECTED_PAIRS` out of its source and fails when a generated
+    pair's front-desk answer is not the one that line says.
 - The pairs of section 9 (13.9 answered Option A), written by `tools/answer-key/generate.py`;
   `answer-key/scored.json` grows; `scripts/eval.mjs`'s list of formats grows. **The DOC pairs are
   written by `generate.py` itself (13.17 answered Option C): it writes the CFB container's bytes (the

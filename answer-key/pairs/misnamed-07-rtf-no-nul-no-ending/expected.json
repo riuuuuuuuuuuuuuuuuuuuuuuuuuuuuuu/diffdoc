@@ -1,0 +1,27 @@
+{
+  "id": "misnamed-07-rtf-no-nul-no-ending",
+  "category": "Misnamed files",
+  "specRow": "Misnamed file: rtf-no-nul",
+  "tests": "Front desk",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old",
+      "bytes": 55
+    },
+    "new": {
+      "name": "new",
+      "bytes": 55
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "DiffDoc doesn't support this kind of file. It compares PDF, Word (DOCX and DOC), ODT and RTF files, text and code files, images (PNG, JPG, WEBP) and SVG files.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Both files hold the same bytes: the rtf-no-nul of the misnamed matrix, byte for byte. The front desk refuses the pair with this exact message, which is the answer of today's matrix test (packages/engine/src/intake/misnamedFiles.test.ts at e07ee2c)."
+  ],
+  "decisions": []
+}

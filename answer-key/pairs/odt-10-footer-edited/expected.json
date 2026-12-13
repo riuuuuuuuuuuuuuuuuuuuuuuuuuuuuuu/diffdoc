@@ -1,0 +1,40 @@
+{
+  "id": "odt-10-footer-edited",
+  "category": "ODT",
+  "specRow": "Footer edited",
+  "tests": "Footers",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1630
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1634
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Footer changed",
+      "contentType": "Text",
+      "location": "Footer",
+      "oldValue": "Page 1",
+      "newValue": "Page 1 of 2"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The footer is the master page's own band, apart from the body."
+  ],
+  "decisions": []
+}

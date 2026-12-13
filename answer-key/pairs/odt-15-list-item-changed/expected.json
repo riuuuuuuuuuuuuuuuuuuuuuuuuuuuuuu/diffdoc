@@ -1,0 +1,46 @@
+{
+  "id": "odt-15-list-item-changed",
+  "category": "ODT",
+  "specRow": "List item changed",
+  "tests": "Lists",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1681
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1681
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "List item changed",
+      "contentType": "Text",
+      "location": "Under \"3. Risks\"",
+      "oldValue": "The glass panels arrive in March.",
+      "newValue": "The glass panels arrive in April.",
+      "wordsRemoved": [
+        "March"
+      ],
+      "wordsAdded": [
+        "April"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The second item of the list changes one word; the first item and the heading are the same."
+  ],
+  "decisions": []
+}

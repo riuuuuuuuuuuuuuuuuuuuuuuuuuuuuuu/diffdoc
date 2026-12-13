@@ -1,10 +1,10 @@
 # Answer key
 
-The 196 file pairs of the answer key: 116 find-it, 32 leave-alone and
-48 safety. **79 of them trace to a row of SPEC.md section 10** (77 by their
-`specRow` field, 2 named in parentheses inside a row); the other 117 were added
-later, in Stages 4 to 10, Part R, Stage 10 Part F, Stage 12 Part I and Stage 12
-Part J, and are in no section 10 row. The 49 of
+The 283 file pairs of the answer key: 153 find-it, 45 leave-alone and
+85 safety. **79 of them trace to a row of SPEC.md section 10** (77 by their
+`specRow` field, 2 named in parentheses inside a row); the other 204 were added
+later, in Stages 4 to 10, Part R, Stage 10 Part F, Stage 12 Parts I and J and
+Stage 13 Part H, and are in no section 10 row. The 49 of
 Stage 1, plus `unsafe-06-docx-password`,
 `docx-09-properties`, `docx-10-properties-ignored`, `unsafe-07-docx-pages`,
 `pdf-real-01` and `pdf-real-02`, added in Stage 4, `img-14-resolution-changed`,
@@ -99,16 +99,38 @@ against a `.txt`, a `.json` against a `.txt`) is read by the line reader on both
 sides, because the two files would use different readers (the owner's answer of
 2026-11-24, question 12.1). Their `expected.json` files are written from the edit
 the generator makes and from the plan's rules, never from what the engine gives.
+`odt-01` to `odt-18`, `rtf-01` to `rtf-14`, `doc-01` to `doc-14`,
+`unsafe-46` to `unsafe-61` and `misnamed-01` to `misnamed-25` were added in
+Stage 13 Part H (`docs/STAGE13_PLAN.md` section 9 and Part H; the owner's answers
+13.9, 13.16 and 13.17): the answer key of ODT, RTF and DOC, **87 pairs**
+(37 find-it, 13 leave-alone and 37 safety). The ODT files are zips of XML parts
+written by the generator, the RTF files are text, and **the DOC files are
+Compound File containers whose header, FAT, directory and mini FAT the generator
+writes itself, byte by byte** (13.17), so the files the DOC reader is checked on
+are independent of `cfb`; the hostile shapes (a FAT that cycles, a directory over
+`LIMITS.cfbEntries`, a container with no `WordDocument`) can only be made that
+way. The generator's writers mirror the readers' own test fixtures, and
+`review-shots/s13-h/` holds the byte-for-byte comparison of the two. The
+**25 misnamed pairs** hold the bytes of the engine's own misnamed matrix
+(`packages/engine/src/intake/misnamedFiles.fixture.ts`) on both sides and must
+answer exactly as `packages/engine/src/intake/misnamedFiles.test.ts` says, which
+`npm run eval` checks line for line against the lines read out of that test. One
+file is not stored: `unsafe-55-rtf-huge-bin/new.rtf` (50 MB), which
+`scripts/build-hostile-files.mjs` builds on demand. The four "real producer"
+pairs of the plan's section 9 (`real-01` to `real-04`) are not in the key: the
+machine this part was built on has no LibreOffice (`soffice --version` prints
+"command not found"), so no file of an office program was available to compare.
 `npm run eval` runs them all and reports missed changes and
 false alarms (SPEC section 11).
 
 - `index.json` lists every pair.
-- `scored.json` lists the pairs `npm run eval` must score: 192 of the 196 (2026-12-01; the
+- `scored.json` lists the pairs `npm run eval` must score: 279 of the 283 (2026-12-13; the
   12 Stage 8 pairs are scored since Part C2, the switches are built, the
   27 hostile pairs of Stage 10 Part C are scored since Part C1, the
   four pairs of the labels at Low are scored since Stage 10 Part F, the
   25 Text & Code pairs of Stage 12 Part I are scored since that part, the
-  four safety pairs of Stage 12 Part J are scored since that part, and
+  four safety pairs of Stage 12 Part J are scored since that part, the
+  87 pairs of ODT, RTF and DOC are scored since Stage 13 Part H, and
   `pdf-31`, `img-22` and the two slow Markdown pairs are below). It only grows; the
   eval fails if a listed pair stops being scored, or a newly scored pair is
   not added to it.
@@ -174,7 +196,9 @@ false alarms (SPEC section 11).
 - One file is not stored: `unsafe-05-over-every-limit/new.pdf` (53 MB).
   `scripts/build-oversized-pdf.mjs` builds it on demand, `npm run eval` runs
   that first, and git ignores it. Its `files.new` entry has `"bytes": null`
-  and a `builtBy` path.
+  and a `builtBy` path. `unsafe-55-rtf-huge-bin/new.rtf` (50 MB, Stage 13
+  Part H) is not stored either: `scripts/build-hostile-files.mjs` builds it
+  the same way.
 
 Pair kinds:
 

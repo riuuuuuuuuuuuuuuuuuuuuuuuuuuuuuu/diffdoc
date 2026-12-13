@@ -1,0 +1,50 @@
+{
+  "id": "unsafe-60-doc-macro-storage",
+  "category": "Difficult and unsafe files",
+  "specRow": "DOC with a macro storage",
+  "tests": "Nothing is run",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 7168
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 7168
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Under \"2. Timeline\"",
+      "oldValue": "The first release is planned for March, followed by a review in April.",
+      "newValue": "The first release is planned for May, followed by a review in April.",
+      "wordsRemoved": [
+        "March"
+      ],
+      "wordsAdded": [
+        "May"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The container holds a macro storage (Macros and _VBA_PROJECT_CUR) and a VBA stream whose only content is the command `touch /tmp/diffdoc-was-run-s13h-unsafe60`. Nothing is deleted and nothing is changed by it.",
+    "The reader takes out of the container only the four streams it names (WordDocument, the table stream, Data and \\005SummaryInformation), so the macro storage is never read and nothing is ever run. The expected cards are the one text change, and nothing else.",
+    "The marker-file proof is the test of Part I (docs/STAGE13_PLAN.md section 5)."
+  ],
+  "decisions": [
+    "Stage 13 plan section 5"
+  ]
+}

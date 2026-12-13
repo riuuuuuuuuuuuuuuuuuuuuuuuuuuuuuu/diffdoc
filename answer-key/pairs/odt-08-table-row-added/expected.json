@@ -1,0 +1,39 @@
+{
+  "id": "odt-08-table-row-added",
+  "category": "ODT",
+  "specRow": "Table row added",
+  "tests": "Tables",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1667
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1676
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Table row added",
+      "contentType": "Table",
+      "location": "Table 1, row 4",
+      "newValue": "Q3 | 15,000"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "Rows are counted from the top of the table, header row included."
+  ],
+  "decisions": []
+}

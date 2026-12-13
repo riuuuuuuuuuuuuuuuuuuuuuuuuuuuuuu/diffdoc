@@ -4771,6 +4771,2086 @@ def gen_safety_text_and_code():
          decisions=["Stage 12 plan section 6, item 1"])
 
 
+# --------------------------------------------------------------------------
+# Stage 13 Part H: the answer key for ODT, RTF and DOC
+# (docs/STAGE13_PLAN.md section 9 and Part H; the owner's answers 13.9, 13.16 and 13.17)
+# --------------------------------------------------------------------------
+#
+# The files are written by this generator, byte by byte, as every other pair is: an ODT is a zip
+# of XML parts, an RTF is text, and a DOC is a Compound File container whose header, FAT,
+# directory and mini FAT are written here (13.17: no new tool, no Node step and no new Python
+# package), so the files the DOC reader is checked on are independent of `cfb`.
+#
+# Every writer mirrors the reader's own test fixture
+# (packages/engine/src/readers/{docx,odt,rtf,doc}/fixture.ts and
+# packages/engine/src/intake/misnamedFiles.fixture.ts), so the two cannot disagree; the
+# byte-for-byte comparison of the two is in review-shots/s13-h/.
+
+# ---- the zip the readers' own fixtures write (readers/docx/fixture.ts buildZip) ----
+
+
+def _deflate(raw):
+    """Raw deflate, the only packed form the package reader inflates."""
+    c = zlib.compressobj(6, zlib.DEFLATED, -15)
+    return c.compress(raw) + c.flush()
+
+
+def fixture_zip(entries):
+    """A zip of the entries, in order, written the way the readers' own fixture writes one: the
+    local header, the name and the packed bytes, then the central directory and its end record.
+    CRCs are 0, as the fixture writes them; no reader checks them.
+
+    An entry is a dict: name, data (bytes or str), method (8 deflate, 0 stored), and the two
+    lies a hostile file tells: declared (the unpacked size) and declared_packed."""
+    out = bytearray()
+    central = bytearray()
+    offset = 0
+    for e in entries:
+        name = e["name"].encode("utf-8")
+        data = e["data"]
+        if isinstance(data, str):
+            data = data.encode("utf-8")
+        method = e.get("method", 8)
+        packed = _deflate(data) if method == 8 else data
+        declared = e.get("declared", len(data))
+        declared_packed = e.get("declared_packed", len(packed))
+        local = bytearray(30)
+        struct.pack_into("<I", local, 0, 0x04034b50)
+        struct.pack_into("<H", local, 8, method)
+        struct.pack_into("<I", local, 18, len(packed))
+        struct.pack_into("<I", local, 22, declared)
+        struct.pack_into("<H", local, 26, len(name))
+        out += local + name + packed
+        entry = bytearray(46)
+        struct.pack_into("<I", entry, 0, 0x02014b50)
+        struct.pack_into("<H", entry, 10, method)
+        struct.pack_into("<I", entry, 20, declared_packed)
+        struct.pack_into("<I", entry, 24, declared)
+        struct.pack_into("<H", entry, 28, len(name))
+        struct.pack_into("<I", entry, 42, offset)
+        central += entry + name
+        offset += 30 + len(name) + len(packed)
+    end = bytearray(22)
+    struct.pack_into("<I", end, 0, 0x06054b50)
+    struct.pack_into("<H", end, 8, min(len(entries), 0xffff))
+    struct.pack_into("<H", end, 10, min(len(entries), 0xffff))
+    struct.pack_into("<I", end, 12, len(central))
+    struct.pack_into("<I", end, 16, offset)
+    return bytes(out + central + end)
+
+
+# ---- ODT (readers/odt/fixture.ts) ----
+
+ODT_NS = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+          'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+          'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+          'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" '
+          'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" '
+          'xmlns:xlink="http://www.w3.org/1999/xlink" '
+          'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
+          'xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" '
+          'xmlns:dc="http://purl.org/dc/elements/1.1/" '
+          'xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0"')
+ODT_TYPE = "application/vnd.oasis.opendocument.text"
+ODT_MANIFEST = ('<?xml version="1.0"?><manifest:manifest '
+                'xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" '
+                'manifest:version="1.2"/>')
+ODT_DEFAULT_MASTER = ('<style:page-layout style:name="pm1">'
+                       '<style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" '
+                       'style:print-orientation="portrait" fo:margin-top="2cm" fo:margin-bottom="2cm" '
+                       'fo:margin-left="2cm" fo:margin-right="2cm"/>'
+                       '</style:page-layout>'
+                       '<style:master-page style:name="Standard" style:page-layout-name="pm1"/>')
+ODT_DEFAULT_META = "<dc:title>Probe</dc:title><dc:creator>DiffDoc</dc:creator>"
+
+
+def build_odt(body=None, content_styles="", content_xml=None, named_styles="", style_automatic="",
+              master_styles=None, styles_xml=None, no_styles=False, meta=None, meta_xml=None,
+              manifest_xml=None, mimetype=None, pictures=(), extra=(), reverse=False, stored=False,
+              declared_size=None, declared_sizes=None):
+    """A small, valid OpenDocument Text file, written as readers/odt/fixture.ts writes one."""
+    method = 0 if stored else 8
+    declared_sizes = declared_sizes or {}
+
+    def entry(name, data, force=None):
+        e = {"name": name, "data": data, "method": method if force is None else force}
+        if declared_size is not None:
+            e["declared"] = declared_size
+        if name in declared_sizes:
+            e["declared"] = declared_sizes[name]
+        return e
+
+    content = content_xml if content_xml is not None else (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<office:document-content {ODT_NS} office:version="1.2">\n'
+        f' <office:automatic-styles>{content_styles}</office:automatic-styles>\n'
+        f' <office:body><office:text>{body if body is not None else "<text:p>Hello</text:p>"}'
+        '</office:text></office:body>\n'
+        '</office:document-content>')
+    styles = styles_xml if styles_xml is not None else (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<office:document-styles {ODT_NS} office:version="1.2">\n'
+        f' <office:styles>{named_styles}</office:styles>\n'
+        f' <office:automatic-styles>{style_automatic}</office:automatic-styles>\n'
+        f' <office:master-styles>{master_styles if master_styles is not None else ODT_DEFAULT_MASTER}'
+        '</office:master-styles>\n'
+        '</office:document-styles>')
+    meta_part = meta_xml if meta_xml is not None else (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<office:document-meta {ODT_NS} office:version="1.2">\n'
+        f' <office:meta>{meta if meta is not None else ODT_DEFAULT_META}</office:meta>\n'
+        '</office:document-meta>')
+    rest = [entry("META-INF/manifest.xml", manifest_xml if manifest_xml is not None else ODT_MANIFEST),
+            entry("content.xml", content)]
+    if not no_styles:
+        rest.append(entry("styles.xml", styles))
+    rest.append(entry("meta.xml", meta_part))
+    for p in pictures:
+        rest.append(entry("Pictures/" + p["name"], p["data"]))
+    rest.extend(extra)
+    if reverse:
+        rest = list(reversed(rest))
+    # `mimetype` is always first and stored, as an ODF package requires.
+    return fixture_zip([entry("mimetype", mimetype if mimetype is not None else ODT_TYPE, 0)] + rest)
+
+
+# ---- RTF (readers/rtf/fixture.ts) ----
+
+RTF_DECLARATIONS = "\r\n".join([
+    '{\\fonttbl{\\f0\\fnil\\fcharset0 Arial;}{\\f1\\fnil\\fcharset0 Times New Roman;}}',
+    '{\\colortbl ;\\red0\\green0\\blue0;\\red255\\green0\\blue0;}',
+    '{\\stylesheet{\\s0\\ql Normal;}{\\s1\\qc\\b\\fs32 Heading 1;}}',
+])
+
+
+def latin1_bytes(source):
+    """One byte per character: the RTF format's own encoding of its source."""
+    return bytes(ord(c) & 0xff for c in source)
+
+
+def build_rtf(head=None, declarations=None, body=None, source=None, newline="\r\n"):
+    """A small, valid RTF file, written as readers/rtf/fixture.ts writes one."""
+    if source is not None:
+        return latin1_bytes(source) if isinstance(source, str) else bytes(source)
+    lines = ['{\\rtf1' + (head if head is not None else '\\ansi\\ansicpg1252\\deff0'),
+             declarations if declarations is not None else RTF_DECLARATIONS,
+             body if body is not None else '\\pard\\plain Hello\\par',
+             '}']
+    return latin1_bytes(newline.join(lines))
+
+
+# ---- DOC: the Compound File container (readers/doc/containerFixture.ts) ----
+
+CFB_SECTOR = 512
+CFB_MINI_SECTOR = 64
+CFB_MINI_CUTOFF = 4096
+CFB_END_OF_CHAIN = 0xfffffffe
+CFB_FAT_SECTOR = 0xfffffffd
+CFB_FREE_SECTOR = 0xffffffff
+CFB_NO_STREAM = 0xffffffff
+CFB_ENTRY_SIZE = 128
+
+
+def _b_u16(b, at, value):
+    b[at] = value & 0xff
+    b[at + 1] = (value >> 8) & 0xff
+
+
+def _b_u32(b, at, value):
+    b[at] = value & 0xff
+    b[at + 1] = (value >> 8) & 0xff
+    b[at + 2] = (value >> 16) & 0xff
+    b[at + 3] = (value >> 24) & 0xff
+
+
+def build_container(streams, storages=(), filler=0, cycle_at=None, broken_header=False):
+    """One Compound File container ([MS-CFB] 2.2): a 512-byte header, then sectors of 512 bytes.
+    A stream of 4096 bytes or more is kept in whole sectors; a smaller one in the mini stream,
+    whose sectors are 64 bytes and whose chain is the mini FAT. Written as
+    readers/doc/containerFixture.ts writes one."""
+    entries = [{"name": "Root Entry", "type": 5, "start": CFB_END_OF_CHAIN, "size": 0}]
+    for s in streams:
+        entries.append({"name": s["name"], "type": 2, "start": CFB_END_OF_CHAIN, "size": len(s["data"])})
+    for name in storages:
+        entries.append({"name": name, "type": 1, "start": CFB_END_OF_CHAIN, "size": 0})
+    for k in range(filler):
+        entries.append({"name": "filler%d" % k, "type": 2, "start": CFB_END_OF_CHAIN, "size": 0})
+
+    # The mini stream: every stream under the cut-off, each starting on a mini-sector boundary.
+    mini_parts = []
+    mini_fat = []
+    mini_sectors = 0
+    mini_start = {}
+    for s in streams:
+        n = len(s["data"])
+        if n == 0 or n >= CFB_MINI_CUTOFF:
+            continue
+        first = mini_sectors
+        count = -(-n // CFB_MINI_SECTOR)
+        for k in range(count):
+            mini_fat.append(CFB_END_OF_CHAIN if k == count - 1 else first + k + 1)
+        padded = bytearray(count * CFB_MINI_SECTOR)
+        padded[:n] = s["data"]
+        mini_parts.append(padded)
+        mini_sectors += count
+        mini_start[s["name"]] = first
+    mini_stream = bytearray(mini_sectors * CFB_MINI_SECTOR)
+    at = 0
+    for part in mini_parts:
+        mini_stream[at:at + len(part)] = part
+        at += len(part)
+
+    # Sector allocation: the big streams, the mini stream, the directory, the mini FAT, the FAT.
+    counter = {"next": 0}
+
+    def allocate(count):
+        first = counter["next"]
+        counter["next"] += count
+        return first
+
+    def find_entry(name):
+        for e in entries:
+            if e["name"] == name and e["type"] == 2:
+                return e
+        raise KeyError(name)
+
+    chains = []
+    big_start = {}
+    for s in streams:
+        n = len(s["data"])
+        if n < CFB_MINI_CUTOFF:
+            continue
+        count = -(-n // CFB_SECTOR)
+        first = allocate(count)
+        big_start[s["name"]] = first
+        chains.append({"first": first, "count": count})
+        find_entry(s["name"])["start"] = first
+    for s in streams:
+        n = len(s["data"])
+        if n == 0 or n >= CFB_MINI_CUTOFF:
+            continue
+        find_entry(s["name"])["start"] = mini_start[s["name"]]
+
+    mini_stream_first = allocate(-(-len(mini_stream) // CFB_SECTOR)) if mini_sectors > 0 else CFB_END_OF_CHAIN
+    if mini_sectors > 0:
+        chains.append({"first": mini_stream_first, "count": -(-len(mini_stream) // CFB_SECTOR)})
+    entries[0]["start"] = mini_stream_first
+    entries[0]["size"] = len(mini_stream)
+
+    directory_sectors = -(-len(entries) // (CFB_SECTOR // CFB_ENTRY_SIZE))
+    directory_first = allocate(directory_sectors)
+    chains.append({"first": directory_first, "count": directory_sectors})
+
+    mini_fat_sectors = -(-(mini_sectors * 4) // CFB_SECTOR) if mini_sectors > 0 else 0
+    mini_fat_first = allocate(mini_fat_sectors) if mini_fat_sectors > 0 else CFB_END_OF_CHAIN
+    if mini_fat_sectors > 0:
+        chains.append({"first": mini_fat_first, "count": mini_fat_sectors})
+
+    # The FAT describes every sector, itself included, so its size is found by repeating.
+    fat_sectors = 1
+    while True:
+        needed = -(-(counter["next"] + fat_sectors) // (CFB_SECTOR // 4))
+        if needed == fat_sectors:
+            break
+        fat_sectors = needed
+    if fat_sectors > 109:
+        raise ValueError("this writer lists at most 109 FAT sectors in the header")
+    fat_first = allocate(fat_sectors)
+
+    fat = [CFB_FREE_SECTOR] * (fat_sectors * (CFB_SECTOR // 4))
+    for chain in chains:
+        for k in range(chain["count"]):
+            fat[chain["first"] + k] = (CFB_END_OF_CHAIN if k == chain["count"] - 1
+                                       else chain["first"] + k + 1)
+    for k in range(fat_sectors):
+        fat[fat_first + k] = CFB_FAT_SECTOR
+    if cycle_at is not None and 0 < cycle_at < counter["next"]:
+        # A two-sector cycle: the sector points back at the one before it, which points at it again.
+        fat[cycle_at] = cycle_at - 1
+        fat[cycle_at - 1] = cycle_at
+
+    out = bytearray(CFB_SECTOR + counter["next"] * CFB_SECTOR)
+    out[0:8] = bytes([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe0 if broken_header else 0xe1])
+    _b_u16(out, 0x18, 0x003e)
+    _b_u16(out, 0x1a, 3)
+    _b_u16(out, 0x1c, 0xfffe)
+    _b_u16(out, 0x1e, 9)
+    _b_u16(out, 0x20, 6)
+    _b_u32(out, 0x28, 0)
+    _b_u32(out, 0x2c, fat_sectors)
+    _b_u32(out, 0x30, directory_first)
+    _b_u32(out, 0x34, 0)
+    _b_u32(out, 0x38, CFB_MINI_CUTOFF)
+    _b_u32(out, 0x3c, mini_fat_first)
+    _b_u32(out, 0x40, mini_fat_sectors)
+    _b_u32(out, 0x44, CFB_END_OF_CHAIN)
+    _b_u32(out, 0x48, 0)
+    for k in range(109):
+        _b_u32(out, 0x4c + 4 * k, fat_first + k if k < fat_sectors else CFB_FREE_SECTOR)
+
+    def sector_at(index):
+        return CFB_SECTOR + index * CFB_SECTOR
+
+    for s in streams:
+        n = len(s["data"])
+        if n < CFB_MINI_CUTOFF:
+            continue
+        first = big_start[s["name"]]
+        count = -(-n // CFB_SECTOR)
+        for k in range(count):
+            part = s["data"][k * CFB_SECTOR:min(n, (k + 1) * CFB_SECTOR)]
+            start = sector_at(first + k)
+            out[start:start + len(part)] = part
+    if mini_sectors > 0:
+        count = -(-len(mini_stream) // CFB_SECTOR)
+        for k in range(count):
+            part = mini_stream[k * CFB_SECTOR:min(len(mini_stream), (k + 1) * CFB_SECTOR)]
+            start = sector_at(mini_stream_first + k)
+            out[start:start + len(part)] = part
+        fat_bytes = bytearray(mini_fat_sectors * CFB_SECTOR)
+        for k, value in enumerate(mini_fat):
+            _b_u32(fat_bytes, 4 * k, value)
+        for k in range(mini_fat_sectors):
+            start = sector_at(mini_fat_first + k)
+            out[start:start + CFB_SECTOR] = fat_bytes[k * CFB_SECTOR:(k + 1) * CFB_SECTOR]
+
+    # The directory: every entry is 128 bytes ([MS-CFB] 2.6.1).
+    directory = bytearray(directory_sectors * CFB_SECTOR)
+    for index, e in enumerate(entries):
+        at2 = index * CFB_ENTRY_SIZE
+        for k, ch in enumerate(e["name"]):
+            _b_u16(directory, at2 + 2 * k, ord(ch))
+        _b_u16(directory, at2 + 0x40, (len(e["name"]) + 1) * 2)
+        directory[at2 + 0x42] = e["type"]
+        directory[at2 + 0x43] = 1
+        _b_u32(directory, at2 + 0x44, CFB_NO_STREAM)
+        _b_u32(directory, at2 + 0x48, index + 1 if index + 1 < len(entries) else CFB_NO_STREAM)
+        # The root's child is the first entry after it; every other entry is a leaf of that chain.
+        _b_u32(directory, at2 + 0x4c, 1 if index == 0 and len(entries) > 1 else CFB_NO_STREAM)
+        _b_u32(directory, at2 + 0x74, e["start"])
+        _b_u32(directory, at2 + 0x78, e["size"])
+    for k in range(directory_sectors):
+        start = sector_at(directory_first + k)
+        out[start:start + CFB_SECTOR] = directory[k * CFB_SECTOR:(k + 1) * CFB_SECTOR]
+
+    fat_bytes = bytearray(fat_sectors * CFB_SECTOR)
+    for k, value in enumerate(fat):
+        _b_u32(fat_bytes, 4 * k, value)
+    for k in range(fat_sectors):
+        start = sector_at(fat_first + k)
+        out[start:start + CFB_SECTOR] = fat_bytes[k * CFB_SECTOR:(k + 1) * CFB_SECTOR]
+    return bytes(out)
+
+
+# ---- DOC: the Word 97-2003 structures (readers/doc/docFixture.ts) ----
+
+DOC_TEXT_AT = 1024
+DOC_DOP_SIZE = 500
+DOC_SECTOR = 512
+DOC_SPRM = {
+    "cFRMarkDel": 0x0800, "cFBold": 0x0835, "cFItalic": 0x0836, "cKul": 0x2a3e, "cIco": 0x2a42,
+    "cHps": 0x4a43, "cRgFtc0": 0x4a4f, "cFSpec": 0x0855, "cPicLocation": 0x6a03,
+    "pFPageBreakBefore": 0x2407, "pFInTable": 0x2416, "pFTtp": 0x2417, "pOutLvl": 0x2640,
+    "sBkc": 0x3009, "sFTitlePage": 0x300a, "sBOrientation": 0x301d, "sXaPage": 0xb01f,
+    "sYaPage": 0xb020, "sDxaLeft": 0xb021, "sDxaRight": 0xb022, "sDyaTop": 0x9023,
+    "sDyaBottom": 0x9024,
+}
+DOC_SPECIAL_CODES = {"picture": 0x01, "footnote": 0x02, "comment": 0x05, "object": 0x08,
+                     "fieldBegin": 0x13, "fieldSeparator": 0x14, "fieldEnd": 0x15}
+
+
+class Bytes:
+    """A growable byte buffer that can also be written at an offset (docFixture.ts's Bytes)."""
+
+    def __init__(self):
+        self.b = bytearray()
+
+    def __len__(self):
+        return len(self.b)
+
+    def set(self, at, value):
+        while len(self.b) <= at:
+            self.b.append(0)
+        self.b[at] = value & 0xff
+
+    def write(self, at, values):
+        for k, value in enumerate(values):
+            self.set(at + k, value)
+
+    def push_all(self, values):
+        for value in values:
+            self.set(len(self.b), value)
+
+    def push(self, *values):
+        for value in values:
+            self.set(len(self.b), value)
+
+    def pad_to(self, offset):
+        while len(self.b) < offset:
+            self.b.append(0)
+
+    def to_bytes(self):
+        return bytes(self.b)
+
+
+def u16(buf, at, value):
+    buf.write(at, [value & 0xff, (value >> 8) & 0xff])
+
+
+def u32(buf, at, value):
+    buf.write(at, [value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff, (value >> 24) & 0xff])
+
+
+def prl(sprm, operand):
+    """A Prl: the sprm, then its operand."""
+    return [sprm & 0xff, (sprm >> 8) & 0xff] + list(operand)
+
+
+def _run_prls(run, picture_position):
+    out = []
+    if run.get("deleted"):
+        out += prl(DOC_SPRM["cFRMarkDel"], [1])
+    if run.get("bold"):
+        out += prl(DOC_SPRM["cFBold"], [1])
+    if run.get("italic"):
+        out += prl(DOC_SPRM["cFItalic"], [1])
+    if run.get("underline"):
+        out += prl(DOC_SPRM["cKul"], [1])
+    if run.get("size") is not None:
+        out += prl(DOC_SPRM["cHps"], [run["size"] & 0xff, (run["size"] >> 8) & 0xff])
+    if run.get("font") is not None:
+        out += prl(DOC_SPRM["cRgFtc0"], [run["font"] & 0xff, (run["font"] >> 8) & 0xff])
+    if run.get("colour") is not None:
+        out += prl(DOC_SPRM["cIco"], [run["colour"]])
+    if run.get("special") is not None:
+        out += prl(DOC_SPRM["cFSpec"], [1])
+        if run["special"] == "picture" and picture_position is not None:
+            v = picture_position
+            out += prl(DOC_SPRM["cPicLocation"], [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24) & 0xff])
+    return out
+
+
+def _para_prls(paragraph):
+    out = []
+    if paragraph.get("outlineLevel") is not None:
+        out += prl(DOC_SPRM["pOutLvl"], [paragraph["outlineLevel"]])
+    if paragraph.get("pageBreakBefore"):
+        out += prl(DOC_SPRM["pFPageBreakBefore"], [1])
+    if paragraph.get("inTable") or paragraph.get("cellEnd") or paragraph.get("rowEnd"):
+        out += prl(DOC_SPRM["pFInTable"], [1])
+    if paragraph.get("rowEnd"):
+        out += prl(DOC_SPRM["pFTtp"], [1])
+    return out
+
+
+def _paragraph_chars(paragraph, picture_positions, picture_from):
+    runs = paragraph.get("runs") or [{"text": paragraph.get("text") or ""}]
+    chars = []
+    written = []
+    picture = picture_from
+    for index, run in enumerate(runs):
+        position = None
+        if run.get("special") == "picture":
+            position = picture_positions[picture] if picture < len(picture_positions) else None
+            picture += 1
+        written.append({"prls": _run_prls(run, position)})
+        if run.get("special") is not None:
+            chars.append({"code": DOC_SPECIAL_CODES[run["special"]], "run": index, "para": 0})
+            continue
+        if run.get("pageBreak"):
+            chars.append({"code": 0x0c, "run": index, "para": 0})
+            continue
+        for character in (run.get("text") or ""):
+            chars.append({"code": ord(character), "run": index, "para": 0})
+    mark = 0x07 if (paragraph.get("rowEnd") or paragraph.get("cellEnd")) else (
+        0x0c if paragraph.get("sectionEnd") else 0x0d)
+    written.append({"prls": []})
+    chars.append({"code": mark, "run": len(written) - 1, "para": 0})
+    return {"chars": chars, "runs": written,
+            "para": {"istd": paragraph.get("style") or 0, "prls": _para_prls(paragraph)},
+            "pictures": picture}
+
+
+def _chpx_fkp(runs):
+    """One ChpxFkp page ([MS-DOC] 2.9.33)."""
+    page = bytearray(DOC_SECTOR)
+    count = len(runs)
+    for k, run in enumerate(runs):
+        struct.pack_into("<I", page, 4 * k, run["from"])
+        struct.pack_into("<I", page, 4 * (k + 1), run["to"])
+    at = 4 * (count + 1) + count
+    if at % 2 == 1:
+        at += 1
+    for k, run in enumerate(runs):
+        page[4 * (count + 1) + k] = at // 2
+        page[at] = len(run["prls"])
+        page[at + 1:at + 1 + len(run["prls"])] = bytes(run["prls"])
+        at += 1 + len(run["prls"])
+        if at % 2 == 1:
+            at += 1
+    page[DOC_SECTOR - 1] = count
+    return bytes(page)
+
+
+def _papx_fkp(paras):
+    """One PapxFkp page ([MS-DOC] 2.9.174)."""
+    page = bytearray(DOC_SECTOR)
+    count = len(paras)
+    for k, para in enumerate(paras):
+        struct.pack_into("<I", page, 4 * k, para["from"])
+        struct.pack_into("<I", page, 4 * (k + 1), para["to"])
+    at = 4 * (count + 1) + 13 * count
+    if at % 2 == 1:
+        at += 1
+    for k, para in enumerate(paras):
+        page[4 * (count + 1) + 13 * k] = at // 2
+        body = [para["istd"] & 0xff, (para["istd"] >> 8) & 0xff] + list(para["prls"])
+        if len(body) % 2 == 1:
+            page[at] = (len(body) + 1) // 2
+            page[at + 1:at + 1 + len(body)] = bytes(body)
+            at += 1 + len(body)
+        else:
+            page[at] = 0
+            page[at + 1] = len(body) // 2
+            page[at + 2:at + 2 + len(body)] = bytes(body)
+            at += 2 + len(body)
+    page[DOC_SECTOR - 1] = count
+    return bytes(page)
+
+
+def _pack(items, fixed, size, max_items):
+    """Split items into pages that fit in 511 bytes, with at most `max_items` items in one page."""
+    pages = []
+    page = []
+    used = 0
+    for item in items:
+        if page and (len(page) >= max_items or fixed(len(page) + 1) + used + size(item) > DOC_SECTOR - 1):
+            pages.append(page)
+            page = []
+            used = 0
+        used += size(item)
+        page.append(item)
+    if page:
+        pages.append(page)
+    return pages
+
+
+def _font_table(fonts):
+    """The SttbfFfn ([MS-DOC] 2.9.286): the font names, each in an FFN."""
+    out = Bytes()
+    u16(out, 0, len(fonts))
+    u16(out, 2, 0)
+    at = 4
+    for font in fonts:
+        ffn = Bytes()
+        ffn.push(0x00, 0x00, 0x90, 0x01, 0x00)  # ffid, wWeight (400), chs, ixchSzAlt
+        ffn.push_all([0] * 10)  # panose
+        ffn.push_all([0] * 24)  # fs
+        for character in font:
+            u16(ffn, len(ffn), ord(character))
+        u16(ffn, len(ffn), 0)  # the terminating null
+        out.set(at, len(ffn))
+        out.write(at + 1, ffn.to_bytes())
+        at += 1 + len(ffn)
+    return out.to_bytes()
+
+
+def _style_sheet(styles):
+    """The STSH ([MS-DOC] 2.9.271): the style sheet, with the fixed-index styles the file must hold."""
+    fixed = [{"name": "Normal", "sti": 0, "stk": 1}]
+    fixed += [{"name": "heading %d" % level, "sti": level, "stk": 1} for level in range(1, 10)]
+    fixed += [{"name": "Default Paragraph Font", "sti": 65, "stk": 2},
+              {"name": "Normal Table", "sti": 105, "stk": 3},
+              {"name": "No List", "sti": 107, "stk": 4},
+              {"name": "reserved", "sti": 0, "stk": 1},
+              {"name": "reserved", "sti": 0, "stk": 1}]
+    entries = fixed + list(styles)
+    stshi = Bytes()
+    u16(stshi, 0, len(entries))  # Stshif.cstd
+    u16(stshi, 2, 10)  # Stshif.cbSTDBaseInFile: an StdfBase only
+    u16(stshi, 4, 0x0001)  # fStdStylenamesWritten
+    u16(stshi, 6, 0x006a)  # stiMaxWhenSaved
+    u16(stshi, 8, 15)  # istdMaxFixedWhenSaved
+    u16(stshi, 10, 0)
+    u16(stshi, 12, 0)
+    u16(stshi, 14, 0)
+    u16(stshi, 16, 0)
+    u16(stshi, 18, 0)
+    u16(stshi, 20, 4)  # StshiLsd.cbLSD
+    stshi.pad_to(22 + 4 * 0x6a)
+    stshi.pad_to(len(stshi) + 8)  # the two empty LPStshiGrpPrl
+    out = Bytes()
+    u16(out, 0, len(stshi))
+    out.write(2, stshi.to_bytes())
+    at = 2 + len(stshi)
+    for istd, style in enumerate(entries):
+        std = Bytes()
+        stk = style.get("stk", 1)
+        sti = style.get("sti", 0x0ffe)
+        u16(std, 0, (((stk << 12) | (sti & 0x0fff)) & 0xffff))
+        u16(std, 2, ((2 if stk == 1 else 1) << 12) | ((style.get("basedOn", 0x0fff)) & 0x0fff))
+        u16(std, 4, istd)  # istdNext
+        u16(std, 6, 0)  # bchUpe
+        u16(std, 8, 0)  # grfstd
+        u16(std, 10, len(style["name"]))  # xstzName: cch
+        name_at = 12
+        for character in style["name"]:
+            u16(std, name_at, ord(character))
+            name_at += 2
+        u16(std, name_at, 0)
+        name_at += 2
+        chpx = []
+        if style.get("bold"):
+            chpx += prl(DOC_SPRM["cFBold"], [1])
+        if style.get("italic"):
+            chpx += prl(DOC_SPRM["cFItalic"], [1])
+        if style.get("size") is not None:
+            chpx += prl(DOC_SPRM["cHps"], [style["size"] & 0xff, (style["size"] >> 8) & 0xff])
+        if stk == 1:
+            # LPUpxPapx: cbUpx, then the istd and the paragraph properties (none here).
+            u16(std, name_at, 2)
+            u16(std, name_at + 2, istd)
+            name_at += 4
+        # LPUpxChpx: cbUpx, then the character properties, padded to an even length.
+        u16(std, name_at, len(chpx))
+        std.write(name_at + 2, chpx)
+        name_at += 2 + len(chpx) + (len(chpx) % 2)
+        written = std.to_bytes()
+        u16(out, at, len(written))
+        out.write(at + 2, written)
+        at += 2 + len(written) + (len(written) % 2)
+    return out.to_bytes()
+
+
+def _dop(pages, facing):
+    """The Dop ([MS-DOC] 2.7.2): DopBase.fFacingPages in the first byte, DopBase.cPg at offset 48."""
+    out = bytearray(DOC_DOP_SIZE)
+    if facing:
+        out[0] = 0x01
+    if pages is not None:
+        struct.pack_into("<h", out, 48, pages)
+    return bytes(out)
+
+
+def picture_record(image):
+    """A picture in the Data stream: a PICF of 68 bytes, then the OfficeArt BLIP record."""
+    total = 68 + 8 + 16 + 1 + len(image)
+    out = bytearray(total)
+    struct.pack_into("<i", out, 0, total)  # PICF.lcb
+    struct.pack_into("<H", out, 4, 68)  # PICF.cbHeader
+    struct.pack_into("<h", out, 6, 0x0064)  # MFPF.mm: MM_SHAPE
+    struct.pack_into("<h", out, 0x1c, 1440)  # PICMID.dxaGoal, in twips
+    struct.pack_into("<h", out, 0x1e, 720)  # PICMID.dyaGoal
+    struct.pack_into("<H", out, 0x20, 1000)  # PICMID.mx
+    struct.pack_into("<H", out, 0x22, 1000)  # PICMID.my
+    at = 68
+    struct.pack_into("<H", out, at, 0x6e0)
+    struct.pack_into("<H", out, at + 2, 0xf01e)
+    struct.pack_into("<I", out, at + 4, 16 + 1 + len(image))
+    out[at + 8 + 16] = 0xff  # the tag
+    out[at + 8 + 16 + 1:] = image
+    return bytes(out)
+
+
+def summary_information(properties, dates=()):
+    """The `\\005SummaryInformation` stream ([MS-OLEPS] 2.21 and 3.1). `dates` holds the two
+    date properties of the property set (PIDSI_CREATE_DTM 12 and PIDSI_LASTSAVE_DTM 13, a
+    VT_FILETIME of eight bytes), which the reader never reads: the pair doc-14 proves it."""
+    values = []
+
+    def text(pid, value):
+        if value is None:
+            return
+        raw = list(value.encode("utf-8")) + [0]
+        values.append({"id": pid, "type": 0x001e,
+                       "bytes": [len(raw) & 0xff, (len(raw) >> 8) & 0xff,
+                                 (len(raw) >> 16) & 0xff, (len(raw) >> 24) & 0xff] + raw})
+
+    text(2, properties.get("title"))
+    text(3, properties.get("subject"))
+    text(4, properties.get("author"))
+    text(5, properties.get("keywords"))
+    text(6, properties.get("comments"))
+    if properties.get("pageCount") is not None:
+        v = properties["pageCount"]
+        values.append({"id": 14, "type": 0x0003,
+                       "bytes": [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24) & 0xff]})
+    for pid, raw in dates:
+        values.append({"id": pid, "type": 0x0040, "bytes": list(raw)})
+
+    out = Bytes()
+    u16(out, 0, 0xfffe)  # ByteOrder
+    u16(out, 2, 0)  # Version
+    out.pad_to(8)
+    out.pad_to(24)  # SystemIdentifier and CLSID
+    u32(out, 24, 1)  # NumPropertySets
+    # FMTID_SummaryInformation
+    out.write(28, [0xe0, 0x85, 0x9f, 0xf2, 0xf9, 0x4f, 0x68, 0x10, 0xab, 0x91, 0x08, 0x00,
+                   0x2b, 0x27, 0xb3, 0xd9])
+    u32(out, 44, 48)  # Offset0
+    header = 8 + 8 * len(values)
+    size = header
+    for value in values:
+        size += 8 + len(value["bytes"])
+    size = -(-size // 4) * 4
+    u32(out, 48, size)
+    u32(out, 52, len(values))
+    offset = header
+    for k, value in enumerate(values):
+        u32(out, 56 + 8 * k, value["id"])
+        u32(out, 60 + 8 * k, offset)
+        offset += 8 + len(value["bytes"])
+    at = 48 + header
+    for value in values:
+        u16(out, at, value["type"])
+        u16(out, at + 2, 0)
+        out.write(at + 4, value["bytes"])
+        at += 8 + len(value["bytes"])
+    out.pad_to(48 + size)
+    return out.to_bytes()
+
+
+def build_doc(body=None, stories=(), sections=None, properties=None, dates=(), fonts=None,
+              styles=(), pictures=(), compressed=False, pieces=None, dop_pages=None,
+              facing_pages=False, encrypted=False, table0=False, stream_order=None,
+              macro_storage=False, macro_bytes=None, object_storage=False, pad_word=None,
+              cycle_at=None, filler=0, broken_header=False, no_word_document=False):
+    """A small, valid Word 97-2003 file, written as readers/doc/docFixture.ts writes one. Every
+    byte of it is written here; nothing in it comes from `cfb` (the owner's answer 13.17)."""
+    body = body if body is not None else [{"text": "Hello"}]
+    sections = sections if sections is not None else [{}]
+    pictures = list(pictures)
+    width = 1 if compressed else 2
+
+    # The Data stream: every picture in turn, each at the position the text names.
+    data = Bytes()
+    picture_positions = []
+    for picture in pictures:
+        picture_positions.append(len(data))
+        data.push_all(picture_record(picture))
+
+    all_chars = []
+    all_runs = []
+    all_paras = []
+    cursor = {"picture": 0}
+
+    def add_paragraphs(paragraphs):
+        starts = []
+        first = len(all_chars)
+        for paragraph in paragraphs:
+            written = _paragraph_chars(paragraph, picture_positions, cursor["picture"])
+            cursor["picture"] = written["pictures"]
+            para_index = len(all_paras)
+            all_paras.append(written["para"])
+            starts.append(len(all_chars))
+            run_base = len(all_runs)
+            all_runs.extend(written["runs"])
+            for char in written["chars"]:
+                all_chars.append({"code": char["code"], "run": char["run"] + run_base,
+                                  "para": para_index})
+        return {"starts": starts, "length": len(all_chars) - first}
+
+    body_starts = add_paragraphs(body)["starts"]
+    ccp_text = len(all_chars)
+    add_paragraphs([{"text": ""}] * 6)  # the six separator stories, each one mark
+    story_bounds = []
+    at = 0
+    for _ in range(6):
+        story_bounds.append(at)
+        at += 1
+    story_count = max(len(stories), len(sections) * 6)
+    for index in range(story_count):
+        story_bounds.append(at)
+        story = stories[index] if index < len(stories) else None
+        if story:
+            at += add_paragraphs(story)["length"]
+    story_bounds.append(at)  # the second-to-last CP ends the last story
+    story_bounds.append(at)  # the last CP is undefined and ignored
+    ccp_hdd = at
+    if ccp_hdd > 0:
+        # The extra character the last CP of the piece table covers when a subdocument exists.
+        all_paras.append({"istd": 0, "prls": []})
+        all_runs.append({"prls": []})
+        all_chars.append({"code": 0x0d, "run": len(all_runs) - 1, "para": len(all_paras) - 1})
+
+    # The pieces: the text is split at paragraph boundaries only.
+    piece_count = max(1, min(pieces if pieces is not None else 1, len(body_starts)))
+    piece_starts = []
+    for k in range(piece_count):
+        index = (k * len(body_starts)) // piece_count
+        piece_starts.append(body_starts[index] if index < len(body_starts) else 0)
+    piece_starts.append(len(all_chars))
+    text_bytes = DOC_TEXT_AT + len(all_chars) * width
+
+    word = Bytes()
+    word.pad_to(DOC_TEXT_AT)
+    for cp, char in enumerate(all_chars):
+        code = char["code"]
+        at = DOC_TEXT_AT + cp * width
+        if compressed:
+            if code > 0xff:
+                raise ValueError("a compressed piece cannot hold U+%X" % code)
+            word.set(at, code)
+        else:
+            u16(word, at, code)
+
+    # The character and paragraph ranges, in stream order.
+    run_start = {}
+    para_start = {}
+    for cp, char in enumerate(all_chars):
+        if char["run"] not in run_start:
+            run_start[char["run"]] = cp
+        if char["para"] not in para_start:
+            para_start[char["para"]] = cp
+
+    def offset_at(cp):
+        return DOC_TEXT_AT + cp * width
+
+    sorted_runs = sorted(run_start)
+    char_ranges = []
+    for k, run in enumerate(sorted_runs):
+        following = sorted_runs[k + 1] if k + 1 < len(sorted_runs) else None
+        char_ranges.append({
+            "from": offset_at(run_start[run]),
+            "to": offset_at(run_start[following]) if following is not None else text_bytes,
+            "prls": all_runs[run]["prls"],
+        })
+    sorted_paras = sorted(para_start)
+    para_ranges = []
+    for k, para in enumerate(sorted_paras):
+        following = sorted_paras[k + 1] if k + 1 < len(sorted_paras) else None
+        para_ranges.append({
+            "from": offset_at(para_start[para]),
+            "to": offset_at(para_start[following]) if following is not None else text_bytes,
+            "istd": all_paras[para]["istd"], "prls": all_paras[para]["prls"],
+        })
+
+    chpx_size = lambda r: 1 + len(r["prls"]) + ((1 + len(r["prls"])) % 2)
+    chpx_pages = _pack(char_ranges,
+                       lambda count: 4 * (count + 1) + count + (4 * (count + 1) + count) % 2,
+                       chpx_size, 0x65)
+    papx_size = lambda r: (2 + len(r["prls"])) + (2 if (2 + len(r["prls"])) % 2 == 0 else 1)
+    papx_pages = _pack(para_ranges,
+                       lambda count: 4 * (count + 1) + 13 * count + (4 * (count + 1) + 13 * count) % 2,
+                       papx_size, 0x1d)
+
+    # The pages sit in the WordDocument stream after the text, each on a 512-byte boundary.
+    page_at = -(-text_bytes // DOC_SECTOR) * DOC_SECTOR
+    chpx_offsets = []
+    for page in chpx_pages:
+        chpx_offsets.append(page_at)
+        word.write(page_at, _chpx_fkp(page))
+        page_at += DOC_SECTOR
+    papx_offsets = []
+    for page in papx_pages:
+        papx_offsets.append(page_at)
+        word.write(page_at, _papx_fkp(page))
+        page_at += DOC_SECTOR
+
+    # The Sepx of every section, after the pages.
+    sepx_offsets = []
+    for section in sections:
+        prls = []
+        for key, sprm in (("width", "sXaPage"), ("height", "sYaPage")):
+            if section.get(key) is not None:
+                v = section[key]
+                prls += prl(DOC_SPRM[sprm], [v & 0xff, (v >> 8) & 0xff])
+        if section.get("orientation") is not None:
+            prls += prl(DOC_SPRM["sBOrientation"], [2 if section["orientation"] == "landscape" else 1])
+        for key, sprm in (("marginLeft", "sDxaLeft"), ("marginRight", "sDxaRight"),
+                          ("marginTop", "sDyaTop"), ("marginBottom", "sDyaBottom")):
+            if section.get(key) is not None:
+                v = section[key]
+                prls += prl(DOC_SPRM[sprm], [v & 0xff, (v >> 8) & 0xff])
+        if section.get("titlePage"):
+            prls += prl(DOC_SPRM["sFTitlePage"], [1])
+        if section.get("breakKind") is not None:
+            prls += prl(DOC_SPRM["sBkc"], [section["breakKind"]])
+        sepx_offsets.append(page_at)
+        u16(word, page_at, len(prls))
+        word.write(page_at + 2, prls)
+        page_at += 2 + len(prls)
+    if pad_word is not None:
+        word.pad_to(pad_word)
+    cb_mac = min(len(word), page_at)
+
+    # The table stream.
+    table = Bytes()
+
+    def place(raw):
+        fc = len(table)
+        table.write(fc, raw)
+        table.pad_to(-(-len(table) // 4) * 4)
+        return {"fc": fc, "lcb": len(raw)}
+
+    stshf = place(_style_sheet(styles))
+    sttbf_ffn = place(_font_table(fonts if fonts is not None else ["Times New Roman"]))
+    dop_range = place(_dop(dop_pages, facing_pages))
+
+    # The Clx: a Pcdt holding the PlcPcd (2.9.38, 2.9.178, 2.8.35).
+    clx = Bytes()
+    clx.set(0, 0x02)
+    u32(clx, 1, 4 + 12 * (len(piece_starts) - 1))
+    for k, start in enumerate(piece_starts):
+        u32(clx, 5 + 4 * k, start)
+    pcd_at = 5 + 4 * len(piece_starts)
+    for k in range(len(piece_starts) - 1):
+        offset = DOC_TEXT_AT + piece_starts[k] * width
+        # FcCompressed: the offset in its low 30 bits, and bit 30 when the piece is compressed.
+        fc = offset * 2 + 0x40000000 if compressed else offset
+        u16(clx, pcd_at + 8 * k, 0)
+        u32(clx, pcd_at + 8 * k + 2, fc)
+        u16(clx, pcd_at + 8 * k + 6, 0)
+    clx_range = place(clx.to_bytes())
+
+    def plc_bte(pages, page_offsets):
+        out = Bytes()
+        starts = [page[0]["from"] for page in pages]
+        last = pages[-1][-1]["to"]
+        for k, value in enumerate(starts + [last]):
+            u32(out, 4 * k, value)
+        for k, offset in enumerate(page_offsets):
+            u32(out, 4 * (len(pages) + 1) + 4 * k, offset // DOC_SECTOR)
+        return out.to_bytes()
+
+    plcf_bte_chpx = place(plc_bte(chpx_pages, chpx_offsets))
+    plcf_bte_papx = place(plc_bte(papx_pages, papx_offsets))
+
+    # The PlcfSed: where each section begins, and a Sed for each (2.8.26).
+    section_starts = [0]
+    ends = [index for index, paragraph in enumerate(body) if paragraph.get("sectionEnd")]
+    for k in range(1, len(sections)):
+        index = ends[k - 1] if k - 1 < len(ends) else None
+        if index is None:
+            section_starts.append(ccp_text)
+        else:
+            section_starts.append(body_starts[index + 1] if index + 1 < len(body_starts) else ccp_text)
+    sed = Bytes()
+    for k, value in enumerate(section_starts + [ccp_text]):
+        u32(sed, 4 * k, value)
+    for k in range(len(sections)):
+        at = 4 * (len(sections) + 1) + 12 * k
+        u16(sed, at, 0)  # Sed.fn
+        u32(sed, at + 2, sepx_offsets[k])  # Sed.fcSepx
+        u16(sed, at + 6, 0)  # Sed.fnMpr
+        u32(sed, at + 8, 0)  # Sed.fcMpr
+    plcf_sed = place(sed.to_bytes())
+
+    # The Plcfhdd: the story bounds (2.8.22).
+    hdd = Bytes()
+    for k, bound in enumerate(story_bounds):
+        u32(hdd, 4 * k, bound)
+    plcf_hdd = place(hdd.to_bytes())
+
+    # The FIB (2.5): FibBase, FibRgW97, FibRgLw97 and FibRgFcLcb97.
+    fib = Bytes()
+    u16(fib, 0x00, 0xa5ec)
+    u16(fib, 0x02, 0x00c1)
+    u16(fib, 0x0a, (0x0100 if encrypted else 0) | (0 if table0 else 0x0200) | 0x1000)
+    u16(fib, 0x0c, 0x00bf)
+    u16(fib, 0x20, 0x000e)
+    u16(fib, 0x3e, 0x0016)
+    u32(fib, 0x40, cb_mac)
+    u32(fib, 0x4c, ccp_text)
+    u32(fib, 0x50, 0)  # ccpFtn
+    u32(fib, 0x54, ccp_hdd)
+    u16(fib, 0x98, 0x005d)
+
+    def pair(index, rng):
+        u32(fib, 0x9a + 8 * index, rng["fc"])
+        u32(fib, 0x9a + 8 * index + 4, rng["lcb"])
+
+    # The pair indexes of FibRgFcLcb97 ([MS-DOC] 2.5.6).
+    pair(1, stshf)
+    pair(6, plcf_sed)
+    pair(11, plcf_hdd)
+    pair(12, plcf_bte_chpx)
+    pair(13, plcf_bte_papx)
+    pair(15, sttbf_ffn)
+    pair(31, dop_range)
+    pair(33, clx_range)
+    word.write(0, fib.to_bytes())
+
+    table_name = "0Table" if table0 else "1Table"
+    streams = [
+        {"name": "WordDocument", "data": word.to_bytes()},
+        {"name": table_name, "data": table.to_bytes()},
+        {"name": "Data", "data": data.to_bytes()},
+        {"name": "\u0005SummaryInformation",
+         "data": summary_information(properties or {}, dates)},
+    ]
+    if macro_storage:
+        streams.append({"name": "VBA", "data": macro_bytes if macro_bytes is not None
+                        else bytes([0xde, 0xad, 0xbe, 0xef])})
+    if no_word_document:
+        streams = [s for s in streams if s["name"] != "WordDocument"]
+    if stream_order is not None:
+        def order_of(stream):
+            return stream_order.index(stream["name"]) if stream["name"] in stream_order else -1
+        streams = sorted(streams, key=order_of)
+    storages = []
+    if macro_storage:
+        storages += ["Macros", "_VBA_PROJECT_CUR"]
+    if object_storage:
+        storages.append("ObjectPool")
+    return build_container(streams, storages=storages, filler=filler, cycle_at=cycle_at,
+                           broken_header=broken_header)
+
+
+def matrix_container(streams):
+    """The Compound File container the misnamed matrix's own fixture writes
+    (intake/misnamedFiles.fixture.ts): the FAT sectors first, then the mini FAT, the directory,
+    the mini stream and the big streams, and every directory entry a leaf of the root."""
+    big = [s for s in streams if len(s["data"]) >= CFB_MINI_CUTOFF]
+    small = [s for s in streams if 0 < len(s["data"]) < CFB_MINI_CUTOFF]
+    mini_length = sum(-(-len(s["data"]) // CFB_MINI_SECTOR) * CFB_MINI_SECTOR for s in small)
+    mini_bytes = bytearray(mini_length)
+    mini_first = {}
+    mini_at = 0
+    for s in small:
+        mini_first[s["name"]] = mini_at // CFB_MINI_SECTOR
+        mini_bytes[mini_at:mini_at + len(s["data"])] = s["data"]
+        mini_at += -(-len(s["data"]) // CFB_MINI_SECTOR) * CFB_MINI_SECTOR
+
+    def sectors_of(length):
+        return max(1, -(-length // CFB_SECTOR))
+
+    mini_fat_entries = mini_length // CFB_MINI_SECTOR
+    mini_fat_sectors = -(-mini_fat_entries // (CFB_SECTOR // 4)) if mini_fat_entries > 0 else 0
+    directory_sectors = -(-(1 + len(streams)) // (CFB_SECTOR // 128))
+    mini_stream_sectors = -(-mini_length // CFB_SECTOR)
+    big_sectors = sum(sectors_of(len(s["data"])) for s in big)
+    fat_sectors = 1
+    while True:
+        total = fat_sectors + mini_fat_sectors + directory_sectors + mini_stream_sectors + big_sectors
+        if -(-total // (CFB_SECTOR // 4)) <= fat_sectors:
+            break
+        fat_sectors = -(-total // (CFB_SECTOR // 4))
+    total = fat_sectors + mini_fat_sectors + directory_sectors + mini_stream_sectors + big_sectors
+    out = bytearray(CFB_SECTOR + total * CFB_SECTOR)
+    mini_fat_start = fat_sectors
+    directory_start = mini_fat_start + mini_fat_sectors
+    mini_stream_start = directory_start + directory_sectors
+    big_start = mini_stream_start + mini_stream_sectors
+    out[0:8] = bytes([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
+    _b_u16(out, 0x18, 0x003e)
+    _b_u16(out, 0x1a, 0x0003)
+    _b_u16(out, 0x1c, 0xfffe)
+    _b_u16(out, 0x1e, 9)
+    _b_u16(out, 0x20, 6)
+    _b_u32(out, 0x2c, fat_sectors)
+    _b_u32(out, 0x30, directory_start)
+    _b_u32(out, 0x38, CFB_MINI_CUTOFF)
+    _b_u32(out, 0x3c, mini_fat_start if mini_fat_sectors > 0 else CFB_END_OF_CHAIN)
+    _b_u32(out, 0x40, mini_fat_sectors)
+    _b_u32(out, 0x44, CFB_END_OF_CHAIN)
+    _b_u32(out, 0x48, 0)
+    for index in range(109):
+        _b_u32(out, 0x4c + 4 * index, index if index < fat_sectors else CFB_FREE_SECTOR)
+
+    fat = [CFB_FREE_SECTOR] * total
+    for index in range(fat_sectors):
+        fat[index] = CFB_FAT_SECTOR
+
+    def chain(start, count):
+        for index in range(count):
+            fat[start + index] = CFB_END_OF_CHAIN if index == count - 1 else start + index + 1
+
+    chain(mini_fat_start, mini_fat_sectors)
+    chain(directory_start, directory_sectors)
+    chain(mini_stream_start, mini_stream_sectors)
+    first = {}
+    at = big_start
+    for s in big:
+        count = sectors_of(len(s["data"]))
+        first[s["name"]] = at
+        chain(at, count)
+        at += count
+    for index in range(total):
+        fat_sector = index // (CFB_SECTOR // 4)
+        _b_u32(out, CFB_SECTOR + fat_sector * CFB_SECTOR + 4 * (index % (CFB_SECTOR // 4)), fat[index])
+
+    mini_index = 0
+    for s in small:
+        count = -(-len(s["data"]) // CFB_MINI_SECTOR)
+        for index in range(count):
+            entry = mini_index + index
+            _b_u32(out, CFB_SECTOR + (mini_fat_start + entry // (CFB_SECTOR // 4)) * CFB_SECTOR
+                   + 4 * (entry % (CFB_SECTOR // 4)),
+                   CFB_END_OF_CHAIN if index == count - 1 else entry + 1)
+        mini_index += count
+
+    def entry(index, name, type_, sector_id, size):
+        start = CFB_SECTOR + (directory_start + index // 4) * CFB_SECTOR + 128 * (index % 4)
+        for character in range(min(len(name), 31)):
+            _b_u16(out, start + 2 * character, ord(name[character]))
+        _b_u16(out, start + 0x40, (min(len(name), 31) + 1) * 2)
+        out[start + 0x42] = type_
+        out[start + 0x43] = 1
+        _b_u32(out, start + 0x44, CFB_FREE_SECTOR)
+        _b_u32(out, start + 0x48, CFB_FREE_SECTOR)
+        _b_u32(out, start + 0x4c, CFB_FREE_SECTOR)
+        _b_u32(out, start + 0x74, sector_id)
+        _b_u32(out, start + 0x78, size)
+        _b_u32(out, start + 0x7c, 0)
+
+    entry(0, "Root Entry", 5,
+          mini_stream_start if mini_stream_sectors > 0 else CFB_END_OF_CHAIN, mini_length)
+    for index, s in enumerate(streams):
+        n = len(s["data"])
+        sector_id = (CFB_END_OF_CHAIN if n == 0
+                     else first[s["name"]] if n >= CFB_MINI_CUTOFF else mini_first[s["name"]])
+        entry(index + 1, s["name"], 2, sector_id, n)
+    for s in big:
+        start = CFB_SECTOR + first[s["name"]] * CFB_SECTOR
+        out[start:start + len(s["data"])] = s["data"]
+    if mini_length > 0:
+        start = CFB_SECTOR + mini_stream_start * CFB_SECTOR
+        out[start:start + mini_length] = mini_bytes
+    return bytes(out)
+
+
+def matrix_zip(entries):
+    """The zip the misnamed matrix's own fixture writes: every entry stored."""
+    return fixture_zip([{"name": name, "data": data, "method": 0} for name, data in entries])
+
+
+def matrix_word_document(length=8192):
+    out = bytearray([0x41]) * length
+    out[0] = 0xec
+    out[1] = 0xa5
+    return bytes(out)
+
+
+MATRIX_RTF = b"{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\pard Hello\\par}"
+MATRIX_RTF_BIN = b"{\\rtf1\\ansi{\\pict\\bin22 " + b"\x00" * 22 + b"}}"
+MATRIX_CONTENT = ('<?xml version="1.0"?><office:document-content '
+                  'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0">'
+                  '<office:body><office:text><text:p '
+                  'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">Hello</text:p>'
+                  '</office:text></office:body></office:document-content>')
+MATRIX_WORD_DOCUMENT = ('<?xml version="1.0"?><w:document '
+                        'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                        '<w:body/></w:document>')
+MATRIX_ODT = matrix_zip([
+    ("mimetype", ODT_TYPE),
+    ("META-INF/manifest.xml", '<?xml version="1.0"?><manifest:manifest '
+     'xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"/>'),
+    ("content.xml", MATRIX_CONTENT),
+])
+MATRIX_DOC = matrix_container([
+    {"name": "WordDocument", "data": matrix_word_document()},
+    {"name": "1Table", "data": bytes([0x42]) * 8192},
+])
+MATRIX_HYBRID = matrix_zip([("mimetype", ODT_TYPE), ("word/document.xml", MATRIX_WORD_DOCUMENT)])
+MATRIX_NO_WORD = matrix_container([{"name": "Workbook", "data": bytes([0x43]) * 8192}])
+
+
+# ---- the pairs of the three formats (docs/STAGE13_PLAN.md section 9) ----
+
+# The messages the pairs expect, written as model/messages.ts writes them (the owner's answers
+# 13.18, 13.19 and 13.20; the SPEC section 8 wording of the refusals).
+MSG_COMPARES = ("It compares PDF, Word (DOCX and DOC), ODT and RTF files, text and code files, "
+                "images (PNG, JPG, WEBP) and SVG files.")
+MSG_UNSUPPORTED_KIND = "DiffDoc doesn't support this kind of file. " + MSG_COMPARES
+MSG_ODT_PASSWORD = ("This ODT file is password-protected, so DiffDoc can't open it. "
+                    "Remove the password and try again.")
+MSG_DOC_PASSWORD = ("This DOC file is password-protected, so DiffDoc can't open it. "
+                    "Remove the password and try again.")
+
+# The limits the safety pairs cross (model/limits.ts).
+LIMIT_ZIP_UNPACKED = 200_000_000
+LIMIT_ZIP_ENTRIES = 2_000
+LIMIT_XML_DEPTH = 256
+LIMIT_CFB_ENTRIES = 2_000
+LIMIT_ANY_FILE = 50_000_000
+
+# The marker files the three harmless payloads would create if anything ever ran them
+# (docs/STAGE13_PLAN.md section 5). Nothing else is in the payloads.
+MARKER_ODT = "/tmp/diffdoc-was-run-s13h-unsafe50"
+MARKER_RTF = "/tmp/diffdoc-was-run-s13h-unsafe54"
+MARKER_DOC = "/tmp/diffdoc-was-run-s13h-unsafe60"
+
+# The 50 MB \bin group of unsafe-55. The file is too big to keep in the repository, so
+# scripts/build-hostile-files.mjs builds it on demand from the same two strings around
+# 50,000,000 NUL bytes.
+HUGE_BIN_BYTES = 50_000_000
+HUGE_RTF_HEAD = ("{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\pard Kept\\par"
+                 "\\pard{\\pict\\pngblip\\bin%d " % HUGE_BIN_BYTES)
+HUGE_RTF_TAIL = "}\\par}"
+HUGE_RTF_BYTES = len(HUGE_RTF_HEAD) + HUGE_BIN_BYTES + len(HUGE_RTF_TAIL)
+
+
+def msg_unsupported_format(extension):
+    return "DiffDoc doesn't support .%s files. %s" % (extension, MSG_COMPARES)
+
+
+def msg_file_too_large(size, limit=LIMIT_ANY_FILE):
+    """The size message, written the way model/messages.ts writes it: whole MB when that shows
+    the file is over the limit, else one decimal, rounded up."""
+    mb = 1_000_000
+    whole = int(size / mb + 0.5)
+    shown = str(whole) if whole > limit / mb else "%.1f" % (-(-size // (mb // 10)) / 10)
+    return "This file is %s MB. DiffDoc compares files up to %d MB." % (shown, int(limit / mb + 0.5))
+
+
+def doc_row(*cells):
+    """One table row of a DOC file: every cell but the last ends a cell, the last ends the row."""
+    last = cells[-1] if cells else ""
+    out = [{"text": c, "inTable": True, "cellEnd": True} for c in cells[:-1]]
+    out.append({"text": last, "inTable": True, "rowEnd": True})
+    return out
+
+
+TIMELINE_OLD = "The first release is planned for March, followed by a review in April."
+TIMELINE_NEW = TIMELINE_OLD.replace("March", "May")
+
+
+def gen_odt():
+    """The ODT pairs of docs/STAGE13_PLAN.md section 9 (Stage 13 Part H, 13.9)."""
+    cat = "ODT"
+    h = lambda t: '<text:h text:outline-level="1">%s</text:h>' % t
+    p = lambda t: "<text:p>%s</text:p>" % t
+    bold_style = ('<style:style style:name="T1" style:family="text">'
+                  '<style:text-properties fo:font-weight="bold"/></style:style>')
+    cell = lambda t: "<table:table-cell>%s</table:table-cell>" % p(t)
+    row = lambda *cells: "<table:table-row>%s</table:table-row>" % "".join(cell(c) for c in cells)
+    table = lambda rows: '<table:table table:name="Table1">%s</table:table>' % "".join(
+        row(*r) for r in rows)
+    item = lambda t: "<text:list-item>%s</text:list-item>" % p(t)
+
+    def master(header=None, footer=None, landscape=False):
+        if landscape:
+            layout = ('<style:page-layout style:name="pm1">'
+                      '<style:page-layout-properties fo:page-width="29.7cm" fo:page-height="21cm" '
+                      'style:print-orientation="landscape"/></style:page-layout>')
+        else:
+            layout = ('<style:page-layout style:name="pm1">'
+                      '<style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" '
+                      'style:print-orientation="portrait"/></style:page-layout>')
+        out = layout + '<style:master-page style:name="Standard" style:page-layout-name="pm1">'
+        if header is not None:
+            out += "<style:header>%s</style:header>" % p(header)
+        if footer is not None:
+            out += "<style:footer>%s</style:footer>" % p(footer)
+        return out + "</style:master-page>"
+
+    def frame(name):
+        return ('<text:p><draw:frame draw:name="Picture 1" text:anchor-type="as-char" '
+                'svg:width="2cm" svg:height="1cm">'
+                '<draw:image xlink:href="Pictures/%s" xlink:type="simple" xlink:show="embed" '
+                'xlink:actuate="onLoad"/></draw:frame></text:p>') % name
+
+    # ---- find-it -----------------------------------------------------------
+    emit("odt-01-text-edited", cat, "Text edited", "Baseline", "find-it",
+         ("old.odt", build_odt(body=h("2. Timeline") + p(TIMELINE_OLD))),
+         ("new.odt", build_odt(body=h("2. Timeline") + p(TIMELINE_NEW))),
+         {"changes": [change("Text changed", "Text", 'Under "2. Timeline"',
+                             oldValue=TIMELINE_OLD, newValue=TIMELINE_NEW,
+                             wordsRemoved=["March"], wordsAdded=["May"])]},
+         notes=["No page breaks, so the page is not known and the heading form is used "
+                "(SPEC section 5)."])
+
+    emit("odt-02-heading-changed", cat, "Heading changed", "Headings", "find-it",
+         ("old.odt", build_odt(body=h("2. Timeline") + p(TIMELINE_OLD))),
+         ("new.odt", build_odt(body=h("2. Timetable") + p(TIMELINE_OLD))),
+         {"changes": [change("Heading changed", "Text", "Start of document",
+                             oldValue="2. Timeline", newValue="2. Timetable",
+                             wordsRemoved=["Timeline"], wordsAdded=["Timetable"])]},
+         notes=["The heading is the first block of the file, so its place is the start of the "
+                "document. The paragraph under it is the same in both files."])
+
+    emit("odt-03-paragraph-added", cat, "Paragraph added", "Structure", "find-it",
+         ("old.odt", build_odt(body=h("1. Introduction") + p("First") + p("Second"))),
+         ("new.odt", build_odt(body=h("1. Introduction") + p("First") + p("Second") + p("Third"))),
+         {"changes": [change("Paragraph added", "Text", 'Under "1. Introduction"',
+                             newValue="Third")]})
+
+    emit("odt-04-paragraph-moved", cat, "Paragraph moved", "Move detection", "find-it",
+         ("old.odt", build_odt(body=p("Alpha") + p("Beta") + p("Gamma"))),
+         ("new.odt", build_odt(body=p("Beta") + p("Gamma") + p("Alpha"))),
+         {"changes": [change("Paragraph moved", "Text", "Start of document",
+                             oldLocation="Start of document", newLocation="Start of document",
+                             oldValue="Alpha", newValue="Alpha")]},
+         notes=["Alpha moves from the first place to the last; Beta and Gamma keep their order, "
+                "so Alpha is the one paragraph that moved.",
+                "A move is Modified, with the old and the new place linked, never an add plus a "
+                "remove (locked decision 1). No heading and no page break, so both places read "
+                "\"Start of document\" (SPEC section 5)."])
+
+    emit("odt-05-bold-added", cat, "Formatting only", "Formatting", "find-it",
+         ("old.odt", build_odt(body=p("Hello world"))),
+         ("new.odt", build_odt(content_styles=bold_style,
+                               body='<text:p>Hello <text:span text:style-name="T1">world</text:span></text:p>')),
+         {"changes": [change("Formatting changed", "Formatting", "Start of document",
+                             property="bold", text="world",
+                             oldValue="Hello world", newValue="Hello world")]},
+         notes=["The word 'world' turns bold. Nothing else changes, so the card is Minor and is "
+                "what the formatting-only switch hides (NAV-7)."])
+
+    emit("odt-06-heading-became-paragraph", cat, "Heading became a paragraph", "Style change",
+         "find-it",
+         ("old.odt", build_odt(body=h("Title"))),
+         ("new.odt", build_odt(body=p("Title"))),
+         {"changes": [change("Style changed", "Formatting", "Start of document",
+                             oldValue="Title", newValue="Title",
+                             oldStyle="Heading 1", newStyle="Paragraph")]})
+
+    rows = [("Quarter", "Sales"), ("Q1", "1,100"), ("Q2", "13,200")]
+    rows_edit = [r[:] for r in rows]
+    rows_edit[2] = ("Q2", "13,750")
+    emit("odt-07-table-row-changed", cat, "Table row edited", "Tables", "find-it",
+         ("old.odt", build_odt(body=table(rows))),
+         ("new.odt", build_odt(body=table(rows_edit))),
+         {"changes": [change("Table row changed", "Table", "Table 1, row 3",
+                             oldValue="Q2 | 13,200", newValue="Q2 | 13,750",
+                             cells=[{"column": 2, "header": "Sales",
+                                     "oldValue": "13,200", "newValue": "13,750"}])]},
+         notes=["Rows are counted from the top of the table, header row included."])
+
+    emit("odt-08-table-row-added", cat, "Table row added", "Tables", "find-it",
+         ("old.odt", build_odt(body=table(rows))),
+         ("new.odt", build_odt(body=table(rows + [("Q3", "15,000")]))),
+         {"changes": [change("Table row added", "Table", "Table 1, row 4",
+                             newValue="Q3 | 15,000")]},
+         notes=["Rows are counted from the top of the table, header row included."])
+
+    body = p("The body is the same.")
+    emit("odt-09-header-edited", cat, "Header edited", "Headers", "find-it",
+         ("old.odt", build_odt(master_styles=master("Acme Corp | Draft", "Page 1"), body=body)),
+         ("new.odt", build_odt(master_styles=master("Acme Corp | Final", "Page 1"), body=body)),
+         {"changes": [change("Header changed", "Text", "Header",
+                             oldValue="Acme Corp | Draft", newValue="Acme Corp | Final")]},
+         notes=["The header is the master page's own band, apart from the body. No page breaks, "
+                "so the location is plain \"Header\" (SPEC section 5)."])
+
+    emit("odt-10-footer-edited", cat, "Footer edited", "Footers", "find-it",
+         ("old.odt", build_odt(master_styles=master("Acme Corp | Draft", "Page 1"), body=body)),
+         ("new.odt", build_odt(master_styles=master("Acme Corp | Draft", "Page 1 of 2"), body=body)),
+         {"changes": [change("Footer changed", "Text", "Footer",
+                             oldValue="Page 1", newValue="Page 1 of 2")]},
+         notes=["The footer is the master page's own band, apart from the body."])
+
+    emit("odt-11-image-added", cat, "Image added", "Images", "find-it",
+         ("old.odt", build_odt(body=p("Photos"))),
+         ("new.odt", build_odt(body=p("Photos") + frame("pic.png"),
+                               pictures=[{"name": "pic.png", "data": png_bytes(CHART_A)}])),
+         {"changes": [change("Image added", "Image", "Start of document")]},
+         notes=["The new file has a picture in a frame right after the first paragraph. The text "
+                "is the same."])
+
+    emit("odt-12-image-swapped", cat, "Image swapped", "Images", "find-it",
+         ("old.odt", build_odt(body=p("Photos") + frame("pic.png"),
+                               pictures=[{"name": "pic.png", "data": png_bytes(CHART_A)}])),
+         ("new.odt", build_odt(body=p("Photos") + frame("pic.png"),
+                               pictures=[{"name": "pic.png", "data": png_bytes(CHART_B)}])),
+         {"changes": [change("Image changed", "Image", "Start of document")]},
+         notes=["Same position and same display size, different picture."])
+
+    meta = lambda title, author: "<dc:title>%s</dc:title><dc:creator>%s</dc:creator>" % (title, author)
+    emit("odt-13-properties", cat, "Document properties", "Document properties", "find-it",
+         ("old.odt", build_odt(meta=meta("Visitor centre plan", "Ann Lee"), body=p("Same words"))),
+         ("new.odt", build_odt(meta=meta("Visitor centre plan, second draft", "Bo Chan"),
+                               body=p("Same words"))),
+         {"changes": [
+             change("Document property changed", "Metadata", "Whole file", property="title",
+                    oldValue="Visitor centre plan", newValue="Visitor centre plan, second draft"),
+             change("Document property changed", "Metadata", "Whole file", property="author",
+                    oldValue="Ann Lee", newValue="Bo Chan")]},
+         notes=["Same body. Only the title and the author (dc:creator) differ: one Document "
+                "property changed per property, at Whole file (SPEC 3.7, Stage 4 decisions 34 "
+                "and 41)."],
+         decisions=["Stage 4 decisions 34, 41"])
+
+    emit("odt-14-page-layout", cat, "Page layout changed", "Page layout", "find-it",
+         ("old.odt", build_odt(master_styles=master("Acme Corp", "Page 1"), body=p("Same words"))),
+         ("new.odt", build_odt(master_styles=master("Acme Corp", "Page 1", landscape=True),
+                               body=p("Same words"))),
+         {"changes": [change("Page layout changed", "Page", "Section 1",
+                             oldValue="Portrait", newValue="Landscape")]},
+         notes=["The master page's page layout turns from A4 portrait to A4 landscape. The card "
+                "names only what changed: the orientation, not the size."])
+
+    risks_old = "The glass panels arrive in March."
+    risks_new = "The glass panels arrive in April."
+    list_body = lambda second: (h("3. Risks")
+                                + "<text:list>%s%s</text:list>"
+                                % (item("The main risk is a late delivery."), item(second)))
+    emit("odt-15-list-item-changed", cat, "List item changed", "Lists", "find-it",
+         ("old.odt", build_odt(body=list_body(risks_old))),
+         ("new.odt", build_odt(body=list_body(risks_new))),
+         {"changes": [change("List item changed", "Text", 'Under "3. Risks"',
+                             oldValue=risks_old, newValue=risks_new,
+                             wordsRemoved=["March"], wordsAdded=["April"])]},
+         notes=["The second item of the list changes one word; the first item and the heading "
+                "are the same."])
+
+    # ---- leave-alone -------------------------------------------------------
+    parts = dict(
+        content_styles=bold_style,
+        body=(h("1. Introduction") + p("First")
+              + '<text:p>Hello <text:span text:style-name="T1">world</text:span></text:p>'
+              + "<text:list>%s</text:list>" % item("Item")
+              + table([("Cell",)])),
+        master_styles=master("Acme Corp", "Page 1"),
+    )
+    emit("odt-16-same-content-new-zip", cat, "The same parts packed again", "Leave it alone",
+         "leave-alone",
+         ("old.odt", build_odt(**parts)),
+         ("new.odt", build_odt(**parts, reverse=True, stored=True)),
+         {},
+         notes=["The same parts, packed again in another order and stored instead of deflated. "
+                "A zip is only how the parts are carried, so nothing changed."])
+
+    def master_fields(shown, total):
+        return ('<style:page-layout style:name="pm1">'
+                '<style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" '
+                'style:print-orientation="portrait"/></style:page-layout>'
+                '<style:master-page style:name="Standard" style:page-layout-name="pm1">'
+                '<style:footer><text:p>Page <text:page-number>%s</text:page-number> of '
+                '<text:page-count>%s</text:page-count></text:p></style:footer>'
+                '</style:master-page>') % (shown, total)
+
+    emit("odt-17-footer-page-numbers", cat, "Footer page numbers", "Leave it alone", "leave-alone",
+         ("old.odt", build_odt(master_styles=master_fields("1", "3"), body=body)),
+         ("new.odt", build_odt(master_styles=master_fields("3", "3"), body=body)),
+         {},
+         notes=["The footer holds two page fields. The only difference is the number the first "
+                "one shows (1 in old, 3 in new): the page numbers simply count up, so this is "
+                "not a change (SPEC 3.6)."],
+         decisions=["OQ-8"])
+
+    dated = lambda when: ("<dc:title>Visitor centre plan</dc:title><dc:creator>Ann Lee</dc:creator>"
+                         "<meta:creation-date>%s</meta:creation-date><dc:date>%s</dc:date>"
+                         % (when, when))
+    emit("odt-18-properties-ignored", cat, "Properties that are not compared", "Leave it alone",
+         "leave-alone",
+         ("old.odt", build_odt(meta=dated("2026-01-01T00:00:00Z"), body=p("Same words"))),
+         ("new.odt", build_odt(meta=dated("2026-03-15T09:30:00Z"), body=p("Same words"))),
+         {},
+         notes=["Same body, title and author. Only the creation date and the modification date "
+                "differ, which are never compared (Stage 4 decision 41)."],
+         decisions=["Stage 4 decision 41"])
+
+
+def gen_rtf():
+    """The RTF pairs of docs/STAGE13_PLAN.md section 9 (Stage 13 Part H, 13.9)."""
+    cat = "RTF"
+    p = lambda t: "\\pard\\plain %s\\par" % t
+    h = lambda t: "\\pard\\plain\\s1 %s\\par" % t
+    bands = lambda header, footer: ("{\\header \\pard\\plain %s\\par}{\\footer \\pard\\plain %s\\par}"
+                                    % (header, footer))
+    row = lambda *cells: ("\\pard\\plain\\trowd\\cellx2000\\cellx4000\\intbl %s\\cell\\row"
+                          % "\\cell ".join(cells))
+    pict = lambda data: ("\\pard\\plain{\\pict\\pngblip\\picwgoal1440\\pichgoal720 %s}\\par"
+                         % data.hex())
+
+    # ---- find-it -----------------------------------------------------------
+    emit("rtf-01-text-edited", cat, "Text edited", "Baseline", "find-it",
+         ("old.rtf", build_rtf(body=h("2. Timeline") + p(TIMELINE_OLD))),
+         ("new.rtf", build_rtf(body=h("2. Timeline") + p(TIMELINE_NEW))),
+         {"changes": [change("Text changed", "Text", 'Under "2. Timeline"',
+                             oldValue=TIMELINE_OLD, newValue=TIMELINE_NEW,
+                             wordsRemoved=["March"], wordsAdded=["May"])]},
+         notes=["No page breaks, so the page is not known and the heading form is used "
+                "(SPEC section 5)."])
+
+    emit("rtf-02-bold-added", cat, "Formatting only", "Formatting", "find-it",
+         ("old.rtf", build_rtf(body=p("Hello world"))),
+         ("new.rtf", build_rtf(body="\\pard\\plain Hello \\b world\\b0\\par")),
+         {"changes": [change("Formatting changed", "Formatting", "Start of document",
+                             property="bold", text="world",
+                             oldValue="Hello world", newValue="Hello world")]},
+         notes=["The word 'world' turns bold. Nothing else changes, so the card is Minor and is "
+                "what the formatting-only switch hides (NAV-7)."])
+
+    emit("rtf-03-paragraph-added", cat, "Paragraph added", "Structure", "find-it",
+         ("old.rtf", build_rtf(body=h("1. Introduction") + p("First") + p("Second"))),
+         ("new.rtf", build_rtf(body=h("1. Introduction") + p("First") + p("Second") + p("Third"))),
+         {"changes": [change("Paragraph added", "Text", 'Under "1. Introduction"',
+                             newValue="Third")]})
+
+    emit("rtf-04-paragraph-moved", cat, "Paragraph moved", "Move detection", "find-it",
+         ("old.rtf", build_rtf(body=p("Alpha") + p("Beta") + p("Gamma"))),
+         ("new.rtf", build_rtf(body=p("Beta") + p("Gamma") + p("Alpha"))),
+         {"changes": [change("Paragraph moved", "Text", "Start of document",
+                             oldLocation="Start of document", newLocation="Start of document",
+                             oldValue="Alpha", newValue="Alpha")]},
+         notes=["Alpha moves from the first place to the last; Beta and Gamma keep their order, "
+                "so Alpha is the one paragraph that moved.",
+                "A move is Modified, with the old and the new place linked, never an add plus a "
+                "remove (locked decision 1). No heading and no page break, so both places read "
+                "\"Start of document\" (SPEC section 5)."])
+
+    emit("rtf-05-table-row-changed", cat, "Table row edited", "Tables", "find-it",
+         ("old.rtf", build_rtf(body=row("Quarter", "Sales") + row("Q1", "1,100")
+                               + row("Q2", "13,200"))),
+         ("new.rtf", build_rtf(body=row("Quarter", "Sales") + row("Q1", "1,100")
+                               + row("Q2", "13,750"))),
+         {"changes": [change("Table row changed", "Table", "Table 1, row 3",
+                             oldValue="Q2 | 13,200", newValue="Q2 | 13,750",
+                             cells=[{"column": 2, "header": "Sales",
+                                     "oldValue": "13,200", "newValue": "13,750"}])]},
+         notes=["Rows are counted from the top of the table, header row included."])
+
+    body = p("The body is the same.")
+    emit("rtf-06-header-edited", cat, "Header edited", "Headers", "find-it",
+         ("old.rtf", build_rtf(body=bands("Acme Corp | Draft", "Page 1") + body)),
+         ("new.rtf", build_rtf(body=bands("Acme Corp | Final", "Page 1") + body)),
+         {"changes": [change("Header changed", "Text", "Header",
+                             oldValue="Acme Corp | Draft", newValue="Acme Corp | Final")]},
+         notes=["The header is its own destination group, apart from the body (13.6, Option A). "
+                "No page breaks, so the location is plain \"Header\" (SPEC section 5)."])
+
+    emit("rtf-07-footer-edited", cat, "Footer edited", "Footers", "find-it",
+         ("old.rtf", build_rtf(body=bands("Acme Corp | Draft", "Page 1") + body)),
+         ("new.rtf", build_rtf(body=bands("Acme Corp | Draft", "Page 1 of 2") + body)),
+         {"changes": [change("Footer changed", "Text", "Footer",
+                             oldValue="Page 1", newValue="Page 1 of 2")]},
+         notes=["The footer is its own destination group, apart from the body (13.6, Option A)."])
+
+    emit("rtf-08-image-swapped", cat, "Image swapped", "Images", "find-it",
+         ("old.rtf", build_rtf(body=p("Photos") + pict(png_bytes(CHART_A)))),
+         ("new.rtf", build_rtf(body=p("Photos") + pict(png_bytes(CHART_B)))),
+         {"changes": [change("Image changed", "Image", "Start of document")]},
+         notes=["Same position and same display size, different picture. The picture's hex is "
+                "never text."])
+
+    info = lambda title, author: "{\\info{\\title %s}{\\author %s}}" % (title, author)
+    emit("rtf-09-properties", cat, "Document properties", "Document properties", "find-it",
+         ("old.rtf", build_rtf(body=info("Visitor centre plan", "Ann Lee") + p("Same words"))),
+         ("new.rtf", build_rtf(body=info("Visitor centre plan, second draft", "Bo Chan")
+                               + p("Same words"))),
+         {"changes": [
+             change("Document property changed", "Metadata", "Whole file", property="title",
+                    oldValue="Visitor centre plan", newValue="Visitor centre plan, second draft"),
+             change("Document property changed", "Metadata", "Whole file", property="author",
+                    oldValue="Ann Lee", newValue="Bo Chan")]},
+         notes=["Same body. Only the title and the author of the \\info group differ: one "
+                "Document property changed per property, at Whole file (SPEC 3.7, Stage 4 "
+                "decisions 34 and 41)."],
+         decisions=["Stage 4 decisions 34, 41"])
+
+    a4 = "\\ansi\\ansicpg1252\\deff0\\paperw11906\\paperh16838\\margl1440"
+    landscape = "\\ansi\\ansicpg1252\\deff0\\paperw16838\\paperh11906\\margl1440\\landscape"
+    emit("rtf-10-page-layout", cat, "Page layout changed", "Page layout", "find-it",
+         ("old.rtf", build_rtf(head=a4, body=p("Same words"))),
+         ("new.rtf", build_rtf(head=landscape, body=p("Same words"))),
+         {"changes": [change("Page layout changed", "Page", "Section 1",
+                             oldValue="Portrait", newValue="Landscape")]},
+         notes=["\\paperw and \\paperh turn the page from A4 portrait to A4 landscape. The card "
+                "names only what changed: the orientation, not the size."])
+
+    emit("rtf-11-unicode-escape", cat, "A word written two ways", "Escapes", "find-it",
+         ("old.rtf", build_rtf(body="\\pard\\plain The caf\\'e9 opens at nine.\\par")),
+         ("new.rtf", build_rtf(body="\\pard\\plain The caf\\u233? opens at ten.\\par")),
+         {"changes": [change("Text changed", "Text", "Start of document",
+                             oldValue="The caf\u00e9 opens at nine.",
+                             newValue="The caf\u00e9 opens at ten.",
+                             wordsRemoved=["nine"], wordsAdded=["ten"])]},
+         notes=["The e-acute is written as the code-page byte \\'e9 in the old file and as the "
+                "Unicode escape \\u233? in the new one: the same letter, so no card is written "
+                "for it. The one real change is the word nine, which became ten."])
+
+    # ---- leave-alone -------------------------------------------------------
+    ascii_words = "The harbour bridge inspection is on Friday."
+    emit("rtf-12-same-text-other-codepage", cat, "The same words in another code page",
+         "Leave it alone", "leave-alone",
+         ("old.rtf", build_rtf(head="\\ansi\\ansicpg1252\\deff0", body=p(ascii_words))),
+         ("new.rtf", build_rtf(head="\\ansi\\ansicpg1251\\deff0", body=p(ascii_words))),
+         {},
+         notes=["The two files declare another code page each. Every word is ASCII, so the code "
+                "page cannot change a single letter and nothing changed."])
+
+    words = ['{\\rtf1\\ansi\\ansicpg1252\\deff0',
+             '{\\fonttbl{\\f0\\fnil Arial;}}',
+             '{\\stylesheet{\\s0\\ql Normal;}{\\s1\\qc\\b\\fs32 Heading 1;}}',
+             '\\pard\\plain\\s1\\b\\fs32 Heading one\\par',
+             '\\pard\\plain Hello \\b bold\\b0  and \\i italic\\i0  words.\\par',
+             '}']
+    emit("rtf-13-crlf-vs-lf", cat, "The same file with other line endings", "Leave it alone",
+         "leave-alone",
+         ("old.rtf", build_rtf(source="\r\n".join(words))),
+         ("new.rtf", build_rtf(source="\n".join(words))),
+         {},
+         notes=["A carriage return and a line feed are not text in an RTF file, so the same "
+                "document written with other line endings inside its source is the same "
+                "document."])
+
+    emit("rtf-14-ignorable-destination", cat, "An added ignorable destination", "Leave it alone",
+         "leave-alone",
+         ("old.rtf", build_rtf(body=p("Hello world"))),
+         ("new.rtf", build_rtf(body="\\pard\\plain Hello world"
+                               "{\\*\\madeupdestination words that are never read}\\par")),
+         {},
+         notes=["The new file carries one more {\\*\\...} group, a destination the reader does "
+                "not know. Such a group is skipped whole, so its words never reach the text and "
+                "nothing changed."])
+
+
+def gen_doc():
+    """The DOC pairs of docs/STAGE13_PLAN.md section 9 (Stage 13 Part H, 13.9 and 13.17)."""
+    cat = "DOC"
+    p = lambda t: {"text": t}
+    h = lambda t: {"text": t, "style": 1}
+    bands = lambda header, footer: [None, [p(header)], None, [p(footer)], None, None]
+
+    # ---- find-it -----------------------------------------------------------
+    emit("doc-01-text-edited", cat, "Text edited", "Baseline", "find-it",
+         ("old.doc", build_doc(body=[h("2. Timeline"), p(TIMELINE_OLD)])),
+         ("new.doc", build_doc(body=[h("2. Timeline"), p(TIMELINE_NEW)])),
+         {"changes": [change("Text changed", "Text", 'Under "2. Timeline"',
+                             oldValue=TIMELINE_OLD, newValue=TIMELINE_NEW,
+                             wordsRemoved=["March"], wordsAdded=["May"])]},
+         notes=["No page breaks, so the page is not known and the heading form is used "
+                "(SPEC section 5)."])
+
+    emit("doc-02-bold-added", cat, "Formatting only", "Formatting", "find-it",
+         ("old.doc", build_doc(body=[{"runs": [{"text": "Hello world"}]}])),
+         ("new.doc", build_doc(body=[{"runs": [{"text": "Hello "},
+                                               {"text": "world", "bold": True}]}])),
+         {"changes": [change("Formatting changed", "Formatting", "Start of document",
+                             property="bold", text="world",
+                             oldValue="Hello world", newValue="Hello world")]},
+         notes=["The word 'world' turns bold. Nothing else changes, so the card is Minor and is "
+                "what the formatting-only switch hides (NAV-7)."])
+
+    emit("doc-03-paragraph-added", cat, "Paragraph added", "Structure", "find-it",
+         ("old.doc", build_doc(body=[h("1. Introduction"), p("First"), p("Second")])),
+         ("new.doc", build_doc(body=[h("1. Introduction"), p("First"), p("Second"), p("Third")])),
+         {"changes": [change("Paragraph added", "Text", 'Under "1. Introduction"',
+                             newValue="Third")]})
+
+    emit("doc-04-paragraph-moved", cat, "Paragraph moved", "Move detection", "find-it",
+         ("old.doc", build_doc(body=[p("Alpha"), p("Beta"), p("Gamma")])),
+         ("new.doc", build_doc(body=[p("Beta"), p("Gamma"), p("Alpha")])),
+         {"changes": [change("Paragraph moved", "Text", "Start of document",
+                             oldLocation="Start of document", newLocation="Start of document",
+                             oldValue="Alpha", newValue="Alpha")]},
+         notes=["Alpha moves from the first place to the last; Beta and Gamma keep their order, "
+                "so Alpha is the one paragraph that moved.",
+                "A move is Modified, with the old and the new place linked, never an add plus a "
+                "remove (locked decision 1). No heading and no page break, so both places read "
+                "\"Start of document\" (SPEC section 5)."])
+
+    emit("doc-05-table-row-changed", cat, "Table row edited", "Tables", "find-it",
+         ("old.doc", build_doc(body=doc_row("Quarter", "Sales") + doc_row("Q1", "1,100")
+                               + doc_row("Q2", "13,200"))),
+         ("new.doc", build_doc(body=doc_row("Quarter", "Sales") + doc_row("Q1", "1,100")
+                               + doc_row("Q2", "13,750"))),
+         {"changes": [change("Table row changed", "Table", "Table 1, row 3",
+                             oldValue="Q2 | 13,200", newValue="Q2 | 13,750",
+                             cells=[{"column": 2, "header": "Sales",
+                                     "oldValue": "13,200", "newValue": "13,750"}])]},
+         notes=["Rows are counted from the top of the table, header row included."])
+
+    body = [p("The body is the same.")]
+    emit("doc-06-header-edited", cat, "Header edited", "Headers", "find-it",
+         ("old.doc", build_doc(body=body, stories=bands("Acme Corp | Draft", "Page 1"))),
+         ("new.doc", build_doc(body=body, stories=bands("Acme Corp | Final", "Page 1"))),
+         {"changes": [change("Header changed", "Text", "Header",
+                             oldValue="Acme Corp | Draft", newValue="Acme Corp | Final")]},
+         notes=["The header is one of the six header and footer stories of the section, apart "
+                "from the body. No page breaks, so the location is plain \"Header\" (SPEC "
+                "section 5)."])
+
+    emit("doc-07-footer-edited", cat, "Footer edited", "Footers", "find-it",
+         ("old.doc", build_doc(body=body, stories=bands("Acme Corp | Draft", "Page 1"))),
+         ("new.doc", build_doc(body=body, stories=bands("Acme Corp | Draft", "Page 1 of 2"))),
+         {"changes": [change("Footer changed", "Text", "Footer",
+                             oldValue="Page 1", newValue="Page 1 of 2")]},
+         notes=["The footer is one of the six header and footer stories of the section, apart "
+                "from the body."])
+
+    picture_body = [p("Photos"), {"runs": [{"special": "picture"}]}]
+    emit("doc-08-image-swapped", cat, "Image swapped", "Images", "find-it",
+         ("old.doc", build_doc(body=picture_body, pictures=[png_bytes(CHART_A)])),
+         ("new.doc", build_doc(body=picture_body, pictures=[png_bytes(CHART_B)])),
+         {"changes": [change("Image changed", "Image", "Start of document")]},
+         notes=["Same position and same display size, different picture. The picture's bytes "
+                "are never text."])
+
+    emit("doc-09-properties", cat, "Document properties", "Document properties", "find-it",
+         ("old.doc", build_doc(body=[p("Same words")],
+                               properties={"title": "Visitor centre plan", "author": "Ann Lee"})),
+         ("new.doc", build_doc(body=[p("Same words")],
+                               properties={"title": "Visitor centre plan, second draft",
+                                           "author": "Bo Chan"})),
+         {"changes": [
+             change("Document property changed", "Metadata", "Whole file", property="title",
+                    oldValue="Visitor centre plan", newValue="Visitor centre plan, second draft"),
+             change("Document property changed", "Metadata", "Whole file", property="author",
+                    oldValue="Ann Lee", newValue="Bo Chan")]},
+         notes=["Same body. Only the title and the author of the SummaryInformation stream "
+                "differ: one Document property changed per property, at Whole file (SPEC 3.7, "
+                "Stage 4 decisions 34 and 41)."],
+         decisions=["Stage 4 decisions 34, 41"])
+
+    a4 = {"width": 11906, "height": 16838, "orientation": "portrait", "marginLeft": 1440}
+    landscape = {"width": 16838, "height": 11906, "orientation": "landscape", "marginLeft": 1440}
+    emit("doc-10-page-layout", cat, "Page layout changed", "Page layout", "find-it",
+         ("old.doc", build_doc(body=[p("Same words")], sections=[a4])),
+         ("new.doc", build_doc(body=[p("Same words")], sections=[landscape])),
+         {"changes": [change("Page layout changed", "Page", "Section 1",
+                             oldValue="Portrait", newValue="Landscape")]},
+         notes=["The section's page size turns from A4 portrait to A4 landscape. The card names "
+                "only what changed: the orientation, not the size."])
+
+    emit("doc-11-compressed-piece", cat, "The same text in another encoding", "Pieces", "find-it",
+         ("old.doc", build_doc(body=[h("2. Timeline"), p(TIMELINE_OLD)], compressed=True)),
+         ("new.doc", build_doc(body=[h("2. Timeline"), p(TIMELINE_NEW)], compressed=False)),
+         {"changes": [change("Text changed", "Text", 'Under "2. Timeline"',
+                             oldValue=TIMELINE_OLD, newValue=TIMELINE_NEW,
+                             wordsRemoved=["March"], wordsAdded=["May"])]},
+         notes=["The old file stores its text as compressed 8-bit characters and the new one as "
+                "16-bit ones: the same words, so no card is written for the encoding. The one "
+                "real change is the word March, which became May."])
+
+    # ---- leave-alone -------------------------------------------------------
+    same = [h("1. Introduction"), p("First"), p("Second")]
+    emit("doc-12-same-content-new-container", cat, "The same streams packed again",
+         "Leave it alone", "leave-alone",
+         ("old.doc", build_doc(body=same,
+                               stream_order=["WordDocument", "1Table", "Data",
+                                             "\u0005SummaryInformation"])),
+         ("new.doc", build_doc(body=same,
+                               stream_order=["\u0005SummaryInformation", "Data", "1Table",
+                                             "WordDocument"])),
+         {},
+         notes=["The same four streams, written in another order in the container's directory. "
+                "A container is only how the streams are carried, so nothing changed."])
+
+    def page_field(shown):
+        return {"runs": [{"special": "fieldBegin"}, {"text": " PAGE "},
+                         {"special": "fieldSeparator"}, {"text": shown},
+                         {"special": "fieldEnd"}]}
+
+    emit("doc-13-footer-page-numbers", cat, "Footer page numbers", "Leave it alone", "leave-alone",
+         ("old.doc", build_doc(body=body,
+                               stories=[None, [p("Acme Corp")], None, [page_field("1")], None, None])),
+         ("new.doc", build_doc(body=body,
+                               stories=[None, [p("Acme Corp")], None, [page_field("2")], None, None])),
+         {},
+         notes=["The footer holds a PAGE field. The only difference is the number the field "
+                "shows (1 in old, 2 in new): the page numbers simply count up, so this is not a "
+                "change (SPEC 3.6)."],
+         decisions=["OQ-8"])
+
+    filedate = lambda value: struct.pack("<Q", value)
+    emit("doc-14-properties-ignored", cat, "Properties that are not compared", "Leave it alone",
+         "leave-alone",
+         ("old.doc", build_doc(body=[p("Same words")],
+                               properties={"title": "Visitor centre plan", "author": "Ann Lee"},
+                               dates=[(12, filedate(133_000_000_000_000_000)),
+                                      (13, filedate(133_000_000_000_000_000))])),
+         ("new.doc", build_doc(body=[p("Same words")],
+                               properties={"title": "Visitor centre plan", "author": "Ann Lee"},
+                               dates=[(12, filedate(133_000_000_000_000_000)),
+                                      (13, filedate(133_500_000_000_000_000))])),
+         {},
+         notes=["Same body, title and author. Only the two dates of the SummaryInformation "
+                "property set (PIDSI_CREATE_DTM and PIDSI_LASTSAVE_DTM) differ, which are never "
+                "read (Stage 4 decision 41)."],
+         decisions=["Stage 4 decision 41"])
+
+
+def gen_unsafe_documents():
+    """The safety pairs of the three formats (docs/STAGE13_PLAN.md section 9; Stage 13 Part H)."""
+    cat = "Difficult and unsafe files"
+    p = lambda t: "<text:p>%s</text:p>" % t
+    h = lambda t: '<text:h text:outline-level="1">%s</text:h>' % t
+    rp = lambda t: "\\pard\\plain %s\\par" % t
+    rh = lambda t: "\\pard\\plain\\s1 %s\\par" % t
+    dp = lambda t: {"text": t}
+    dh = lambda t: {"text": t, "style": 1}
+
+    # ---- unsafe-46: an ODT that declares more unpacked bytes than the limit ----
+    # The lie is told about content.xml only: the front desk reads the package's first entry
+    # (`mimetype`, stored) to name the format, so that entry stays honest and the file reaches
+    # the reader, which refuses it on the declared size before anything is unpacked.
+    bomb = {"content.xml": LIMIT_ZIP_UNPACKED + 1}
+    emit("unsafe-46-odt-zip-bomb", cat, "ODT declaring more unpacked bytes than the limit",
+         "Safety", "safety",
+         ("old.odt", build_odt(body=p("Hello"), declared_sizes=bomb)),
+         ("new.odt", build_odt(body=p("Hello"), declared_sizes=bomb)),
+         {"outcome": "refuse", "file": "old", "message": MSG_UNSAFE},
+         notes=["content.xml declares %d unpacked bytes and holds a few hundred. The package's "
+                "declared total is over LIMITS.zipUnpackedBytes (200,000,000), so the reader "
+                "refuses it as unsafe before a single byte is unpacked (SPEC Stage 4 decision "
+                "40)." % (LIMIT_ZIP_UNPACKED + 1),
+                "The mimetype entry stays honest: the front desk reads it to name the format, "
+                "so the file is an ODT and the refusal is the reader's own."])
+
+    # ---- unsafe-47: an ODT with more entries than the limit --------------------
+    many = [{"name": "e%d.txt" % k, "data": "x"} for k in range(LIMIT_ZIP_ENTRIES)]
+    emit("unsafe-47-odt-too-many-entries", cat, "ODT with more entries than the limit",
+         "Safety", "safety",
+         ("old.odt", build_odt(body=p("Hello"), extra=many)),
+         ("new.odt", build_odt(body=p("Hello"), extra=many)),
+         {"outcome": "refuse", "file": "old", "message": MSG_UNSAFE},
+         notes=["The package holds %d entries: the five usual parts and %d one-byte parts. The "
+                "file list is read from the end of the zip first, and more than "
+                "LIMITS.zipEntries (2,000) entries is refused as unsafe before anything is "
+                "unpacked (SPEC Stage 4 decision 40)."
+                % (LIMIT_ZIP_ENTRIES + 5, LIMIT_ZIP_ENTRIES)])
+
+    # ---- unsafe-48: a DOCTYPE in content.xml ---------------------------------
+    doctype = ('<?xml version="1.0"?><!DOCTYPE office:document-content [<!ENTITY a "aa">]>'
+               '<office:document-content '
+               'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+               'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+               '<office:body><office:text><text:p>&a;</text:p></office:text></office:body>'
+               '</office:document-content>')
+    emit("unsafe-48-odt-doctype", cat, "ODT whose content.xml holds a DOCTYPE", "Safety", "safety",
+         ("old.odt", build_odt(content_xml=doctype)),
+         ("new.odt", build_odt(content_xml=doctype)),
+         {"outcome": "refuse", "file": "old", "message": MSG_UNSAFE},
+         notes=["A DOCTYPE may hold an internal subset, the entities of an entity bomb, so the "
+                "XML reader refuses it as unsafe (SPEC Stage 4 decision 48)."])
+
+    # ---- unsafe-49: XML nested deeper than the limit --------------------------
+    deep = ("<text:p>" + "<text:span>" * LIMIT_XML_DEPTH + "deep"
+            + "</text:span>" * LIMIT_XML_DEPTH + "</text:p>")
+    emit("unsafe-49-odt-deep-xml", cat, "ODT whose XML nests deeper than the limit", "Safety",
+         "safety",
+         ("old.odt", build_odt(body=deep)),
+         ("new.odt", build_odt(body=deep)),
+         {"outcome": "refuse", "file": "old", "message": MSG_UNSAFE},
+         notes=["content.xml nests %d levels deep, the limit itself (LIMITS.xmlMaxDepth = 256): "
+                "one level deeper is refused as unsafe (SPEC Stage 4 decision 48)."
+                % LIMIT_XML_DEPTH])
+
+    # ---- unsafe-50: a script part in the package ------------------------------
+    script = ("# A harmless script of the DiffDoc answer key.\n"
+              "# The only command it holds creates one marker file.\n"
+              "open(%r, \"w\").close()\n" % MARKER_ODT)
+    script_part = [{"name": "Scripts/macro.py", "data": script}]
+    emit("unsafe-50-odt-script-part", cat, "ODT with a script part", "Nothing is run", "safety",
+         ("old.odt", build_odt(body=h("2. Timeline") + p(TIMELINE_OLD), extra=script_part)),
+         ("new.odt", build_odt(body=h("2. Timeline") + p(TIMELINE_NEW), extra=script_part)),
+         {"changes": [change("Text changed", "Text", 'Under "2. Timeline"',
+                             oldValue=TIMELINE_OLD, newValue=TIMELINE_NEW,
+                             wordsRemoved=["March"], wordsAdded=["May"])]},
+         notes=["The package holds a script part, Scripts/macro.py. It is harmless: the only "
+                "command it holds creates one marker file with the fixed name " + MARKER_ODT
+                + ". Nothing is deleted and nothing is changed by it.",
+                "The reader unpacks only the parts it names (the manifest, mimetype, styles.xml, "
+                "content.xml, meta.xml and the picture parts), so the script part is never "
+                "unpacked, never parsed and never run. The expected cards are the one text "
+                "change, and nothing else.",
+                "The marker-file proof is the test of Part I (docs/STAGE13_PLAN.md section 5)."],
+         decisions=["Stage 13 plan section 5"])
+
+    # ---- unsafe-51: a Word file named .odt ------------------------------------
+    intro = "This plan describes how the new visitor centre will be built and opened."
+    plan = lambda timeline: [
+        w_para("1. Introduction", style="Heading1"), w_para(intro),
+        w_para("All figures in this plan are estimates and may change."),
+        w_para("2. Timeline", style="Heading1"), w_para(timeline),
+        w_para("3. Risks", style="Heading1"),
+        w_para("The main risk is a late delivery of the glass panels for the entrance.")]
+    emit("unsafe-51-odt-renamed", cat, "A Word file named .odt", "Safety", "safety",
+         ("old.odt", build_docx(plan(TIMELINE_OLD), "Visitor centre plan")),
+         ("new.odt", build_docx(plan(TIMELINE_NEW), "Visitor centre plan")),
+         {"changes": [change("Text changed", "Text", 'Under "2. Timeline"',
+                             oldValue=TIMELINE_OLD, newValue=TIMELINE_NEW,
+                             wordsRemoved=["March"], wordsAdded=["May"])]},
+         notes=["The two files are ordinary Word files whose names end in .odt. The front desk "
+                "reads the bytes, not the name: a package holding word/document.xml is a Word "
+                "file under every name, as it has always been, so the pair is compared by the "
+                "Word reader and the answer is the one text change.",
+                "It is the mirror of misnamed-15 (an ODT named .docx), which is refused as "
+                "damaged because an ODT is read only under its own ending (13.24)."])
+
+    # ---- unsafe-52: an RTF nested 10,000 groups deep --------------------------
+    deep_rtf = b"{\\rtf1" + b"{\\a" * 10000 + b"text" + b"}" * 10000 + b"}"
+    emit("unsafe-52-rtf-deep-groups", cat, "RTF nested 10,000 groups deep", "Safety", "safety",
+         ("old.rtf", deep_rtf), ("new.rtf", deep_rtf),
+         {"outcome": "refuse", "file": "old", "message": MSG_UNSAFE},
+         notes=["The file is %d bytes and nests 10,001 groups. The front desk scans the bytes "
+                "for the nesting before any parser sees the file, and deeper than "
+                "LIMITS.rtfMaxDepth (256) is refused (13.5). The answer under .rtf is the unsafe "
+                "message, what a too-deep SVG, JSON or XML file already gets (the owner's answer "
+                "of 2026-12-13, 13.30)." % len(deep_rtf)],
+         decisions=["Stage 13 decision 13.30"])
+
+    # ---- unsafe-53: an RTF with one closing brace too many --------------------
+    unbalanced = b"{\\rtf1\\ansi\\deff0\\pard\\plain Hello\\par}}"
+    emit("unsafe-53-rtf-unbalanced", cat, "RTF with one brace too many", "Safety", "safety",
+         ("old.rtf", unbalanced), ("new.rtf", unbalanced),
+         {"outcome": "refuse", "file": "old", "message": MSG_DAMAGED},
+         notes=["The front desk's nesting scan only counts how deep the groups nest, so the file "
+                "is an RTF and reaches the reader, which finds one closing brace too many and "
+                "refuses it as damaged."])
+
+    # ---- unsafe-54: an RTF with an embedded object ---------------------------
+    ole = matrix_container([{"name": "\x01Ole10Native",
+                             "data": ("touch " + MARKER_RTF).encode("ascii")}])
+    obj = ("\\pard\\plain{\\object\\objemb{\\*\\objdata %s}}"
+           "{\\*\\objclass Word.Document.8}{\\*\\objname evil}{\\*\\result Nothing}\\par"
+           % ole.hex())
+    emit("unsafe-54-rtf-object", cat, "RTF with an embedded object", "Nothing is run", "safety",
+         ("old.rtf", build_rtf(body=rh("2. Timeline") + rp(TIMELINE_OLD) + obj)),
+         ("new.rtf", build_rtf(body=rh("2. Timeline") + rp(TIMELINE_NEW) + obj)),
+         {"changes": [change("Text changed", "Text", 'Under "2. Timeline"',
+                             oldValue=TIMELINE_OLD, newValue=TIMELINE_NEW,
+                             wordsRemoved=["March"], wordsAdded=["May"])]},
+         notes=["The \\object group's \\objdata is a real Compound File container (%d bytes) "
+                "holding one stream whose only content is the command `touch %s`. Nothing is "
+                "deleted and nothing is changed by it." % (len(ole), MARKER_RTF),
+                "The reader skips \\object, \\objdata, \\objclass, \\objname and \\result whole, "
+                "so no word of the object reaches the text and nothing is ever run. The expected "
+                "cards are the one text change, and nothing else.",
+                "The marker-file proof is the test of Part I (docs/STAGE13_PLAN.md section 5)."],
+         decisions=["Stage 13 plan section 5"])
+
+    # ---- unsafe-55: an RTF with a 50 MB \bin group ---------------------------
+    emit("unsafe-55-rtf-huge-bin", cat, "RTF with a 50 MB \\bin group", "Limits", "safety",
+         ("old.rtf", build_rtf(body=rp("Kept"))), ("new.rtf", None),
+         {"outcome": "refuse", "file": "new",
+          "message": msg_file_too_large(HUGE_RTF_BYTES)},
+         built_by="scripts/build-hostile-files.mjs",
+         notes=["new.rtf is not stored. It is built on demand by "
+                "scripts/build-hostile-files.mjs: an RTF whose \\bin group holds 50,000,000 NUL "
+                "bytes, so the file is %d bytes. The size check runs before any byte of the file "
+                "is read (IN-5), so the file is refused on its size and no reader ever sees it."
+                % HUGE_RTF_BYTES])
+
+    # ---- unsafe-56: an RTF named .doc ----------------------------------------
+    emit("unsafe-56-rtf-named-doc", cat, "An RTF named .doc", "Safety", "safety",
+         ("old.doc", build_rtf(body=rp("Hello"))),
+         ("new.doc", build_rtf(body=rp("Hello"))),
+         {"outcome": "refuse", "file": "old", "message": MSG_DAMAGED},
+         notes=["The bytes are an RTF and the name ends in .doc. An RTF is read only under its "
+                "own ending (13.24), and a name that claims .doc on bytes that are not a Word "
+                "97-2003 file is a damaged file, the message a misnamed .docx already gets (the "
+                "owner's answer of 2026-12-13, 13.26)."],
+         decisions=["Stage 13 decision 13.26"])
+
+    # ---- unsafe-57: a container whose FAT cycles -----------------------------
+    emit("unsafe-57-doc-fat-cycle", cat, "DOC whose FAT cycles", "Safety", "safety",
+         ("old.doc", build_doc(body=[dp("Hello")], pad_word=8192, cycle_at=1)),
+         ("new.doc", build_doc(body=[dp("Hello")], pad_word=8192, cycle_at=1)),
+         {"outcome": "refuse", "file": "old", "message": MSG_DAMAGED},
+         notes=["Two sectors of the FAT point at each other. The front desk walks every sector "
+                "chain on the raw bytes, with a step cut-off, before the bytes are given to any "
+                "library: a container it cannot vouch for is not a Word 97-2003 file, so the "
+                "answer under .doc is the damaged message (13.26).",
+                "The DOC reader's own answer for the same bytes, reached without the front desk, "
+                "is the unsafe message; the front desk refuses first."],
+         decisions=["Stage 13 decision 13.26"])
+
+    # ---- unsafe-58: a container with more directory entries than the limit ---
+    emit("unsafe-58-doc-many-streams", cat, "DOC with more directory entries than the limit",
+         "Safety", "safety",
+         ("old.doc", build_doc(body=[dp("Hello")], filler=LIMIT_CFB_ENTRIES - 4)),
+         ("new.doc", build_doc(body=[dp("Hello")], filler=LIMIT_CFB_ENTRIES - 4)),
+         {"outcome": "refuse", "file": "old", "message": MSG_DAMAGED},
+         notes=["The directory holds %d entries (the root, the four streams and the fillers), one "
+                "more than LIMITS.cfbEntries (2,000). The front desk counts the directory's "
+                "entries on the raw bytes, before any library opens the container, and refuses a "
+                "container it cannot vouch for (13.5); under .doc that answer is the damaged "
+                "message (13.26)." % (LIMIT_CFB_ENTRIES + 1)],
+         decisions=["Stage 13 decision 13.26"])
+
+    # ---- unsafe-59: a container with no WordDocument stream ------------------
+    emit("unsafe-59-doc-not-word", cat, "A container with no WordDocument stream", "Safety",
+         "safety",
+         ("old.doc", build_doc(body=[dp("Hello")], no_word_document=True)),
+         ("new.doc", build_doc(body=[dp("Hello")], no_word_document=True)),
+         {"outcome": "refuse", "file": "old", "message": MSG_DAMAGED},
+         notes=["A Compound File container that holds no WordDocument stream is not a Word "
+                "97-2003 file (it is an .xls, a .ppt or an OLE embedding). Under .doc the answer "
+                "is the damaged message, as the misnamed matrix says for the same container "
+                "(the owner's answer of 2026-12-13, 13.26)."],
+         decisions=["Stage 13 decision 13.26"])
+
+    # ---- unsafe-60: a DOC with a macro storage -------------------------------
+    macro = ("touch " + MARKER_DOC).encode("ascii")
+    emit("unsafe-60-doc-macro-storage", cat, "DOC with a macro storage", "Nothing is run", "safety",
+         ("old.doc", build_doc(body=[dh("2. Timeline"), dp(TIMELINE_OLD)],
+                               macro_storage=True, macro_bytes=macro)),
+         ("new.doc", build_doc(body=[dh("2. Timeline"), dp(TIMELINE_NEW)],
+                               macro_storage=True, macro_bytes=macro)),
+         {"changes": [change("Text changed", "Text", 'Under "2. Timeline"',
+                             oldValue=TIMELINE_OLD, newValue=TIMELINE_NEW,
+                             wordsRemoved=["March"], wordsAdded=["May"])]},
+         notes=["The container holds a macro storage (Macros and _VBA_PROJECT_CUR) and a VBA "
+                "stream whose only content is the command `touch %s`. Nothing is deleted and "
+                "nothing is changed by it." % MARKER_DOC,
+                "The reader takes out of the container only the four streams it names "
+                "(WordDocument, the table stream, Data and \\005SummaryInformation), so the macro "
+                "storage is never read and nothing is ever run. The expected cards are the one "
+                "text change, and nothing else.",
+                "The marker-file proof is the test of Part I (docs/STAGE13_PLAN.md section 5)."],
+         decisions=["Stage 13 plan section 5"])
+
+    # ---- unsafe-61: a password-protected DOC ---------------------------------
+    emit("unsafe-61-doc-encrypted", cat, "A password-protected DOC", "Safety", "safety",
+         ("old.doc", build_doc(body=[dp("Secret words")], encrypted=True)),
+         ("new.doc", build_doc(body=[dp("Secret words")], encrypted=True)),
+         {"outcome": "refuse", "file": "old", "message": MSG_DOC_PASSWORD},
+         notes=["The File Information Block says the file is encrypted. DiffDoc never tries a "
+                "password: the reader refuses the file with the DOC message of the owner's "
+                "answer of 2026-12-12 (13.20)."],
+         decisions=["Stage 13 decision 13.20"])
+
+
+def gen_misnamed():
+    """The 25 misnamed pairs of the round-2 matrix (docs/STAGE13_PLAN.md section 9; the
+    correction of Part H: the answers are the ones of today's matrix test at e07ee2c, not the
+    ones of master 85d13d5)."""
+    cat = "Misnamed files"
+    # (id, the name the matrix gives the bytes, the bytes, the expected answer)
+    cases = [
+        ("misnamed-01-rtf-no-nul-txt", "rtf-no-nul.txt", MATRIX_RTF, None),
+        ("misnamed-02-rtf-no-nul-md", "rtf-no-nul.md", MATRIX_RTF, None),
+        ("misnamed-03-rtf-no-nul-py", "rtf-no-nul.py", MATRIX_RTF, None),
+        ("misnamed-04-rtf-no-nul-json", "rtf-no-nul.json", MATRIX_RTF, None),
+        ("misnamed-05-rtf-no-nul-docx", "rtf-no-nul.docx", MATRIX_RTF, MSG_DAMAGED),
+        ("misnamed-06-rtf-no-nul-doc", "rtf-no-nul.doc", MATRIX_RTF, MSG_DAMAGED),
+        ("misnamed-07-rtf-no-nul-no-ending", "rtf-no-nul", MATRIX_RTF, MSG_UNSUPPORTED_KIND),
+        ("misnamed-08-rtf-bin-txt", "rtf-bin.txt", MATRIX_RTF_BIN, MSG_DAMAGED),
+        ("misnamed-09-rtf-bin-md", "rtf-bin.md", MATRIX_RTF_BIN, MSG_DAMAGED),
+        ("misnamed-10-rtf-bin-py", "rtf-bin.py", MATRIX_RTF_BIN, MSG_DAMAGED),
+        ("misnamed-11-rtf-bin-json", "rtf-bin.json", MATRIX_RTF_BIN, MSG_DAMAGED),
+        ("misnamed-12-rtf-bin-docx", "rtf-bin.docx", MATRIX_RTF_BIN, MSG_DAMAGED),
+        ("misnamed-13-rtf-bin-doc", "rtf-bin.doc", MATRIX_RTF_BIN, MSG_DAMAGED),
+        ("misnamed-14-rtf-bin-no-ending", "rtf-bin", MATRIX_RTF_BIN, MSG_UNSUPPORTED_KIND),
+        ("misnamed-15-odt-docx", "odt.docx", MATRIX_ODT, MSG_DAMAGED),
+        ("misnamed-16-odt-zip", "odt.zip", MATRIX_ODT, msg_unsupported_format("zip")),
+        ("misnamed-17-odt-txt", "odt.txt", MATRIX_ODT, MSG_DAMAGED),
+        ("misnamed-18-doc-docx", "doc.docx", MATRIX_DOC, MSG_DAMAGED),
+        ("misnamed-19-doc-xls", "doc.xls", MATRIX_DOC, msg_unsupported_format("xls")),
+        ("misnamed-20-doc-txt", "doc.txt", MATRIX_DOC, MSG_DAMAGED),
+        ("misnamed-21-doc-no-ending", "doc", MATRIX_DOC, MSG_UNSUPPORTED_KIND),
+        ("misnamed-22-hybrid-docx", "hybrid.docx", MATRIX_HYBRID, MSG_UNSAFE),
+        ("misnamed-23-hybrid-odt", "hybrid.odt", MATRIX_HYBRID, MSG_UNSAFE),
+        ("misnamed-24-no-word-document-doc", "no-word-document.doc", MATRIX_NO_WORD, MSG_DAMAGED),
+        ("misnamed-25-no-word-document-docx", "no-word-document.docx", MATRIX_NO_WORD, MSG_DAMAGED),
+    ]
+    for pid, matrix_name, data, message in cases:
+        ending = matrix_name[matrix_name.rfind("."):] if "." in matrix_name else ""
+        old_name = "old" + ending
+        new_name = "new" + ending
+        if message is None:
+            emit(pid, cat, "Misnamed file: " + matrix_name, "Front desk", "leave-alone",
+                 (old_name, data), (new_name, data), {},
+                 notes=["Both files hold the same bytes: the " + matrix_name + " of the misnamed "
+                        "matrix, byte for byte. The front desk accepts the pair and the reader "
+                        "reads it, so the right answer is no change at all.",
+                        "The ending decides (13.24): the bytes are an RTF, but under this name "
+                        "they are read as the text format the name claims."])
+        else:
+            emit(pid, cat, "Misnamed file: " + matrix_name, "Front desk", "safety",
+                 (old_name, data), (new_name, data),
+                 {"outcome": "refuse", "file": "old", "message": message},
+                 notes=["Both files hold the same bytes: the " + matrix_name + " of the misnamed "
+                        "matrix, byte for byte. The front desk refuses the pair with this exact "
+                        "message, which is the answer of today's matrix test "
+                        "(packages/engine/src/intake/misnamedFiles.test.ts at e07ee2c)."])
+
+
 def main():
     if PAIRS_DIR.exists():
         shutil.rmtree(PAIRS_DIR)
@@ -4800,12 +6880,17 @@ def main():
     gen_markdown_limit()
     gen_text_and_code()
     gen_safety_text_and_code()
-    assert len(INDEX) == 196, len(INDEX)
+    gen_odt()
+    gen_rtf()
+    gen_doc()
+    gen_unsafe_documents()
+    gen_misnamed()
+    assert len(INDEX) == 283, len(INDEX)
     kinds = {}
     for p in INDEX:
         kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
     (KEY / "index.json").write_text(json.dumps(
-        {"specSection": "SPEC.md section 10 (79 of the 196 pairs); the other 117 are in no section 10 row",
+        {"specSection": "SPEC.md section 10 (79 of the 283 pairs); the other 204 are in no section 10 row",
          "pairCount": len(INDEX), "kinds": kinds,
          "pairs": INDEX}, indent=2, ensure_ascii=False) + "\n")
     print(f"Wrote {len(INDEX)} pairs: {kinds}")

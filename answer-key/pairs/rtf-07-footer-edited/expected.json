@@ -1,0 +1,40 @@
+{
+  "id": "rtf-07-footer-edited",
+  "category": "RTF",
+  "specRow": "Footer edited",
+  "tests": "Footers",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 334
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 339
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Footer changed",
+      "contentType": "Text",
+      "location": "Footer",
+      "oldValue": "Page 1",
+      "newValue": "Page 1 of 2"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The footer is its own destination group, apart from the body (13.6, Option A)."
+  ],
+  "decisions": []
+}

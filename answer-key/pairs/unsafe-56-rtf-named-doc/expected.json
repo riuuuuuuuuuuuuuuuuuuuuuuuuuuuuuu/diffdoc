@@ -1,0 +1,29 @@
+{
+  "id": "unsafe-56-rtf-named-doc",
+  "category": "Difficult and unsafe files",
+  "specRow": "An RTF named .doc",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 243
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 243
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "The bytes are an RTF and the name ends in .doc. An RTF is read only under its own ending (13.24), and a name that claims .doc on bytes that are not a Word 97-2003 file is a damaged file, the message a misnamed .docx already gets (the owner's answer of 2026-12-13, 13.26)."
+  ],
+  "decisions": [
+    "Stage 13 decision 13.26"
+  ]
+}

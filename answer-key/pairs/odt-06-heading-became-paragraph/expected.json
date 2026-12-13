@@ -1,0 +1,40 @@
+{
+  "id": "odt-06-heading-became-paragraph",
+  "category": "ODT",
+  "specRow": "Heading became a paragraph",
+  "tests": "Style change",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1612
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1598
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Style changed",
+      "contentType": "Formatting",
+      "location": "Start of document",
+      "oldValue": "Title",
+      "newValue": "Title",
+      "oldStyle": "Heading 1",
+      "newStyle": "Paragraph"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [],
+  "decisions": []
+}

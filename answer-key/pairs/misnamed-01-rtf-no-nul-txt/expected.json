@@ -1,0 +1,32 @@
+{
+  "id": "misnamed-01-rtf-no-nul-txt",
+  "category": "Misnamed files",
+  "specRow": "Misnamed file: rtf-no-nul.txt",
+  "tests": "Front desk",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.txt",
+      "bytes": 55
+    },
+    "new": {
+      "name": "new.txt",
+      "bytes": 55
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "Both files hold the same bytes: the rtf-no-nul.txt of the misnamed matrix, byte for byte. The front desk accepts the pair and the reader reads it, so the right answer is no change at all.",
+    "The ending decides (13.24): the bytes are an RTF, but under this name they are read as the text format the name claims."
+  ],
+  "decisions": []
+}

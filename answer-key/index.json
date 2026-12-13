@@ -1,10 +1,10 @@
 {
-  "specSection": "SPEC.md section 10 (79 of the 196 pairs); the other 117 are in no section 10 row",
-  "pairCount": 196,
+  "specSection": "SPEC.md section 10 (79 of the 283 pairs); the other 204 are in no section 10 row",
+  "pairCount": 283,
   "kinds": {
-    "find-it": 116,
-    "leave-alone": 32,
-    "safety": 48
+    "find-it": 153,
+    "leave-alone": 45,
+    "safety": 85
   },
   "pairs": [
     {
@@ -1966,6 +1966,876 @@
       "new": "pairs/unsafe-45-script-file/new.sh",
       "expected": "pairs/unsafe-45-script-file/expected.json",
       "changeCount": 1
+    },
+    {
+      "id": "odt-01-text-edited",
+      "category": "ODT",
+      "specRow": "Text edited",
+      "kind": "find-it",
+      "old": "pairs/odt-01-text-edited/old.odt",
+      "new": "pairs/odt-01-text-edited/new.odt",
+      "expected": "pairs/odt-01-text-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-02-heading-changed",
+      "category": "ODT",
+      "specRow": "Heading changed",
+      "kind": "find-it",
+      "old": "pairs/odt-02-heading-changed/old.odt",
+      "new": "pairs/odt-02-heading-changed/new.odt",
+      "expected": "pairs/odt-02-heading-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-03-paragraph-added",
+      "category": "ODT",
+      "specRow": "Paragraph added",
+      "kind": "find-it",
+      "old": "pairs/odt-03-paragraph-added/old.odt",
+      "new": "pairs/odt-03-paragraph-added/new.odt",
+      "expected": "pairs/odt-03-paragraph-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-04-paragraph-moved",
+      "category": "ODT",
+      "specRow": "Paragraph moved",
+      "kind": "find-it",
+      "old": "pairs/odt-04-paragraph-moved/old.odt",
+      "new": "pairs/odt-04-paragraph-moved/new.odt",
+      "expected": "pairs/odt-04-paragraph-moved/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-05-bold-added",
+      "category": "ODT",
+      "specRow": "Formatting only",
+      "kind": "find-it",
+      "old": "pairs/odt-05-bold-added/old.odt",
+      "new": "pairs/odt-05-bold-added/new.odt",
+      "expected": "pairs/odt-05-bold-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-06-heading-became-paragraph",
+      "category": "ODT",
+      "specRow": "Heading became a paragraph",
+      "kind": "find-it",
+      "old": "pairs/odt-06-heading-became-paragraph/old.odt",
+      "new": "pairs/odt-06-heading-became-paragraph/new.odt",
+      "expected": "pairs/odt-06-heading-became-paragraph/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-07-table-row-changed",
+      "category": "ODT",
+      "specRow": "Table row edited",
+      "kind": "find-it",
+      "old": "pairs/odt-07-table-row-changed/old.odt",
+      "new": "pairs/odt-07-table-row-changed/new.odt",
+      "expected": "pairs/odt-07-table-row-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-08-table-row-added",
+      "category": "ODT",
+      "specRow": "Table row added",
+      "kind": "find-it",
+      "old": "pairs/odt-08-table-row-added/old.odt",
+      "new": "pairs/odt-08-table-row-added/new.odt",
+      "expected": "pairs/odt-08-table-row-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-09-header-edited",
+      "category": "ODT",
+      "specRow": "Header edited",
+      "kind": "find-it",
+      "old": "pairs/odt-09-header-edited/old.odt",
+      "new": "pairs/odt-09-header-edited/new.odt",
+      "expected": "pairs/odt-09-header-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-10-footer-edited",
+      "category": "ODT",
+      "specRow": "Footer edited",
+      "kind": "find-it",
+      "old": "pairs/odt-10-footer-edited/old.odt",
+      "new": "pairs/odt-10-footer-edited/new.odt",
+      "expected": "pairs/odt-10-footer-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-11-image-added",
+      "category": "ODT",
+      "specRow": "Image added",
+      "kind": "find-it",
+      "old": "pairs/odt-11-image-added/old.odt",
+      "new": "pairs/odt-11-image-added/new.odt",
+      "expected": "pairs/odt-11-image-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-12-image-swapped",
+      "category": "ODT",
+      "specRow": "Image swapped",
+      "kind": "find-it",
+      "old": "pairs/odt-12-image-swapped/old.odt",
+      "new": "pairs/odt-12-image-swapped/new.odt",
+      "expected": "pairs/odt-12-image-swapped/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-13-properties",
+      "category": "ODT",
+      "specRow": "Document properties",
+      "kind": "find-it",
+      "old": "pairs/odt-13-properties/old.odt",
+      "new": "pairs/odt-13-properties/new.odt",
+      "expected": "pairs/odt-13-properties/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "odt-14-page-layout",
+      "category": "ODT",
+      "specRow": "Page layout changed",
+      "kind": "find-it",
+      "old": "pairs/odt-14-page-layout/old.odt",
+      "new": "pairs/odt-14-page-layout/new.odt",
+      "expected": "pairs/odt-14-page-layout/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-15-list-item-changed",
+      "category": "ODT",
+      "specRow": "List item changed",
+      "kind": "find-it",
+      "old": "pairs/odt-15-list-item-changed/old.odt",
+      "new": "pairs/odt-15-list-item-changed/new.odt",
+      "expected": "pairs/odt-15-list-item-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "odt-16-same-content-new-zip",
+      "category": "ODT",
+      "specRow": "The same parts packed again",
+      "kind": "leave-alone",
+      "old": "pairs/odt-16-same-content-new-zip/old.odt",
+      "new": "pairs/odt-16-same-content-new-zip/new.odt",
+      "expected": "pairs/odt-16-same-content-new-zip/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "odt-17-footer-page-numbers",
+      "category": "ODT",
+      "specRow": "Footer page numbers",
+      "kind": "leave-alone",
+      "old": "pairs/odt-17-footer-page-numbers/old.odt",
+      "new": "pairs/odt-17-footer-page-numbers/new.odt",
+      "expected": "pairs/odt-17-footer-page-numbers/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "odt-18-properties-ignored",
+      "category": "ODT",
+      "specRow": "Properties that are not compared",
+      "kind": "leave-alone",
+      "old": "pairs/odt-18-properties-ignored/old.odt",
+      "new": "pairs/odt-18-properties-ignored/new.odt",
+      "expected": "pairs/odt-18-properties-ignored/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "rtf-01-text-edited",
+      "category": "RTF",
+      "specRow": "Text edited",
+      "kind": "find-it",
+      "old": "pairs/rtf-01-text-edited/old.rtf",
+      "new": "pairs/rtf-01-text-edited/new.rtf",
+      "expected": "pairs/rtf-01-text-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "rtf-02-bold-added",
+      "category": "RTF",
+      "specRow": "Formatting only",
+      "kind": "find-it",
+      "old": "pairs/rtf-02-bold-added/old.rtf",
+      "new": "pairs/rtf-02-bold-added/new.rtf",
+      "expected": "pairs/rtf-02-bold-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "rtf-03-paragraph-added",
+      "category": "RTF",
+      "specRow": "Paragraph added",
+      "kind": "find-it",
+      "old": "pairs/rtf-03-paragraph-added/old.rtf",
+      "new": "pairs/rtf-03-paragraph-added/new.rtf",
+      "expected": "pairs/rtf-03-paragraph-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "rtf-04-paragraph-moved",
+      "category": "RTF",
+      "specRow": "Paragraph moved",
+      "kind": "find-it",
+      "old": "pairs/rtf-04-paragraph-moved/old.rtf",
+      "new": "pairs/rtf-04-paragraph-moved/new.rtf",
+      "expected": "pairs/rtf-04-paragraph-moved/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "rtf-05-table-row-changed",
+      "category": "RTF",
+      "specRow": "Table row edited",
+      "kind": "find-it",
+      "old": "pairs/rtf-05-table-row-changed/old.rtf",
+      "new": "pairs/rtf-05-table-row-changed/new.rtf",
+      "expected": "pairs/rtf-05-table-row-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "rtf-06-header-edited",
+      "category": "RTF",
+      "specRow": "Header edited",
+      "kind": "find-it",
+      "old": "pairs/rtf-06-header-edited/old.rtf",
+      "new": "pairs/rtf-06-header-edited/new.rtf",
+      "expected": "pairs/rtf-06-header-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "rtf-07-footer-edited",
+      "category": "RTF",
+      "specRow": "Footer edited",
+      "kind": "find-it",
+      "old": "pairs/rtf-07-footer-edited/old.rtf",
+      "new": "pairs/rtf-07-footer-edited/new.rtf",
+      "expected": "pairs/rtf-07-footer-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "rtf-08-image-swapped",
+      "category": "RTF",
+      "specRow": "Image swapped",
+      "kind": "find-it",
+      "old": "pairs/rtf-08-image-swapped/old.rtf",
+      "new": "pairs/rtf-08-image-swapped/new.rtf",
+      "expected": "pairs/rtf-08-image-swapped/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "rtf-09-properties",
+      "category": "RTF",
+      "specRow": "Document properties",
+      "kind": "find-it",
+      "old": "pairs/rtf-09-properties/old.rtf",
+      "new": "pairs/rtf-09-properties/new.rtf",
+      "expected": "pairs/rtf-09-properties/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "rtf-10-page-layout",
+      "category": "RTF",
+      "specRow": "Page layout changed",
+      "kind": "find-it",
+      "old": "pairs/rtf-10-page-layout/old.rtf",
+      "new": "pairs/rtf-10-page-layout/new.rtf",
+      "expected": "pairs/rtf-10-page-layout/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "rtf-11-unicode-escape",
+      "category": "RTF",
+      "specRow": "A word written two ways",
+      "kind": "find-it",
+      "old": "pairs/rtf-11-unicode-escape/old.rtf",
+      "new": "pairs/rtf-11-unicode-escape/new.rtf",
+      "expected": "pairs/rtf-11-unicode-escape/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "rtf-12-same-text-other-codepage",
+      "category": "RTF",
+      "specRow": "The same words in another code page",
+      "kind": "leave-alone",
+      "old": "pairs/rtf-12-same-text-other-codepage/old.rtf",
+      "new": "pairs/rtf-12-same-text-other-codepage/new.rtf",
+      "expected": "pairs/rtf-12-same-text-other-codepage/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "rtf-13-crlf-vs-lf",
+      "category": "RTF",
+      "specRow": "The same file with other line endings",
+      "kind": "leave-alone",
+      "old": "pairs/rtf-13-crlf-vs-lf/old.rtf",
+      "new": "pairs/rtf-13-crlf-vs-lf/new.rtf",
+      "expected": "pairs/rtf-13-crlf-vs-lf/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "rtf-14-ignorable-destination",
+      "category": "RTF",
+      "specRow": "An added ignorable destination",
+      "kind": "leave-alone",
+      "old": "pairs/rtf-14-ignorable-destination/old.rtf",
+      "new": "pairs/rtf-14-ignorable-destination/new.rtf",
+      "expected": "pairs/rtf-14-ignorable-destination/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "doc-01-text-edited",
+      "category": "DOC",
+      "specRow": "Text edited",
+      "kind": "find-it",
+      "old": "pairs/doc-01-text-edited/old.doc",
+      "new": "pairs/doc-01-text-edited/new.doc",
+      "expected": "pairs/doc-01-text-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "doc-02-bold-added",
+      "category": "DOC",
+      "specRow": "Formatting only",
+      "kind": "find-it",
+      "old": "pairs/doc-02-bold-added/old.doc",
+      "new": "pairs/doc-02-bold-added/new.doc",
+      "expected": "pairs/doc-02-bold-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "doc-03-paragraph-added",
+      "category": "DOC",
+      "specRow": "Paragraph added",
+      "kind": "find-it",
+      "old": "pairs/doc-03-paragraph-added/old.doc",
+      "new": "pairs/doc-03-paragraph-added/new.doc",
+      "expected": "pairs/doc-03-paragraph-added/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "doc-04-paragraph-moved",
+      "category": "DOC",
+      "specRow": "Paragraph moved",
+      "kind": "find-it",
+      "old": "pairs/doc-04-paragraph-moved/old.doc",
+      "new": "pairs/doc-04-paragraph-moved/new.doc",
+      "expected": "pairs/doc-04-paragraph-moved/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "doc-05-table-row-changed",
+      "category": "DOC",
+      "specRow": "Table row edited",
+      "kind": "find-it",
+      "old": "pairs/doc-05-table-row-changed/old.doc",
+      "new": "pairs/doc-05-table-row-changed/new.doc",
+      "expected": "pairs/doc-05-table-row-changed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "doc-06-header-edited",
+      "category": "DOC",
+      "specRow": "Header edited",
+      "kind": "find-it",
+      "old": "pairs/doc-06-header-edited/old.doc",
+      "new": "pairs/doc-06-header-edited/new.doc",
+      "expected": "pairs/doc-06-header-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "doc-07-footer-edited",
+      "category": "DOC",
+      "specRow": "Footer edited",
+      "kind": "find-it",
+      "old": "pairs/doc-07-footer-edited/old.doc",
+      "new": "pairs/doc-07-footer-edited/new.doc",
+      "expected": "pairs/doc-07-footer-edited/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "doc-08-image-swapped",
+      "category": "DOC",
+      "specRow": "Image swapped",
+      "kind": "find-it",
+      "old": "pairs/doc-08-image-swapped/old.doc",
+      "new": "pairs/doc-08-image-swapped/new.doc",
+      "expected": "pairs/doc-08-image-swapped/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "doc-09-properties",
+      "category": "DOC",
+      "specRow": "Document properties",
+      "kind": "find-it",
+      "old": "pairs/doc-09-properties/old.doc",
+      "new": "pairs/doc-09-properties/new.doc",
+      "expected": "pairs/doc-09-properties/expected.json",
+      "changeCount": 2
+    },
+    {
+      "id": "doc-10-page-layout",
+      "category": "DOC",
+      "specRow": "Page layout changed",
+      "kind": "find-it",
+      "old": "pairs/doc-10-page-layout/old.doc",
+      "new": "pairs/doc-10-page-layout/new.doc",
+      "expected": "pairs/doc-10-page-layout/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "doc-11-compressed-piece",
+      "category": "DOC",
+      "specRow": "The same text in another encoding",
+      "kind": "find-it",
+      "old": "pairs/doc-11-compressed-piece/old.doc",
+      "new": "pairs/doc-11-compressed-piece/new.doc",
+      "expected": "pairs/doc-11-compressed-piece/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "doc-12-same-content-new-container",
+      "category": "DOC",
+      "specRow": "The same streams packed again",
+      "kind": "leave-alone",
+      "old": "pairs/doc-12-same-content-new-container/old.doc",
+      "new": "pairs/doc-12-same-content-new-container/new.doc",
+      "expected": "pairs/doc-12-same-content-new-container/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "doc-13-footer-page-numbers",
+      "category": "DOC",
+      "specRow": "Footer page numbers",
+      "kind": "leave-alone",
+      "old": "pairs/doc-13-footer-page-numbers/old.doc",
+      "new": "pairs/doc-13-footer-page-numbers/new.doc",
+      "expected": "pairs/doc-13-footer-page-numbers/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "doc-14-properties-ignored",
+      "category": "DOC",
+      "specRow": "Properties that are not compared",
+      "kind": "leave-alone",
+      "old": "pairs/doc-14-properties-ignored/old.doc",
+      "new": "pairs/doc-14-properties-ignored/new.doc",
+      "expected": "pairs/doc-14-properties-ignored/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-46-odt-zip-bomb",
+      "category": "Difficult and unsafe files",
+      "specRow": "ODT declaring more unpacked bytes than the limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-46-odt-zip-bomb/old.odt",
+      "new": "pairs/unsafe-46-odt-zip-bomb/new.odt",
+      "expected": "pairs/unsafe-46-odt-zip-bomb/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-47-odt-too-many-entries",
+      "category": "Difficult and unsafe files",
+      "specRow": "ODT with more entries than the limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-47-odt-too-many-entries/old.odt",
+      "new": "pairs/unsafe-47-odt-too-many-entries/new.odt",
+      "expected": "pairs/unsafe-47-odt-too-many-entries/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-48-odt-doctype",
+      "category": "Difficult and unsafe files",
+      "specRow": "ODT whose content.xml holds a DOCTYPE",
+      "kind": "safety",
+      "old": "pairs/unsafe-48-odt-doctype/old.odt",
+      "new": "pairs/unsafe-48-odt-doctype/new.odt",
+      "expected": "pairs/unsafe-48-odt-doctype/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-49-odt-deep-xml",
+      "category": "Difficult and unsafe files",
+      "specRow": "ODT whose XML nests deeper than the limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-49-odt-deep-xml/old.odt",
+      "new": "pairs/unsafe-49-odt-deep-xml/new.odt",
+      "expected": "pairs/unsafe-49-odt-deep-xml/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-50-odt-script-part",
+      "category": "Difficult and unsafe files",
+      "specRow": "ODT with a script part",
+      "kind": "safety",
+      "old": "pairs/unsafe-50-odt-script-part/old.odt",
+      "new": "pairs/unsafe-50-odt-script-part/new.odt",
+      "expected": "pairs/unsafe-50-odt-script-part/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-51-odt-renamed",
+      "category": "Difficult and unsafe files",
+      "specRow": "A Word file named .odt",
+      "kind": "safety",
+      "old": "pairs/unsafe-51-odt-renamed/old.odt",
+      "new": "pairs/unsafe-51-odt-renamed/new.odt",
+      "expected": "pairs/unsafe-51-odt-renamed/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-52-rtf-deep-groups",
+      "category": "Difficult and unsafe files",
+      "specRow": "RTF nested 10,000 groups deep",
+      "kind": "safety",
+      "old": "pairs/unsafe-52-rtf-deep-groups/old.rtf",
+      "new": "pairs/unsafe-52-rtf-deep-groups/new.rtf",
+      "expected": "pairs/unsafe-52-rtf-deep-groups/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-53-rtf-unbalanced",
+      "category": "Difficult and unsafe files",
+      "specRow": "RTF with one brace too many",
+      "kind": "safety",
+      "old": "pairs/unsafe-53-rtf-unbalanced/old.rtf",
+      "new": "pairs/unsafe-53-rtf-unbalanced/new.rtf",
+      "expected": "pairs/unsafe-53-rtf-unbalanced/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-54-rtf-object",
+      "category": "Difficult and unsafe files",
+      "specRow": "RTF with an embedded object",
+      "kind": "safety",
+      "old": "pairs/unsafe-54-rtf-object/old.rtf",
+      "new": "pairs/unsafe-54-rtf-object/new.rtf",
+      "expected": "pairs/unsafe-54-rtf-object/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-55-rtf-huge-bin",
+      "category": "Difficult and unsafe files",
+      "specRow": "RTF with a 50 MB \\bin group",
+      "kind": "safety",
+      "old": "pairs/unsafe-55-rtf-huge-bin/old.rtf",
+      "new": "pairs/unsafe-55-rtf-huge-bin/new.rtf",
+      "expected": "pairs/unsafe-55-rtf-huge-bin/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-56-rtf-named-doc",
+      "category": "Difficult and unsafe files",
+      "specRow": "An RTF named .doc",
+      "kind": "safety",
+      "old": "pairs/unsafe-56-rtf-named-doc/old.doc",
+      "new": "pairs/unsafe-56-rtf-named-doc/new.doc",
+      "expected": "pairs/unsafe-56-rtf-named-doc/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-57-doc-fat-cycle",
+      "category": "Difficult and unsafe files",
+      "specRow": "DOC whose FAT cycles",
+      "kind": "safety",
+      "old": "pairs/unsafe-57-doc-fat-cycle/old.doc",
+      "new": "pairs/unsafe-57-doc-fat-cycle/new.doc",
+      "expected": "pairs/unsafe-57-doc-fat-cycle/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-58-doc-many-streams",
+      "category": "Difficult and unsafe files",
+      "specRow": "DOC with more directory entries than the limit",
+      "kind": "safety",
+      "old": "pairs/unsafe-58-doc-many-streams/old.doc",
+      "new": "pairs/unsafe-58-doc-many-streams/new.doc",
+      "expected": "pairs/unsafe-58-doc-many-streams/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-59-doc-not-word",
+      "category": "Difficult and unsafe files",
+      "specRow": "A container with no WordDocument stream",
+      "kind": "safety",
+      "old": "pairs/unsafe-59-doc-not-word/old.doc",
+      "new": "pairs/unsafe-59-doc-not-word/new.doc",
+      "expected": "pairs/unsafe-59-doc-not-word/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "unsafe-60-doc-macro-storage",
+      "category": "Difficult and unsafe files",
+      "specRow": "DOC with a macro storage",
+      "kind": "safety",
+      "old": "pairs/unsafe-60-doc-macro-storage/old.doc",
+      "new": "pairs/unsafe-60-doc-macro-storage/new.doc",
+      "expected": "pairs/unsafe-60-doc-macro-storage/expected.json",
+      "changeCount": 1
+    },
+    {
+      "id": "unsafe-61-doc-encrypted",
+      "category": "Difficult and unsafe files",
+      "specRow": "A password-protected DOC",
+      "kind": "safety",
+      "old": "pairs/unsafe-61-doc-encrypted/old.doc",
+      "new": "pairs/unsafe-61-doc-encrypted/new.doc",
+      "expected": "pairs/unsafe-61-doc-encrypted/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-01-rtf-no-nul-txt",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-no-nul.txt",
+      "kind": "leave-alone",
+      "old": "pairs/misnamed-01-rtf-no-nul-txt/old.txt",
+      "new": "pairs/misnamed-01-rtf-no-nul-txt/new.txt",
+      "expected": "pairs/misnamed-01-rtf-no-nul-txt/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-02-rtf-no-nul-md",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-no-nul.md",
+      "kind": "leave-alone",
+      "old": "pairs/misnamed-02-rtf-no-nul-md/old.md",
+      "new": "pairs/misnamed-02-rtf-no-nul-md/new.md",
+      "expected": "pairs/misnamed-02-rtf-no-nul-md/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-03-rtf-no-nul-py",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-no-nul.py",
+      "kind": "leave-alone",
+      "old": "pairs/misnamed-03-rtf-no-nul-py/old.py",
+      "new": "pairs/misnamed-03-rtf-no-nul-py/new.py",
+      "expected": "pairs/misnamed-03-rtf-no-nul-py/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-04-rtf-no-nul-json",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-no-nul.json",
+      "kind": "leave-alone",
+      "old": "pairs/misnamed-04-rtf-no-nul-json/old.json",
+      "new": "pairs/misnamed-04-rtf-no-nul-json/new.json",
+      "expected": "pairs/misnamed-04-rtf-no-nul-json/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-05-rtf-no-nul-docx",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-no-nul.docx",
+      "kind": "safety",
+      "old": "pairs/misnamed-05-rtf-no-nul-docx/old.docx",
+      "new": "pairs/misnamed-05-rtf-no-nul-docx/new.docx",
+      "expected": "pairs/misnamed-05-rtf-no-nul-docx/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-06-rtf-no-nul-doc",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-no-nul.doc",
+      "kind": "safety",
+      "old": "pairs/misnamed-06-rtf-no-nul-doc/old.doc",
+      "new": "pairs/misnamed-06-rtf-no-nul-doc/new.doc",
+      "expected": "pairs/misnamed-06-rtf-no-nul-doc/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-07-rtf-no-nul-no-ending",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-no-nul",
+      "kind": "safety",
+      "old": "pairs/misnamed-07-rtf-no-nul-no-ending/old",
+      "new": "pairs/misnamed-07-rtf-no-nul-no-ending/new",
+      "expected": "pairs/misnamed-07-rtf-no-nul-no-ending/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-08-rtf-bin-txt",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-bin.txt",
+      "kind": "safety",
+      "old": "pairs/misnamed-08-rtf-bin-txt/old.txt",
+      "new": "pairs/misnamed-08-rtf-bin-txt/new.txt",
+      "expected": "pairs/misnamed-08-rtf-bin-txt/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-09-rtf-bin-md",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-bin.md",
+      "kind": "safety",
+      "old": "pairs/misnamed-09-rtf-bin-md/old.md",
+      "new": "pairs/misnamed-09-rtf-bin-md/new.md",
+      "expected": "pairs/misnamed-09-rtf-bin-md/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-10-rtf-bin-py",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-bin.py",
+      "kind": "safety",
+      "old": "pairs/misnamed-10-rtf-bin-py/old.py",
+      "new": "pairs/misnamed-10-rtf-bin-py/new.py",
+      "expected": "pairs/misnamed-10-rtf-bin-py/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-11-rtf-bin-json",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-bin.json",
+      "kind": "safety",
+      "old": "pairs/misnamed-11-rtf-bin-json/old.json",
+      "new": "pairs/misnamed-11-rtf-bin-json/new.json",
+      "expected": "pairs/misnamed-11-rtf-bin-json/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-12-rtf-bin-docx",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-bin.docx",
+      "kind": "safety",
+      "old": "pairs/misnamed-12-rtf-bin-docx/old.docx",
+      "new": "pairs/misnamed-12-rtf-bin-docx/new.docx",
+      "expected": "pairs/misnamed-12-rtf-bin-docx/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-13-rtf-bin-doc",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-bin.doc",
+      "kind": "safety",
+      "old": "pairs/misnamed-13-rtf-bin-doc/old.doc",
+      "new": "pairs/misnamed-13-rtf-bin-doc/new.doc",
+      "expected": "pairs/misnamed-13-rtf-bin-doc/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-14-rtf-bin-no-ending",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: rtf-bin",
+      "kind": "safety",
+      "old": "pairs/misnamed-14-rtf-bin-no-ending/old",
+      "new": "pairs/misnamed-14-rtf-bin-no-ending/new",
+      "expected": "pairs/misnamed-14-rtf-bin-no-ending/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-15-odt-docx",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: odt.docx",
+      "kind": "safety",
+      "old": "pairs/misnamed-15-odt-docx/old.docx",
+      "new": "pairs/misnamed-15-odt-docx/new.docx",
+      "expected": "pairs/misnamed-15-odt-docx/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-16-odt-zip",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: odt.zip",
+      "kind": "safety",
+      "old": "pairs/misnamed-16-odt-zip/old.zip",
+      "new": "pairs/misnamed-16-odt-zip/new.zip",
+      "expected": "pairs/misnamed-16-odt-zip/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-17-odt-txt",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: odt.txt",
+      "kind": "safety",
+      "old": "pairs/misnamed-17-odt-txt/old.txt",
+      "new": "pairs/misnamed-17-odt-txt/new.txt",
+      "expected": "pairs/misnamed-17-odt-txt/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-18-doc-docx",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: doc.docx",
+      "kind": "safety",
+      "old": "pairs/misnamed-18-doc-docx/old.docx",
+      "new": "pairs/misnamed-18-doc-docx/new.docx",
+      "expected": "pairs/misnamed-18-doc-docx/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-19-doc-xls",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: doc.xls",
+      "kind": "safety",
+      "old": "pairs/misnamed-19-doc-xls/old.xls",
+      "new": "pairs/misnamed-19-doc-xls/new.xls",
+      "expected": "pairs/misnamed-19-doc-xls/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-20-doc-txt",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: doc.txt",
+      "kind": "safety",
+      "old": "pairs/misnamed-20-doc-txt/old.txt",
+      "new": "pairs/misnamed-20-doc-txt/new.txt",
+      "expected": "pairs/misnamed-20-doc-txt/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-21-doc-no-ending",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: doc",
+      "kind": "safety",
+      "old": "pairs/misnamed-21-doc-no-ending/old",
+      "new": "pairs/misnamed-21-doc-no-ending/new",
+      "expected": "pairs/misnamed-21-doc-no-ending/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-22-hybrid-docx",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: hybrid.docx",
+      "kind": "safety",
+      "old": "pairs/misnamed-22-hybrid-docx/old.docx",
+      "new": "pairs/misnamed-22-hybrid-docx/new.docx",
+      "expected": "pairs/misnamed-22-hybrid-docx/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-23-hybrid-odt",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: hybrid.odt",
+      "kind": "safety",
+      "old": "pairs/misnamed-23-hybrid-odt/old.odt",
+      "new": "pairs/misnamed-23-hybrid-odt/new.odt",
+      "expected": "pairs/misnamed-23-hybrid-odt/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-24-no-word-document-doc",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: no-word-document.doc",
+      "kind": "safety",
+      "old": "pairs/misnamed-24-no-word-document-doc/old.doc",
+      "new": "pairs/misnamed-24-no-word-document-doc/new.doc",
+      "expected": "pairs/misnamed-24-no-word-document-doc/expected.json",
+      "changeCount": 0
+    },
+    {
+      "id": "misnamed-25-no-word-document-docx",
+      "category": "Misnamed files",
+      "specRow": "Misnamed file: no-word-document.docx",
+      "kind": "safety",
+      "old": "pairs/misnamed-25-no-word-document-docx/old.docx",
+      "new": "pairs/misnamed-25-no-word-document-docx/new.docx",
+      "expected": "pairs/misnamed-25-no-word-document-docx/expected.json",
+      "changeCount": 0
     }
   ]
 }

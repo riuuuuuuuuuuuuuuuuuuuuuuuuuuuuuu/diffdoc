@@ -1,0 +1,30 @@
+{
+  "id": "unsafe-57-doc-fat-cycle",
+  "category": "Difficult and unsafe files",
+  "specRow": "DOC whose FAT cycles",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 12800
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 12800
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Two sectors of the FAT point at each other. The front desk walks every sector chain on the raw bytes, with a step cut-off, before the bytes are given to any library: a container it cannot vouch for is not a Word 97-2003 file, so the answer under .doc is the damaged message (13.26).",
+    "The DOC reader's own answer for the same bytes, reached without the front desk, is the unsafe message; the front desk refuses first."
+  ],
+  "decisions": [
+    "Stage 13 decision 13.26"
+  ]
+}

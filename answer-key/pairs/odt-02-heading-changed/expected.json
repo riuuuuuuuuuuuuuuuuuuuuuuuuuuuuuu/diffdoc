@@ -1,0 +1,46 @@
+{
+  "id": "odt-02-heading-changed",
+  "category": "ODT",
+  "specRow": "Heading changed",
+  "tests": "Headings",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1670
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1672
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Heading changed",
+      "contentType": "Text",
+      "location": "Start of document",
+      "oldValue": "2. Timeline",
+      "newValue": "2. Timetable",
+      "wordsRemoved": [
+        "Timeline"
+      ],
+      "wordsAdded": [
+        "Timetable"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The heading is the first block of the file, so its place is the start of the document. The paragraph under it is the same in both files."
+  ],
+  "decisions": []
+}

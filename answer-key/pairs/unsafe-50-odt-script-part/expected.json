@@ -1,0 +1,50 @@
+{
+  "id": "unsafe-50-odt-script-part",
+  "category": "Difficult and unsafe files",
+  "specRow": "ODT with a script part",
+  "tests": "Nothing is run",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1910
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1909
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Under \"2. Timeline\"",
+      "oldValue": "The first release is planned for March, followed by a review in April.",
+      "newValue": "The first release is planned for May, followed by a review in April.",
+      "wordsRemoved": [
+        "March"
+      ],
+      "wordsAdded": [
+        "May"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The package holds a script part, Scripts/macro.py. It is harmless: the only command it holds creates one marker file with the fixed name /tmp/diffdoc-was-run-s13h-unsafe50. Nothing is deleted and nothing is changed by it.",
+    "The reader unpacks only the parts it names (the manifest, mimetype, styles.xml, content.xml, meta.xml and the picture parts), so the script part is never unpacked, never parsed and never run. The expected cards are the one text change, and nothing else.",
+    "The marker-file proof is the test of Part I (docs/STAGE13_PLAN.md section 5)."
+  ],
+  "decisions": [
+    "Stage 13 plan section 5"
+  ]
+}

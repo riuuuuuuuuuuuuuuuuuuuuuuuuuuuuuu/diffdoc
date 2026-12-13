@@ -1,0 +1,33 @@
+{
+  "id": "doc-14-properties-ignored",
+  "category": "DOC",
+  "specRow": "Properties that are not compared",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 7168
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 7168
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "Same body, title and author. Only the two dates of the SummaryInformation property set (PIDSI_CREATE_DTM and PIDSI_LASTSAVE_DTM) differ, which are never read (Stage 4 decision 41)."
+  ],
+  "decisions": [
+    "Stage 4 decision 41"
+  ]
+}

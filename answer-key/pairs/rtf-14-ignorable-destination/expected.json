@@ -1,0 +1,31 @@
+{
+  "id": "rtf-14-ignorable-destination",
+  "category": "RTF",
+  "specRow": "An added ignorable destination",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 249
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 297
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The new file carries one more {\\*\\...} group, a destination the reader does not know. Such a group is skipped whole, so its words never reach the text and nothing changed."
+  ],
+  "decisions": []
+}

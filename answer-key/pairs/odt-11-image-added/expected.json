@@ -1,0 +1,38 @@
+{
+  "id": "odt-11-image-added",
+  "category": "ODT",
+  "specRow": "Image added",
+  "tests": "Images",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1600
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 2116
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Image added",
+      "contentType": "Image",
+      "location": "Start of document"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The new file has a picture in a frame right after the first paragraph. The text is the same."
+  ],
+  "decisions": []
+}

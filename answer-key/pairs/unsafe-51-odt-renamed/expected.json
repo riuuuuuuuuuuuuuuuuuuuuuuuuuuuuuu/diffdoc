@@ -1,0 +1,47 @@
+{
+  "id": "unsafe-51-odt-renamed",
+  "category": "Difficult and unsafe files",
+  "specRow": "A Word file named .odt",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 3023
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 3023
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Under \"2. Timeline\"",
+      "oldValue": "The first release is planned for March, followed by a review in April.",
+      "newValue": "The first release is planned for May, followed by a review in April.",
+      "wordsRemoved": [
+        "March"
+      ],
+      "wordsAdded": [
+        "May"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The two files are ordinary Word files whose names end in .odt. The front desk reads the bytes, not the name: a package holding word/document.xml is a Word file under every name, as it has always been, so the pair is compared by the Word reader and the answer is the one text change.",
+    "It is the mirror of misnamed-15 (an ODT named .docx), which is refused as damaged because an ODT is read only under its own ending (13.24)."
+  ],
+  "decisions": []
+}

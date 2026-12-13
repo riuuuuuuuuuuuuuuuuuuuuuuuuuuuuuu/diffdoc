@@ -1,0 +1,37 @@
+{
+  "id": "rtf-03-paragraph-added",
+  "category": "RTF",
+  "specRow": "Paragraph added",
+  "tests": "Structure",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 299
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 320
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Added",
+      "label": "Paragraph added",
+      "contentType": "Text",
+      "location": "Under \"1. Introduction\"",
+      "newValue": "Third"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [],
+  "decisions": []
+}

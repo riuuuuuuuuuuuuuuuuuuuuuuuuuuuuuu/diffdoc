@@ -1,0 +1,43 @@
+{
+  "id": "odt-04-paragraph-moved",
+  "category": "ODT",
+  "specRow": "Paragraph moved",
+  "tests": "Move detection",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1612
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1611
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Paragraph moved",
+      "contentType": "Text",
+      "location": "Start of document",
+      "oldLocation": "Start of document",
+      "newLocation": "Start of document",
+      "oldValue": "Alpha",
+      "newValue": "Alpha"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Alpha moves from the first place to the last; Beta and Gamma keep their order, so Alpha is the one paragraph that moved.",
+    "A move is Modified, with the old and the new place linked, never an add plus a remove (locked decision 1). No heading and no page break, so both places read \"Start of document\" (SPEC section 5)."
+  ],
+  "decisions": []
+}

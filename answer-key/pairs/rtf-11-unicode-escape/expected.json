@@ -1,0 +1,46 @@
+{
+  "id": "rtf-11-unicode-escape",
+  "category": "RTF",
+  "specRow": "A word written two ways",
+  "tests": "Escapes",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 264
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 265
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Text changed",
+      "contentType": "Text",
+      "location": "Start of document",
+      "oldValue": "The café opens at nine.",
+      "newValue": "The café opens at ten.",
+      "wordsRemoved": [
+        "nine"
+      ],
+      "wordsAdded": [
+        "ten"
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The e-acute is written as the code-page byte \\'e9 in the old file and as the Unicode escape \\u233? in the new one: the same letter, so no card is written for it. The one real change is the word nine, which became ten."
+  ],
+  "decisions": []
+}

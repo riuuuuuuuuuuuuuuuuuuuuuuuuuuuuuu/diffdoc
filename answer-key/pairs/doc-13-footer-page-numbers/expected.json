@@ -1,0 +1,33 @@
+{
+  "id": "doc-13-footer-page-numbers",
+  "category": "DOC",
+  "specRow": "Footer page numbers",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 7168
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 7168
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The footer holds a PAGE field. The only difference is the number the field shows (1 in old, 2 in new): the page numbers simply count up, so this is not a change (SPEC 3.6)."
+  ],
+  "decisions": [
+    "OQ-8"
+  ]
+}

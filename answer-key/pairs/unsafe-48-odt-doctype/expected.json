@@ -1,0 +1,27 @@
+{
+  "id": "unsafe-48-odt-doctype",
+  "category": "Difficult and unsafe files",
+  "specRow": "ODT whose content.xml holds a DOCTYPE",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1478
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1478
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "A DOCTYPE may hold an internal subset, the entities of an entity bomb, so the XML reader refuses it as unsafe (SPEC Stage 4 decision 48)."
+  ],
+  "decisions": []
+}

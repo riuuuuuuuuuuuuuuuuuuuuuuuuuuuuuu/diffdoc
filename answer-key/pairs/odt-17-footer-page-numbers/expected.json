@@ -1,0 +1,33 @@
+{
+  "id": "odt-17-footer-page-numbers",
+  "category": "ODT",
+  "specRow": "Footer page numbers",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1627
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1625
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The footer holds two page fields. The only difference is the number the first one shows (1 in old, 3 in new): the page numbers simply count up, so this is not a change (SPEC 3.6)."
+  ],
+  "decisions": [
+    "OQ-8"
+  ]
+}

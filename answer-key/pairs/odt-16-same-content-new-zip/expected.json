@@ -1,0 +1,31 @@
+{
+  "id": "odt-16-same-content-new-zip",
+  "category": "ODT",
+  "specRow": "The same parts packed again",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1781
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 3979
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The same parts, packed again in another order and stored instead of deflated. A zip is only how the parts are carried, so nothing changed."
+  ],
+  "decisions": []
+}

@@ -1,0 +1,27 @@
+{
+  "id": "unsafe-47-odt-too-many-entries",
+  "category": "Difficult and unsafe files",
+  "specRow": "ODT with more entries than the limit",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 193379
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 193379
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "The package holds 2005 entries: the five usual parts and 2000 one-byte parts. The file list is read from the end of the zip first, and more than LIMITS.zipEntries (2,000) entries is refused as unsafe before anything is unpacked (SPEC Stage 4 decision 40)."
+  ],
+  "decisions": []
+}

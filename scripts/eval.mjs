@@ -23,6 +23,11 @@ import { ensureHostileFiles } from './build-hostile-files.mjs';
 import { ensureOcrModel } from './fetch-ocr-model.mjs';
 import { checkFiles } from '../packages/engine/src/index.ts';
 import { score } from './eval-score.mjs';
+// The misnamed pairs of Stage 13 Part H are checked against the engine's own matrix test: its
+// fixture holds the 29 files and its source holds the answers it expects of them.
+import { readFile } from '../packages/engine/src/intake/intake.ts';
+import { extensionOf } from '../packages/engine/src/intake/detect.ts';
+import { matrixFiles, matrixSource } from '../packages/engine/src/intake/misnamedFiles.fixture.ts';
 // The same call the site makes: every format the front desk accepts has a reader now.
 import { compareFiles } from '../packages/engine/src/compare.ts';
 // The Markdown reading limit (SPEC Stage 10 decision 188): in Node the reading of a Markdown
@@ -208,7 +213,8 @@ const FOR_LATER = {
 /** Formats with a reader so far, finished or not. A pair with a FOR_LATER stage still waits. */
 // 'code' is the code family (Stage 12 Part D): the files of the Text & Code family that
 // the line reader reads, and the files of a pair the pairing rule sends to it.
-const READ = ['txt', 'md', 'code', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg'];
+// 'odt', 'rtf' and 'doc' are the three document formats of Stage 13 (Parts C, D and E).
+const READ = ['txt', 'md', 'code', 'docx', 'pdf', 'png', 'jpg', 'webp', 'svg', 'odt', 'rtf', 'doc'];
 
 const stageFor = (id) => Object.entries(FOR_LATER)
   .filter(([prefix]) => id.startsWith(prefix))
@@ -256,6 +262,129 @@ for (const pair of index.pairs) {
   results.push({ id: pair.id, kind: exp.kind, seconds: (performance.now() - started) / 1000, ...score(exp, outcome) });
 }
 
+// ---------------------------------------------------------------------------
+// The misnamed pairs of Stage 13 Part H must answer exactly as the engine's own matrix test says
+// (packages/engine/src/intake/misnamedFiles.test.ts). The check reads the test's own expected
+// lines (NAMES, EXPECTED_READS and EXPECTED_PAIRS) out of its source and compares them, line for
+// line, with the front-desk answers of the generated pairs; the pair's bytes must be the
+// fixture's bytes for that line, and its expected.json must say the same thing.
+
+const MISNAMED_COMPARES = 'It compares PDF, Word (DOCX and DOC), ODT and RTF files, text and code files, images (PNG, JPG, WEBP) and SVG files.';
+const misnamedUnsupported = (extension) => `DiffDoc doesn't support .${extension} files. ${MISNAMED_COMPARES}`;
+const MISNAMED_DAMAGED = "This file is damaged and couldn't be opened.";
+const MISNAMED_KIND = `DiffDoc doesn't support this kind of file. ${MISNAMED_COMPARES}`;
+const MISNAMED_PAIR = "These two files can't be compared with each other. Choose two files of the same kind: two PDF, DOCX, DOC, ODT or RTF files, two text or code files, two images, or two SVG files.";
+const MISNAMED_UNSAFE = "This file couldn't be opened safely, so DiffDoc stopped.";
+const misnamedRefusalIds = new Map([
+  [misnamedUnsupported('rtf'), 'unsupported:rtf'],
+  [misnamedUnsupported('doc'), 'unsupported:doc'],
+  [misnamedUnsupported('odt'), 'unsupported:odt'],
+  [misnamedUnsupported('zip'), 'unsupported:zip'],
+  [misnamedUnsupported('xls'), 'unsupported:xls'],
+  [MISNAMED_DAMAGED, 'damaged'],
+  [MISNAMED_KIND, 'unsupported:kind'],
+  [MISNAMED_PAIR, 'cannotPair'],
+  [MISNAMED_UNSAFE, 'unsafe'],
+]);
+
+/** The id the matrix test gives an answer (its own `idOf`). */
+function misnamedIdOf(result) {
+  if (result.kind === 'read') return `read:${result.file.name}:${result.file.bytes.length}`;
+  if (result.kind === 'accepted') return `accepted:${result.old}:${result.new}`;
+  const message = misnamedRefusalIds.get(result.message) ?? `unexpected:${JSON.stringify(result.message)}`;
+  return `refused:${result.file}:${message}`;
+}
+
+/** A read id without the file's name: the generated pair's files are old.* and new.*. */
+const withoutName = (id) => (id.startsWith('read:') ? `read:${id.slice(id.lastIndexOf(':') + 1)}` : id);
+
+/** The three expected lines of misnamedFiles.test.ts, read from its source (no eval, no import). */
+function misnamedMatrixExpectations() {
+  const source = readFileSync(join(root, 'packages/engine/src/intake/misnamedFiles.test.ts'), 'utf8');
+  const block = (name) => {
+    const start = source.indexOf(`const ${name} = [`);
+    const end = source.indexOf('] as const;', start);
+    if (start < 0 || end < 0) throw new Error(`misnamedFiles.test.ts: ${name} was not found`);
+    return source.slice(start, end);
+  };
+  const names = [...block('NAMES').matchAll(/'([^']*)'/g)].map((m) => m[1]);
+  const reads = [...block('EXPECTED_READS').matchAll(/'([^']*)'/g)].map((m) => m[1]);
+  // EXPECTED_PAIRS holds one row a file; every row lists the answer of each of the 29 files, so
+  // the rows are cut where a row's counts reach 29.
+  const flat = [...block('EXPECTED_PAIRS').matchAll(/\['([^']*)', (\d+)\]/g)].map((m) => [m[1], Number(m[2])]);
+  const pairs = [];
+  for (let at = 0; at < flat.length;) {
+    const row = [];
+    let count = 0;
+    while (at < flat.length && count < names.length) {
+      row.push(...Array.from({ length: flat[at][1] }, () => flat[at][0]));
+      count += flat[at][1];
+      at += 1;
+    }
+    pairs.push(row);
+  }
+  return { names, reads, pairs };
+}
+
+/**
+ * Every misnamed pair of the answer key, checked against the matrix test's own lines. Returns the
+ * list of disagreements (empty when they agree line for line).
+ */
+async function checkMisnamedPairs() {
+  const { names, reads, pairs } = misnamedMatrixExpectations();
+  const problems = [];
+  const found = index.pairs.filter((pair) => pair.id.startsWith('misnamed-'));
+  if (names.length !== matrixFiles.length || reads.length !== names.length || pairs.length !== names.length) {
+    problems.push(`the matrix test's lines were not read whole: ${names.length} names, ${reads.length} reads, ${pairs.length} pair rows, ${matrixFiles.length} files`);
+    return problems;
+  }
+  for (const pair of found) {
+    const exp = JSON.parse(readFileSync(join(keyDir, pair.expected), 'utf8'));
+    const oldBytes = new Uint8Array(readFileSync(join(keyDir, pair.old)));
+    const newBytes = new Uint8Array(readFileSync(join(keyDir, pair.new)));
+    const oldName = exp.files.old.name;
+    const newName = exp.files.new.name;
+    // The line of the matrix this pair is: the file with the same bytes and the same ending.
+    const at = matrixFiles.findIndex((file) => extensionOf(file.name) === extensionOf(oldName)
+      && file.content.length === oldBytes.length
+      && file.content.every((byte, k) => byte === oldBytes[k]));
+    if (at < 0) {
+      problems.push(`${pair.id}: no line of the matrix holds these bytes under this ending`);
+      continue;
+    }
+    if (oldBytes.length !== newBytes.length || !oldBytes.every((byte, k) => byte === newBytes[k])) {
+      problems.push(`${pair.id}: the two files do not hold the same bytes`);
+    }
+    const readAnswer = withoutName(misnamedIdOf(await readFile(matrixSource(matrixFiles[at]), 'old')));
+    const pairAnswer = misnamedIdOf(checkFiles({ name: oldName, bytes: oldBytes }, { name: newName, bytes: newBytes }));
+    if (readAnswer !== withoutName(reads[at])) {
+      problems.push(`${pair.id}: the read answer is ${readAnswer}, the matrix test says ${reads[at]}`);
+    }
+    if (pairAnswer !== pairs[at][at]) {
+      problems.push(`${pair.id}: the pair's answer is ${pairAnswer}, the matrix test says ${pairs[at][at]}`);
+    }
+    // The pair's own expected.json must say what the front desk says.
+    if (pairAnswer.startsWith('accepted:')) {
+      if (exp.outcome !== 'compare' || exp.changes.length !== 0 || exp.kind !== 'leave-alone') {
+        problems.push(`${pair.id}: accepted by the front desk, so expected.json must be a leave-alone pair with no change`);
+      }
+    } else {
+      const [, file, ...rest] = pairAnswer.split(':');
+      const messageId = rest.join(':');
+      const message = exp.message;
+      const id = message === undefined ? 'none' : (misnamedRefusalIds.get(message) ?? `unexpected:${JSON.stringify(message)}`);
+      if (exp.outcome !== 'refuse' || exp.file !== file || id !== messageId) {
+        problems.push(`${pair.id}: expected.json says ${exp.outcome}/${exp.file}/${id}, the front desk says ${pairAnswer}`);
+      }
+    }
+  }
+  const expectedCount = names.length - 4; // the four own-ending controls are not misnamed cases
+  if (found.length !== expectedCount) {
+    problems.push(`the answer key holds ${found.length} misnamed pairs, the matrix has ${expectedCount} misnamed lines`);
+  }
+  return problems;
+}
+
 // Report.
 console.log('\nScored pairs:');
 let totalMissed = 0;
@@ -287,6 +416,17 @@ for (const id of scoredNow) {
 }
 
 if (SLOW) console.log(`\nTime: ${results.reduce((t, r) => t + (r.seconds ?? 0), 0).toFixed(1)} s`);
+
+// The misnamed pairs of Stage 13 Part H against the engine's own matrix test.
+const misnamedPairs = index.pairs.filter((pair) => pair.id.startsWith('misnamed-')).length;
+const misnamedProblems = await checkMisnamedPairs();
+for (const problem of misnamedProblems) {
+  failed = true;
+  console.log(`  FAIL  ${problem}`);
+}
+console.log(`\nMisnamed pairs: ${misnamedPairs - misnamedProblems.length} of ${misnamedPairs} agree with `
+  + 'misnamedFiles.test.ts line for line');
+
 console.log(`\nMissed changes: ${totalMissed}   False alarms: ${totalFalse}   (${scoredNow.size} ${SLOW ? 'slow ' : ''}pairs scored)`);
 
 // The reading engine is let go before the run ends (PRV-6).

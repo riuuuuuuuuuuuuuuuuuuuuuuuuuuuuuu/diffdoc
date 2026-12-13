@@ -1,0 +1,40 @@
+{
+  "id": "rtf-06-header-edited",
+  "category": "RTF",
+  "specRow": "Header edited",
+  "tests": "Headers",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 334
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 334
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Header changed",
+      "contentType": "Text",
+      "location": "Header",
+      "oldValue": "Acme Corp | Draft",
+      "newValue": "Acme Corp | Final"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The header is its own destination group, apart from the body (13.6, Option A). No page breaks, so the location is plain \"Header\" (SPEC section 5)."
+  ],
+  "decisions": []
+}

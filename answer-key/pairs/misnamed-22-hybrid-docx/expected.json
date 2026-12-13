@@ -1,0 +1,27 @@
+{
+  "id": "misnamed-22-hybrid-docx",
+  "category": "Misnamed files",
+  "specRow": "Misnamed file: hybrid.docx",
+  "tests": "Front desk",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 389
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 389
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Both files hold the same bytes: the hybrid.docx of the misnamed matrix, byte for byte. The front desk refuses the pair with this exact message, which is the answer of today's matrix test (packages/engine/src/intake/misnamedFiles.test.ts at e07ee2c)."
+  ],
+  "decisions": []
+}

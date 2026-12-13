@@ -1,0 +1,38 @@
+{
+  "id": "doc-08-image-swapped",
+  "category": "DOC",
+  "specRow": "Image swapped",
+  "tests": "Images",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 8192
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 8192
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Image changed",
+      "contentType": "Image",
+      "location": "Start of document"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Same position and same display size, different picture. The picture's bytes are never text."
+  ],
+  "decisions": []
+}

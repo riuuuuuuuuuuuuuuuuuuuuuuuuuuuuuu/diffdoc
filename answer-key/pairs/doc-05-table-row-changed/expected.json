@@ -1,0 +1,48 @@
+{
+  "id": "doc-05-table-row-changed",
+  "category": "DOC",
+  "specRow": "Table row edited",
+  "tests": "Tables",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 7168
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 7168
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Table row changed",
+      "contentType": "Table",
+      "location": "Table 1, row 3",
+      "oldValue": "Q2 | 13,200",
+      "newValue": "Q2 | 13,750",
+      "cells": [
+        {
+          "column": 2,
+          "header": "Sales",
+          "oldValue": "13,200",
+          "newValue": "13,750"
+        }
+      ]
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Rows are counted from the top of the table, header row included."
+  ],
+  "decisions": []
+}

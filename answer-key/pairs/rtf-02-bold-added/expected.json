@@ -1,0 +1,42 @@
+{
+  "id": "rtf-02-bold-added",
+  "category": "RTF",
+  "specRow": "Formatting only",
+  "tests": "Formatting",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 249
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 255
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Formatting changed",
+      "contentType": "Formatting",
+      "location": "Start of document",
+      "property": "bold",
+      "text": "world",
+      "oldValue": "Hello world",
+      "newValue": "Hello world"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The word 'world' turns bold. Nothing else changes, so the card is Minor and is what the formatting-only switch hides (NAV-7)."
+  ],
+  "decisions": []
+}

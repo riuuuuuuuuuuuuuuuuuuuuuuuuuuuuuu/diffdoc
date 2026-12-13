@@ -1,0 +1,40 @@
+{
+  "id": "odt-09-header-edited",
+  "category": "ODT",
+  "specRow": "Header edited",
+  "tests": "Headers",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1630
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1630
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Header changed",
+      "contentType": "Text",
+      "location": "Header",
+      "oldValue": "Acme Corp | Draft",
+      "newValue": "Acme Corp | Final"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "The header is the master page's own band, apart from the body. No page breaks, so the location is plain \"Header\" (SPEC section 5)."
+  ],
+  "decisions": []
+}

@@ -1,0 +1,27 @@
+{
+  "id": "unsafe-53-rtf-unbalanced",
+  "category": "Difficult and unsafe files",
+  "specRow": "RTF with one brace too many",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 40
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 40
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "The front desk's nesting scan only counts how deep the groups nest, so the file is an RTF and reaches the reader, which finds one closing brace too many and refuses it as damaged."
+  ],
+  "decisions": []
+}

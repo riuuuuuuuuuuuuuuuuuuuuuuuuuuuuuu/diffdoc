@@ -1,0 +1,29 @@
+{
+  "id": "unsafe-59-doc-not-word",
+  "category": "Difficult and unsafe files",
+  "specRow": "A container with no WordDocument stream",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 4096
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 4096
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "A Compound File container that holds no WordDocument stream is not a Word 97-2003 file (it is an .xls, a .ppt or an OLE embedding). Under .doc the answer is the damaged message, as the misnamed matrix says for the same container (the owner's answer of 2026-12-13, 13.26)."
+  ],
+  "decisions": [
+    "Stage 13 decision 13.26"
+  ]
+}

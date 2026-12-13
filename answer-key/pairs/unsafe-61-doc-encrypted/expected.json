@@ -1,0 +1,29 @@
+{
+  "id": "unsafe-61-doc-encrypted",
+  "category": "Difficult and unsafe files",
+  "specRow": "A password-protected DOC",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.doc",
+      "bytes": 7168
+    },
+    "new": {
+      "name": "new.doc",
+      "bytes": 7168
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This DOC file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "The File Information Block says the file is encrypted. DiffDoc never tries a password: the reader refuses the file with the DOC message of the owner's answer of 2026-12-12 (13.20)."
+  ],
+  "decisions": [
+    "Stage 13 decision 13.20"
+  ]
+}

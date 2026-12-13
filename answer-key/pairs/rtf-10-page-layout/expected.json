@@ -1,0 +1,40 @@
+{
+  "id": "rtf-10-page-layout",
+  "category": "RTF",
+  "specRow": "Page layout changed",
+  "tests": "Page layout",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 282
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 292
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Page layout changed",
+      "contentType": "Page",
+      "location": "Section 1",
+      "oldValue": "Portrait",
+      "newValue": "Landscape"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "\\paperw and \\paperh turn the page from A4 portrait to A4 landscape. The card names only what changed: the orientation, not the size."
+  ],
+  "decisions": []
+}

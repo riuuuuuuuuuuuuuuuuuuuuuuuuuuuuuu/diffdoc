@@ -1,0 +1,28 @@
+{
+  "id": "unsafe-46-odt-zip-bomb",
+  "category": "Difficult and unsafe files",
+  "specRow": "ODT declaring more unpacked bytes than the limit",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1599
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1599
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "content.xml declares 200000001 unpacked bytes and holds a few hundred. The package's declared total is over LIMITS.zipUnpackedBytes (200,000,000), so the reader refuses it as unsafe before a single byte is unpacked (SPEC Stage 4 decision 40).",
+    "The mimetype entry stays honest: the front desk reads it to name the format, so the file is an ODT and the refusal is the reader's own."
+  ],
+  "decisions": []
+}

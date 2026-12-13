@@ -1,0 +1,31 @@
+{
+  "id": "rtf-12-same-text-other-codepage",
+  "category": "RTF",
+  "specRow": "The same words in another code page",
+  "tests": "Leave it alone",
+  "kind": "leave-alone",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 281
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 281
+    }
+  },
+  "options": {},
+  "outcome": "compare",
+  "changes": [],
+  "unscored": [],
+  "summary": {
+    "total": 0,
+    "added": 0,
+    "removed": 0,
+    "modified": 0
+  },
+  "notes": [
+    "The two files declare another code page each. Every word is ASCII, so the code page cannot change a single letter and nothing changed."
+  ],
+  "decisions": []
+}

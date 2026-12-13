@@ -1,0 +1,27 @@
+{
+  "id": "misnamed-12-rtf-bin-docx",
+  "category": "Misnamed files",
+  "specRow": "Misnamed file: rtf-bin.docx",
+  "tests": "Front desk",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.docx",
+      "bytes": 48
+    },
+    "new": {
+      "name": "new.docx",
+      "bytes": 48
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file is damaged and couldn't be opened.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "Both files hold the same bytes: the rtf-bin.docx of the misnamed matrix, byte for byte. The front desk refuses the pair with this exact message, which is the answer of today's matrix test (packages/engine/src/intake/misnamedFiles.test.ts at e07ee2c)."
+  ],
+  "decisions": []
+}

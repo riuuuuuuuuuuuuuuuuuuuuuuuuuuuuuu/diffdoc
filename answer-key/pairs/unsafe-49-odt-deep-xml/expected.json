@@ -1,0 +1,27 @@
+{
+  "id": "unsafe-49-odt-deep-xml",
+  "category": "Difficult and unsafe files",
+  "specRow": "ODT whose XML nests deeper than the limit",
+  "tests": "Safety",
+  "kind": "safety",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 1640
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 1640
+    }
+  },
+  "options": {},
+  "outcome": "refuse",
+  "file": "old",
+  "message": "This file couldn't be opened safely, so DiffDoc stopped.",
+  "changes": [],
+  "unscored": [],
+  "notes": [
+    "content.xml nests 256 levels deep, the limit itself (LIMITS.xmlMaxDepth = 256): one level deeper is refused as unsafe (SPEC Stage 4 decision 48)."
+  ],
+  "decisions": []
+}

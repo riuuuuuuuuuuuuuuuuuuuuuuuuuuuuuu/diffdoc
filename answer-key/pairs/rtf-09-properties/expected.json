@@ -1,0 +1,52 @@
+{
+  "id": "rtf-09-properties",
+  "category": "RTF",
+  "specRow": "Document properties",
+  "tests": "Document properties",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.rtf",
+      "bytes": 300
+    },
+    "new": {
+      "name": "new.rtf",
+      "bytes": 314
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Document property changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "property": "title",
+      "oldValue": "Visitor centre plan",
+      "newValue": "Visitor centre plan, second draft"
+    },
+    {
+      "type": "Modified",
+      "label": "Document property changed",
+      "contentType": "Metadata",
+      "location": "Whole file",
+      "property": "author",
+      "oldValue": "Ann Lee",
+      "newValue": "Bo Chan"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 2,
+    "added": 0,
+    "removed": 0,
+    "modified": 2
+  },
+  "notes": [
+    "Same body. Only the title and the author of the \\info group differ: one Document property changed per property, at Whole file (SPEC 3.7, Stage 4 decisions 34 and 41)."
+  ],
+  "decisions": [
+    "Stage 4 decisions 34, 41"
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "odt-12-image-swapped",
+  "category": "ODT",
+  "specRow": "Image swapped",
+  "tests": "Images",
+  "kind": "find-it",
+  "files": {
+    "old": {
+      "name": "old.odt",
+      "bytes": 2116
+    },
+    "new": {
+      "name": "new.odt",
+      "bytes": 2101
+    }
+  },
+  "options": {},
+  "changes": [
+    {
+      "type": "Modified",
+      "label": "Image changed",
+      "contentType": "Image",
+      "location": "Start of document"
+    }
+  ],
+  "outcome": "compare",
+  "unscored": [],
+  "summary": {
+    "total": 1,
+    "added": 0,
+    "removed": 0,
+    "modified": 1
+  },
+  "notes": [
+    "Same position and same display size, different picture."
+  ],
+  "decisions": []
+}
