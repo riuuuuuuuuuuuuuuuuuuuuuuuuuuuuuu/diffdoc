@@ -494,21 +494,44 @@ test('a file that is not an RTF at all is damaged, and an empty one is an empty 
   assert.deepEqual(empty.sections, [{ width: undefined, height: undefined, orient: undefined, marginTop: undefined, marginRight: undefined, marginBottom: undefined, marginLeft: undefined }]);
 });
 
-test('RTF has no password feature of its own: what the reader does with a file that claims one (Stage 13 Part F, 13.20)', () => {
-  // The owner asked for the behaviour to be written down, and for no message to be added. The
-  // reader is not changed: `\password` is not a destination it knows.
+test('RTF has no password feature of its own: what the reader does with a file that claims one (Stage 13 Part F, 13.20; round 2)', () => {
+  // The owner asked for the behaviour to be written down, and for no message to be added. A
+  // `\password` group holds a password hash: it is skipped like `\object`, with or without the
+  // star (Stage 13 Parts F and G, round 2), so nothing in it is ever text.
   const opened: string[] = [];
   // `{\*\password ...}` is an ignorable destination: it is skipped whole, and the file is read.
   const ignorable = readRtf(buildRtf({ body: '{\\*\\password 12345}\\pard\\plain Hello\\par' }), 'a.rtf', (destination, action) => opened.push(`${destination}:${action}`));
   assert.deepEqual(storyText(ignorable), ['Hello']);
-  assert.ok(opened.includes('password:skipped'), 'the group is reported as skipped');
-  // `{\password ...}` without the star is an ordinary formatting group, so its content is the
-  // document's text: the reader reads it, and says nothing about a password.
-  const plain = readRtf(buildRtf({ body: '{\\password 12345}\\pard\\plain Hello\\par' }), 'a.rtf');
-  assert.deepEqual(storyText(plain), ['12345Hello']);
+  assert.ok(opened.includes('password:skipped'), 'the starred group is reported as skipped');
+  // `{\password ...}` without the star is skipped as well: it is a destination the reader knows.
+  const plain = readRtf(buildRtf({ body: '{\\password 12345}\\pard\\plain Hello\\par' }), 'a.rtf', (destination, action) => opened.push(`${destination}:${action}`));
+  assert.deepEqual(storyText(plain), ['Hello']);
+  assert.equal(opened.filter((entry) => entry === 'password:skipped').length, 2, 'the group without the star is reported as skipped too');
   // `\passwordN` as a control word in the text is an unknown control word: it is ignored.
   const control = readRtf(buildRtf({ body: '\\password12345\\pard\\plain Hello\\par' }), 'a.rtf');
   assert.deepEqual(storyText(control), ['Hello']);
   // No property is set by any of them, and no refusal: the file is read like any other.
   assert.deepEqual(plain.properties, {});
+});
+
+test('the content of a password group never reaches the text, with or without the star, and the reader says nothing about it (Stage 13 Parts F and G, round 2)', () => {
+  // The reviewer of round 1 found that `{\password ...}` without the star was read as text. A
+  // password group holds a hash, never words of the document: both forms are skipped whole, what
+  // is nested inside them included, and no message is added for them.
+  const HASH = '9f2c7a41e6b0';
+  for (const group of [`{\\password ${HASH}}`, `{\\*\\password ${HASH}}`, `{\\password{\\fs20 ${HASH}}{\\*\\passwordhash ${HASH}}}`]) {
+    const seen: string[] = [];
+    const body = `\\pard\\plain Before ${group} after\\par\\pard\\plain{\\password ${HASH}}Second\\par`;
+    const answer = outcome(() => readRtf(buildRtf({ body }), 'a.rtf', (destination, action) => seen.push(`${destination}:${action}`)));
+    assert.equal(answer, 'read', group);
+    const doc = readRtf(buildRtf({ body }), 'a.rtf');
+    // The two spaces around the group are the file's own: only the group is gone.
+    assert.deepEqual(storyText(doc), ['Before  after', 'Second'], group);
+    const everything = JSON.stringify(doc);
+    assert.ok(!everything.includes(HASH), `the hash is nowhere in the document: ${group}`);
+    assert.ok(seen.includes('password:skipped'), `the group is reported as skipped: ${group}`);
+    // No notice of any kind: the file is read like any other, and nothing says it has a password.
+    assert.equal(doc.notCompared, undefined, group);
+    assert.deepEqual(doc.properties, {}, group);
+  }
 });

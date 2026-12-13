@@ -66,6 +66,14 @@ export function rtfDepthWithinLimit(bytes: Uint8Array): boolean {
   return true;
 }
 
+/**
+ * Whether the bytes are an RTF file (they start with its signature) whose groups nest deeper than
+ * `LIMITS.rtfMaxDepth`. `detectFormat` refuses such a file without saying "rtf", so the front desk
+ * cannot tell it from bytes that are not an RTF at all; this lets it tell (intake.ts, 13.26).
+ */
+export const isRtfOverNestingLimit = (bytes: Uint8Array) =>
+  startsWith(bytes, RTF_SIGNATURE) && !rtfDepthWithinLimit(bytes);
+
 export function detectFormat(bytes: Uint8Array, name: string): Detection {
   const checksNewFormats = NEW_FORMAT_ENDINGS.includes(extensionOf(name));
   if (startsWith(bytes, ascii('%PDF-'))) return { supported: true, format: 'pdf' };

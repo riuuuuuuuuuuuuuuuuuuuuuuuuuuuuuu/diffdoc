@@ -1,12 +1,14 @@
 // The round-2 misnamed matrix (Stage 13 Part B, 2026-12-09): every file and every ordered pair of
-// the 29 files answers exactly as master 85d13d5 answered, with the two changes the owner made on
-// 2026-12-12 when the three readers were turned on (Stage 13 Part F):
+// the 29 files answers exactly as master 85d13d5 answered, with the three changes the owner made
+// when the three readers were turned on (Stage 13 Part F):
 // - the four own-ending controls (`rtf-no-nul.rtf`, `rtf-bin.rtf`, `odt.odt`, `doc.doc`) are read
 //   now, because ODT, RTF and DOC are formats DiffDoc compares (Part F, item 1); they are not
 //   misnamed cases (docs/STAGE13_PLAN.md section 9);
-// - the hybrid zip is refused as unsafe under every name and ending (the owner's answer 13.25).
-// The 25 misnamed answers are unchanged: `rtf-no-nul.doc`, `rtf-bin.doc` and
-// `no-word-document.doc` keep "DiffDoc doesn't support .doc files." (13.24, the ending decides).
+// - the hybrid zip is refused as unsafe under every name and ending (the owner's answer 13.25);
+// - of the 25 misnamed cases, the three whose name claims `.doc` on bytes that are not a DOC
+//   (`rtf-no-nul.doc`, `rtf-bin.doc`, `no-word-document.doc`) answer "This file is damaged and
+//   couldn't be opened." (the owner's answer of 2026-12-13, 13.26). The other 22 misnamed cases
+//   keep the answer they gave before (13.24, the ending decides).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkFiles, readFile } from './intake.ts';
@@ -52,51 +54,51 @@ const NAMES = [
 
 const EXPECTED_READS = [
   'read:rtf-no-nul.rtf:55', 'read:rtf-no-nul.txt:55', 'read:rtf-no-nul.md:55', 'read:rtf-no-nul.py:55',
-  'read:rtf-no-nul.json:55', 'refused:old:damaged', 'refused:old:unsupported:doc', 'refused:old:unsupported:kind',
+  'read:rtf-no-nul.json:55', 'refused:old:damaged', 'refused:old:damaged', 'refused:old:unsupported:kind',
   'read:rtf-bin.rtf:48', 'refused:old:damaged', 'refused:old:damaged', 'refused:old:damaged',
-  'refused:old:damaged', 'refused:old:damaged', 'refused:old:unsupported:doc', 'refused:old:unsupported:kind',
+  'refused:old:damaged', 'refused:old:damaged', 'refused:old:damaged', 'refused:old:unsupported:kind',
   'read:odt.odt:750', 'refused:old:damaged', 'refused:old:unsupported:zip', 'refused:old:damaged',
   'read:doc.doc:17920', 'refused:old:damaged', 'refused:old:unsupported:xls', 'refused:old:damaged',
-  'refused:old:unsupported:kind', 'refused:old:unsafe', 'refused:old:unsafe', 'refused:old:unsupported:doc',
+  'refused:old:unsupported:kind', 'refused:old:unsafe', 'refused:old:unsafe', 'refused:old:damaged',
   'refused:old:damaged',
 ] as const;
 
 const EXPECTED_PAIRS = [
-  [['accepted:rtf:rtf', 1], ['refused:both:cannotPair', 4], ['refused:new:damaged', 1], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['accepted:rtf:rtf', 1], ['refused:new:damaged', 5], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:unsupported:doc', 1], ['refused:new:damaged', 1]],
-  [['refused:both:cannotPair', 1], ['accepted:txt:txt', 1], ['accepted:code:code', 3], ['refused:new:damaged', 1], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 5], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:unsupported:doc', 1], ['refused:new:damaged', 1]],
-  [['refused:both:cannotPair', 1], ['accepted:code:code', 1], ['accepted:md:md', 1], ['accepted:code:code', 2], ['refused:new:damaged', 1], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 5], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:unsupported:doc', 1], ['refused:new:damaged', 1]],
-  [['refused:both:cannotPair', 1], ['accepted:code:code', 4], ['refused:new:damaged', 1], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 5], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:unsupported:doc', 1], ['refused:new:damaged', 1]],
-  [['refused:both:cannotPair', 1], ['accepted:code:code', 4], ['refused:new:damaged', 1], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 5], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:unsupported:doc', 1], ['refused:new:damaged', 1]],
+  [['accepted:rtf:rtf', 1], ['refused:both:cannotPair', 4], ['refused:new:damaged', 2], ['refused:new:unsupported:kind', 1], ['accepted:rtf:rtf', 1], ['refused:new:damaged', 6], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:damaged', 2]],
+  [['refused:both:cannotPair', 1], ['accepted:txt:txt', 1], ['accepted:code:code', 3], ['refused:new:damaged', 2], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 6], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:damaged', 2]],
+  [['refused:both:cannotPair', 1], ['accepted:code:code', 1], ['accepted:md:md', 1], ['accepted:code:code', 2], ['refused:new:damaged', 2], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 6], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:damaged', 2]],
+  [['refused:both:cannotPair', 1], ['accepted:code:code', 4], ['refused:new:damaged', 2], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 6], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:damaged', 2]],
+  [['refused:both:cannotPair', 1], ['accepted:code:code', 4], ['refused:new:damaged', 2], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 6], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:damaged', 2]],
   [['refused:old:damaged', 29]],
-  [['refused:old:unsupported:doc', 29]],
+  [['refused:old:damaged', 29]],
   [['refused:old:unsupported:kind', 29]],
-  [['accepted:rtf:rtf', 1], ['refused:both:cannotPair', 4], ['refused:new:damaged', 1], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['accepted:rtf:rtf', 1], ['refused:new:damaged', 5], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:unsupported:doc', 1], ['refused:new:damaged', 1]],
+  [['accepted:rtf:rtf', 1], ['refused:both:cannotPair', 4], ['refused:new:damaged', 2], ['refused:new:unsupported:kind', 1], ['accepted:rtf:rtf', 1], ['refused:new:damaged', 6], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:damaged', 2]],
   [['refused:old:damaged', 29]],
   [['refused:old:damaged', 29]],
   [['refused:old:damaged', 29]],
   [['refused:old:damaged', 29]],
   [['refused:old:damaged', 29]],
-  [['refused:old:unsupported:doc', 29]],
+  [['refused:old:damaged', 29]],
   [['refused:old:unsupported:kind', 29]],
-  [['refused:both:cannotPair', 5], ['refused:new:damaged', 1], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 5], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['accepted:odt:odt', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:unsupported:doc', 1], ['refused:new:damaged', 1]],
+  [['refused:both:cannotPair', 5], ['refused:new:damaged', 2], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 6], ['refused:new:unsupported:kind', 1], ['accepted:odt:odt', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:damaged', 2]],
   [['refused:old:damaged', 29]],
   [['refused:old:unsupported:zip', 29]],
   [['refused:old:damaged', 29]],
-  [['refused:both:cannotPair', 5], ['refused:new:damaged', 1], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 5], ['refused:new:unsupported:doc', 1], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['accepted:doc:doc', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:unsupported:doc', 1], ['refused:new:damaged', 1]],
+  [['refused:both:cannotPair', 5], ['refused:new:damaged', 2], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 6], ['refused:new:unsupported:kind', 1], ['refused:both:cannotPair', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:zip', 1], ['refused:new:damaged', 1], ['accepted:doc:doc', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:xls', 1], ['refused:new:damaged', 1], ['refused:new:unsupported:kind', 1], ['refused:new:unsafe', 2], ['refused:new:damaged', 2]],
   [['refused:old:damaged', 29]],
   [['refused:old:unsupported:xls', 29]],
   [['refused:old:damaged', 29]],
   [['refused:old:unsupported:kind', 29]],
   [['refused:old:unsafe', 29]],
   [['refused:old:unsafe', 29]],
-  [['refused:old:unsupported:doc', 29]],
-  [['refused:old:damaged', 29]]
+  [['refused:old:damaged', 29]],
+  [['refused:old:damaged', 29]],
 ] as const;
 
 const expectedPairs = EXPECTED_PAIRS.map((row) =>
   row.flatMap(([answer, count]) => Array.from({ length: count }, () => answer)));
 
-test('every file and ordered pair of the round-2 matrix answers as the owner decided on 2026-12-12 (13.24 and 13.25)', async () => {
+test('every file and ordered pair of the round-2 matrix answers as the owner decided (13.24, 13.25 and 13.26)', async () => {
   assert.deepEqual(matrixFiles.map((file) => file.name), [...NAMES]);
   assert.equal(EXPECTED_READS.length, matrixFiles.length);
   assert.equal(expectedPairs.length, matrixFiles.length);

@@ -105,13 +105,15 @@ test('the Known limits lines of Stage 10 Part F2 (decision 195) are one line eac
   // No line is written twice.
   assert.equal(new Set(limits).size, limits.length);
   // The lines of Stage 10 Part F2 are there, each with its own words. The limits line is the one
-  // of decision 198: one line that holds every limit, with the owner's Markdown sentence in it.
+  // of decision 198: one line that holds every limit, with the owner's Markdown sentence in it;
+  // its page limit names the three formats of Stage 13 too (the owner's answer of 2026-12-13,
+  // 13.27), and every other word of the line is as it was.
   const expected = [
     'A picture that was saved again can show areas that did not really change, for example where text was drawn again or a plain colour was saved in a new way.',
     'A small real change in a picture can be missed. Move the sensitivity slider to find it.',
     'When a picture was moved and is a different sharpness, the result can show many small areas instead of the change.',
     'DiffDoc does not show where the lines and pages fall in a Word file.',
-    `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / 1_000_000} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels and an SVG file up to ${LIMITS.svgBytes / 1_000_000} MB. Two TXT files are compared up to ${LIMITS.textBytes / 1_000_000} MB each; every other text or code file is compared up to ${LIMITS.codeBytes / 1_000_000} MB.`,
+    `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / 1_000_000} MB, a PDF, Word (DOCX or DOC), ODT or RTF file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels and an SVG file up to ${LIMITS.svgBytes / 1_000_000} MB. Two TXT files are compared up to ${LIMITS.textBytes / 1_000_000} MB each; every other text or code file is compared up to ${LIMITS.codeBytes / 1_000_000} MB.`,
     'Reading a scanned page on a phone is slow, and a scan of many pages can take a long time.',
     'Text and code files are read as UTF-8; in a file saved in another encoding, some letters may show as \uFFFD.',
     'Sizes use 1 KB = 1,000 bytes, as macOS, Android and iPhone do. Windows counts 1 KB as 1,024 bytes, so it shows a slightly smaller number for the same file.',
@@ -215,7 +217,8 @@ test("every sentence of the owner's answers of 2026-12-12 (13.18 to 13.23) is in
   const cfb = MESSAGES.loadedTools.find((tool) => tool.name === 'cfb')!;
   assert.equal(`${cfb.name}, ${cfb.why} (${cfb.licences[0]!.label})`, 'cfb, which opens DOC files (Apache-2.0)');
   assert.equal(cfb.licences[0]!.path, 'licences/cfb-LICENSE.txt');
-  // 13.23: the matching lines for what the ODT and RTF readers leave out, worded the same way.
+  // 13.23: the matching lines for what the ODT and RTF readers leave out, worded the same way;
+  // the owner approved both, word for word, on 2026-12-13 (13.29).
   assert.ok(word.lines.includes('In an ODT file, embedded objects and macros are not compared.'));
   assert.ok(word.lines.includes('In an RTF file, list numbers and embedded objects are not compared.'));
 });

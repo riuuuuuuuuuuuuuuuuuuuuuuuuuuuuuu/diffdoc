@@ -305,7 +305,7 @@ test('the three new formats are in the model, and nothing is on the not-readable
   }
 });
 
-test('under the three endings the ending decides (13.24), and the hybrid is refused under every name (13.25)', async () => {
+test('under the three endings the ending decides (13.24), bytes that are something else are damaged (13.26), and the hybrid is refused under every name (13.25)', async () => {
   // Stage 13 Part F: each of the three formats is read under its own ending.
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: ODT }, { name: 'new.odt', bytes: ODT }),
     { kind: 'accepted', old: 'odt', new: 'odt' });
@@ -313,26 +313,28 @@ test('under the three endings the ending decides (13.24), and the hybrid is refu
     { kind: 'accepted', old: 'rtf', new: 'rtf' });
   assert.deepEqual(checkFiles({ name: 'old.doc', bytes: DOC }, { name: 'new.doc', bytes: DOC }),
     { kind: 'accepted', old: 'doc', new: 'doc' });
-  // The ending decides: a file whose bytes are one of the three keeps today's refusal under any
-  // other name (the owner's answer of 2026-12-12, 13.24).
+  // The ending decides: a file whose bytes are one of the three is refused under any other name
+  // (the owner's answer of 2026-12-12, 13.24). A name that claims one of the three endings on
+  // bytes that are not that format is a damaged file (the owner's answer of 2026-12-13, 13.26),
+  // the message a misnamed `.docx` already gets.
   assert.deepEqual(checkFiles({ name: 'old.doc', bytes: RTF }, { name: 'new.doc', bytes: RTF }),
-    { kind: 'refused', file: 'old', message: unsupportedToday('doc') });
+    { kind: 'refused', file: 'old', message: DAMAGED });
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: RTF }, { name: 'new.odt', bytes: RTF }),
-    { kind: 'refused', file: 'old', message: unsupportedToday('odt') });
+    { kind: 'refused', file: 'old', message: DAMAGED });
   assert.deepEqual(checkFiles({ name: 'old.rtf', bytes: ODT }, { name: 'new.rtf', bytes: ODT }),
-    { kind: 'refused', file: 'old', message: unsupportedToday('rtf') });
+    { kind: 'refused', file: 'old', message: DAMAGED });
   assert.deepEqual(checkFiles({ name: 'old.doc', bytes: ODT }, { name: 'new.doc', bytes: ODT }),
-    { kind: 'refused', file: 'old', message: unsupportedToday('doc') });
+    { kind: 'refused', file: 'old', message: DAMAGED });
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: DOC }, { name: 'new.odt', bytes: DOC }),
-    { kind: 'refused', file: 'old', message: unsupportedToday('odt') });
+    { kind: 'refused', file: 'old', message: DAMAGED });
   // A container with no WordDocument is not a Word file.
   assert.deepEqual(checkFiles({ name: 'old.doc', bytes: NOT_WORD }, { name: 'new.doc', bytes: NOT_WORD }),
-    { kind: 'refused', file: 'old', message: unsupportedToday('doc') });
+    { kind: 'refused', file: 'old', message: DAMAGED });
   assert.deepEqual(checkFiles({ name: 'old.docx', bytes: NOT_WORD }, { name: 'new.docx', bytes: NOT_WORD }),
     { kind: 'refused', file: 'old', message: DAMAGED });
   // A zip that is neither a Word file nor an ODF package.
   assert.deepEqual(checkFiles({ name: 'old.odt', bytes: PLAIN_ZIP }, { name: 'new.odt', bytes: PLAIN_ZIP }),
-    { kind: 'refused', file: 'old', message: unsupportedToday('odt') });
+    { kind: 'refused', file: 'old', message: DAMAGED });
   assert.deepEqual(checkFiles({ name: 'old.zip', bytes: PLAIN_ZIP }, { name: 'new.zip', bytes: PLAIN_ZIP }),
     { kind: 'refused', file: 'old', message: unsupportedToday('zip') });
   // The hybrid of a Word file and an ODT package: refused as unsafe under EVERY name and ending.
@@ -422,7 +424,7 @@ test('a 10,000-deep RTF, a container with 2,001 entries and a container whose FA
   console.log(`  a container of ${LIMITS.cfbEntries + 1} entries (${overLimit.length} bytes): refused in ${(performance.now() - started).toFixed(2)} ms`);
   assert.deepEqual(over, { kind: 'unreadable', reason: 'entries' });
   assert.deepEqual(checkFiles({ name: 'many.doc', bytes: overLimit }, { name: 'many.doc', bytes: overLimit }),
-    { kind: 'refused', file: 'old', message: unsupportedToday('doc') });
+    { kind: 'refused', file: 'old', message: DAMAGED });
 
   // A FAT that cycles: the chain is cut off, so nothing can loop.
   started = performance.now();
@@ -431,7 +433,7 @@ test('a 10,000-deep RTF, a container with 2,001 entries and a container whose FA
   assert.deepEqual(cycle, { kind: 'unreadable', reason: 'chain' });
   assert.deepEqual(detectFormat(CYCLE, 'cycle.doc'), { supported: false });
   assert.deepEqual(checkFiles({ name: 'cycle.doc', bytes: CYCLE }, { name: 'cycle.doc', bytes: CYCLE }),
-    { kind: 'refused', file: 'old', message: unsupportedToday('doc') });
+    { kind: 'refused', file: 'old', message: DAMAGED });
 });
 
 test('the container check answers for every shape, and the password check of a .docx is untouched', () => {

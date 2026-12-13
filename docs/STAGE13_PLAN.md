@@ -141,6 +141,20 @@ Word for word, as the owner gave them:
 
 - 13.25 The hybrid zip (a file that is both a Word file and an ODT package) is refused as unsafe, with the existing MESSAGES.unsafe, under EVERY name and ending. It is the only change to the misnamed matrix: update ONLY the hybrid lines of misnamedFiles.test.ts, and show the diff.
 
+### The owner's answers of 2026-12-13 (round 2)
+
+Word for word, as the owner gave them:
+
+- 13.26 A file whose ending is .odt, .rtf or .doc but whose bytes are something else (for example an RTF named report.doc) is refused with the existing MESSAGES.damaged: "This file is damaged and couldn't be opened." That is the message a misnamed .docx already gets. It replaces the self-contradicting "DiffDoc doesn't support .doc files. It compares ... DOC ..." for these cases. The misnamed matrix test changes ONLY on those lines; show the diff, and say exactly how many of the 25 misnamed cases change (the owner was told 3).
+
+- 13.27 The one limits line: replace "a PDF or Word file up to 300 pages" with "a PDF, Word (DOCX or DOC), ODT or RTF file up to 300 pages". Every other word of the line stays as it is, and the number is still read from LIMITS.
+
+- 13.28 The home screen's Documents card line: remove "and more", so it reads "PDF DOCX ODT RTF DOC". Change Home.test.tsx and home-shots.mjs only where they quote the old line.
+
+- 13.29 Approved, word for word, in the Known limits:
+  "In an ODT file, embedded objects and macros are not compared."
+  "In an RTF file, list numbers and embedded objects are not compared."
+
 ---
 
 ## 2. What exists today, checked in the code (2026-12-08)

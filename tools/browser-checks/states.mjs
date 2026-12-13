@@ -236,7 +236,10 @@ const CASES = [
     what: 'A Word file with a comment in it',
     old: join(ROOT, 'tools/browser-checks/pairs/mockup-notes/notes_old.docx'),
     new: join(ROOT, 'tools/browser-checks/pairs/mockup-notes/notes_new.docx'),
-    expect: /Notes, comments and text boxes inside Word files aren't compared\./,
+    // The owner's answer of 2026-12-12, 13.22: one sentence for every document format. (This
+    // check still expected the sentence that said "inside Word files" until round 2; the full
+    // states run had not been run since Stage 13 Part F.)
+    expect: /Notes, comments and text boxes inside document files aren't compared\./,
   },
   {
     id: '19-nothing-matches',

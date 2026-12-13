@@ -7,9 +7,10 @@
 // ignorable destination: it is skipped whole unless its name is one this reader knows.
 //
 // Nothing in a skipped destination is ever read as text, and nothing in the file is ever run:
-// `\object` and `\objdata` (an embedded object), a field's code (`\fldinst`), a bookmark, a
-// revision table, a shape's properties and every unknown `{\*\...}` group are skipped; a
-// footnote, a comment and a text box are never compared and the result says the file has one.
+// `\object` and `\objdata` (an embedded object), a `\password` group (a password hash, with or
+// without the star), a field's code (`\fldinst`), a bookmark, a revision table, a shape's
+// properties and every unknown `{\*\...}` group are skipped; a footnote, a comment and a text
+// box are never compared and the result says the file has one.
 
 /** What the reader does with the content of a destination. */
 export type Mode =
@@ -83,9 +84,13 @@ export const DESTINATIONS: Readonly<Record<string, Destination>> = {
   category: { mode: 'property', property: 'category' },
 
   // Never read as text: an embedded object and its data, a field's code, the text of a list
-  // marker, and the file's own bookkeeping.
+  // marker, a password group and the file's own bookkeeping.
   object: { mode: 'skip' },
   objdata: { mode: 'skip' },
+  // A `{\password ...}` group, with or without the star, holds a password hash: it is never
+  // document text, and it is skipped as `\object` is (Stage 13 Parts F and G, round 2). No
+  // message is added for it.
+  password: { mode: 'skip' },
   objclass: { mode: 'skip' },
   objname: { mode: 'skip' },
   objtime: { mode: 'skip' },

@@ -195,8 +195,8 @@ describe('Home: the four cards of the "Supported formats" row (Stage 12 Part G)'
 
   it('Documents shows only the formats it compares: PDF, DOCX, ODT, RTF and DOC; TXT and MD are under Text & Code (Stage 13 Part F)', () => {
     home();
-    const documents = screen.getByRole('button', { name: 'Documents PDF DOCX ODT RTF DOC and more' });
-    expect(documents.textContent!.replace(/\s+/g, ' ').trim()).toBe('Documents PDF DOCX ODT RTF DOC and more');
+    const documents = screen.getByRole('button', { name: 'Documents PDF DOCX ODT RTF DOC' });
+    expect(documents.textContent!.replace(/\s+/g, ' ').trim()).toBe('Documents PDF DOCX ODT RTF DOC');
     // TXT and MD are nowhere on the closed Documents card.
     expect(documents.textContent).not.toContain('TXT');
     expect(documents.textContent).not.toContain('MD');
@@ -204,7 +204,7 @@ describe('Home: the four cards of the "Supported formats" row (Stage 12 Part G)'
 
   it('the two cards that open their groups are real buttons with aria-expanded, and their names start with the words on them', () => {
     home();
-    for (const name of ['Documents PDF DOCX ODT RTF DOC and more', 'Text & Code TXT MD JS and more']) {
+    for (const name of ['Documents PDF DOCX ODT RTF DOC', 'Text & Code TXT MD JS and more']) {
       const button = screen.getByRole('button', { name });
       expect(button.tagName).toBe('BUTTON');
       expect(button.getAttribute('aria-expanded')).toBe('false');

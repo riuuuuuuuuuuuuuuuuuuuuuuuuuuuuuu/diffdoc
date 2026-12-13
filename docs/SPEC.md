@@ -555,8 +555,8 @@ Known limits, and each is the owner's:
   answer 13.23).
 - **"In an ODT file, embedded objects and macros are not compared."** and **"In an RTF file, list
   numbers and embedded objects are not compared."** — the matching lines 13.23 asks for when a
-  reader leaves something out; each is the developer's wording, in the owner's shape, and is
-  quoted for the owner in the report of the part.
+  reader leaves something out; both were approved by the owner, word for word, on 2026-12-13
+  (the owner's answer 13.29).
 - **"cfb"**, "which opens DOC files", "Apache-2.0" — a tool in the Privacy section's list: the
   owner's words of 13.23, with cfb's licence served from our own site beside the others.
 

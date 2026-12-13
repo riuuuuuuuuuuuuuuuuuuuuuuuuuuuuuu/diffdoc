@@ -112,8 +112,10 @@ function knownLimitGroups(): readonly KnownLimitGroup[] {
         // and the code limit are the same number (the test says so), so one number is true of
         // both. Stage 12 Part H (the owner's answer of 2026-11-30, 12.18): only two plain TXT
         // files keep the 2 MB (12.35); every other text or code file is held to the code limit (1 MB),
-        // and every number still comes from LIMITS.
-        `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / MB} MB, a PDF or Word file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels and an SVG file up to ${LIMITS.svgBytes / MB} MB. Two TXT files are compared up to ${LIMITS.textBytes / MB} MB each; every other text or code file is compared up to ${LIMITS.codeBytes / MB} MB.`,
+        // and every number still comes from LIMITS. Stage 13 Parts F and G, round 2 (the owner's
+        // answer of 2026-12-13, 13.27): the page limit names the three new formats too; every
+        // other word of the line is as it was.
+        `Files over the limits are not compared: any file up to ${LIMITS.anyFileBytes / MB} MB, a PDF, Word (DOCX or DOC), ODT or RTF file up to ${LIMITS.documentPages} pages, a picture up to ${LIMITS.imageMegapixels} megapixels and an SVG file up to ${LIMITS.svgBytes / MB} MB. Two TXT files are compared up to ${LIMITS.textBytes / MB} MB each; every other text or code file is compared up to ${LIMITS.codeBytes / MB} MB.`,
         // Stage 10 Part F2 (SPEC decision 195), (h): the encoding of a text file. Stage 12 Part
         // H (the owner's answer of 2026-11-30): the line names the code files too, because the
         // line reader reads them with the same decodeText.
@@ -138,6 +140,7 @@ function knownLimitGroups(): readonly KnownLimitGroup[] {
         // list (readers/odt/body.ts: an embedded object's sub-document is never unpacked and
         // office:scripts is never read; readers/rtf/destinations.ts: the text of a list marker
         // and \object are skipped). Notes, comments and text boxes are the notice of 13.22.
+        // Both lines were approved by the owner, word for word, on 2026-12-13 (13.29).
         'In an ODT file, embedded objects and macros are not compared.',
         'In an RTF file, list numbers and embedded objects are not compared.',
       ],

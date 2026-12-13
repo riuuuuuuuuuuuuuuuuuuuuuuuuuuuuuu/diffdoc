@@ -13,10 +13,11 @@
 // - the properties of `\info` (the title and the author), and the page layout of the document and
 //   of each section (`\paperw`, `\paperh`, `\landscape`, `\margl` and the rest).
 //
-// What is never read: `\object` and `\objdata`, a field's code (`\fldinst`), a bookmark, a
-// revision table, a shape's properties, the text of a list marker and every `{\*\...}` group this
-// reader does not know. A footnote, a comment and a text box are never compared, and the result
-// says the file has one. Nothing in the file is ever run.
+// What is never read: `\object` and `\objdata`, a `\password` group (a password hash, with or
+// without the star), a field's code (`\fldinst`), a bookmark, a revision table, a shape's
+// properties, the text of a list marker and every `{\*\...}` group this reader does not know. A
+// footnote, a comment and a text box are never compared, and the result says the file has one.
+// Nothing in the file is ever run.
 //
 // The reader keeps its own stack of groups (it never recurses), decodes every byte through the
 // code page the file declares, and refuses a file whose groups are not balanced.

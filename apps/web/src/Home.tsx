@@ -65,6 +65,12 @@ interface FormatCard {
   readonly summary: readonly string[];
   /** The groups under the card. A card with none opens nothing (Images and Vector). */
   readonly groups: readonly FormatGroup[];
+  /**
+   * Whether the closed card says "and more" under its formats. The Documents card says the
+   * formats it compares and nothing else (the owner's answer of 2026-12-13, 13.28); Text & Code
+   * shows three of its 156 formats, so it keeps the words.
+   */
+  readonly more: boolean;
 }
 
 /**
@@ -98,13 +104,14 @@ const DOCUMENT_GROUPS_OF_THE_CARD: readonly FormatGroup[] = [
  * them, and each group opens its own formats. Images and Vector have no second level: they are
  * not buttons and they open nothing. Stage 13 Part F: the Documents card's own line grows with
  * the formats that are built (13.8, Option A); the mockup's own style (the formats written in the
- * card) is kept.
+ * card) is kept. Stage 13 Parts F and G, round 2 (the owner's answer of 2026-12-13, 13.28): the
+ * Documents card's line no longer says "and more"; it reads "PDF DOCX ODT RTF DOC".
  */
 const FORMAT_CARDS: readonly FormatCard[] = [
-  { id: 'documents', title: 'Documents', icon: <FileIcon />, tone: 'red', summary: ['PDF', 'DOCX', 'ODT', 'RTF', 'DOC'], groups: DOCUMENT_GROUPS_OF_THE_CARD },
-  { id: 'code', title: 'Text & Code', icon: <SourceIcon size={20} />, tone: 'blue', summary: ['TXT', 'MD', 'JS'], groups: CODE_GROUPS_OF_THE_CARD },
-  { id: 'images', title: 'Images', icon: <ImageIcon />, tone: 'blue', summary: ['PNG', 'JPG', 'JPEG', 'WEBP'], groups: [] },
-  { id: 'vector', title: 'Vector', icon: <PenIcon />, tone: 'blue', summary: ['SVG'], groups: [] },
+  { id: 'documents', title: 'Documents', icon: <FileIcon />, tone: 'red', summary: ['PDF', 'DOCX', 'ODT', 'RTF', 'DOC'], groups: DOCUMENT_GROUPS_OF_THE_CARD, more: false },
+  { id: 'code', title: 'Text & Code', icon: <SourceIcon size={20} />, tone: 'blue', summary: ['TXT', 'MD', 'JS'], groups: CODE_GROUPS_OF_THE_CARD, more: true },
+  { id: 'images', title: 'Images', icon: <ImageIcon />, tone: 'blue', summary: ['PNG', 'JPG', 'JPEG', 'WEBP'], groups: [], more: false },
+  { id: 'vector', title: 'Vector', icon: <PenIcon />, tone: 'blue', summary: ['SVG'], groups: [], more: false },
 ];
 
 /** The site's folder of pdf.js files (fonts and fallbacks, SPEC Stage 6 decision 131), for the page workers. */
@@ -445,13 +452,13 @@ function FormatCards({ openCard, openGroup, onCard, onGroup }: {
                 {expandable ? (
                   <h3 className="format-card__title">
                     <button type="button" className="format-card__button" aria-expanded={open}
-                      aria-label={`${card.title} ${card.summary.join(' ')} and more`}
+                      aria-label={`${card.title} ${card.summary.join(' ')}${card.more ? ' and more' : ''}`}
                       onClick={() => onCard(card.id)}>
                       <span className="format-card__name">{card.title} </span>
                       <span className="format-card__formats">
                         {card.summary.map((format) => <span key={format}>{format} </span>)}
                       </span>
-                      <span className="format-card__more">and more</span>
+                      {card.more && <span className="format-card__more">and more</span>}
                       <span className="format-card__chevron" aria-hidden="true"><ChevronDownIcon /></span>
                     </button>
                   </h3>

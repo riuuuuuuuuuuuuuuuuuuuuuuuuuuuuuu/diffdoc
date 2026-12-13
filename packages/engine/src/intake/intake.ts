@@ -7,7 +7,7 @@ import { LIMITS } from '../model/limits.ts';
 import { MESSAGES, type RefusalMessage } from '../model/messages.ts';
 import { NEW_FORMAT_ENDINGS, NOT_READABLE_YET, type FileFormat } from '../model/file.ts';
 import type { Refusal } from '../model/result.ts';
-import { HEAD_BYTES, detectFormat, extensionOf, isZip, looksBinary, type Detection } from './detect.ts';
+import { HEAD_BYTES, detectFormat, extensionOf, isRtfOverNestingLimit, isZip, looksBinary, type Detection } from './detect.ts';
 import { entryForFile, FORMAT_OF_READER, isPlainTxt, pairReader, type CodeFormat } from './codeFormats.ts';
 import { hasEncryptedPackage, isCompoundFile } from './cfb.ts';
 import { ZIP_TAIL_BYTES, findCentralDirectory, isHybridPackage, isWordListing, readEntries, zipKind, zipNames } from './zip.ts';
@@ -44,10 +44,9 @@ const EXTENSIONS: Record<FileFormat, readonly string[]> = {
  * The endings of the formats that have a reader: a name claiming one of them on bytes that are
  * not that format is a damaged file (SPEC "Stage 3 decisions" 27).
  *
- * Stage 13 Part F: ODT, RTF and DOC have readers now, so their endings are in this set. The
- * answer a misnamed file gets is decided by the ending (the owner's answer of 2026-12-12, 13.24,
- * "keep today's answer. The ending decides, as now"), and `unsupported` below keeps the three new
- * endings on the answer they gave before Part F.
+ * Stage 13 Part F: ODT, RTF and DOC have readers now, so their endings are in this set, and a name
+ * that claims one of them on bytes that are not that format is a damaged file like any other
+ * (the owner's answer of 2026-12-13, 13.26).
  */
 const READABLE_ENDINGS: readonly string[] = Object.entries(EXTENSIONS)
   .filter(([format]) => !NOT_READABLE_YET.includes(format as FileFormat))
@@ -101,18 +100,27 @@ function formatLimit(format: FileFormat, name: string): number {
  * too: a binary .py file is damaged (probe 8), not "unsupported".
  *
  * Stage 13 Part F, the owner's answer of 2026-12-12, 13.24 ("Misnamed files: keep today's answer.
- * The ending decides, as now (the round-2 rule)"): a name that claims `.odt`, `.rtf` or `.doc` on
- * bytes that are not that format keeps the answer it gave before the three readers were turned on:
- * the unsupported-format message for that ending, and not "damaged". No name of the Text & Code
- * family carries one of the three endings, so this rule never touches a code file.
+ * The ending decides, as now (the round-2 rule)"): a file whose bytes are ODT, RTF or DOC is read
+ * only under that format's own ending, and under any other name it is refused here. The answer it
+ * gets is the owner's answer of 2026-12-13, 13.26: a name that claims `.odt`, `.rtf` or `.doc` on
+ * bytes that are not that format is a damaged file, the message a misnamed `.docx` already gets.
+ * No name of the Text & Code family carries one of the three endings, so this rule never touches a
+ * code file.
+ *
+ * One refusal under the three endings is not a file whose bytes are something else: an RTF whose
+ * groups nest deeper than `LIMITS.rtfMaxDepth`. The detector refuses it before it can say "rtf",
+ * so under `.rtf` it keeps the answer it gave before 13.26; the owner has not decided this case
+ * (the reader's own answer for the same bytes is `MESSAGES.unsafe`).
  */
 function unsupported(name: string, whole?: Uint8Array, head?: Uint8Array): RefusalMessage {
   const extension = extensionOf(name);
   if (whole && extension === 'docx' && isCompoundFile(whole) && hasEncryptedPackage(whole)) return MESSAGES.passwordProtectedWord;
   const entry = entryForFile(name, extension);
   if (entry && head && looksBinary(head)) return MESSAGES.damaged;
-  if (NEW_FORMAT_ENDINGS.includes(extension)) return MESSAGES.unsupportedFormat(extension);
-  if (READABLE_ENDINGS.includes(extension)) return MESSAGES.damaged;
+  if (READABLE_ENDINGS.includes(extension)) {
+    if (extension === 'rtf' && head && isRtfOverNestingLimit(head)) return MESSAGES.unsupportedFormat(extension);
+    return MESSAGES.damaged;
+  }
   return extension ? MESSAGES.unsupportedFormat(extension) : MESSAGES.unsupportedKind;
 }
 
@@ -138,9 +146,10 @@ function checkStart(name: string, size: number, bytes: Uint8Array, side: 'old' |
   if (detected.supported) {
     // Stage 13 Part F, the owner's answer of 2026-12-12, 13.24 ("the ending decides"): a file whose
     // bytes are ODT, RTF or DOC is read only under that format's own ending. Under any other name
-    // it is refused exactly as it was refused before the three readers were turned on, and no
-    // limit of the format is applied to it. (A zip or a container under a name outside the three
-    // endings never runs the new byte checks at all, so its answer is untouched.)
+    // it is refused here, and no limit of the format is applied to it (13.26: the message is the
+    // damaged one, which `unsupported` gives for a name that claims one of the three endings).
+    // (A zip or a container under a name outside the three endings never runs the new byte checks
+    // at all, so its answer is untouched.)
     if (NEW_FORMAT_ENDINGS.includes(detected.format) && extensionOf(name) !== detected.format) {
       return refuse(unsupported(name, bytes.length === size ? bytes : undefined, bytes));
     }

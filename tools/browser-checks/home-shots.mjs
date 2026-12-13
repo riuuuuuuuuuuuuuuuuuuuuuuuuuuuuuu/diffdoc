@@ -291,7 +291,7 @@ try {
         check(m.cards[0]?.title === 'Documents' && m.cards[1]?.title === 'Text & Code' && m.cards[2]?.title === 'Images' && m.cards[3]?.title === 'Vector',
           `${where}: the cards are in the order of the plan (${m.cards.map((c) => c.title).join(', ')})`);
         // Stage 13 Part F: the Documents card's own line grew with the three formats that are built.
-        check(m.cards[0]?.button === 'Documents PDF DOCX ODT RTF DOC and more' && m.cards[1]?.button === 'Text & Code TXT MD JS and more',
+        check(m.cards[0]?.button === 'Documents PDF DOCX ODT RTF DOC' && m.cards[1]?.button === 'Text & Code TXT MD JS and more',
           `${where}: the two cards that open their groups are buttons whose names start with the words on them`);
         check(m.cards[2]?.button === null && m.cards[3]?.button === null,
           `${where}: the Images and Vector cards are not buttons and open nothing`);
