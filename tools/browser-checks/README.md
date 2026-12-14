@@ -478,7 +478,8 @@ changes) and with a switch on (Ignore spacing). Then one pair of each format end
 from a picture view opens Source), PNG (img-02), JPG (img-29), WEBP (img-09) and a scanned PDF (pdf-29, read in
 the browser). The code family (Stage 12 Part K) is walked too: code-01 (a .js pair), mix-01 (a .txt against a
 .py) and a result over the window's size (3,099 lines, made on demand by `make-export-pairs.ts`), whose views
-are drawn as a window. Last, the Stage 8 "done when": text-10, text-12 and text-13 with their switch keep exactly
+are drawn as a window. ODT (odt-07), RTF (rtf-05) and DOC (doc-05) are walked too (Stage 13 Part J), each
+the answer key's own pair with a table row changed. Last, the Stage 8 "done when": text-10, text-12 and text-13 with their switch keep exactly
 the answer key's changes and the hidden line names the switch, and img-35 finds its edit at the default and only
 the slider at Low hides it, with the hidden line. Each run also checks the CSP header, policy violations, console
 and page errors, requests outside the origin and sideways page scroll. `--only <pair prefix>` runs one part. About
@@ -495,7 +496,9 @@ preview` (the policy header on) and puts one pair of each format through it: TXT
 SVG (svg-08), and text-07 again with Modified off and with the search "tower". The code family (Stage 12 Part K)
 goes through it too: code-01 (a .js pair), mix-01 (a .txt against a .py), shell-02 (a Dockerfile), the paste path
 (two texts typed into the boxes of "Paste text instead") and a result over the window's size (3,099 lines, made
-on demand by `make-export-pairs.ts`); the last two run on the desktop only, as the 300 changed pages below do. For
+on demand by `make-export-pairs.ts`); the last two run on the desktop only, as the 300 changed pages below do.
+ODT (odt-07), RTF (rtf-05) and DOC (doc-05) go through it too (Stage 13 Part J), each the answer key's own
+pair with a table row changed. For
 each it opens the Export Report
 menu (by keyboard on the desktop in light and on the phone in dark, by mouse otherwise), saves the JSON export with
 the browser's own download, and checks the file against the screen: its name, its summary line, its count of
@@ -551,7 +554,8 @@ policy as a header) and does three things.
    reports a violation, and it says which tools each format asked for, so a check that never
    loaded a format cannot pass quietly. The list of URLs asked for is printed, grouped by origin.
    The code family (Stage 12 Part K) is in it too, with the syntax colours among the tools: they are
-   fetched when a code result is on the screen, and they come from our own site.
+   fetched when a code result is on the screen, and they come from our own site. ODT (odt-07), RTF
+   (rtf-05) and DOC (doc-05) are in it too (Stage 13 Part J).
 2. **The self-test**: a deliberate request to another origin must make the check fail. The site's
    own policy stops the request and the attempt is reported as a violation; the same detector is
    then run on a context whose policy is switched off, where the request really does leave, so

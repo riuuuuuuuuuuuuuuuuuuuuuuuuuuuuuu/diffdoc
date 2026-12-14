@@ -13,7 +13,8 @@
 //   the golden file without its date: this is how each golden file was checked against the screen;
 // - text-07 with Modified off and with a search: the "Left out" block names them, and the file is
 //   that golden file.
-// One pair of each format: TXT, MD, Word, PDF, PNG, JPG, WEBP, SVG and a scanned PDF. Every pair on a
+// One pair of each format: TXT, MD, Word, PDF, PNG, JPG, WEBP, SVG and a scanned PDF, and the code
+// family; ODT, RTF and DOC (Stage 13 Part J) go through it too. Every pair on a
 // desktop (1400 px) and a phone (390 px), in light and in dark. The check looks at the policy header,
 // at the requests that leave the origin, at the policy violations, at the console and the page
 // errors, at the sideways scroll of the page, and that the open menu fits the screen.
@@ -130,19 +131,6 @@ const PASTE_NEW = [
  * `modes`: the modes the pair runs in (every mode, when it is not named).
  * `paste`: the pair is two pasted texts, and no file is chosen.
  */
-/**
- * Stage 13 Part F: pairs of the three new formats, made on demand (`--extra <dir>` holds an
- * `odt/`, an `rtf/` and a `doc/` folder, each with `old.<ext>` and `new.<ext>`). Without the
- * option the check runs exactly as it did before; with it, the three pairs are walked like the
- * other formats.
- */
-const extra = option('--extra', '');
-const EXTRA_FORMATS = extra ? [
-  { label: 'ODT', dir: 's13-odt', files: ['old.odt', 'new.odt'], root: extra },
-  { label: 'RTF', dir: 's13-rtf', files: ['old.rtf', 'new.rtf'], root: extra },
-  { label: 'DOC', dir: 's13-doc', files: ['old.doc', 'new.doc'], root: extra },
-] : [];
-
 const PAIRS = [
   { label: 'TXT text-07', dir: 'text-07-hundred-changes', files: ['old.txt', 'new.txt'], golden: 'text-07-hundred-changes' },
   { label: 'MD md-03', dir: 'md-03-bold-added', files: ['old.md', 'new.md'], golden: 'md-03-bold-added' },
@@ -174,9 +162,12 @@ const PAIRS = [
   // views of the screen draw a window, and the exports hold every change and every line. The pair
   // is made on demand by make-export-pairs.ts (the scratch folder, not the answer key).
   { label: 'code a result over the window (3,001 lines)', dir: 'export-big-code', files: ['old.js', 'new.js'], root: scratch, modes: ['desktop'] },
-  // Stage 13 Part F: ODT, RTF and DOC (`--extra <dir>`): the four exports of each, with no
-  // golden file (none is added to the protected folder).
-  ...EXTRA_FORMATS,
+  // Stage 13 Part J: ODT, RTF and DOC, the answer key's own table-row pair of each: the four
+  // exports of each, with no golden file (none is added to the protected folder). No find-it pair
+  // of the three formats holds more than one card.
+  { label: 'ODT odt-07', dir: 'odt-07-table-row-changed', files: ['old.odt', 'new.odt'] },
+  { label: 'RTF rtf-05', dir: 'rtf-05-table-row-changed', files: ['old.rtf', 'new.rtf'] },
+  { label: 'DOC doc-05', dir: 'doc-05-table-row-changed', files: ['old.doc', 'new.doc'] },
 ].filter((p) => !only || p.dir.startsWith(only));
 
 /** The site with two files chosen and Compare Files clicked, and the whole result on screen. */

@@ -4,7 +4,7 @@
 // site, and the check itself fails when it should.
 //
 // 1. The request check: one pair of every format (TXT, MD, Word, PDF, a scanned PDF, PNG, JPG,
-//    WEBP, SVG and code) goes through a real comparison and all four exports, with every request
+//    WEBP, SVG, code, ODT, RTF and DOC) goes through a real comparison and all four exports, with every request
 //    watched: the page's and the workers'. The check fails if any request leaves our origin, and if
 //    the policy reports a violation. The list of URLs asked for is printed, grouped by origin, so it
 //    is shown that pdf.js, the standard fonts, the wasm fallbacks, the reading engine and its
@@ -93,18 +93,6 @@ const COMPARE_WAIT = 120_000;  // csp-header.mjs: the result or the alert
 const EXPORT_WAIT = 30_000;    // exports.mjs: the JSON, the HTML and the PNG
 const PDF_WAIT = 180_000;      // exports.mjs: the PDF report
 
-/**
- * Stage 13 Part F: one pair of each new format, made on demand (`--extra <dir>` holds an `odt/`,
- * an `rtf/` and a `doc/` folder, each with `old.<ext>` and `new.<ext>`). Without the option the
- * check runs exactly as it did before.
- */
-const extra = option('--extra', '');
-const EXTRA_PAIRS = extra ? [
-  { format: 'ODT', dir: 's13-odt', files: ['old.odt', 'new.odt'], root: extra },
-  { format: 'RTF', dir: 's13-rtf', files: ['old.rtf', 'new.rtf'], root: extra },
-  { format: 'DOC', dir: 's13-doc', files: ['old.doc', 'new.doc'], root: extra },
-] : [];
-
 /** One pair of every format. The answer key's own pairs; no pair is added. */
 const PAIRS = [
   { format: 'TXT', dir: 'text-07-hundred-changes', files: ['old.txt', 'new.txt'] },
@@ -117,8 +105,10 @@ const PAIRS = [
   { format: 'WEBP', dir: 'img-09-png-vs-webp', files: ['old.png', 'new.webp'] },
   { format: 'SVG', dir: 'svg-08-moved-and-changed', files: ['old.svg', 'new.svg'] },
   { format: 'code', dir: 'code-01-js-word-changed', files: ['old.js', 'new.js'] },
-  // Stage 13 Part F: ODT, RTF and DOC (`--extra <dir>`).
-  ...EXTRA_PAIRS,
+  // Stage 13 Part J: ODT, RTF and DOC, the answer key's own table-row pair of each.
+  { format: 'ODT', dir: 'odt-07-table-row-changed', files: ['old.odt', 'new.odt'] },
+  { format: 'RTF', dir: 'rtf-05-table-row-changed', files: ['old.rtf', 'new.rtf'] },
+  { format: 'DOC', dir: 'doc-05-table-row-changed', files: ['old.doc', 'new.doc'] },
 ].filter((p) => !only || p.format.toLowerCase().includes(only.toLowerCase()));
 
 /**
