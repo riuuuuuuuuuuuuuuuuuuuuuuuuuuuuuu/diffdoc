@@ -77,6 +77,17 @@ function useRowWindow(count: number, pinned: readonly number[], rowSelector: str
   // changed with every window, the height of the document would change with it, the browser would
   // move the scroll, and the page would never settle.
   useLayoutEffect(() => {
+    // The two spacers get the height of THIS window first, before anything below reads the layout
+    // (Stage 13 Part I2, the owner's answer 13.35). React has already put the new window's rows in
+    // the page; with the spacers still at the old window's height, the measurement below would make
+    // the browser lay out a page that is briefly much shorter (21,000 px shorter in the measured
+    // case), and WebKit then moves the scroll back to the greatest scroll of that short page, so a
+    // jump to a change far down ended with the change off the screen. The height of the spacers is
+    // set through CSS variables on the document's root, so that no element of the view carries a
+    // style attribute (the rule the code view check proves).
+    const root = document.documentElement;
+    root.style.setProperty('--dd-window-top', `${range.start * measured.height}px`);
+    root.style.setProperty('--dd-window-bottom', `${Math.max(0, (count - range.end) * measured.height)}px`);
     const box = host.current;
     if (!box) return;
     const rows = box.querySelectorAll(rowSelector);
@@ -104,14 +115,9 @@ function Windowed({ count, pinned, rowSelector, children }: {
   rowSelector: string;
   children: (start: number, end: number) => ReactNode;
 }) {
-  const { range, host, rowHeight } = useRowWindow(count, pinned, rowSelector);
-  // The height of the two spacers is set through CSS variables on the document's root, so that
-  // no element of the view carries a style attribute (the rule the code view check proves).
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty('--dd-window-top', `${range.start * rowHeight}px`);
-    root.style.setProperty('--dd-window-bottom', `${Math.max(0, (count - range.end) * rowHeight)}px`);
-  }, [range, rowHeight, count]);
+  // The height of the two spacers is set inside the window's own layout effect (useRowWindow),
+  // before the layout is read.
+  const { range, host } = useRowWindow(count, pinned, rowSelector);
   return (
     <div ref={host}>
       <div className="window__space window__space--top" aria-hidden="true" />

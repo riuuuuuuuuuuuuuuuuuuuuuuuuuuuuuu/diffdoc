@@ -79,6 +79,11 @@ it cannot be compared with a number from another day.
   `tesseract/eng.traineddata.gz`, `tesseract/LICENSE.tessdata`, `fonts/NotoSans-Regular.ttf` and
   `fonts/OFL-NotoSans.txt`. It **fails** (exit 1) with a plain message naming what is missing, and
   it prints the four paths it looked for.
+- **It also enforces the 13.3 rule** (Stage 13 Part I2, the owner's answer 13.34): it must end with
+  `And no new "new Function", "Function(", "eval(", "innerHTML" (the 13.3 rule, 13.34): 26 in all,
+  each in a file of the allow-list and within its count:` and the seven files of the allow-list. It
+  **fails** (exit 1) when one of the four strings is in a file that is not on the allow-list (above
+  all DiffDoc's own code), or when a file holds one of them more often than the allow-list says.
 - The build itself only **warns** when a fetched file is missing, so this check is the gate: a site
   without the four files is never deployed.
 - **The deploy build runs exactly this**: `netlify.toml` (Stage 11 Part H1, SPEC decision 205)

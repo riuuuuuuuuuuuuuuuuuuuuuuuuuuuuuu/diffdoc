@@ -9,7 +9,10 @@
 //   TXT (text-08), MD (md-01), SVG (svg-08), PNG (img-02), JPG (img-29), WEBP (img-09, a PNG against
 //   a WEBP), and a scanned PDF (pdf-29, read in the browser).
 // - The code family (Stage 12 Part K): code-01 (a .js pair), mix-01 (a .txt against a .py) and a
-//   result over the window's size (3,099 lines), whose views are drawn as a window.
+//   result over the window's size (3,099 lines), whose views are drawn as a window. For that pair
+//   one more line in Side by Side, Redline and Text View (Stage 13 Part I2, 13.35): after N to the
+//   last change the page is left until its scroll has settled, and the change must still be on
+//   screen.
 // - ODT (odt-07), RTF (rtf-05) and DOC (doc-05) (Stage 13 Part J), each a table row changed.
 //
 // On a desktop (1400 px) and a phone (390 px). Every run checks the policy header, policy violations,
@@ -198,7 +201,7 @@ const PER_FORMAT = [
   // make-export-pairs.ts (the scratch folder, not the answer key).
   { label: 'code code-01', dir: 'code-01-js-word-changed', files: ['old.js', 'new.js'], tabs: ['side', 'redline', 'text', 'raw'] },
   { label: 'code mix-01 (.txt against .py)', dir: 'mix-01-txt-vs-py', files: ['old.txt', 'new.py'], tabs: ['side', 'redline', 'text', 'raw'] },
-  { label: 'code a result over the window (3,001 lines)', dir: 'export-big-code', files: ['old.js', 'new.js'], root: scratch, tabs: ['side', 'redline', 'text', 'raw'] },
+  { label: 'code a result over the window (3,001 lines)', dir: 'export-big-code', files: ['old.js', 'new.js'], root: scratch, tabs: ['side', 'redline', 'text', 'raw'], settle: ['side', 'redline', 'text'] },
   // Stage 13 Part J: ODT, RTF and DOC, each with the four document tabs. No find-it pair of the
   // three formats holds more than one card, so each format's table-row pair is the one walked:
   // a table row is a place in every view (the row, the line of cells, the row of Raw Changes).
@@ -258,6 +261,35 @@ try {
       const total = await totalOf(page);
       check(total > 0, `${name}, ${p.label}: ${total} changes to walk`);
       for (const view of p.tabs ?? []) report(`${name}, ${p.label}, ${view}`, await walkView(page, view, total), total, true);
+      // A result drawn as a window (Stage 13 Part I2, the owner's answer 13.35): the jump to the last
+      // change, then the page is left until its scroll has not moved for half a second, and only then
+      // is the mark looked at. In WebKit the window's own redraw after the jump moved the scroll to the
+      // greatest scroll of a page that was briefly much shorter, a little after the key, so the mark
+      // was on screen right after the key and off it once the page had settled.
+      for (const view of p.settle ?? []) {
+        await page.locator(`#tab-${view}`).click();
+        await toFirst(page);
+        for (let k = 2; k <= total; k++) {
+          await blurThenPress(page, 'n');
+          await page.waitForFunction((w) => (document.querySelector('.stepper__where')?.textContent ?? '').startsWith(w), `Change ${k} of ${total}`, { timeout: 5000 }).catch(() => {});
+        }
+        const settled = await page.evaluate(async () => {
+          let last = window.scrollY, still = performance.now();
+          const start = performance.now();
+          while (performance.now() - still < 500 && performance.now() - start < 10000) {
+            await new Promise((r) => requestAnimationFrame(r));
+            if (window.scrollY !== last) { last = window.scrollY; still = performance.now(); }
+          }
+          return performance.now() - still >= 500;
+        });
+        const s = await state(page, view, false);
+        const where = await page.evaluate((sel) => {
+          const m = document.querySelector(`#view-panel :is(${sel})`)?.getBoundingClientRect();
+          return { top: m ? Math.round(m.top) : null, y: Math.round(window.scrollY), max: document.documentElement.scrollHeight - window.innerHeight };
+        }, MARK[view]);
+        check(settled && s.step.startsWith(`Change ${total} of ${total}`) && s.marked > 0 && s.onScreen,
+          `${name}, ${p.label}, ${view}: N to change ${total}, and once the scroll has settled the change is still on screen ("${s.step}", mark top ${where.top} on a screen of ${mode.viewport.height}, scroll ${where.y} of ${where.max}${settled ? '' : ', the scroll never settled'})`);
+      }
       // A PDF's page views: the count, and the page of the change (its boxes are drawn on the picture).
       for (const view of p.pages ?? []) {
         report(`${name}, ${p.label}, ${view}`, await walkView(page, view, total, { strict: false, pageViews: true }), total, false);

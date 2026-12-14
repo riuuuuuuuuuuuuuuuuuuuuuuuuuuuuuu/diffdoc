@@ -201,6 +201,62 @@ a word that is also real text) inside an otherwise small RTF, with one real text
 `\bin`; it is read under every limit, and its expected answer is that one text change only. The
 file is about 1 MB, so it is stored in the repository and needs no on-demand builder.
 
+### The owner's answers of 2026-12-14 (Stage 13 Part I2)
+
+Word for word, as the owner gave them:
+
+- 13.34 The 13.3 rule is enforced as "fail on anything new". The release check (scripts/check-release.mjs) greps the BUILT site for new Function, Function(, eval( and innerHTML. Today's 26 matches are written down in the check as an allow-list: each of the seven library files (by its stable name, not its hash) with its exact count. The check FAILS if a match appears in any other file (above all DiffDoc's own code), or if any library file's count grows. The site's security policy (no 'unsafe-eval') stays as it is.
+  - The deploy build and the Nightly already run the release check, so this protects every deploy.
+  - Prove it three ways, in a /tmp copy of the built site:
+    - it passes on today's build;
+    - it fails when one eval( is added to the site's own main chunk;
+    - it fails when one more innerHTML is added to an allowed library file.
+  - In the plan, record that the reviewer's Part I prompt wrongly said the release check already grepped the site; Part F had not added it.
+
+- 13.35 The WebKit window bug is fixed now. On a result drawn as a window (more than LIMITS.windowRows = 3,000 rows; 12.30, 12.37), in WebKit only, jumping to a change far down (change 7 of 7, Line 3001, in Part I's probe) leaves the page at its greatest scroll, with the change's mark off-screen (-3,285 px in Side by Side, -2,699 px in Redline, -1,418 px in Text View). Chromium and Firefox are right.
+  - First FIND THE CAUSE, and write it in plain words with the measurement that proves it. (For example: does the window draw the target rows before the scroll? does WebKit's scrollIntoView run before the spacer's height is right? Measure; do not guess.)
+  - Then fix the site's code so the mark is on screen after the jump in all three browsers, in Side by Side, Redline and Text View, on a desktop and a phone.
+  - Chromium and Firefox must behave exactly as before.
+  - Add a check line to walk.mjs (or a test) that FAILS on the old code in WebKit and passes on the new: show both runs.
+
+**The record 13.34 asks for.** The reviewer's prompt for Part I said that the release check already
+grepped the built site for the four strings of 13.3. It did not: Part F had not added the grep, and
+Part I found the release check without it (`review-shots/s13-i/s13-i.md`, "Waiting for the owner",
+item 1). The grep is added by Part I2, as 13.34 words it: `scripts/check-release.mjs` holds the
+allow-list of the 26 matches of 2026-12-14 (seven files by their stable names, each with its count
+of each string), and fails on a match in any other file or on a count that grew. The proofs are in
+`review-shots/s13-i2/release-check-*.txt`.
+
+**What Part I2 found for 13.35 (measured; the probes' outputs are in `review-shots/s13-i2/`).** Two
+faults of the window, both in the site's own code:
+
+1. **The spacers were set after the layout was read.** When a jump moves the screen, the window
+   draws a new set of rows. React puts the new rows in the page first, and the window's layout effect
+   then measured where its box is (`getBoundingClientRect`) **before** a second layout effect gave the
+   two spacers their new height. That measurement made the browser lay out a page that held the new
+   rows and the OLD spacer: a page about 21,000 px shorter than it should be (Side by Side on a
+   desktop: 109,858 px instead of 130,847). WebKit moves the scroll right then to the greatest scroll
+   of that short page (126,046 to 108,858), and the scroll does not come back when the spacer grows a
+   moment later; Chromium and Firefox keep the scroll (Chromium reads 105,048 at that moment and ends
+   with the mark on screen). The fix (`apps/web/src/window.tsx`): the window's one layout effect gives
+   the spacers the height of the new window **first**, and only then reads the layout, so no browser
+   ever lays out the short page.
+2. **Redline never measured its rows.** Redline asked the window for its rows with the selector
+   `.redline > *`, but in a window the rows are the children of the window's own box, not of
+   `.redline`, so no row was found and the height of a row stayed the first guess of 26 px (the
+   spacer of 74,880 px is 2,880 rows of exactly 26 px), while a drawn row is about 30 px. Each new
+   window then changed the page's height (by 4,730 px on the jump to change 7 on a desktop), and
+   WebKit left the scroll where the shorter page ends. The fix (`apps/web/src/Result.tsx`): the rows
+   are found from the window's own box (`:scope > :not(.window__space)`), as Side by Side
+   (`.sbs__row`) and Text View (`.text-view__line`) already found theirs.
+
+After the two fixes the mark of change 7 is on screen in all three browsers, in the three views, on
+a desktop and a phone (`review-shots/s13-i2/probe-table-before-after.md`). In Chromium and Firefox,
+Side by Side and Text View give exactly the numbers they gave before (the mark's place and the
+scroll). In Redline the mark is at the same place on the screen as before, but the page is taller
+(on a desktop 93,734 px of scroll instead of 82,214), because the height of its rows is now
+measured instead of guessed: that is the second fix itself, and it is written down for the owner.
+
 ---
 
 ## 2. What exists today, checked in the code (2026-12-08)

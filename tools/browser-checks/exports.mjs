@@ -615,11 +615,17 @@ async function pngChecks(page, label, mode, pair, exact = true) {
         if (!sides) continue;
         // A box is on a picture, and a picture in the PNG is at most 4,000 px on its longer side.
         if (top.end - x > 4000 || bottom.y1 - y > 4000) continue;
-        // A box is hollow: its middle is not the colour (a shape of that colour is not a box).
+        // A box is hollow: its middle is not the colour (a shape of that colour is not a box). The
+        // middle is looked at between the two sides: the sides are as thick as the top edge, and the
+        // same on the left and on the right (Stage 13 Part I2). The search used to start 5 px in from
+        // the left and stop 3 px in from the right, so on a box 9 px wide its one look at the middle
+        // was the 6th pixel, which is the right side when WebKit draws that side 4 px thick (img-35's
+        // box in the PNG: 3 px on the left, 2 px empty, 4 px on the right), and the box was not seen.
+        const stroke = top.y1 - top.y0 + 1;
         let inside = 0, total = 0;
         for (let yy = y + 5; yy < bottom.y0 - 3; yy += 4) {
           const inside_row = yy * width;
-          for (let xx = x + 5; xx < top.end - 3; xx += 4) { total++; if (isColour((inside_row + xx) * 4, colour)) inside++; }
+          for (let xx = x + stroke; xx < top.end - stroke; xx += 4) { total++; if (isColour((inside_row + xx) * 4, colour)) inside++; }
         }
         if (total && inside / total > 0.4) continue;
         boxes.push({ name, x, y, width: top.end - x, height: bottom.y1 - y });

@@ -683,7 +683,11 @@ function Redline({ rows, current, changes }: { rows: readonly Row[]; current: nu
   // the new order, with a removed row in a dashed box marked "old row N".
   return (
     <div className="redline">
-      <WindowedRows count={rows.length} pinned={pinnedRows(rows, current, query)} rowSelector=".redline > *">
+      {/* The rows of a window are the children of the window's own box (not of .redline), so they are
+          found from that box; the two spacers are not rows (Stage 13 Part I2, 13.35: with ".redline > *"
+          no row was found, the height of a row stayed the first guess, and the page's height changed
+          with every new window). */}
+      <WindowedRows count={rows.length} pinned={pinnedRows(rows, current, query)} rowSelector=":scope > :not(.window__space)">
         {(start, end) => rows.slice(start, end).map((row, k) => (
         <RedlineRow key={row.kind === 'band' ? `band-${start + k}` : row.kind === 'table' ? `table-${start + k}`
           : row.kind === 'old' ? `o${elementId(row.old, 'old')}` : row.kind === 'pair' && row.new.picture && row.new.mark === 'changed' ? `p${elementId(row.new, 'new')}` : `n${elementId(row.new, 'new')}`}
