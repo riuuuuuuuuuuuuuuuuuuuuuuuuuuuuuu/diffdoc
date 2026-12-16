@@ -1,6 +1,7 @@
 # Stage 14 plan: Spreadsheets (XLSX, XLS, ODS, CSV, TSV)
 
-**State (2026-12-16): the plan is written. No part is built.** This document is a plan only: no
+**State (2026-12-16): the plan is written and the owner's answers are in (section 1a: 14.1 to
+14.33); Part B is next. No part is built.** This document is a plan only: no
 site, engine, test, answer-key or dependency file was changed. It is written on branch
 `claude/s14-plan` from `origin/claude/s13-k` (`85fc348`). Every probe was run in `/tmp`
 (`/tmp/s14-probe`, outside the repository, with its own `node_modules`); the raw output is in
@@ -74,7 +75,52 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **No question is answered in this plan.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.33 on 2026-12-16 (section 1a); no question is
+open.**
+
+---
+
+## 1a. The owner's answers of 2026-12-16
+
+Word for word, as the owner gave them:
+
+- 14.1 to 14.32: the owner accepted every recommended option, the one marked (Recommended) in section 12, including the recommended option of every sub-question (14.5: the formula is compared as the tokens the file stores; 14.11: the ending decides the format and the bytes decide the delimiter; 14.20: the same window as the document views for a big sheet).
+- 14.33: the fix of 14.15 (a sector chain may end in the file's last, partial sector and nowhere else) applies to DOC files as well as XLS files, because the same container check (packages/engine/src/intake/cfb.ts, inspectContainer) guards both. Each is proved by a test on a real file. A chain that ends in a partial sector that is NOT the file's last one, and every other hostile shape of 13.33, stays refused exactly as today.
+
+Each answer as section 12 recommends it, copied and not reworded:
+
+- 14.1: **Option A (recommended): the three cell labels only, "Cell added", "Cell removed", "Cell changed"**, and the existing "Table row added / removed / moved" reused for rows. Cost: the smallest change to the catalogue; a row insert reads as a table row, and columns and sheets need their own answer (14.3).
+- 14.2: **Option A (recommended): `SheetModel`**, with `Workbook`, `Sheet`, `SheetCell` and `CellFormat` as its parts, in `packages/engine/src/model/sheet.ts`. Cost: one new file; the name says what it is.
+- 14.3: **Option A (recommended): three labels ("Cell added", "Cell removed", "Cell changed"), one new location form (a cell), and one new content type "Cell"**, with rows, columns and sheets reported through the same three labels (a row insert is a run of Cell added cards in one group, a column insert the same down a column, a new sheet a group under its own sheet name). Cost: the smallest change; a row insert shows as one grouped line with a count, as the repeated-swap group does today.
+- 14.4: **Option A (recommended): `Sheet "Sales", cell B7`**, and `Sheet "Sales", row 12`, `Sheet "Sales", column C`, `Sheet "Sales"` for a sheet's own change. Cost: one new location kind with a sheet name and an A1 reference; it matches the SPEC's own written forms ("Table 2, row 5").
+- 14.5: **Option A (recommended): one card, "Cell changed"**, whose detail names the old and the new formula when the formula differs and the old and the new value when the value differs; a cell whose formula and value both changed is still one card. Cost: no new label; the card must show both parts clearly. And a sub-question: how a formula is compared. **Recommended: as the tokens the file stores** (XLSX and ODS store the formula as text, so the text is compared after the file's own normalisation; an XLS stores tokens, which are compared as they are). Cost: a formula written another way (absolute against relative references) may read as a change; the alternative, a formula renderer for BIFF tokens, is a large piece of code.
+- 14.6: **Option A (recommended): it is a change**, reported as "Cell changed" with the detail saying the formula is the same and the stored value differs. Cost: a file recalculated by another program shows changes the user may not expect; the Known limits line of 14.26 says so.
+- 14.7: **Option A (recommended): compare the rows by position inside that gap, and say so in a Known limits line.** Cost: a row inserted in such a sheet shows as every cell below it changing (measured: 500,050 changed cells for one inserted row).
+- 14.8: **Option A (recommended): the two endings join the spreadsheet formats; nothing leaves the Text & Code family** (neither ending is in `codeFormats.ts` today, measured). Cost: none beyond the reader.
+- 14.9: **Option A (recommended): the first row is row 1 and is never special**; a card's column name comes from the first row only when both files have one, as `columnNames` does for a table. Cost: a file whose header was renamed shows a "Cell changed" in row 1 like any other row.
+- 14.10: **Option A (recommended): UTF-8 as today, plus the byte order marks that name another encoding (UTF-16LE, UTF-16BE); no guessing.** Cost: a Windows-1252 file without a mark shows replacement characters (measured: 4 in a 33-byte file), which the Known limits line already covers for text files.
+- 14.11: **Option A (recommended): each format with its own**: XLSX with XLSX, XLS with XLS, ODS with ODS, CSV with CSV, TSV with TSV, as Stage 13 decided for ODT, RTF and DOC (13.1). Cost: a CSV and a TSV of the same table cannot be compared. And a sub-question: does the **ending** or the **bytes** decide the format? **Recommended: the ending decides the format (as Stage 13's 13.24 decided) and the bytes decide the delimiter**, so a tab-separated file named `.csv` is a CSV read with a tab delimiter (measured on a real file).
+- 14.12: **Option A (recommended): one sentence per format, as for ODT, RTF and DOC**: "This XLSX file is password-protected, so DiffDoc can't open it. Remove the password and try again." The XLSX check is the `EncryptedPackage` stream the `.docx` check already uses; the XLS check is a `FILEPASS` record read before any cell. Cost: five sentences (or one with the format's name filled in).
+- 14.13: **Option A (recommended): still refused as unsupported**, because the ROADMAP names five formats and `.xlsb` cannot be read by our reader. Cost: a user with a `.xlsm` file is refused, although the reader could read it.
+- 14.14: **Option A (recommended): pictures in sheets are not compared in this stage**, and a Known limits line says so, as for the things a DOC file leaves out (13.23). Cost: a changed picture in a sheet is not reported.
+- 14.15: **Option A (recommended): a chain may end in the file's last, partial sector and nowhere else**, and a test proves it on the real file. Cost: one narrow exception in the walk, and a test that the exception cannot be used to loop.
+- 14.16: **Option A (recommended): no new dependency.** Four readers of our own code on `fflate`, `saxes`, `cfb` 1.2.2 and `TextDecoder`. Cost: the most code to write and test; measured 1 to 5 seconds for a million cells and no new bytes in the built site.
+- 14.17: **Option A (recommended): 1,000,000 cells in one sheet and 1,000,000 cells in one file.** Measured: 1,000,000 cells read in 5.4 s with 268 MB; 5,000,000 cells take 24.9 s and 943 MB, at the 1 GB line.
+- 14.18: **Option A (recommended): 200 sheets.** Measured: 500 sheets read in 233 ms and 127 MB; the zip limit of 2,000 entries already bounds the parts.
+- 14.19: **Option A (recommended): the entries of the shared-string table count towards the cell limit of 14.17.** Cost: a file with a big table and few cells is refused when the table alone is over the limit.
+- 14.20: **Option A (recommended): the four document views, with Side by Side and Redline drawn as grids** (the old sheet beside the new sheet, changed cells marked as the mockup marks changed words), Text View as one line per row, Raw Changes as today, and a sheet picker above the grid when the workbook has more than one sheet. Cost: a new grid component and a window for big sheets. And a sub-question: what is shown when a sheet is bigger than the screen can hold? **Recommended: the same window the document views use for a big result** (`LIMITS.windowRows` = 3,000 rows, drawn around the screen).
+- 14.21: **Option A (recommended): a fifth card, "Spreadsheets", whose line reads "XLSX XLS ODS CSV TSV"**, shown only when the readers are built. Cost: changes a locked decision and the row's layout (four cards become five on a phone).
+- 14.22: **Option A (recommended):** "It compares PDF, Word (DOCX and DOC), ODT and RTF files, spreadsheets (XLSX, XLS, ODS, CSV and TSV), text and code files, images (PNG, JPG, WEBP) and SVG files."
+- 14.23: **Option A (recommended):** "These two files can't be compared with each other. Choose two files of the same kind: two PDF, DOCX, DOC, ODT or RTF files, two spreadsheets, two text or code files, two images, or two SVG files."
+- 14.24: **Option A (recommended):** "It compares PDF and Word (DOCX and DOC) files, ODT and RTF files, spreadsheets (XLSX, XLS, ODS, CSV and TSV), text and code files (plain text, Markdown, and many kinds of code, settings and project files), images (PNG, JPG, WEBP) and SVG files."
+- 14.25: **Option A (recommended):** "This spreadsheet has 1,200,000 cells. DiffDoc compares spreadsheets up to 1,000,000 cells."
+- 14.26: Options: **A (recommended): the group with the lines above**, worded as the owner approves;
+- 14.27: **Option A (recommended): they apply to text cells only**, as they do to text everywhere else; a number, a date, a boolean, an error or a formula is never hidden by them. Cost: none; it is the existing rule.
+- 14.28: **Option A (recommended): no switch of its own.** "Ignore formatting" already hides a change that is only a number format. Cost: none.
+- 14.29: **Option A (recommended): the list of section 11.1 as it is**, with the three pairs that need an answer (a recalculated cached value, a CSV against a TSV, a sheet's order in the file) made only after 14.6, 14.11 and 14.13 are answered.
+- 14.30: **Option A (recommended): commit a handful of them as pairs** (for example the fake zip `deep-data.xlsx` as a safety pair and the partial-sector workbook as a leave-alone pair), after their licences are checked and recorded in `answer-key/CREDITS.md`. Cost: a licence check per file, and files that are not reproducible by the generator.
+- 14.31: **Option A (recommended): the owner installs LibreOffice himself and the four "real producer" pairs of section 11.2 are made and committed as files**; nothing in the repository calls it. Cost: the owner's time.
+- 14.32: **Option A (recommended): the change list and the changed cells, as the exports do for text today**: the HTML export draws the changed cells as a small table, the PNG draws the changed places side by side, the PDF report lists every change with its location and values, and no export draws a whole grid. Cost: the least work and the same shape as the other formats.
 
 ---
 
