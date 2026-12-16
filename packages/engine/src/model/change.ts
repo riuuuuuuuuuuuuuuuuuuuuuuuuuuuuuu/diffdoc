@@ -30,8 +30,15 @@ export interface WordPart {
   readonly text: string;
 }
 
-/** The properties a Formatting changed card can name (3.2). */
-export type FormattingProperty = 'bold' | 'italic' | 'underline' | 'font' | 'size' | 'colour';
+/**
+ * The properties a Formatting changed card can name (3.2). Stage 14 Part C, the owner's answer of
+ * 2026-12-16, 14.40: a card may name two more properties, "number format" and "fill colour", for a
+ * cell's number format (1000 against 1,000) and its fill colour (14.35). The other six names are
+ * unchanged.
+ */
+export type FormattingProperty =
+  | 'bold' | 'italic' | 'underline' | 'font' | 'size' | 'colour'
+  | 'number format' | 'fill colour';
 
 /**
  * The kinds of block a Style changed card moves between (3.2). A heading

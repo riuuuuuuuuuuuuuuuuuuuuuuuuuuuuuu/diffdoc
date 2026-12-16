@@ -1,9 +1,9 @@
 # Stage 14 plan: Spreadsheets (XLSX, XLS, ODS, CSV, TSV)
 
 **State (2026-12-16): the plan is written and the owner's answers are in (section 1a: 14.1 to
-14.33); Part B is next. No part is built.** This document is a plan only: no
-site, engine, test, answer-key or dependency file was changed. It is written on branch
-`claude/s14-plan` from `origin/claude/s13-k` (`85fc348`). Every probe was run in `/tmp`
+14.40); Parts A and B are built; Part C is next.** The plan itself was written on branch
+`claude/s14-plan` from `origin/claude/s13-k` (`85fc348`); what each part built is in that part's
+report. Every probe was run in `/tmp`
 (`/tmp/s14-probe`, outside the repository, with its own `node_modules`); the raw output is in
 appendix A and the whole files are copied into `review-shots/s14-plan/`. The real files the probes
 read were downloaded from public places (the Apache POI test data and the LibreOffice core
@@ -92,6 +92,7 @@ Word for word, as the owner gave them:
 - 14.37 The real Apache POI file ex45698-22488.xls is not committed. The generator builds an equivalent workbook whose stream ends in the file's last, partial sector (Part J); the real file stays a proof run from /tmp.
 - 14.38 The four changes held back in Part B are approved, and each happens in the part that turns that format on, as a message-only change shown in that part's report: (1) the XLSX password message (package.test.ts:153's expected text changes then); (2) the sentences of 14.22, 14.23 and 14.24 on the site (the six answer-key messages change then); (3) the misnamed rule (13.26's "damaged") for the five endings (misnamed-19-doc-xls changes then); (4) the misnamed matrix grows with Part J's pairs.
 - 14.39 The commit hook is not changed. A slow web test that blocks a commit is retried after 5 minutes, as now.
+- 14.40 A "Formatting changed" card may name two more properties: "number format" and "fill colour", for a cell's number format (1000 against 1,000) and its fill colour (14.35). The other names (bold, italic, underline, font, size, colour) are unchanged.
 
 Each answer as section 12 recommends it, copied and not reworded:
 

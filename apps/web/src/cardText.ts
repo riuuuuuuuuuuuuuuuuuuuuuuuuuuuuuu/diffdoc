@@ -2,10 +2,27 @@
 // type, the detail line under its location, its markers and the "Unsure" line. The change list on
 // the screen and every export use these, so the screen and the exports can never word a card
 // differently. Moved out of Result.tsx word for word; nothing on the screen changed.
-import { MESSAGES, cardWhere, isSwapGroup, swapOf, type ChangeCard, type CompareOptions, type Marker, type ViewCell, type WordPart } from '@diffdoc/engine';
+import { MESSAGES, cardWhere, isSwapGroup, swapOf, type ChangeCard, type CompareOptions, type FormattingProperty, type Marker, type ViewCell, type WordPart } from '@diffdoc/engine';
 
 /** SPEC section 2: the type as a symbol as well as a colour. */
 export const SYMBOL: Record<ChangeCard['type'], string> = { Added: '+', Removed: '−', Modified: '~' };
+
+/**
+ * The words of each property a Formatting changed card may name (3.2): the six of a document's
+ * run, and the two more of the owner's answer of 2026-12-16, 14.40, for a cell's number format and
+ * its fill colour. The record is exhaustive, so a property added to FormattingProperty without its
+ * words here does not compile.
+ */
+const PROPERTY_WORDS: Record<FormattingProperty, string> = {
+  bold: 'Bold',
+  italic: 'Italic',
+  underline: 'Underline',
+  font: 'Font',
+  size: 'Size',
+  colour: 'Colour',
+  'number format': 'Number format',
+  'fill colour': 'Fill colour',
+};
 
 /**
  * What a Style changed or Formatting changed card changed, in words: the
@@ -14,8 +31,7 @@ export const SYMBOL: Record<ChangeCard['type'], string> = { Added: '+', Removed:
 export function explain(card: ChangeCard): string | undefined {
   if (card.label === 'Style changed') return `${card.detail.oldStyle} → ${card.detail.newStyle}`;
   if (card.label === 'Formatting changed') {
-    const property = card.detail.property;
-    return `${property[0]!.toUpperCase()}${property.slice(1)} changed: “${card.detail.text}”`;
+    return `${PROPERTY_WORDS[card.detail.property]} changed: “${card.detail.text}”`;
   }
   return amount(card);
 }

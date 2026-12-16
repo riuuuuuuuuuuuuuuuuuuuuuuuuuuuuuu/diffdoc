@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOGUE, CONTENT_TYPES, type ChangeLabel, type LocationKind } from './catalogue.ts';
-import type { ChangeCard, CellDetail } from './change.ts';
+import type { ChangeCard, CellDetail, FormattingProperty } from './change.ts';
 import { columnLetters, formatLocation, type CellLocation } from './location.ts';
 import { LIMITS } from './limits.ts';
 import { MESSAGES } from './messages.ts';
@@ -119,6 +119,36 @@ test("14.34 and 14.35: the cards a sheet's rows and a cell's format write", () =
   assert.equal(formatLocation(wordRow.location), 'Table 2, row 5');
 });
 
+test('14.40: a Formatting changed card may name "number format" and "fill colour", and the six other names are unchanged', () => {
+  // The eight names a card may carry: the six of 3.2 and the two of 14.40.
+  const names: readonly FormattingProperty[] = ['bold', 'italic', 'underline', 'font', 'size', 'colour', 'number format', 'fill colour'];
+  assert.deepEqual([...names], ['bold', 'italic', 'underline', 'font', 'size', 'colour', 'number format', 'fill colour']);
+  // A cell's number format (1000 against 1,000) and its fill colour, each a Formatting changed card
+  // at the cell's location, with the content type Formatting and Minor (14.35).
+  const numberFormat: ChangeCard = {
+    type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor',
+    location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 },
+    oldValue: '1000', newValue: '1,000',
+    detail: { property: 'number format', text: '1,400' },
+  };
+  const fill: ChangeCard = {
+    type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor',
+    location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 },
+    oldValue: 'none', newValue: '#FFFF00',
+    detail: { property: 'fill colour', text: '1,400' },
+  };
+  assert.equal(numberFormat.label === 'Formatting changed' && numberFormat.detail.property, 'number format');
+  assert.equal(fill.label === 'Formatting changed' && fill.detail.property, 'fill colour');
+  // The six other names still work at a cell, and in a document.
+  for (const property of names.slice(0, 6)) {
+    const card: ChangeCard = {
+      type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor',
+      location: { kind: 'line', line: 3 }, detail: { property, text: 'deadline' },
+    };
+    assert.equal(card.label === 'Formatting changed' && card.detail.property, property);
+  }
+});
+
 /** Cards that must not compile (checked by `npm run typecheck`). */
 export const invalid: ChangeCard[] = [
   // @ts-expect-error: Cell changed is Modified, not Added
@@ -137,6 +167,10 @@ export const invalid: ChangeCard[] = [
   { type: 'Modified', label: 'Formatting changed', contentType: 'Cell', significance: 'Minor', location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { property: 'bold', text: 'x' } },
   // @ts-expect-error: 14.35: a Cell changed card holds no number format
   { type: 'Modified', label: 'Cell changed', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { numberFormat: { old: '#,##0', new: '#,##0.00' } } },
+  // @ts-expect-error: 14.40 names eight properties; a border is not one of them
+  { type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor', location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { property: 'border', text: 'x' } },
+  // @ts-expect-error: 14.40 names the two new properties in full ("number format", not "numberFormat")
+  { type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor', location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { property: 'numberFormat', text: 'x' } },
 ];
 
 // ---------------------------------------------------------------------------

@@ -615,10 +615,17 @@ function movedCard(from: Para, to: Para, group?: GroupId, lines = false): Change
   };
 }
 
-const PROPERTIES: readonly FormattingProperty[] = ['bold', 'italic', 'underline', 'font', 'size', 'colour'];
+/**
+ * The properties a run of text in a document has: the six of 3.2. A cell of a spreadsheet may name
+ * two more ("number format" and "fill colour", the owner's answer 14.40), which a document's run
+ * does not have, so this list stays the run's own.
+ */
+type RunProperty = keyof RunFormat;
+
+const PROPERTIES: readonly RunProperty[] = ['bold', 'italic', 'underline', 'font', 'size', 'colour'];
 
 /** A property's value as a Formatting changed card shows it (decisions 37 and 53). */
-function valueOf(property: FormattingProperty, format: RunFormat): string {
+function valueOf(property: RunProperty, format: RunFormat): string {
   switch (property) {
     case 'colour': return format.colour ?? 'automatic';
     case 'size': return format.size === undefined ? 'default' : `${format.size} pt`;
