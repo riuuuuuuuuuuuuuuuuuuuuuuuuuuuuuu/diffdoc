@@ -1,0 +1,101 @@
+// The shared language for spreadsheets (Stage 14 Part B; the owner's answer of 2026-12-16 to 14.2,
+// and the plan's section 3.1).
+//
+// Every reader of the five spreadsheet formats turns its file into a SheetModel: a workbook, its
+// sheets in file order, and the cells of each sheet. It sits beside DocumentModel, ImageModel and
+// SvgModel, and nothing in it is ever calculated: a formula is kept as the file stores it and the
+// value beside it is the value the file stored.
+//
+// A cell that is empty and has no format is not a cell: the used range is what the file really
+// holds, so a sheet that only grew at the bottom does not carry a million empty rows.
+
+import type { FileDetails, SpreadsheetFormat } from './file.ts';
+
+/** What a cell holds, as the user sees it and as the file stored it. */
+export type CellValue =
+  /** The text a user sees. */
+  | { readonly kind: 'text'; readonly text: string }
+  /** The number as stored. */
+  | { readonly kind: 'number'; readonly number: number }
+  | { readonly kind: 'boolean'; readonly boolean: boolean }
+  /** The error the file stores, for example "#NAME?". */
+  | { readonly kind: 'error'; readonly error: string }
+  /**
+   * The date as the file stores it: an ISO 8601 string in an ODS, a serial number written as text in
+   * an XLSX or an XLS. Never converted, because nothing is ever calculated.
+   */
+  | { readonly kind: 'date'; readonly stored: string }
+  /** A cell that holds nothing but has a format, so it is a cell. */
+  | { readonly kind: 'empty' };
+
+/**
+ * A cell's format, each property read from the file's own style tables (the plan's section 3.1):
+ * the number format, bold, italic, font, size, colour, fill, border and alignment. A property the
+ * file does not set is absent.
+ */
+export interface CellFormat {
+  /** The file's own number format, as text ("0.00", "yyyy-mm-dd"). */
+  readonly numberFormat?: string;
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  /** The font's name. */
+  readonly font?: string;
+  /** Points. */
+  readonly size?: number;
+  /** "#RRGGBB". */
+  readonly colour?: string;
+  /** The fill, as the file stores it ("#RRGGBB"). */
+  readonly fill?: string;
+  /** The border, as the file stores it. */
+  readonly border?: string;
+  /** The horizontal alignment ("left", "centre", "right"). */
+  readonly alignment?: string;
+}
+
+/** One cell of a sheet (the plan's section 3.1). */
+export interface SheetCell {
+  /** Counted from 1. */
+  readonly row: number;
+  /** Counted from 1; column 1 is A. */
+  readonly column: number;
+  readonly value: CellValue;
+  /**
+   * The formula **as the file stores it**: text in an XLSX and an ODS, tokens in an XLS. Never
+   * evaluated and never rendered; the value beside it is the one the file stored (14.5, 14.6).
+   */
+  readonly formula?: string;
+  readonly format?: CellFormat;
+}
+
+/** The smallest rectangle that holds a cell that is not empty. */
+export interface UsedRange {
+  readonly rows: number;
+  readonly columns: number;
+}
+
+/** One sheet of a workbook (the plan's section 3.1). */
+export interface Sheet {
+  /** The name the user sees in the tab. */
+  readonly name: string;
+  /** Position in the file, counted from 1. */
+  readonly position: number;
+  /** Absent for a sheet with no cell at all. */
+  readonly range?: UsedRange;
+  /** Only the cells the file really holds: a cell that is empty and has no format is not here. */
+  readonly cells: readonly SheetCell[];
+}
+
+/** The whole file (the plan's section 3.1): its properties, its sheets in file order, its details. */
+export interface Workbook {
+  readonly details: FileDetails;
+  /** The file's own properties, for example its title and author. */
+  readonly properties: Readonly<Record<string, string>>;
+  readonly sheets: readonly Sheet[];
+}
+
+/** What a spreadsheet reader turns its file into. */
+export interface SheetModel {
+  readonly kind: 'sheet';
+  readonly format: SpreadsheetFormat;
+  readonly workbook: Workbook;
+}

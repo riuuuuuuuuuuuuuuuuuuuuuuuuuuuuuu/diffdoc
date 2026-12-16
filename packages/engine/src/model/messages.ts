@@ -39,6 +39,20 @@ function megapixelsOverLimit(pixels: number): string {
   return whole > LIMITS.imageCeilingMegapixels ? String(whole) : (Math.ceil(pixels / (MEGAPIXEL / 10)) / 10).toFixed(1);
 }
 
+/**
+ * A whole number with a comma every three digits, the way the cell message of the owner's answer
+ * 14.25 writes it ("1,200,000"). Written out here so the message is the same in every browser.
+ */
+function groupedDigits(count: number): string {
+  const digits = String(Math.round(count));
+  let out = '';
+  for (let at = 0; at < digits.length; at++) {
+    if (at > 0 && (digits.length - at) % 3 === 0) out += ',';
+    out += digits[at];
+  }
+  return out;
+}
+
 /** One group of the Known limits: a heading the user opens, and the lines under it. */
 export interface KnownLimitGroup {
   readonly heading: string;
@@ -202,6 +216,25 @@ export const MESSAGES = {
    */
   passwordProtectedOdt: "This ODT file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
   passwordProtectedDoc: "This DOC file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
+  /**
+   * Stage 14 Part B, the owner's answer of 2026-12-16 to 14.12, word for word: one sentence per
+   * format, as for ODT, RTF and DOC. The XLSX check is the `EncryptedPackage` stream the `.docx`
+   * check already uses, and the XLS check is a `FILEPASS` record read before any cell; both are
+   * built in the parts that read those formats. A CSV or a TSV has no password feature, so
+   * nothing can show the last two sentences.
+   */
+  passwordProtectedXlsx: "This XLSX file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
+  passwordProtectedXls: "This XLS file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
+  passwordProtectedOds: "This ODS file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
+  passwordProtectedCsv: "This CSV file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
+  passwordProtectedTsv: "This TSV file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
+  /**
+   * Stage 14 Part B, the owner's answer of 2026-12-16 to 14.25, word for word: the message of a
+   * spreadsheet over the cell limit. `cells` is the file's own count and `limitCells` is the limit
+   * that applies, read from LIMITS (`sheetCells` or `fileCells`, the owner's answer to 14.17).
+   */
+  spreadsheetTooManyCells: (cells: number, limitCells: number) =>
+    `This spreadsheet has ${groupedDigits(cells)} cells. DiffDoc compares spreadsheets up to ${groupedDigits(limitCells)} cells.` as const,
   damaged: "This file is damaged and couldn't be opened.",
   unsafe: "This file couldn't be opened safely, so DiffDoc stopped.",
   /**
@@ -664,6 +697,8 @@ export type RefusalMessage = MessageText<
   | 'fileTooLarge' | 'tooManyPages' | 'tooManyPagesWord' | 'tooManyPagesOdt' | 'tooManyPagesRtf' | 'tooManyPagesDoc'
   | 'tooManyScannedPages' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
   | 'passwordProtected' | 'passwordProtectedWord' | 'passwordProtectedOdt' | 'passwordProtectedDoc'
+  | 'passwordProtectedXlsx' | 'passwordProtectedXls' | 'passwordProtectedOds'
+  | 'passwordProtectedCsv' | 'passwordProtectedTsv' | 'spreadsheetTooManyCells'
   | 'damaged' | 'unsafe' | 'pictureTooLarge' | 'browserAltersPictures' | 'fileUnreadable'
   | 'mdTooComplex'
 >;

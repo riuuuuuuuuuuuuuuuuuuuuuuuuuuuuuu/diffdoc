@@ -5,11 +5,12 @@
 
 import { LIMITS } from '../model/limits.ts';
 import { MESSAGES, type RefusalMessage } from '../model/messages.ts';
-import { NEW_FORMAT_ENDINGS, NOT_READABLE_YET, type FileFormat } from '../model/file.ts';
+import { NEW_FORMAT_ENDINGS, NOT_READABLE_YET, type FileFormat, type SpreadsheetFormat } from '../model/file.ts';
 import type { Refusal } from '../model/result.ts';
 import { HEAD_BYTES, detectFormat, extensionOf, isRtfOverNestingLimit, isZip, looksBinary, type Detection } from './detect.ts';
 import { entryForFile, FORMAT_OF_READER, isPlainTxt, pairReader, type CodeFormat } from './codeFormats.ts';
 import { hasEncryptedPackage, inspectContainer, isCompoundFile } from './cfb.ts';
+import { SPREADSHEET_FORMATS_WITHOUT_READER, recogniseSpreadsheet } from './spreadsheets.ts';
 import { ZIP_TAIL_BYTES, findCentralDirectory, isHybridPackage, isWordListing, readEntries, zipKind, zipNames } from './zip.ts';
 
 export interface InputFile {
@@ -33,11 +34,16 @@ const RASTER: readonly FileFormat[] = ['png', 'jpg', 'webp'];
  *
  * Stage 13 Part B: the three new document formats are here, so a file whose real format is one
  * of them is never called misnamed. They are not in READABLE_ENDINGS until their readers exist.
+ *
+ * Stage 14 Part B: the five spreadsheet formats are here for the same reason. They are not in
+ * READABLE_ENDINGS until their readers exist, so a name that claims one of them is answered
+ * exactly as it was answered before this part.
  */
 const EXTENSIONS: Record<FileFormat, readonly string[]> = {
   pdf: ['pdf'], docx: ['docx'], txt: ['txt'], md: ['md', 'markdown'],
   png: ['png'], jpg: ['jpg', 'jpeg'], webp: ['webp'], svg: ['svg'], code: [],
   odt: ['odt'], rtf: ['rtf'], doc: ['doc'],
+  xlsx: ['xlsx'], xls: ['xls'], ods: ['ods'], csv: ['csv'], tsv: ['tsv'],
 };
 
 /**
@@ -47,9 +53,14 @@ const EXTENSIONS: Record<FileFormat, readonly string[]> = {
  * Stage 13 Part F: ODT, RTF and DOC have readers now, so their endings are in this set, and a name
  * that claims one of them on bytes that are not that format is a damaged file like any other
  * (the owner's answer of 2026-12-13, 13.26).
+ *
+ * Stage 14 Part B: the five spreadsheet formats have no reader yet, so their endings are left out
+ * and a name that claims one of them keeps the answer it had before this part ("DiffDoc doesn't
+ * support .X files", the answer the answer key's `misnamed-19-doc-xls` holds).
  */
 const READABLE_ENDINGS: readonly string[] = Object.entries(EXTENSIONS)
-  .filter(([format]) => !NOT_READABLE_YET.includes(format as FileFormat))
+  .filter(([format]) => !NOT_READABLE_YET.includes(format as FileFormat)
+    && !SPREADSHEET_FORMATS_WITHOUT_READER.includes(format as SpreadsheetFormat))
   .flatMap(([, endings]) => endings);
 
 /**
@@ -57,6 +68,10 @@ const READABLE_ENDINGS: readonly string[] = Object.entries(EXTENSIONS)
  * by the real formats the bytes gave. This is the one function that decides whether two files can
  * be compared; the Text & Code family's own rule (any two of its files, decision 12.1) is applied
  * before it, in `checkFiles`. ODT, RTF and DOC pair with themselves and with nothing else.
+ *
+ * Stage 14 Part B, the owner's answer of 2026-12-16 to 14.11: the five spreadsheet formats follow
+ * the same rule, each with its own: XLSX with XLSX, XLS with XLS, ODS with ODS, CSV with CSV and
+ * TSV with TSV, so a CSV and a TSV of the same table are not compared with each other.
  */
 export function canPair(a: FileFormat, b: FileFormat): boolean {
   if (RASTER.includes(a) && RASTER.includes(b)) return true;
@@ -185,6 +200,13 @@ function checkStart(name: string, size: number, bytes: Uint8Array, side: 'old' |
     }
     const limit = formatLimit(detected.format, name);
     if (size > limit) return refuse(MESSAGES.fileTooLarge(size, limit));
+  } else if (recogniseSpreadsheet(bytes, name)) {
+    // Stage 14 Part B: the engine recognises the five spreadsheet formats from their bytes, under
+    // their own endings (`spreadsheets.ts`), and has no reader for them yet. A recognised
+    // spreadsheet is refused exactly as it was refused before it was recognised, with the message
+    // it gave then: no limit of a format without a reader is applied, and no answer changes. The
+    // branch is where the parts that build the readers turn the five formats on (Parts C to F).
+    return refuse(unsupported(name, bytes.length === size ? bytes : undefined, bytes));
   } else if (bytes.length < size && waitsForMore(name, bytes)) {
     // Decided by readFile, which reads what it needs.
   } else {

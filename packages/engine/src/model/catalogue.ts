@@ -11,13 +11,13 @@ export const CHANGE_TYPES = ['Added', 'Removed', 'Modified'] as const;
 export type ChangeType = (typeof CHANGE_TYPES)[number];
 
 /** SPEC section 4: what the content filters use (NAV-6). */
-export const CONTENT_TYPES = ['Text', 'Formatting', 'Image', 'Table', 'Page', 'Metadata', 'SVG element'] as const;
+export const CONTENT_TYPES = ['Text', 'Formatting', 'Image', 'Table', 'Page', 'Metadata', 'SVG element', 'Cell'] as const;
 export type ContentType = (typeof CONTENT_TYPES)[number];
 
 /** Location forms from SPEC section 5. The shapes live in location.ts. */
 export type LocationKind =
   | 'page' | 'line' | 'underHeading' | 'startOfDocument' | 'header' | 'footer'
-  | 'tableRow' | 'area' | 'svgElement' | 'wholeFile' | 'section';
+  | 'tableRow' | 'area' | 'svgElement' | 'wholeFile' | 'section' | 'cell';
 
 interface LabelSpec {
   readonly type: ChangeType;
@@ -111,6 +111,14 @@ export const CATALOGUE = {
   'Element removed': { type: 'Removed', section: '3.9', contentTypes: ['SVG element'], locations: ['svgElement'] },
   'Element changed': { type: 'Modified', section: '3.9', contentTypes: ['SVG element'], locations: ['svgElement'] },
   'Element moved': { type: 'Modified', section: '3.9', contentTypes: ['SVG element'], locations: ['svgElement'] },
+
+  // 3.12 Spreadsheets (Stage 14 Part B, the owner's answers of 2026-12-16 to 14.1, 14.3 and 14.4):
+  // the three cell labels only, each with the new content type "Cell" and the new location form of
+  // a cell. A row, a column or a sheet is reported through these same three labels (14.3), so no
+  // other label's allowed content types or locations are widened here.
+  'Cell added': { type: 'Added', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Cell removed': { type: 'Removed', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Cell changed': { type: 'Modified', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
 } as const satisfies Record<string, LabelSpec>;
 
 export type ChangeLabel = keyof typeof CATALOGUE;

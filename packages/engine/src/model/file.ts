@@ -8,10 +8,22 @@
 export const DOCUMENT_FORMATS = ['pdf', 'docx', 'txt', 'md', 'code', 'odt', 'rtf', 'doc'] as const;
 export const RASTER_FORMATS = ['png', 'jpg', 'webp'] as const;
 
+/**
+ * The five spreadsheet formats (Stage 14 Part B, the owner's answer of 2026-12-16 to 14.11: each
+ * format with its own, so a CSV and a TSV are not compared with each other). They are told apart
+ * only under their own endings (14.11's sub-question: the ending decides the format, the bytes
+ * decide the delimiter).
+ */
+export const SPREADSHEET_FORMATS = ['xlsx', 'xls', 'ods', 'csv', 'tsv'] as const;
+
+/** The ending of each spreadsheet format: its own name, lower case. */
+export const SPREADSHEET_ENDINGS: readonly string[] = SPREADSHEET_FORMATS;
+
 export const NEW_FORMAT_ENDINGS: readonly string[] = ['odt', 'rtf', 'doc'];
 export type DocumentFormat = (typeof DOCUMENT_FORMATS)[number];
 export type RasterFormat = (typeof RASTER_FORMATS)[number];
-export type FileFormat = DocumentFormat | RasterFormat | 'svg';
+export type SpreadsheetFormat = (typeof SPREADSHEET_FORMATS)[number];
+export type FileFormat = DocumentFormat | RasterFormat | SpreadsheetFormat | 'svg';
 
 /**
  * The formats the engine recognises from their bytes but has no reader for yet.

@@ -34,10 +34,27 @@ export interface SvgElementLocation { readonly kind: 'svgElement'; readonly path
 export interface WholeFileLocation { readonly kind: 'wholeFile' }
 /** A Word section, counted from 1 (Stage 6 Part H, SPEC decision 150). */
 export interface SectionLocation { readonly kind: 'section'; readonly section: number }
+/**
+ * A place in a spreadsheet (Stage 14 Part B, the owner's answer of 2026-12-16 to 14.4): the sheet's
+ * name, which is what the user sees in its tab, and the cell's A1 address. A row, a column or the
+ * sheet itself is the same form with only the part that names it (`Sheet "Sales", row 12`,
+ * `Sheet "Sales", column C`, `Sheet "Sales"`). When two sheets of one file share a name, the
+ * second one carries its position among them: `Sheet "Sales" (2nd)`.
+ */
+export interface CellLocation {
+  readonly kind: 'cell';
+  readonly sheet: string;
+  /** Position among the sheets of the file that share this name, counted from 1. Written only when it is not 1. */
+  readonly ordinal?: number;
+  /** 1-based row. Absent for a column and for the sheet itself. */
+  readonly row?: number;
+  /** 1-based column. Absent for a row and for the sheet itself. */
+  readonly column?: number;
+}
 
 export type Location =
   | PageLocation | LineLocation | UnderHeadingLocation | StartOfDocumentLocation | HeaderLocation | FooterLocation
-  | TableRowLocation | AreaLocation | SvgElementLocation | WholeFileLocation | SectionLocation;
+  | TableRowLocation | AreaLocation | SvgElementLocation | WholeFileLocation | SectionLocation | CellLocation;
 
 /** The location shape for one kind. */
 export type LocationOfKind<K extends LocationKind> = Extract<Location, { kind: K }>;
@@ -51,6 +68,16 @@ function ordinal(n: number): string {
 function svgStep(step: SvgPathStep): string {
   const base = step.id ? `${step.tag}#${step.id}` : step.tag;
   return step.ordinal ? `${base} (${ordinal(step.ordinal)})` : base;
+}
+
+/**
+ * A column's letters in the A1 form every spreadsheet program writes (Stage 14 Part B, 14.4):
+ * 1 is A, 26 is Z, 27 is AA, 703 is AAA.
+ */
+export function columnLetters(column: number): string {
+  let letters = '';
+  for (let n = column; n > 0; n = Math.floor((n - 1) / 26)) letters = String.fromCharCode(65 + ((n - 1) % 26)) + letters;
+  return letters;
 }
 
 /** Write a location in the SPEC section 5 form. */
@@ -67,5 +94,12 @@ export function formatLocation(location: Location): string {
     case 'svgElement': return location.path.map(svgStep).join(' › ');
     case 'wholeFile': return 'Whole file';
     case 'section': return `Section ${location.section}`;
+    case 'cell': {
+      const sheet = `Sheet "${location.sheet}"${location.ordinal !== undefined && location.ordinal > 1 ? ` (${ordinal(location.ordinal)})` : ''}`;
+      if (location.row !== undefined && location.column !== undefined) return `${sheet}, cell ${columnLetters(location.column)}${location.row}`;
+      if (location.row !== undefined) return `${sheet}, row ${location.row}`;
+      if (location.column !== undefined) return `${sheet}, column ${columnLetters(location.column)}`;
+      return sheet;
+    }
   }
 }

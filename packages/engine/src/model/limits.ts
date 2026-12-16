@@ -102,6 +102,20 @@ export const LIMITS = {
   mdMaxDepth: 256,
   /** Characters of text a PDF may hold; more is refused as unsafe (SPEC Stage 4 decision 67). */
   pdfMaxTextCharacters: 20_000_000,
+  /**
+   * The cells one sheet of a spreadsheet may hold (Stage 14 Part B, the owner's answer of
+   * 2026-12-16 to 14.17). Measured in the plan (section 8.4): 1,000,000 cells are read in 5.4 s
+   * with 268 MB; 5,000,000 cells take 24.9 s and 943 MB, at the 1 GB line the project uses.
+   */
+  sheetCells: 1_000_000,
+  /** The cells one spreadsheet file may hold, all its sheets together (the same answer, 14.17). */
+  fileCells: 1_000_000,
+  /**
+   * The sheets one spreadsheet file may hold (Stage 14 Part B, the owner's answer of 2026-12-16 to
+   * 14.18). Measured: 500 sheets are read in 233 ms and 127 MB, so the number is a readability
+   * bound, not a safety one; the zip limit of 2,000 entries already bounds the parts.
+   */
+  sheetCount: 200,
 } as const;
 
 /**
