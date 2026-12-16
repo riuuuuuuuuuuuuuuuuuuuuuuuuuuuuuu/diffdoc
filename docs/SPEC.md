@@ -2464,3 +2464,167 @@ decisions here are written as the parts are built: Part A's is 196.
   the answer key fail. The hook is still never bypassed.
 
   Since 13.32 (2026-12-13), every wait in apps/web/src/IgnoreRow.test.tsx is 10 s.
+
+- **208. ODT, RTF and DOC: the three formats, their readers, the front desk's rules, the wording, the
+  answer key, the safety and the WebKit window fix (Stage 13, 2026-12-16).**
+  Stage 13 is the second of the four new-format stages (the owner's order of 2026-11-24). Its plan is
+  `docs/STAGE13_PLAN.md`; the owner's answers are its sections 1a and 1b, **13.1 to 13.37**, and every
+  item below names the answer it comes from. The stage report is `review-shots/s13.md`. The parts are
+  A the plan, B the front desk and the shared language, C the ODT reader, D the RTF reader, E the DOC
+  reader, F the site, G the limits and the wording, H the answer key, I the safety, J the checks, I2
+  the release check's search and the WebKit window fix, and K this decision. The one commit
+  number below is of the public repository of 2026-12-16; every number written before that day is of
+  the private archive `diffdoc-old`. Where an older line of this SPEC names only the formats of
+  its own day, this decision is the later one.
+
+  - (a) **The formats and the pairing** (13.1, 13.7). DiffDoc compares **ODT with ODT, RTF with RTF
+    and DOC with DOC**, and none of the three with any other format: an ODT with a DOCX and a DOC with
+    a DOCX are refused with the pairing message. The rule is the one function `canPair`
+    (`packages/engine/src/intake/intake.ts`), and locked decision 6 grows by these three pairs and by
+    nothing else. **There is no new label**: the three formats give the labels, the content types and
+    the locations a Word file gives, and `packages/engine/src/model/catalogue.ts` did not change in the
+    stage.
+
+  - (b) **The readers** (13.2, 13.6, 13.15). All three are our own code, and each gives the Word
+    reader's document model, with the headers and the footers kept apart from the body.
+    - **ODT** (`packages/engine/src/readers/odt/`): on the package reader and the XML parser the Word
+      reader already uses. It reads `META-INF/manifest.xml` first (for the password), then `mimetype`,
+      `styles.xml`, `content.xml`, `meta.xml` and the pictures the frames point at. A script part, a
+      macro module and an embedded object's own document are never unpacked.
+    - **RTF** (`packages/engine/src/readers/rtf/`): our own byte lexer and one walk over the groups.
+      The text is decoded through the code page the file declares (code pages 437 and 850 by our own
+      tables). `\object`, `\objdata`, a field's code, a `\password` group and every unknown `{\*\...}`
+      group are skipped, and a picture's bytes are never text.
+    - **DOC** (`packages/engine/src/readers/doc/`): our own reader on **`cfb` 1.2.2**, the only new
+      dependency of the stage, pinned exactly in `packages/engine/package.json`. **Our own check runs
+      on the raw bytes before `cfb` is given them** (`inspectContainer`,
+      `packages/engine/src/intake/cfb.ts`): the header, the number of directory entries and every
+      sector chain; a test proves that `cfb` is never called on a container that fails it. Only four
+      streams are ever read: `WordDocument`, the table stream the file names, `Data` and
+      `\x05SummaryInformation`.
+
+  - (c) **The limits** (13.4, 13.5). Every number is read from `LIMITS`.
+
+    | What | The limit | The answer it comes from |
+    | --- | --- | --- |
+    | Any ODT, RTF or DOC file | 50 MB (`LIMITS.anyFileBytes`), as for Word | the ROADMAP's Stage 13 line |
+    | Pages | 300 (`LIMITS.documentPages`): the larger of the count the file stores and the pages counted from the document's own boundaries | 13.4 |
+    | How deep an RTF's groups may nest | `LIMITS.rtfMaxDepth` = 256 | 13.5 |
+    | The streams and storages of one DOC container | `LIMITS.cfbEntries` = 2,000 | 13.5 |
+    | An ODT package | the zip and XML limits a Word file already has; no new limit | 13.5 |
+
+  - (d) **The front desk's rules** (13.24 to 13.26, 13.30, 13.31, 13.33;
+    `packages/engine/src/intake/intake.ts`).
+
+    | The file | The answer | From |
+    | --- | --- | --- |
+    | An ODT, an RTF or a DOC under its own ending | read | 13.24 (the ending decides) |
+    | The same bytes under an ending outside the three | the answer that name gave before the stage; never read as ODT, RTF or DOC | 13.24 |
+    | A zip that is both a Word file and an ODT package | `MESSAGES.unsafe`, under every name and ending | 13.25 |
+    | A name ending in `.odt`, `.rtf` or `.doc` on bytes that are something else (a Word file, a PDF or a picture too) | `MESSAGES.damaged` | 13.26 |
+    | An RTF named `.rtf` that nests deeper than the limit | `MESSAGES.unsafe` | 13.30 |
+    | A Text & Code name on bytes that start with the zip signature and hold no NUL byte in the first 8,192 bytes | `MESSAGES.damaged` | 13.31 |
+    | A container named `.doc` whose sector chain cycles, or with more entries than the limit | `MESSAGES.unsafe` | 13.33 |
+    | A container named `.doc` with no `WordDocument` stream | `MESSAGES.damaged` | 13.33 |
+
+    Two tests hold the rules: `misnamedFiles.test.ts` (29 files, 841 ordered pairs) and
+    `unsupportedPaths.test.ts`, whose search of 169 names against 28 kinds of bytes through both ways
+    in, **9,464 answers**, finds **0** compared names that are answered "DiffDoc doesn't support".
+
+  - (e) **The approved wording** (13.18 to 13.23, 13.27 to 13.29), word for word, with its entry in
+    `packages/engine/src/model/messages.ts`:
+    - 13.18, the constant `COMPARES`, carried by `MESSAGES.unsupportedFormat` and
+      `MESSAGES.unsupportedKind`: **"It compares PDF, Word (DOCX and DOC), ODT and RTF files, text and
+      code files, images (PNG, JPG, WEBP) and SVG files."**
+    - 13.19, `MESSAGES.cannotPair`: **"These two files can't be compared with each other. Choose two
+      files of the same kind: two PDF, DOCX, DOC, ODT or RTF files, two text or code files, two images,
+      or two SVG files."**
+    - 13.20, `MESSAGES.passwordProtectedOdt` and `MESSAGES.passwordProtectedDoc`: **"This ODT file is
+      password-protected, so DiffDoc can't open it. Remove the password and try again."** and the same
+      sentence with "DOC". RTF has no password feature of its own and has no message. The page
+      messages are `MESSAGES.tooManyPagesOdt`, `MESSAGES.tooManyPagesRtf` and
+      `MESSAGES.tooManyPagesDoc`: **"This ODT file has 301 pages. DiffDoc compares up to 300 pages."**,
+      and the same sentence with "RTF" and "DOC".
+    - 13.21, `MESSAGES.aboutFormats`: **"It compares PDF and Word (DOCX and DOC) files, ODT and RTF
+      files, text and code files (plain text, Markdown, and many kinds of code, settings and project
+      files), images (PNG, JPG, WEBP) and SVG files."**
+    - 13.22, `MESSAGES.wordNotesNotCompared`: **"Notes, comments and text boxes inside document files
+      aren't compared."**
+    - 13.23, in the Word group of `MESSAGES.knownLimitGroups`: **"In a DOC file, list numbers, merged
+      table cells, text boxes, floating objects, embedded objects and macros are not compared."**; and
+      in `MESSAGES.loadedTools`, the Privacy section's list: **"cfb"**, **"which opens DOC files"**,
+      **"Apache-2.0"**, with the licence served from our own site
+      (`apps/web/public/licences/cfb-LICENSE.txt`).
+    - 13.27, the one limits line, in the "Files and sizes" group of `MESSAGES.knownLimitGroups`:
+      **"Files over the limits are not compared: any file up to 50 MB, a PDF, Word (DOCX or DOC), ODT or
+      RTF file up to 300 pages, a picture up to 50 megapixels and an SVG file up to 10 MB. Two TXT files
+      are compared up to 2 MB each; every other text or code file is compared up to 1 MB."**
+    - 13.28, the Documents card of the home screen (`FORMAT_CARDS` in `apps/web/src/Home.tsx`, not a
+      `MESSAGES` entry): **"PDF DOCX ODT RTF DOC"**, without "and more".
+    - 13.29, in the Word group of `MESSAGES.knownLimitGroups`: **"In an ODT file, embedded objects and
+      macros are not compared."** and **"In an RTF file, list numbers and embedded objects are not
+      compared."**
+
+    The Known limits are now **26 lines** in the same four groups (15, 3, 4 and 4).
+
+  - (f) **The site** (13.8, 13.10). A result of the three formats is drawn as a Word result: Side by
+    Side, Redline, Text View and Raw Changes, the Ignore row with its four switches (Ignore formatting
+    included), the page count in File details, and the four exports. The PDF report's note that a
+    picture card holds no picture covers the three formats too.
+
+  - (g) **The answer key** (13.9, 13.17). Part H added **87 pairs** (37 find-it, 13 leave-alone, 37
+    safety): **18 ODT, 14 RTF, 14 DOC, 16 hostile** (`unsafe-46` to `unsafe-61`) and **25 misnamed**.
+    `tools/answer-key/generate.py` writes the DOC containers byte by byte itself, so the files the
+    reader is checked on do not come from `cfb`. `npm run eval` also checks the 25 misnamed pairs
+    against `misnamedFiles.test.ts`, line for line. Counted from the files on 2026-12-16: **283 pairs**
+    (153 find-it, 45 leave-alone, 85 safety), **279 scored** by `npm run eval` at **0 missed changes
+    and 0 false alarms**, **3 more** by `npm run eval:slow` at 0 and 0, and one pair,
+    `pdf-31-scanned-noise-only`, not scored yet. One `expected.json` that existed before the stage
+    changed, and only its message: `unsafe-02-wrong-extension` (the sentence of 13.19).
+
+  - (h) **The safety proofs.** Nothing in the three formats is ever run.
+    `scripts/safety-marker.test.mjs` compares the three pairs that carry a payload (a script part in
+    an ODT, an object in an RTF, a macro storage in a DOC) and proves that the payload's marker file is
+    never created and that no child process starts. The sixteen hostile pairs are read or refused with
+    the answer key's answer, the slowest in 403.5 ms; the browser safety check passed its 61 pairs and
+    the stress suite its 188 cases (`review-shots/s13-i/s13-i.md`).
+    **The release check's allow-list** (13.3, 13.34): `scripts/check-release.mjs` searches the built
+    site for `new Function`, `Function(`, `eval(` and `innerHTML`. Today's **26 matches**, all in
+    libraries, are written in the check: **seven files** by their stable names, each with its exact
+    count. A match in any other file, or a count that grows, fails the check, and the deploy build and
+    the Nightly both run it. The security policy did not change.
+
+  - (i) **The WebKit window fix** (13.35). On a result drawn as a window, a jump to a change far down
+    left the change off the screen in WebKit. There were two causes, both in the site's own code: the
+    two spacers got their new height only after the layout had been read, so the page was laid out too
+    short for a moment and WebKit moved the scroll (`apps/web/src/window.tsx`); and Redline never found
+    its rows, so it kept a guessed height of 26 px a row (`apps/web/src/Result.tsx`). Both are fixed,
+    and the change is on the screen in the three browsers, in Side by Side, Redline and Text View, on a
+    desktop and a phone. `tools/browser-checks/walk.mjs` has a line for it that fails on the old code
+    in WebKit. The measurements are in `review-shots/s13-i2.md`.
+    - **13.36: the owner accepts Redline's measured row height.** In Chromium and Firefox the page of
+      such a result is taller than before in Redline (82,214 to 93,734 px of scroll on a desktop,
+      87,720 to 156,840 px on a phone), and the change lands at the same place on the screen. There is
+      no path for one browser only.
+    - **13.37: two time-bound web tests are left as they are**: the slider test of `Result.test.tsx`
+      ("sits above the change list, and moving it changes the summary counts and the list", a 1 s wait)
+      and the picture views test ("at the fit the selected change has its number on both sides, and the
+      labels stay clear at every zoom", 60 s). Each timed out once on the owner's PC in Part I2. They
+      are acted on only if they block a commit or fail on GitHub's Check.
+
+  - (j) **The tests**, from `npm run check` on 2026-12-16: **1,016 engine and script tests, 1,016 pass,
+    0 fail**; **34 web test files, 473 web tests, 473 pass**. GitHub's Check passed on the same code
+    (`d7ed6f8`).
+
+  - (k) **What stays open.**
+    - **The four answer-key pairs made with LibreOffice** (13.16) are not made: `soffice` is not
+      installed on the owner's PC. So no check has read an ODT, RTF or DOC file that a real office program
+      wrote.
+    - **`npm audit` is not clean**: it names `dompurify` (high) and `semver` (moderate). Neither comes
+      with `cfb`. `dompurify` is an optional extra of jsPDF, and `semver` comes with `sharp`, which only
+      the development tools use; the build check proves that neither `dompurify` nor `sharp` is in the
+      built site.
+    - **A table cell over `LIMITS.longLineChars` is not cut** (Stage 12), and the tables of the three
+      formats are the same.
+    - **Stage 11's Part H2 (the live checks), Part I (the launch), the owner's phone test and the
+      owner's NVDA test** all come after Stage 15.

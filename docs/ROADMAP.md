@@ -723,6 +723,15 @@ after Stage 12's own parts are done.
 
 **The plan is written (2026-12-08): `docs/STAGE13_PLAN.md`, on branch `claude/s13-plan`; it is a plan only, the owner has answered all its questions (13.1 to 13.17), and Part B is next.**
 
+**Done (2026-12-16, SPEC decision 208).** All the parts are built; the stage report is
+`review-shots/s13.md`, and the owner's answers are 13.1 to 13.37 in the plan. DiffDoc compares **ODT
+with ODT, RTF with RTF and DOC with DOC**, each with its own format only, with three readers of our own
+(DOC on `cfb` 1.2.2, the one new dependency) and the labels and views of a Word file. **Final counts:**
+the answer key is **283 pairs** (153 find-it, 45 leave-alone, 85 safety; 87 of them new), **279
+scored** at **0 missed changes and 0 false alarms** and **3 more** by `npm run eval:slow`; **1,016
+engine and script tests**, all pass; **34 web test files, 473 web tests**, all pass. **What stays
+open** is in the "Later" list below and in SPEC decision 208 (k).
+
 ---
 
 ## Stage 14. Spreadsheets
@@ -831,6 +840,41 @@ Simple outside. Powerful inside.
   is still drawn whole, in every view, although a line over the limit is drawn shorter. **Why it is
   not in V1:** a cell is not a line, and the owner's answers 12.32, 12.42 and 12.44 speak of lines;
   cutting cells would need a rule of its own. It comes after V1, with that rule.
+  **Still open after Stage 13**: the tables of ODT, RTF and DOC files are drawn the same way.
+- **The four answer-key pairs made with LibreOffice** (Stage 13, 13.16: `real-01-odt-from-libreoffice`,
+  `real-02-rtf-from-libreoffice`, `real-03-doc-from-libreoffice` and `real-04-odt-resaved`). **Why they
+  are not made:** LibreOffice is not installed on the owner's PC, and the owner installs it himself.
+  `soffice --version` on 2026-12-16 prints: `/bin/bash: line 2: soffice: command not found`. Until they
+  are made, the three readers are checked only on files our own generator writes.
+- **The `npm audit` advisory of `dompurify`**, an optional extra of jsPDF. **Why it waits:** the build
+  check (`scripts/check-build.mjs`, run by `npm run build`) proves that `dompurify` is not in the built
+  site ("The site carries none of jsPDF's optional extras: html2canvas, dompurify, canvg, core-js."), so
+  the advisory does not reach a user; changing a dependency is the owner's call. The output on
+  2026-12-16 (only its blank lines are left out), which also names `semver` (it comes with `sharp`, which only the development tools use,
+  and the same check proves that `sharp` is not in the site):
+
+  ```
+  $ npm audit
+  # npm audit report
+  dompurify  <3.5.0
+  Severity: high
+  DOMPurify SAFE_FOR_TEMPLATES bypass: nested <form> makes a template expression reassemble when sanitized output is reparsed - https://github.com/advisories/GHSA-hrxw-jjj6-2g2j
+  fix available via `npm audit fix`
+  node_modules/dompurify
+  semver  7.0.0 - 7.8.5
+  Severity: moderate
+  node-semver has Regular Expression Denial of Service (ReDoS) in range parsing - https://github.com/advisories/GHSA-rfgr-cjwv-66j6
+  fix available via `npm audit fix`
+  node_modules/semver
+  2 vulnerabilities (1 moderate, 1 high)
+  To address all issues, run:
+    npm audit fix
+  ```
+
+- **The docs' references to old commit numbers** (the history was rewritten on 2026-12-16; the plan of
+  Stage 13, section 1b): every commit number written before that day points to the private archive
+  `diffdoc-old`. **Why they are not rewritten:** they are a historical record and they still exist in
+  the archive; the map from the old numbers to the new ones is kept by the reviewer.
 
 **Not planned** (the owner's decision of 2026-11-24): **PST, INDD, PUB, PAGES, KEY, NUMBERS, MOBI
 and AZW3.** These are in no stage, and no stage is planned for them. A format only comes back if

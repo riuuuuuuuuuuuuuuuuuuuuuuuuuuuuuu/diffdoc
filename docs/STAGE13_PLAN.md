@@ -257,6 +257,24 @@ scroll). In Redline the mark is at the same place on the screen as before, but t
 (on a desktop 93,734 px of scroll instead of 82,214), because the height of its rows is now
 measured instead of guessed: that is the second fix itself, and it is written down for the owner.
 
+### The owner's answers of 2026-12-16 (Stage 13 Part K)
+
+Word for word, as the owner gave them:
+
+- 13.36 Redline's measured row height (Part I2) is accepted. On a result drawn as a window, Redline now measures its rows as Side by Side and Text View do, so in Chromium and Firefox the page is taller than before (82,214 -> 93,734 px of scroll on a desktop, 87,720 -> 156,840 px on a phone) while the change lands at the same place on the screen. No browser-specific path is added.
+
+- 13.37 The slider test (Result.test.tsx, "sits above the change list, and moving it changes the summary counts and the list", a 1 s wait) and the picture views test ("at the fit the selected change has its number on both sides, and the labels stay clear at every zoom", 60 s) each timed out once on the owner's PC in Part I2. They are left as they are. They are acted on only if they block a commit or fail on GitHub's Check.
+
+**The repository of 2026-12-16.** GitHub Actions stopped from 14 December, because the private
+repository's free monthly minutes were used up; the Actions budget was $0, with no card on file.
+The owner chose to make the repository public, where GitHub's standard runners are free, and to make
+his GitHub profile private. Before that, the history was rewritten to remove one personal email
+address from the commit authors: only the author and committer email changed, and the files, the
+messages and the dates are the same. Every commit number changed with it. The old repository is the
+private archive `diffdoc-old`, and every commit number written before 2026-12-16 refers to it.
+GitHub's Check then passed on `claude/s13-i2` (`d7ed6f8`) in the public repository (the run is on the
+branch `ci/s13-i2-check`, which is the same commit).
+
 ---
 
 ## 2. What exists today, checked in the code (2026-12-08)
