@@ -161,7 +161,7 @@ describe('Text View (VIEW-3, Stage 8 Part F, decision 176)', () => {
     fireEvent.click(tab('text'));
     const capitals = Array.from(document.querySelectorAll('.ignore__switch')).find((l) => l.textContent === 'Ignore capitals')!.querySelector('input')!;
     fireEvent.click(capitals);
-    await waitFor(() => expect(capitals.checked).toBe(true));
+    await waitFor(() => expect(capitals.checked).toBe(true), { timeout: 10_000 });
     expect(document.querySelector('.text-view')).not.toBeNull();
     fireEvent.keyDown(document.body, { key: 'n' });
     expect(currentLines().length).toBeGreaterThan(0);

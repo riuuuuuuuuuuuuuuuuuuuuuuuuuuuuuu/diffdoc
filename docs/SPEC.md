@@ -2471,7 +2471,7 @@ decisions here are written as the parts are built: Part A's is 196.
 - **208. ODT, RTF and DOC: the three formats, their readers, the front desk's rules, the wording, the
   answer key, the safety and the WebKit window fix (Stage 13, 2026-12-16).**
   Stage 13 is the second of the four new-format stages (the owner's order of 2026-11-24). Its plan is
-  `docs/STAGE13_PLAN.md`; the owner's answers are its sections 1a and 1b, **13.1 to 13.39**, and every
+  `docs/STAGE13_PLAN.md`; the owner's answers are its sections 1a and 1b, **13.1 to 13.41**, and every
   item below names the answer it comes from. The stage report is `review-shots/s13.md`. The parts are
   A the plan, B the front desk and the shared language, C the ODT reader, D the RTF reader, E the DOC
   reader, F the site, G the limits and the wording, H the answer key, I the safety, J the checks, I2
@@ -2635,3 +2635,13 @@ decisions here are written as the parts are built: Part A's is 196.
     jsPDF and `semver` comes with `sharp`, a development tool; no `package.json` changed. The build check
     proves that neither `dompurify` nor `sharp` is in the built site, and the built site is the same, byte
     for byte, before and after (49 files).
+
+  - (m) **Round 3 of Part K** (13.40, 13.41).
+    - **13.40: two web tests wait 10 s instead of the default 1 s.** The condition of 13.37 happened: the
+      slider test of `Result.test.tsx` and "text-07: the view follows a switch, and the current line is
+      still marked" of `TextView.test.tsx` each blocked a commit, so each of their `waitFor` calls has
+      `{ timeout: 10_000 }` and nothing else in them changed; the picture views test (60 s) is as it was.
+    - **13.41: three stale doc lines are brought up to date.** `tools/browser-checks/README.md` no longer
+      describes the removed `pdf-maker.mjs`, locked decision 5 in the ROADMAP and in CLAUDE.md no longer
+      promises the phone warning that decision 204 removed, and the comparers row of
+      `packages/engine/README.md` names the comparers that are built.

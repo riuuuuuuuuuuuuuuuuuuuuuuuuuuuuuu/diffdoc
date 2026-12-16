@@ -508,30 +508,9 @@ with a golden file (`apps/web/src/export/golden/`), the whole file without its d
 outside the origin, sideways page scroll and that the open menu fits the screen. `--only <pair prefix>` runs one
 pair. Screenshots of the open menu go to `--out`.
 
-    npm run build
-    node tools/browser-checks/exports.mjs --out review-shots/s9b
-
-## The PDF report's maker
-
-`pdf-maker.mjs` (Stage 9 Part E1, plan decision 7) serves the built site with `vite preview` (the
-policy as a header) and opens the spike page (`apps/web/pdf-maker.html`), where the maker, the font
-and the sample report live until Part E2 puts the PDF report in the Export Report menu. It puts real
-answer-key pairs through the site's own comparison worker (`text-01`, `text-02`, `text-03`,
-`docx-20` and the real photograph `img-34`), makes the sample report and checks that the page came
-with the policy **unchanged** (the header equals the meta tag equals the one text of
-`apps/web/csp.ts`), that **no eval** runs (a probe in the page after a timer, and a DevTools
-evaluation with Chromium's `allowUnsafeEvalBlockedByCSP` off, as SPEC decision 140 did), that no
-request leaves our origin, that there is no console or page error and no policy violation, that the
-font came from our own origin and its licence is served in full beside it, and that the report's
-text is what it should be (Latin, Greek and Cyrillic are real text in the PDF; the Chinese,
-Japanese, Arabic and Hindi lines are pictures in it; the table row reads "Q4 | 1,400"). The report
-is read back with pdf.js (the engine's own PDF library, served by a second server of the check's
-own) and every page is saved as a PNG picture. The report and its pictures go to `--out` (default
-`review-shots/s9e1`).
-
     node scripts/fetch-pdf-font.mjs          # the font (about 431 KB), git-ignored
     npm run build
-    node tools/browser-checks/pdf-maker.mjs --out review-shots/s9e1
+    node tools/browser-checks/exports.mjs --out review-shots/s9b
 
 `export-measure.mjs` measures an export's time, file size and the renderer's memory (summed VmRSS from `/proc`:
 before, peak while it is made, and 3 s after) for the pairs named, in the answer key or in `pairs/`.

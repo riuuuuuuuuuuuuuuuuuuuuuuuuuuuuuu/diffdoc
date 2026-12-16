@@ -118,7 +118,7 @@ These are final for V1. They change only if real testing proves one of them wron
 - **TXT:** up to **2 MB** of text (the owner's answer of 2026-12-02, 12.35; it was 10 MB).
 - **Markdown:** up to **1 MB**, and the reading of one Markdown file may take up to **60 seconds** (Stage 10 decision 188).
 - **SVG:** up to **10 MB**, at most **100,000 elements** in one file and at most **256 levels** of nesting.
-- **On phones:** DiffDoc warns before starting a very heavy comparison (above about 100 pages or 25 megapixels).
+- **On phones:** the same limits. There is no warning before a heavy comparison: it was never shown, and decision 204 removed it (2026-11-22).
 
 If a file is over a limit, DiffDoc says so clearly before starting, instead of failing halfway. All limits live in one settings file, so they can be raised after real-world testing.
 
@@ -726,7 +726,7 @@ after Stage 12's own parts are done.
 **The plan is written (2026-12-08): `docs/STAGE13_PLAN.md`, on branch `claude/s13-plan`; it is a plan only, the owner has answered all its questions (13.1 to 13.17), and Part B is next.**
 
 **Done (2026-12-16, SPEC decision 208).** All the parts are built; the stage report is
-`review-shots/s13.md`, and the owner's answers are 13.1 to 13.39 in the plan. DiffDoc compares **ODT
+`review-shots/s13.md`, and the owner's answers are 13.1 to 13.41 in the plan. DiffDoc compares **ODT
 with ODT, RTF with RTF and DOC with DOC**, each with its own format only, with three readers of our own
 (DOC on `cfb` 1.2.2, the one new dependency) and the labels and views of a Word file. **Final counts:**
 the answer key is **283 pairs** (153 find-it, 45 leave-alone, 85 safety; 87 of them new), **279

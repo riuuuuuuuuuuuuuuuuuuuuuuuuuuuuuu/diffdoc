@@ -284,6 +284,14 @@ Word for word, as the owner gave them:
 
 - 13.39 The older lines of the SPEC, the ROADMAP, CLAUDE.md, the plan and the engine's README that name only the formats of their own day are brought up to date with decision 208. A line that records history (what a stage did on its day) stays as it is.
 
+### The owner's answers of 2026-12-16 (Stage 13 Part K, round 3)
+
+Word for word, as the owner gave them:
+
+- 13.40 The condition of 13.37 has happened: the slider test of Result.test.tsx ("sits above the change list, and moving it changes the summary counts and the list") and the Text View test "text-07: the view follows a switch, and the current line is still marked" each blocked a commit on their 1 s wait. Every waitFor in those two tests gets { timeout: 10_000 }, as 13.32 did for IgnoreRow.test.tsx. Nothing else in them changes: no assertion, no step, no other timeout. The picture views test (60 s) is left as it is.
+
+- 13.41 Three stale doc lines are brought up to date: tools/browser-checks/README.md no longer describes pdf-maker.mjs (removed in Stage 9 Part E2a); locked decision 5 in the ROADMAP and in CLAUDE.md no longer promises the phone warning (removed by decision 204); and packages/engine/README.md's comparers row no longer says tables, headers and images come later (they are built).
+
 ---
 
 ## 2. What exists today, checked in the code (2026-12-08)
