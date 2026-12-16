@@ -275,6 +275,12 @@ private archive `diffdoc-old`, and every commit number written before 2026-12-16
 GitHub's Check then passed on `claude/s13-i2` (`d7ed6f8`) in the public repository (the run is on the
 branch `ci/s13-i2-check`, which is the same commit).
 
+### The owner's answers of 2026-12-16 (Stage 13 Part K, round 2)
+
+Word for word, as the owner gave them:
+
+- 13.38 npm audit is made clean, as 13.15 asks: `npm audit fix` (never --force) updates dompurify (an optional extra of jsPDF) and semver (it comes with sharp, a development tool) in the lockfile. Neither is in the built site. No package.json range changes, and no other dependency is added.
+
 ---
 
 ## 2. What exists today, checked in the code (2026-12-08)
