@@ -24,10 +24,11 @@ DiffDoc answers one question: **what changed between two versions of a file?**
 
 Upload the **old** file, upload the **new** file, click **Compare Files**, and DiffDoc shows exactly what changed.
 
-**V1 formats:** PDF, DOCX, TXT, MD, PNG, JPG/JPEG, WEBP, SVG, and the **Text & Code** family added
-in Stage 12 (decision 206): 156 endings and whole names of plain text and writing, Markdown and
-prompts, programming, web and markup, data and settings, and shell and project files, of which 136
-are read line by line.
+**V1 formats:** PDF, Word (DOCX and DOC), ODT, RTF, TXT, MD, PNG, JPG/JPEG, WEBP, SVG, and the
+**Text & Code** family added in Stage 12 (decision 206): 156 endings and whole names of plain text
+and writing, Markdown and prompts, programming, web and markup, data and settings, and shell and
+project files, of which 136 are read line by line. ODT, RTF and DOC were added in Stage 13 (decision
+208).
 
 **Everything happens on the user's own device.** No upload, no account, no tracking.
 
@@ -120,7 +121,7 @@ Formatting changes can be hidden with one switch (requirement NAV-7), because th
 | Image moved | Modified | The same picture, in a different place |
 | Image resized | Modified | The same picture, at a different size |
 
-What "the same place" is depends on the format: in a PDF it is the image's drawn box on its page (Stage 6 decisions 135 and 146); in a Word file, which has no drawn page, it is the picture's place in the story among the text around it (Stage 6 decision 149).
+What "the same place" is depends on the format: in a PDF it is the image's drawn box on its page (Stage 6 decisions 135 and 146); in a Word file, which has no drawn page, it is the picture's place in the story among the text around it (Stage 6 decision 149). ODT, RTF and DOC files follow the Word rule (Stage 13 decision 208).
 
 ### 3.5 Pages and layout
 
@@ -133,7 +134,7 @@ What "the same place" is depends on the format: in a PDF it is the image's drawn
 
 A different number of pages is **not** a change of its own. It is already explained by the pages that were added or removed, and reporting it again would double-count. The page count is shown in file details (section 3.11).
 
-**Word sections (Stage 6 decision 150).** A change of a Word section's page orientation or page size is also *Page layout changed*, located by its section ("Section 2") with the old and new values ("Portrait → Landscape", "A4 → US Letter"). A page break or section break, margins and columns are not reported under this label; exact Word page layout stays out (section 9). Sections are paired by order and a section only one file has gets no card, so its content, already reported as text changes, is never counted twice.
+**Word sections (Stage 6 decision 150).** A change of a Word section's page orientation or page size is also *Page layout changed*, located by its section ("Section 2") with the old and new values ("Portrait → Landscape", "A4 → US Letter"). A page break or section break, margins and columns are not reported under this label; exact Word page layout stays out (section 9). Sections are paired by order and a section only one file has gets no card, so its content, already reported as text changes, is never counted twice. ODT, RTF and DOC files follow the same rule (Stage 13 decision 208).
 
 **A page added or removed is one change.** The headings, paragraphs and images on it are **not** listed separately. A new twenty-paragraph appendix is one *Page added*, not twenty-one changes, and its card shows what is on the page. Search covers that text, so the new content is still findable. The trade-off is deliberate and worth stating: filtering by Text will not surface a wholly new page, while filtering by Page will. This is the same principle as the repeated header in 3.6 — report the unit the user actually changed.
 
@@ -223,8 +224,9 @@ The mockup already shows file name and size on each pane. This panel is that ide
 **The Format row of a Text & Code file (Stage 12, decision 206).** For a file of the Text & Code
 family the panel shows **the file's own name from the catalogue** (Python, Dockerfile, MD, TXT), not
 the reader's format; a mixed pair shows each file's own name ("TXT | Python"), a pasted pair reads
-"TXT", and every other format shows what it shows today (PDF, DOCX, PNG, JPG, WEBP, SVG). The
-owner's answer 12.24; the display names are the owner's answer 12.26.
+"TXT", and every other format shows what it shows today (PDF, DOCX, PNG, JPG, WEBP, SVG, and since
+Stage 13, decision 208, ODT, RTF and DOC). The owner's answer 12.24; the display names are the
+owner's answer 12.26.
 
 **What belongs here, and what is a change instead.** A fact goes in File details and is *not* a change when either of these is true:
 
@@ -266,6 +268,7 @@ Every change, in every format, carries the same set of fields. This is what the 
 | Word, when it isn't | Under "2. Timeline" (the nearest heading above) |
 | Word, when it isn't and no heading is above | Start of document (Stage 4 decision 39) |
 | A Word section, for its page orientation or size (Stage 6 decision 150) | Section 2 |
+| ODT, RTF and DOC (Stage 13 decision 208) | The same forms as Word |
 | Plain text and Markdown | Line 12 |
 | A file read by the line reader (the Text & Code family, Stage 12 decision 206) | Line 12 |
 | Headers and footers | Header, page 4 |
@@ -303,7 +306,7 @@ Each requirement has an ID so it can become a build task and be ticked off. **Mu
 
 | ID | Requirement |
 | --- | --- |
-| DOC-1 | Compare PDF with PDF, Word with Word, text with text, Markdown with Markdown. **Any two Text & Code files may be compared with each other** (Stage 12 decision 206, the owner's answer 12.1): when both files use the same reader that reader is used, and when they would use different readers both are read by the line reader |
+| DOC-1 | Compare PDF with PDF, DOCX with DOCX, DOC with DOC, ODT with ODT, RTF with RTF, text with text, Markdown with Markdown. ODT, RTF and DOC are each compared with their own format only (Stage 13 decision 208, the owner's answer 13.1). **Any two Text & Code files may be compared with each other** (Stage 12 decision 206, the owner's answer 12.1): when both files use the same reader that reader is used, and when they would use different readers both are read by the line reader |
 | DOC-2 | Find every text change in section 3.1, down to the exact words inside a paragraph |
 | DOC-3 | Find moved content and report it as one move with both positions linked |
 | DOC-4 | Find the formatting and style changes in section 3.2 |
@@ -376,7 +379,7 @@ Each requirement has an ID so it can become a build task and be ticked off. **Mu
 | VIEW-11 | SVG: source view |
 | VIEW-12 | Every picture view zooms and pans, and both sides stay in step |
 | VIEW-13 | PDF pages can be viewed one page at a time in any of the picture views |
-| VIEW-14 | The picture views are offered only where a picture of the content exists: images, SVG and PDF pages. Word, text, Markdown and the Text & Code family get the document views only: Side by Side, Redline, Text View and Raw Changes (updated 2026-11-21 to match decision 176 (a); the Text & Code family added 2026-12-07 by decision 206) |
+| VIEW-14 | The picture views are offered only where a picture of the content exists: images, SVG and PDF pages. Word (DOCX and DOC), ODT, RTF, text, Markdown and the Text & Code family get the document views only: Side by Side, Redline, Text View and Raw Changes (updated 2026-11-21 to match decision 176 (a); the Text & Code family added 2026-12-07 by decision 206; ODT, RTF and DOC added 2026-12-16 by decision 208) |
 
 ### Moving through the changes (NAV)
 
@@ -432,7 +435,7 @@ Each requirement has an ID so it can become a build task and be ticked off. **Mu
 
 | ID | Requirement |
 | --- | --- |
-| UI-1 | Matches the approved mockup, with the format cards cut down to the V1 formats. Since Stage 12 (decision 206) the "Supported formats" row has four cards: Documents (PDF, DOCX), Text & Code (the six groups of the catalogue), Images (PNG, JPG, JPEG, WEBP) and Vector (SVG); nothing is marked "coming soon" |
+| UI-1 | Matches the approved mockup, with the format cards cut down to the V1 formats. Since Stage 12 (decision 206) the "Supported formats" row has four cards: Documents (PDF, DOCX, ODT, RTF, DOC; the last three since Stage 13, decision 208), Text & Code (the six groups of the catalogue), Images (PNG, JPG, JPEG, WEBP) and Vector (SVG); nothing is marked "coming soon" |
 | UI-2 | Light and dark mode |
 | UI-3 | Works at phone width, with no sideways scrolling of the page |
 | UI-4 | Fully usable with a keyboard, with visible focus |
@@ -566,8 +569,8 @@ Known limits, and each is the owner's:
 
 Naming these now stops them creeping in mid-build.
 
-- **Password-protected PDFs and Word files.** Clear message instead.
-- **Any format outside the V1 formats.** The mockup's extra cards (PSD, RAW, EPUB, PPTX…) are removed. Since Stage 12 (decision 206) the Text & Code family is in V1: 156 endings and whole names, of which 136 are read line by line.
+- **Password-protected PDFs, Word files (DOCX and DOC) and ODT files.** Clear message instead (DOC and ODT since Stage 13, decision 208).
+- **Any format outside the V1 formats.** The mockup's extra cards (PSD, RAW, EPUB, PPTX…) are removed. Since Stage 12 (decision 206) the Text & Code family is in V1: 156 endings and whole names, of which 136 are read line by line. Since Stage 13 (decision 208) ODT, RTF and DOC are in V1 too.
 - **Word compared with PDF** (locked decision 6).
 - **OCR in any language but English** (locked decision 4). The step is built so a language can be added later.
 - **Handwriting.**
@@ -719,9 +722,9 @@ The mockup (`docs/mockup.jpg`) is the approved look. It is a sketch of two scree
 
 | Point | What the mockup shows | The answer |
 | --- | --- | --- |
-| Format cards | ODT, RTF, PPTX, KEY, EPUB, PSD, AI, INDD, HEIC, RAW, CR3, NEF, TIFF | Cut them to the V1 formats (locked decision 2), and change the tagline with them. Since Stage 12 (decision 206) the row has four cards: Documents (PDF, DOCX), Text & Code (the six groups of the catalogue, drawn from the engine's own table), Images (PNG, JPG, JPEG, WEBP) and Vector (SVG) |
+| Format cards | ODT, RTF, PPTX, KEY, EPUB, PSD, AI, INDD, HEIC, RAW, CR3, NEF, TIFF | Cut them to the V1 formats (locked decision 2), and change the tagline with them. Since Stage 12 (decision 206) the row has four cards: Documents (PDF, DOCX, ODT, RTF, DOC), Text & Code (the six groups of the catalogue, drawn from the engine's own table), Images (PNG, JPG, JPEG, WEBP) and Vector (SVG). ODT and RTF, which the mockup shows, and DOC are V1 formats since Stage 13 (decision 208) |
 | Redline tab | Not shown | Build it. VIEW-2 requires it |
-| Overlay on a Word file | Shown | Overlay is a picture view. It appears for images, SVG and PDF pages, never for Word, text or Markdown (VIEW-14) |
+| Overlay on a Word file | Shown | Overlay is a picture view. It appears for images, SVG and PDF pages, never for Word (DOCX and DOC), ODT, RTF, text, Markdown or the Text & Code family (VIEW-14) |
 | The results screen | Only the two panes and the tabs | The change list, previous/next, search, filters, the ignore switches and the "Processed on your device" message are all required and belong on this screen (RES-2, NAV-1 to NAV-8, PRV-4) |
 | Privacy link | Only About in the header | Add Privacy beside it (UI-7) |
 | Download icons on the panes | A small download icon on the Old Version and New Version pane headers | Left out (Stage 9 plan decision 3, decision 180): they are not in this spec, the two files are already on the user's device, and the one "Export Report" button holds every export |
@@ -2468,14 +2471,15 @@ decisions here are written as the parts are built: Part A's is 196.
 - **208. ODT, RTF and DOC: the three formats, their readers, the front desk's rules, the wording, the
   answer key, the safety and the WebKit window fix (Stage 13, 2026-12-16).**
   Stage 13 is the second of the four new-format stages (the owner's order of 2026-11-24). Its plan is
-  `docs/STAGE13_PLAN.md`; the owner's answers are its sections 1a and 1b, **13.1 to 13.37**, and every
+  `docs/STAGE13_PLAN.md`; the owner's answers are its sections 1a and 1b, **13.1 to 13.39**, and every
   item below names the answer it comes from. The stage report is `review-shots/s13.md`. The parts are
   A the plan, B the front desk and the shared language, C the ODT reader, D the RTF reader, E the DOC
   reader, F the site, G the limits and the wording, H the answer key, I the safety, J the checks, I2
   the release check's search and the WebKit window fix, and K this decision. The one commit
   number below is of the public repository of 2026-12-16; every number written before that day is of
-  the private archive `diffdoc-old`. Where an older line of this SPEC names only the formats of
-  its own day, this decision is the later one.
+  the private archive `diffdoc-old`. The older lines of sections 1 to 12 name the three formats since
+  13.39; a line that records what a stage did on its day stays as it is, and where it names only the
+  formats of that day, this decision is the later one.
 
   - (a) **The formats and the pairing** (13.1, 13.7). DiffDoc compares **ODT with ODT, RTF with RTF
     and DOC with DOC**, and none of the three with any other format: an ODT with a DOCX and a DOC with
@@ -2620,11 +2624,14 @@ decisions here are written as the parts are built: Part A's is 196.
     - **The four answer-key pairs made with LibreOffice** (13.16) are not made: `soffice` is not
       installed on the owner's PC. So no check has read an ODT, RTF or DOC file that a real office program
       wrote.
-    - **`npm audit` is not clean**: it names `dompurify` (high) and `semver` (moderate). Neither comes
-      with `cfb`. `dompurify` is an optional extra of jsPDF, and `semver` comes with `sharp`, which only
-      the development tools use; the build check proves that neither `dompurify` nor `sharp` is in the
-      built site.
     - **A table cell over `LIMITS.longLineChars` is not cut** (Stage 12), and the tables of the three
       formats are the same.
     - **Stage 11's Part H2 (the live checks), Part I (the launch), the owner's phone test and the
       owner's NVDA test** all come after Stage 15.
+
+  - (l) **`npm audit` is clean** (13.15, 13.38). `npm audit fix`, never `--force`, updated two packages
+    in `package-lock.json` on 2026-12-16 and nothing else: **`dompurify` 3.4.18 to 3.5.1** and **`semver`
+    7.8.5 to 7.8.6**. `npm audit` then says "found 0 vulnerabilities". `dompurify` is an optional extra of
+    jsPDF and `semver` comes with `sharp`, a development tool; no `package.json` changed. The build check
+    proves that neither `dompurify` nor `sharp` is in the built site, and the built site is the same, byte
+    for byte, before and after (49 files).

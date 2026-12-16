@@ -1,8 +1,9 @@
 # Stage 13 plan: More Documents (ODT, RTF, DOC)
 
-**State (2026-12-09, round 2: Part B and Part C are built on `claude/s13-c`; the front desk still
-refuses ODT, RTF and DOC, so the ODT reader is reached by the engine's own tests only. Part D is
-next.)** The plan was written on `claude/s13-plan` from master (`41a02ac`). The owner's round-2
+**State (2026-12-16): Stage 13 is done (SPEC decision 208; what stays open is its item (k)).** All
+the parts, A to K, are built, and ODT, RTF and DOC are compared on the site, each with its own format
+only. The stage report is `review-shots/s13.md`. The plan was written on `claude/s13-plan` from master
+(`41a02ac`). The owner's round-2
 correction is in section 1a: the new byte checks run only under `.odt`, `.rtf` and `.doc`, and every
 other ending keeps master `85d13d5`'s exact answer. Every probe was run in `/tmp`
 (`/tmp/s13-probe`, `/tmp/s13-probe2`, `/tmp/s13-probe3`, `/tmp/s13-probe4`, `/tmp/s13-probe5`,
@@ -280,6 +281,8 @@ branch `ci/s13-i2-check`, which is the same commit).
 Word for word, as the owner gave them:
 
 - 13.38 npm audit is made clean, as 13.15 asks: `npm audit fix` (never --force) updates dompurify (an optional extra of jsPDF) and semver (it comes with sharp, a development tool) in the lockfile. Neither is in the built site. No package.json range changes, and no other dependency is added.
+
+- 13.39 The older lines of the SPEC, the ROADMAP, CLAUDE.md, the plan and the engine's README that name only the formats of their own day are brought up to date with decision 208. A line that records history (what a stage did on its day) stays as it is.
 
 ---
 

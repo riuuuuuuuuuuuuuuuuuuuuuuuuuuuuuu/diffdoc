@@ -10,8 +10,10 @@ You upload the **old** file, upload the **new** file, click **Compare Files**, a
 - 🔴 **Red = Removed.** Something was taken out.
 - 🟡 **Yellow = Modified.** Something that was already there was changed.
 
-**V1 supports 8 formats:** Stage 12 added the Text & Code family (decision 206).
-- Documents: PDF, DOCX, TXT, MD
+**The formats V1 supports:** the 8 of the first plan, the Text & Code family that Stage 12 added
+(decision 206), and ODT, RTF and DOC, which Stage 13 added (decision 208).
+- Documents: PDF, Word (DOCX and DOC), ODT, RTF, TXT, MD
+- Text & Code: the six groups of the catalogue, 156 endings and whole names
 - Images: PNG/JPG/JPEG, WEBP
 - Vector: SVG
 
@@ -101,7 +103,7 @@ These are final for V1. They change only if real testing proves one of them wron
 
 **1. Moved content.** Counts as **Modified** (yellow), labelled "Moved", with its old and new positions linked.
 
-**2. Formats.** V1 supports only the 8 formats. The mockup's format cards are cut down to match. The extra formats it shows (PSD, RAW, EPUB…) are not in V1. Stage 12 added the Text & Code family (decision 206).
+**2. Formats.** V1 supports only the formats listed at the top of this roadmap: the 8 of the first plan, the Text & Code family that Stage 12 added (decision 206), and ODT, RTF and DOC, which Stage 13 added (decision 208). The mockup's format cards are cut down to match. The extra formats it shows (PSD, RAW, EPUB…) are not in V1.
 
 **3. Mockup tabs.** The "Text View" and "Raw Changes" tabs are kept as V1 views.
 
@@ -110,7 +112,7 @@ These are final for V1. They change only if real testing proves one of them wron
 **5. File and page limits.** Everything runs inside the user's browser, which has limited memory, especially on phones. These limits keep comparisons fast and stop the browser tab from crashing:
 
 - **Any file:** up to **50 MB**.
-- **PDF and Word:** up to **300 pages** per document.
+- **PDF, Word (DOCX and DOC), ODT and RTF:** up to **300 pages** per document (ODT, RTF and DOC since Stage 13, decision 208).
 - **Scanned pages (OCR):** up to **50 scanned pages** per document. Reading a scanned page takes a few seconds, so 50 pages is already a few minutes of work.
 - **Images:** up to **50 megapixels** (roughly 8000 × 6000). Anything larger is compared at a reduced size, and DiffDoc says so. Above **120 megapixels** the file is refused before a pixel is decoded.
 - **TXT:** up to **2 MB** of text (the owner's answer of 2026-12-02, 12.35; it was 10 MB).
@@ -121,7 +123,7 @@ These are final for V1. They change only if real testing proves one of them wron
 If a file is over a limit, DiffDoc says so clearly before starting, instead of failing halfway. All limits live in one settings file, so they can be raised after real-world testing.
 
 **6. What can be compared with what.** The V1 rules:
-- **ANY two Text & Code files may be compared** (.txt with .py, .md with .js). **RULE: when both files use the same reader, that reader is used; when the two files would use DIFFERENT readers (for example .txt = the TXT reader and .py = the line reader, or .md = the Markdown reader and .txt), BOTH files are read by the line reader.** So a `.txt` with a `.py`, a `.md` with a `.txt` and a `.json` with a `.txt` are all read by the line reader on both sides; a `.py` with a `.js` keeps the line reader; a `.txt` with a `.rst` keeps the TXT reader; a `.md` with a `.markdown` keeps the Markdown reader. PDF is compared with PDF and Word with Word (changed in Stage 12, decision 206; the owner's answer 12.1 of 2026-11-24).
+- **ANY two Text & Code files may be compared** (.txt with .py, .md with .js). **RULE: when both files use the same reader, that reader is used; when the two files would use DIFFERENT readers (for example .txt = the TXT reader and .py = the line reader, or .md = the Markdown reader and .txt), BOTH files are read by the line reader.** So a `.txt` with a `.py`, a `.md` with a `.txt` and a `.json` with a `.txt` are all read by the line reader on both sides; a `.py` with a `.js` keeps the line reader; a `.txt` with a `.rst` keeps the TXT reader; a `.md` with a `.markdown` keeps the Markdown reader. PDF is compared with PDF and DOCX with DOCX (changed in Stage 12, decision 206; the owner's answer 12.1 of 2026-11-24). ODT is compared with ODT, RTF with RTF and DOC with DOC, each with its own format only (added in Stage 13, decision 208; the owner's answer 13.1).
 - **Raster images can be compared with each other** (PNG, JPG/JPEG, WEBP in any mix), because they all become plain pixels inside DiffDoc. This is reliable and adds no complexity. A format switch is simply reported as "Format changed".
 - SVG is compared with SVG.
 - **Word ↔ PDF is not in V1.** A PDF and a Word file describe the same content very differently, so the comparison would show many false changes. That breaks our accuracy promise. It moves to "Later".
@@ -724,7 +726,7 @@ after Stage 12's own parts are done.
 **The plan is written (2026-12-08): `docs/STAGE13_PLAN.md`, on branch `claude/s13-plan`; it is a plan only, the owner has answered all its questions (13.1 to 13.17), and Part B is next.**
 
 **Done (2026-12-16, SPEC decision 208).** All the parts are built; the stage report is
-`review-shots/s13.md`, and the owner's answers are 13.1 to 13.37 in the plan. DiffDoc compares **ODT
+`review-shots/s13.md`, and the owner's answers are 13.1 to 13.39 in the plan. DiffDoc compares **ODT
 with ODT, RTF with RTF and DOC with DOC**, each with its own format only, with three readers of our own
 (DOC on `cfb` 1.2.2, the one new dependency) and the labels and views of a Word file. **Final counts:**
 the answer key is **283 pairs** (153 find-it, 45 leave-alone, 85 safety; 87 of them new), **279
@@ -773,7 +775,7 @@ Simple outside. Powerful inside.
 ## What's in V1 and what's later
 
 **V1 must-have:**
-- All 8 formats: documents compared with the same format, raster images (PNG, JPG/JPEG, WEBP) with each other, SVG with SVG. Stage 12 added the Text & Code family (decision 206).
+- All the formats listed at the top of this roadmap: documents (PDF, Word (DOCX and DOC), ODT and RTF) compared with the same format, any two Text & Code files with each other, raster images (PNG, JPG/JPEG, WEBP) with each other, SVG with SVG. Stage 12 added the Text & Code family (decision 206), and Stage 13 added ODT, RTF and DOC (decision 208).
 - Clear file and page limits, checked before comparing.
 - **Documents:**
   - text, formatting, images, layout, pages
@@ -813,7 +815,7 @@ Simple outside. Powerful inside.
 - Merge and review, comments, accept/reject.
 - Three-way comparison.
 - API and collaboration.
-- The extra formats shown in the mockup.
+- The extra formats shown in the mockup (not ODT and RTF, which are in V1 since Stage 13, decision 208).
 - More OCR languages (the OCR step is already built for this).
 - Comparing a Word file with a PDF.
 - **The formats that come after Stage 15, if they ever come** (the owner's decision of
@@ -846,31 +848,9 @@ Simple outside. Powerful inside.
   are not made:** LibreOffice is not installed on the owner's PC, and the owner installs it himself.
   `soffice --version` on 2026-12-16 prints: `/bin/bash: line 2: soffice: command not found`. Until they
   are made, the three readers are checked only on files our own generator writes.
-- **The `npm audit` advisory of `dompurify`**, an optional extra of jsPDF. **Why it waits:** the build
-  check (`scripts/check-build.mjs`, run by `npm run build`) proves that `dompurify` is not in the built
-  site ("The site carries none of jsPDF's optional extras: html2canvas, dompurify, canvg, core-js."), so
-  the advisory does not reach a user; changing a dependency is the owner's call. The output on
-  2026-12-16 (only its blank lines are left out), which also names `semver` (it comes with `sharp`, which only the development tools use,
-  and the same check proves that `sharp` is not in the site):
-
-  ```
-  $ npm audit
-  # npm audit report
-  dompurify  <3.5.0
-  Severity: high
-  DOMPurify SAFE_FOR_TEMPLATES bypass: nested <form> makes a template expression reassemble when sanitized output is reparsed - https://github.com/advisories/GHSA-hrxw-jjj6-2g2j
-  fix available via `npm audit fix`
-  node_modules/dompurify
-  semver  7.0.0 - 7.8.5
-  Severity: moderate
-  node-semver has Regular Expression Denial of Service (ReDoS) in range parsing - https://github.com/advisories/GHSA-rfgr-cjwv-66j6
-  fix available via `npm audit fix`
-  node_modules/semver
-  2 vulnerabilities (1 moderate, 1 high)
-  To address all issues, run:
-    npm audit fix
-  ```
-
+- **The `npm audit` advisories of `dompurify` and `semver`: closed on 2026-12-16** (13.38, SPEC
+  decision 208 (l)). They were open when Part K was written; `npm audit fix` updated the two packages
+  in the lockfile, and `npm audit` now says "found 0 vulnerabilities".
 - **The docs' references to old commit numbers** (the history was rewritten on 2026-12-16; the plan of
   Stage 13, section 1b): every commit number written before that day points to the private archive
   `diffdoc-old`. **Why they are not rewritten:** they are a historical record and they still exist in
