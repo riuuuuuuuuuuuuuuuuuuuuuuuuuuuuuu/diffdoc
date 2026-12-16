@@ -232,9 +232,17 @@ export const MESSAGES = {
    * Stage 14 Part B, the owner's answer of 2026-12-16 to 14.25, word for word: the message of a
    * spreadsheet over the cell limit. `cells` is the file's own count and `limitCells` is the limit
    * that applies, read from LIMITS (`sheetCells` or `fileCells`, the owner's answer to 14.17).
+   * The owner's answer of 2026-12-16 (evening) to 14.36: **one message serves both limits**
+   * (both are 1,000,000, so a sheet over the limit is always a file over the limit).
    */
   spreadsheetTooManyCells: (cells: number, limitCells: number) =>
     `This spreadsheet has ${groupedDigits(cells)} cells. DiffDoc compares spreadsheets up to ${groupedDigits(limitCells)} cells.` as const,
+  /**
+   * Stage 14 Part B, the owner's answer of 2026-12-16 (evening) to 14.36, word for word: a file
+   * with too many sheets. N is the file's own count and the limit is read from LIMITS.sheetCount.
+   */
+  spreadsheetTooManySheets: (sheets: number) =>
+    `This spreadsheet has ${sheets} sheets. DiffDoc compares spreadsheets up to ${LIMITS.sheetCount} sheets.` as const,
   damaged: "This file is damaged and couldn't be opened.",
   unsafe: "This file couldn't be opened safely, so DiffDoc stopped.",
   /**
@@ -698,7 +706,7 @@ export type RefusalMessage = MessageText<
   | 'tooManyScannedPages' | 'cannotPair' | 'unsupportedFormat' | 'unsupportedKind'
   | 'passwordProtected' | 'passwordProtectedWord' | 'passwordProtectedOdt' | 'passwordProtectedDoc'
   | 'passwordProtectedXlsx' | 'passwordProtectedXls' | 'passwordProtectedOds'
-  | 'passwordProtectedCsv' | 'passwordProtectedTsv' | 'spreadsheetTooManyCells'
+  | 'passwordProtectedCsv' | 'passwordProtectedTsv' | 'spreadsheetTooManyCells' | 'spreadsheetTooManySheets'
   | 'damaged' | 'unsafe' | 'pictureTooLarge' | 'browserAltersPictures' | 'fileUnreadable'
   | 'mdTooComplex'
 >;

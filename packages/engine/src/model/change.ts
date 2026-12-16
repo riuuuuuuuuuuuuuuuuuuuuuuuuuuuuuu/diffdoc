@@ -60,17 +60,18 @@ export interface ElementPropertyChange {
 
 /**
  * What a Cell changed card shows beside its values (Stage 14 Part B; the plan's section 3.4 and the
- * owner's answers of 2026-12-16 to 14.5 and 14.6).
+ * owner's answers of 2026-12-16 to 14.5, 14.6 and, in the evening, 14.35).
  *
  * The values themselves are the card's own `oldValue` and `newValue`: what the cell held and what
  * it holds, as the user sees it. `formula` is the formula **as the file stores it** (text in an
  * XLSX or an ODS, tokens in an XLS), never calculated, and it is there whenever either file's cell
  * has one: `old` equal to `new` says the formula is the same and only the stored value differs
- * (14.6). `numberFormat` is there when the two files' number formats differ.
+ * (14.6). **"Cell changed" is for the value and the formula only** (14.35): a change of a cell's
+ * formatting alone is a "Formatting changed" card at the cell's location, so this detail holds no
+ * number format.
  */
 export interface CellDetail {
   readonly formula?: { readonly old?: string; readonly new?: string };
-  readonly numberFormat?: { readonly old?: string; readonly new?: string };
 }
 
 /** A numbered area: its box (IMG-3) and a crop from each image (IMG-4). */
@@ -108,7 +109,7 @@ interface DetailByLabel {
   'Image rotated': { readonly degrees: number; readonly direction: 'clockwise' | 'anticlockwise' };
   'Metadata changed': { readonly property: string };
   'Element changed': { readonly changed: readonly [ElementPropertyChange, ...ElementPropertyChange[]] };
-  /** The formula and the number format of a changed cell (Stage 14 Part B, 14.5 and 14.6). */
+  /** The formula of a changed cell (Stage 14 Part B, 14.5, 14.6 and 14.35: the value and the formula only). */
   'Cell changed': CellDetail;
 }
 

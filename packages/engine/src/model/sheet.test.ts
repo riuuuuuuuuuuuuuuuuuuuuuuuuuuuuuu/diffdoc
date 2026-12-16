@@ -1,5 +1,5 @@
 // The shared language a spreadsheet needs (Stage 14 Part B; the owner's answers of 2026-12-16 to
-// 14.1 to 14.5, 14.12, 14.17 to 14.19 and 14.25).
+// 14.1 to 14.5, 14.12, 14.17 to 14.19 and 14.25, and of the evening to 14.34, 14.35 and 14.36).
 //
 // Nothing here reads a file: Part B is the language only. The cards are typed by the catalogue, so
 // the compile-time half of this file (the `@ts-expect-error` lines) is checked by `npm run
@@ -22,15 +22,29 @@ test('the three cell labels are in the catalogue, each with the Cell content typ
   assert.deepEqual(CATALOGUE['Cell added'], { type: 'Added', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] });
   assert.deepEqual(CATALOGUE['Cell removed'], { type: 'Removed', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] });
   assert.deepEqual(CATALOGUE['Cell changed'], { type: 'Modified', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] });
-  // No other label was widened: the three are the only labels that may carry a Cell or a cell.
+  assert.equal((Object.keys(CATALOGUE) as ChangeLabel[]).filter((label) => label.startsWith('Cell ')).length, 3);
+});
+
+test('14.34 and 14.35: exactly seven labels may carry a cell location, and exactly six the Cell content type', () => {
+  // 14.34: a whole row added, removed or moved is one card with the three existing row labels, at
+  // the row form of the cell location and with the content type "Cell". "Table row changed" is not
+  // widened.
+  assert.deepEqual(CATALOGUE['Table row added'], { type: 'Added', section: '3.3', contentTypes: ['Table', 'Cell'], locations: ['tableRow', 'cell'] });
+  assert.deepEqual(CATALOGUE['Table row removed'], { type: 'Removed', section: '3.3', contentTypes: ['Table', 'Cell'], locations: ['tableRow', 'cell'] });
+  assert.deepEqual(CATALOGUE['Table row moved'], { type: 'Modified', section: '3.3', contentTypes: ['Table', 'Cell'], locations: ['tableRow', 'cell'] });
+  assert.deepEqual(CATALOGUE['Table row changed'], { type: 'Modified', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] });
+  // 14.35: a change of a cell's formatting only is a "Formatting changed" card at the cell's
+  // location, with its own content type, Formatting.
+  assert.deepEqual(CATALOGUE['Formatting changed'], { type: 'Modified', section: '3.2', contentTypes: ['Formatting'], locations: ['page', 'underHeading', 'startOfDocument', 'line', 'cell'] });
+  // Nothing else was widened.
+  const withCellLocation = ['Cell added', 'Cell removed', 'Cell changed', 'Table row added', 'Table row removed', 'Table row moved', 'Formatting changed'];
+  const withCellContent = ['Cell added', 'Cell removed', 'Cell changed', 'Table row added', 'Table row removed', 'Table row moved'];
   const labels = Object.keys(CATALOGUE) as ChangeLabel[];
   for (const label of labels) {
     const spec: { contentTypes: readonly string[]; locations: readonly string[] } = CATALOGUE[label];
-    const isCell = label.startsWith('Cell ');
-    assert.equal(spec.contentTypes.includes('Cell'), isCell, `${label}: the Cell content type`);
-    assert.equal(spec.locations.includes('cell'), isCell, `${label}: the cell location`);
+    assert.equal(spec.locations.includes('cell'), withCellLocation.includes(label), `${label}: the cell location`);
+    assert.equal(spec.contentTypes.includes('Cell'), withCellContent.includes(label), `${label}: the Cell content type`);
   }
-  assert.equal(labels.filter((label) => label.startsWith('Cell ')).length, 3);
 });
 
 test('the content type and the location form are the ones the answers name', () => {
@@ -61,12 +75,12 @@ test('a cell location is written the way 14.4 says', () => {
   assert.equal(columnLetters(16384), 'XFD');
 });
 
-test('a Cell changed card carries its values and, beside them, the formula and the number format', () => {
+test('a Cell changed card carries its values and, beside them, the formula only (14.35)', () => {
   const card: ChangeCard = {
     type: 'Modified', label: 'Cell changed', contentType: 'Cell', significance: 'Major',
     location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 },
     oldValue: '1,400', newValue: '1,450',
-    detail: { formula: { old: '=SUM(B2:B6)', new: '=SUM(B2:B7)' }, numberFormat: { old: '#,##0', new: '#,##0.00' } },
+    detail: { formula: { old: '=SUM(B2:B6)', new: '=SUM(B2:B7)' } },
   };
   assert.equal(card.label, 'Cell changed');
   const detail: CellDetail = card.detail;
@@ -74,6 +88,35 @@ test('a Cell changed card carries its values and, beside them, the formula and t
   // 14.6: the formula is the same and only the stored value differs.
   const recalculated: CellDetail = { formula: { old: '=SUM(B2:B6)', new: '=SUM(B2:B6)' } };
   assert.equal(recalculated.formula!.old, recalculated.formula!.new);
+  // 14.35: "Cell changed" is for the value and the formula only; a number format is not in its
+  // detail any more (it is a "Formatting changed" card at the cell's location).
+  assert.equal('numberFormat' in detail, false);
+});
+
+test("14.34 and 14.35: the cards a sheet's rows and a cell's format write", () => {
+  const cards: ChangeCard[] = [
+    // One card for a whole row added, removed or moved, at the row form of the cell location, with
+    // the content type "Cell" (14.34).
+    { type: 'Added', label: 'Table row added', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 12 }, newValue: 'Ada | 36' },
+    { type: 'Removed', label: 'Table row removed', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 12 }, oldValue: 'Ada | 36' },
+    {
+      type: 'Modified', label: 'Table row moved', contentType: 'Cell', significance: 'Major',
+      location: { kind: 'cell', sheet: 'Sales', row: 30 }, oldLocation: { kind: 'cell', sheet: 'Sales', row: 12 },
+    },
+    // A cell's formatting alone (14.35): Formatting changed at the cell's location, content type
+    // Formatting, Minor.
+    {
+      type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor',
+      location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 },
+      detail: { property: 'bold', text: '1,450' },
+    },
+  ];
+  assert.equal(cards.length, 4);
+  assert.equal(formatLocation(cards[0]!.location), 'Sheet "Sales", row 12');
+  assert.equal(formatLocation(cards[2]!.oldLocation!), 'Sheet "Sales", row 12');
+  // A row of a Word table keeps its own location and its own content type.
+  const wordRow: ChangeCard = { type: 'Added', label: 'Table row added', contentType: 'Table', significance: 'Major', location: { kind: 'tableRow', table: 2, row: 5 }, newValue: 'Q4 | 1,400' };
+  assert.equal(formatLocation(wordRow.location), 'Table 2, row 5');
 });
 
 /** Cards that must not compile (checked by `npm run typecheck`). */
@@ -88,6 +131,12 @@ export const invalid: ChangeCard[] = [
   { type: 'Modified', label: 'Cell moved', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 1, column: 1 } },
   // @ts-expect-error: an Added change has no old value
   { type: 'Added', label: 'Cell added', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 1, column: 1 }, oldValue: 'x' },
+  // @ts-expect-error: 14.34 widened the three row labels only, so Table row changed is not a sheet's row
+  { type: 'Modified', label: 'Table row changed', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 12 }, detail: { cells: [] } },
+  // @ts-expect-error: 14.35: Formatting changed at a cell keeps its own content type, Formatting
+  { type: 'Modified', label: 'Formatting changed', contentType: 'Cell', significance: 'Minor', location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { property: 'bold', text: 'x' } },
+  // @ts-expect-error: 14.35: a Cell changed card holds no number format
+  { type: 'Modified', label: 'Cell changed', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { numberFormat: { old: '#,##0', new: '#,##0.00' } } },
 ];
 
 // ---------------------------------------------------------------------------
@@ -133,14 +182,19 @@ test('a SheetModel holds a workbook, its sheets in file order, and the cells eac
 // ---------------------------------------------------------------------------
 // The limits (14.17 to 14.19) and the wording (14.12 and 14.25).
 
-test('the limits of 14.17 to 14.19 are in LIMITS, and the cell message reads its number from them', () => {
+test('the limits of 14.17 to 14.19 are in LIMITS, and one cell message serves both cell limits (14.36)', () => {
   assert.equal(LIMITS.sheetCells, 1_000_000);
   assert.equal(LIMITS.fileCells, 1_000_000);
   assert.equal(LIMITS.sheetCount, 200);
+  // 14.36: one message serves both limits; both are 1,000,000, so a sheet over the limit is always
+  // a file over the limit. The wording is 14.25's.
   assert.equal(MESSAGES.spreadsheetTooManyCells(1_200_000, LIMITS.fileCells),
     'This spreadsheet has 1,200,000 cells. DiffDoc compares spreadsheets up to 1,000,000 cells.');
   assert.equal(MESSAGES.spreadsheetTooManyCells(1_000_001, LIMITS.sheetCells),
     'This spreadsheet has 1,000,001 cells. DiffDoc compares spreadsheets up to 1,000,000 cells.');
+  // There is no second cell message.
+  const cellMessages = Object.entries(MESSAGES).filter(([key]) => /cells/i.test(key)).map(([key]) => key);
+  assert.deepEqual(cellMessages, ['spreadsheetTooManyCells']);
   // Raising a limit changes the message with it (locked decision 5).
   const limits = LIMITS as { -readonly [K in keyof typeof LIMITS]: number };
   const saved = { ...limits };
@@ -148,6 +202,23 @@ test('the limits of 14.17 to 14.19 are in LIMITS, and the cell message reads its
     limits.fileCells = 2_000_000;
     assert.equal(MESSAGES.spreadsheetTooManyCells(2_400_000, LIMITS.fileCells),
       'This spreadsheet has 2,400,000 cells. DiffDoc compares spreadsheets up to 2,000,000 cells.');
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
+test('14.36: the message of a file with too many sheets, word for word, reading N and LIMITS.sheetCount', () => {
+  assert.equal(MESSAGES.spreadsheetTooManySheets(250),
+    'This spreadsheet has 250 sheets. DiffDoc compares spreadsheets up to 200 sheets.');
+  assert.equal(MESSAGES.spreadsheetTooManySheets(201),
+    'This spreadsheet has 201 sheets. DiffDoc compares spreadsheets up to 200 sheets.');
+  // The limit is read from LIMITS, so raising it changes the message with it (locked decision 5).
+  const limits = LIMITS as { -readonly [K in keyof typeof LIMITS]: number };
+  const saved = { ...limits };
+  try {
+    limits.sheetCount = 500;
+    assert.equal(MESSAGES.spreadsheetTooManySheets(512),
+      'This spreadsheet has 512 sheets. DiffDoc compares spreadsheets up to 500 sheets.');
   } finally {
     Object.assign(limits, saved);
   }
