@@ -1,0 +1,492 @@
+// The XLSX reader (Stage 14 Part C, docs/STAGE14_PLAN.md, the plan's Part C and the owner's answers
+// of 2026-12-16): what a workbook becomes in the shared language, the five kinds of part it asks
+// for, and every bound and hostile shape.
+//
+// The files are built by hand (fixture.ts), so the reader is tested on packages no library wrote.
+// The plan's real files are not in the repository; they are read by a proof run from /tmp, whose
+// output is in review-shots/s14-c/.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { readXlsx } from './read.ts';
+import { buildXlsx, rows } from './fixture.ts';
+import { buildZip } from '../docx/fixture.ts';
+import { buildContainer } from '../doc/containerFixture.ts';
+import { ReadRefusal } from '../refusal.ts';
+import { MESSAGES } from '../../model/messages.ts';
+import { LIMITS } from '../../model/limits.ts';
+import { checkFiles } from '../../intake/intake.ts';
+import type { CellFormat, SheetCell, SheetModel } from '../../model/sheet.ts';
+
+/** The message a reader refuses with, or "read" when it reads. */
+function outcome(run: () => unknown): string {
+  try { run(); return 'read'; } catch (error) {
+    if (error instanceof ReadRefusal) return error.refusal;
+    throw error;
+  }
+}
+const UNSAFE = MESSAGES.unsafe;
+const DAMAGED = MESSAGES.damaged;
+
+/** A style table: the default style (nothing), a bold italic red Arial on yellow with a border, and a date format. */
+const STYLES = '<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts>'
+  + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
+  + '<font><b/><i/><sz val="12"/><color rgb="FFFF0000"/><name val="Arial"/></font></fonts>'
+  + '<fills count="2"><fill><patternFill patternType="none"/></fill>'
+  + '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill></fills>'
+  + '<borders count="2"><border><left/><right/><top/><bottom/></border>'
+  + '<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"/></border></borders>'
+  + '<cellXfs count="3">'
+  + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>'
+  + '<xf numFmtId="0" fontId="1" fillId="1" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
+  + '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/>'
+  + '</cellXfs>';
+
+const cellOf = (model: SheetModel, sheet: number, row: number, column: number): SheetCell | undefined =>
+  model.workbook.sheets[sheet]!.cells.find((cell) => cell.row === row && cell.column === column);
+
+// ---------------------------------------------------------------------------
+// What a workbook becomes
+
+test('a small workbook is read into the shared language', () => {
+  const bytes = buildXlsx({
+    sharedStrings: '<si><t>Total</t></si><si><t>Ada</t></si>',
+    styles: STYLES,
+    sheets: [
+      {
+        name: 'Sales',
+        xml: rows([
+          [1, '<c r="A1" t="s"><v>0</v></c><c r="B1"><v>1400</v></c>'],
+          [2, '<c r="A2" t="s"><v>1</v></c><c r="B2" t="b"><v>1</v></c><c r="C2" t="e"><v>#NAME?</v></c>'],
+          [3, '<c r="A3"><f>SUM(B1:B2)</f><v>1400</v></c><c r="B3" s="2"><v>40575</v></c>'],
+          // B4 is empty with a format (a cell); C4 is empty with no format (not a cell).
+          [4, '<c r="A4" t="inlineStr"><is><t>inline</t></is></c><c r="B4" s="1"/><c r="C4"/>'],
+        ]),
+      },
+      { name: 'Empty', xml: '<sheetData/>' },
+    ],
+  });
+  const model = readXlsx(bytes, 'book.xlsx');
+  assert.equal(model.kind, 'sheet');
+  assert.equal(model.format, 'xlsx');
+  assert.deepEqual(model.workbook.details, { name: 'book.xlsx', sizeBytes: bytes.length, format: 'xlsx' });
+  assert.deepEqual(model.workbook.sheets.map((sheet) => [sheet.name, sheet.position]), [['Sales', 1], ['Empty', 2]]);
+
+  const sales = model.workbook.sheets[0]!;
+  assert.equal(sales.cells.length, 9);
+  assert.deepEqual(sales.range, { rows: 4, columns: 3 });
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'Total' });
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.value, { kind: 'number', number: 1400 });
+  assert.deepEqual(cellOf(model, 0, 2, 1)!.value, { kind: 'text', text: 'Ada' });
+  assert.deepEqual(cellOf(model, 0, 2, 2)!.value, { kind: 'boolean', boolean: true });
+  assert.deepEqual(cellOf(model, 0, 2, 3)!.value, { kind: 'error', error: '#NAME?' });
+  // The formula is kept as the file stores it, and the value beside it is the one the file stored.
+  assert.deepEqual(cellOf(model, 0, 3, 1)!.value, { kind: 'number', number: 1400 });
+  assert.equal(cellOf(model, 0, 3, 1)!.formula, 'SUM(B1:B2)');
+  // A number shown as a date is the serial the file stored, never converted.
+  assert.deepEqual(cellOf(model, 0, 3, 2)!.value, { kind: 'date', stored: '40575' });
+  assert.deepEqual(cellOf(model, 0, 4, 1)!.value, { kind: 'text', text: 'inline' });
+  assert.deepEqual(cellOf(model, 0, 4, 2)!.value, { kind: 'empty' });
+  assert.equal(cellOf(model, 0, 4, 3), undefined, 'an empty cell with no format is not a cell');
+  // A cell with a value and no format has no format at all.
+  assert.equal(cellOf(model, 0, 1, 1)!.format, undefined);
+  assert.equal(cellOf(model, 0, 1, 1)!.formula, undefined);
+
+  // A sheet with no cell has no range.
+  assert.deepEqual(model.workbook.sheets[1]!.cells, []);
+  assert.equal(model.workbook.sheets[1]!.range, undefined);
+});
+
+test('styles are resolved once: a cell holds the format of its style, and every cell of a style shares one object', () => {
+  const bytes = buildXlsx({
+    styles: STYLES,
+    sheets: [{ name: 'S', xml: rows([[1, '<c r="A1" s="1"><v>1</v></c><c r="B1" s="1"><v>2</v></c><c r="C1" s="2"><v>3</v></c>'], [2, '<c r="A2" s="0"><v>4</v></c>']]) }],
+  });
+  const model = readXlsx(bytes, 's.xlsx');
+  const expected: CellFormat = {
+    bold: true, italic: true, font: 'Arial', size: 12, colour: '#FF0000',
+    fill: '#FFFF00', border: 'left:thin#000000 right:thin', alignment: 'centre',
+  };
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.format, expected);
+  assert.equal(cellOf(model, 0, 1, 1)!.format, cellOf(model, 0, 1, 2)!.format, 'one format object for one style');
+  assert.deepEqual(cellOf(model, 0, 1, 3)!.format, { numberFormat: 'yyyy-mm-dd' });
+  // A style that sets nothing is no format: the cell has none.
+  assert.equal(cellOf(model, 0, 2, 1)!.format, undefined);
+});
+
+test('the shared-string table is read: rich text runs are joined and a phonetic run is left out', () => {
+  const bytes = buildXlsx({
+    sharedStrings: '<si><t>plain</t></si>'
+      + '<si><r><t>Hello</t></r><r><t xml:space="preserve"> world</t></r><rPh sb="0" eb="5"><t>furigana</t></rPh></si>'
+      + '<si><t>caf&#233;</t></si>',
+    sheets: [{ name: 'S', xml: rows([[1, '<c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c>']]) }],
+  });
+  const model = readXlsx(bytes, 's.xlsx');
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'plain' });
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.value, { kind: 'text', text: 'Hello world' });
+  assert.deepEqual(cellOf(model, 0, 1, 3)!.value, { kind: 'text', text: 'café' });
+});
+
+test("a shared formula keeps the master's text, and a follower keeps a formula with no text of its own", () => {
+  const bytes = buildXlsx({
+    sheets: [{
+      name: 'S',
+      xml: rows([
+        [2, '<c r="A2"><v>40575</v></c><c r="B2"><f>WORKDAY(A2,5)</f><v>40582</v></c>'],
+        [3, '<c r="A3"><v>40576</v></c><c r="B3"><f t="shared" ref="B3:B4" si="0">WORKDAY(A3,5)</f><v>40583</v></c>'],
+        [4, '<c r="A4"><v>40577</v></c><c r="B4"><f t="shared" si="0"/><v>40584</v></c>'],
+      ]),
+    }],
+  });
+  const model = readXlsx(bytes, 's.xlsx');
+  assert.equal(cellOf(model, 0, 2, 2)!.formula, 'WORKDAY(A2,5)');
+  assert.equal(cellOf(model, 0, 3, 2)!.formula, 'WORKDAY(A3,5)');
+  // The file stores no text for the follower, only the index of the formula it shares: nothing is
+  // resolved and nothing is calculated, so the formula is the empty string and the cell is a cell.
+  assert.equal(cellOf(model, 0, 4, 2)!.formula, '');
+  assert.deepEqual(cellOf(model, 0, 4, 2)!.value, { kind: 'number', number: 40584 });
+});
+
+test('a formula with no stored value is a cell with no value; a cell of type "str" keeps the text the file stored', () => {
+  const bytes = buildXlsx({
+    sheets: [{ name: 'S', xml: rows([[1, '<c r="A1"><f>1+1</f></c><c r="B1" t="str"><f>CONCAT("a","b")</f><v>ab</v></c><c r="C1" t="d"><v>2026-12-16</v></c>']]) }],
+  });
+  const model = readXlsx(bytes, 's.xlsx');
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'empty' });
+  assert.equal(cellOf(model, 0, 1, 1)!.formula, '1+1');
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.value, { kind: 'text', text: 'ab' });
+  assert.deepEqual(cellOf(model, 0, 1, 3)!.value, { kind: 'date', stored: '2026-12-16' });
+});
+
+test('a merged range is read as one cell in its top-left corner', () => {
+  const bytes = buildXlsx({
+    styles: STYLES,
+    sheets: [{
+      name: 'S',
+      xml: rows([[1, '<c r="A1" t="inlineStr"><is><t>Title</t></is></c><c r="B1" s="1"/><c r="C1"><v>7</v></c>'],
+        [2, '<c r="A2" s="1"/><c r="B2" s="1"/>']])
+        + '<mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells>',
+    }],
+  });
+  const model = readXlsx(bytes, 's.xlsx');
+  // A1 is the corner and stays; B1, A2 and B2 are covered by the range and are not cells of the model.
+  assert.deepEqual(model.workbook.sheets[0]!.cells.map((cell) => [cell.row, cell.column]), [[1, 1], [1, 3]]);
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'Title' });
+  assert.deepEqual(model.workbook.sheets[0]!.range, { rows: 1, columns: 3 });
+});
+
+test('a Strict Open XML workbook is read: both relationship types and both r:id namespaces', () => {
+  const bytes = buildXlsx({
+    strict: true,
+    sharedStrings: '<si><t>strict</t></si>',
+    sheets: [{ name: 'Invoice_sample', xml: rows([[1, '<c r="A1" t="s"><v>0</v></c>']]) }],
+  });
+  const model = readXlsx(bytes, 'strict.xlsx');
+  assert.deepEqual(model.workbook.sheets.map((sheet) => sheet.name), ['Invoice_sample']);
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'strict' });
+});
+
+test('a chart sheet is a sheet of the workbook with no cell, and its part is never unpacked', () => {
+  const bytes = buildXlsx({
+    sheets: [
+      { name: 'Data', xml: rows([[1, '<c r="A1"><v>1</v></c>']]) },
+      { name: 'Chart', kind: 'chartsheet', xml: '<sheetData/>' },
+    ],
+  });
+  const parts: string[] = [];
+  const model = readXlsx(bytes, 'c.xlsx', (part) => parts.push(part));
+  assert.deepEqual(model.workbook.sheets.map((sheet) => [sheet.name, sheet.cells.length, sheet.range]), [['Data', 1, { rows: 1, columns: 1 }], ['Chart', 0, undefined]]);
+  assert.deepEqual(parts.sort(), ['xl/_rels/workbook.xml.rels', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml']);
+});
+
+test('a cell without an address takes the next column, and a row without a number the next row', () => {
+  const bytes = buildXlsx({
+    sheets: [{
+      name: 'S',
+      xml: '<sheetData><row><c t="inlineStr"><is><t>a</t></is></c><c t="inlineStr"><is><t>b</t></is></c></row>'
+        + '<row><c t="inlineStr"><is><t>c</t></is></c></row>'
+        + '<row r="10"><c t="inlineStr"><is><t>d</t></is></c><c r="D10" t="inlineStr"><is><t>e</t></is></c></row></sheetData>',
+    }],
+  });
+  const model = readXlsx(bytes, 's.xlsx');
+  assert.deepEqual(model.workbook.sheets[0]!.cells.map((cell) => [cell.row, cell.column, (cell.value as { text: string }).text]),
+    [[1, 1, 'a'], [1, 2, 'b'], [2, 1, 'c'], [10, 1, 'd'], [10, 4, 'e']]);
+  assert.deepEqual(model.workbook.sheets[0]!.range, { rows: 10, columns: 4 });
+});
+
+// ---------------------------------------------------------------------------
+// Nothing is ever run, and no part outside the five kinds is ever unpacked
+
+const MARKER = '/tmp/diffdoc-was-run-s14c-xlsx';
+const PAYLOAD = `#!/bin/sh\ntouch ${MARKER}\n`;
+
+test('a macro part, an outside link, an embedded object, a control, a drawing and the properties are never unpacked or run', () => {
+  assert.equal(existsSync(MARKER), false, `${MARKER} exists before the file is read`);
+  const bytes = buildXlsx({
+    sharedStrings: '<si><t>hello</t></si>',
+    styles: STYLES,
+    sheets: [{ name: 'Sheet1', xml: rows([[1, '<c r="A1" t="s"><v>0</v></c>']]) }],
+    extra: [
+      { name: 'xl/vbaProject.bin', data: PAYLOAD, method: 0 },
+      { name: 'xl/externalLinks/externalLink1.xml', data: `<externalLink><payload>${PAYLOAD}</payload></externalLink>` },
+      { name: 'xl/externalLinks/_rels/externalLink1.xml.rels', data: '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath" Target="file:///etc/passwd" TargetMode="External"/></Relationships>' },
+      { name: 'xl/embeddings/oleObject1.bin', data: PAYLOAD, method: 0 },
+      { name: 'xl/embeddings/Microsoft_Excel_Worksheet1.xlsx', data: PAYLOAD, method: 0 },
+      { name: 'xl/activeX/activeX1.xml', data: '<activeX><payload>touch /tmp/diffdoc-was-run-s14c-xlsx</payload></activeX>' },
+      { name: 'xl/ctrlProps/ctrlProp1.xml', data: '<formControlPr/>' },
+      { name: 'xl/drawings/drawing1.xml', data: '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>' },
+      { name: 'xl/media/image1.png', data: PAYLOAD, method: 0 },
+      { name: 'xl/theme/theme1.xml', data: '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>' },
+      { name: 'xl/calcChain.xml', data: '<calcChain xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>' },
+      { name: 'docProps/core.xml', data: '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Budget</dc:title><dc:creator>Ada</dc:creator></cp:coreProperties>' },
+      { name: 'docProps/app.xml', data: '<Properties/>' },
+    ],
+  });
+  const parts: string[] = [];
+  const model = readXlsx(bytes, 'book.xlsx', (part) => parts.push(part));
+  // The five kinds of part the reader names, and nothing else.
+  assert.deepEqual([...parts].sort(), [
+    'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml', 'xl/styles.xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml',
+  ]);
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'hello' });
+  // The document properties are not one of the five kinds: the workbook has none to report.
+  assert.deepEqual(model.workbook.properties, {});
+  // Nothing was run: the marker file the payload would create is not there.
+  assert.equal(existsSync(MARKER), false, `${MARKER} exists after the file was read: something was run`);
+});
+
+test('a DDE formula and an address outside the file are read as text, and nothing is run or opened', () => {
+  const bytes = buildXlsx({
+    sheets: [{
+      name: 'Sheet1',
+      xml: rows([[1, '<c r="A1" t="str"><f>DDE("cmd","/c calc","a1")</f><v>launched</v></c>'
+        + '<c r="B1" t="str"><f>\'file:///etc/passwd\'!A1</f><v>outside</v></c>'
+        + '<c r="C1" t="inlineStr"><is><t>an ordinary string</t></is></c>']]),
+    }],
+  });
+  const model = readXlsx(bytes, 'dde.xlsx');
+  assert.equal(cellOf(model, 0, 1, 1)!.formula, 'DDE("cmd","/c calc","a1")');
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'launched' });
+  assert.equal(cellOf(model, 0, 1, 2)!.formula, "'file:///etc/passwd'!A1");
+  assert.deepEqual(cellOf(model, 0, 1, 3)!.value, { kind: 'text', text: 'an ordinary string' });
+  assert.equal(existsSync(MARKER), false);
+});
+
+test('a password-protected XLSX gets the XLSX password message, and a container without the encrypted package is damaged', () => {
+  const locked = buildContainer([{ name: 'EncryptedPackage', data: new Uint8Array(4096) }]);
+  assert.equal(outcome(() => readXlsx(locked, 'locked.xlsx')), MESSAGES.passwordProtectedXlsx);
+  const other = buildContainer([{ name: 'Workbook', data: new Uint8Array(4096) }]);
+  assert.equal(outcome(() => readXlsx(other, 'other.xlsx')), DAMAGED);
+});
+
+// ---------------------------------------------------------------------------
+// The bounds
+
+test('the zip limits refuse a part that lies about its size and a package with too many entries', () => {
+  const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const honest = buildXlsx({ sheets: [{ name: 'S', xml: rows([[1, '<c r="A1"><v>1</v></c>']]) }] });
+  assert.equal(outcome(() => readXlsx(honest, 'b.xlsx')), 'read');
+  // A part the reader never asks for is never unpacked, so a lie in it is never seen.
+  const unasked = buildXlsx({
+    sheets: [{ name: 'S', xml: rows([[1, '<c r="A1"><v>1</v></c>']]) }],
+    extra: [{ name: 'xl/worksheets/sheet2.xml', data: `<x><!--${' '.repeat(5_000_000)}--></x>`, declaredSize: 1_000 }],
+  });
+  assert.equal(outcome(() => readXlsx(unasked, 'l.xlsx')), 'read');
+  // A sheet part that declares 1,000 bytes and really holds 5 MB is refused after a bounded
+  // number of real bytes, while it is unpacked (the Word reader's decision 49).
+  const liar = buildZip([
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0"?><workbook xmlns="${MAIN}" xmlns:r="${REL}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>` },
+    { name: 'xl/worksheets/sheet1.xml', data: `<worksheet xmlns="${MAIN}"><!--${' '.repeat(5_000_000)}--></worksheet>`, declaredSize: 1_000 },
+  ]);
+  assert.equal(outcome(() => readXlsx(liar, 'l.xlsx')), UNSAFE);
+  // More entries than the limit, refused from the file list before anything is unpacked.
+  const many = buildXlsx({
+    sheets: [{ name: 'S', xml: '<sheetData/>' }],
+    extra: Array.from({ length: LIMITS.zipEntries }, (_, k) => ({ name: `f${k}.xml`, data: 'x', method: 0 as const })),
+  });
+  assert.equal(outcome(() => readXlsx(many, 'm.xlsx')), UNSAFE);
+});
+
+test('the XML rules: a DOCTYPE and nesting deeper than the limit are unsafe, and XML that is not well-formed is damaged', () => {
+  const doctype = buildXlsx({
+    sheets: [{ name: 'S', xml: '<sheetData/>' }],
+    rawSheet: '<?xml version="1.0"?><!DOCTYPE worksheet [<!ENTITY x "y">]><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>',
+  });
+  assert.equal(outcome(() => readXlsx(doctype, 'd.xlsx')), UNSAFE);
+
+  const deep = buildXlsx({
+    sheets: [{ name: 'S', xml: '<sheetData/>' }],
+    rawSheet: '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      + `${'<a>'.repeat(LIMITS.xmlMaxDepth + 4)}${'</a>'.repeat(LIMITS.xmlMaxDepth + 4)}</worksheet>`,
+  });
+  assert.equal(outcome(() => readXlsx(deep, 'deep.xlsx')), UNSAFE);
+
+  const broken = buildXlsx({
+    sheets: [{ name: 'S', xml: '<sheetData/>' }],
+    rawSheet: '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"></worksheet>',
+  });
+  assert.equal(outcome(() => readXlsx(broken, 'broken.xlsx')), DAMAGED);
+});
+
+test('a package with no workbook part, and a sheet whose relationship is missing or points outside the file, are damaged', () => {
+  const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const noWorkbook = buildZip([{ name: 'xl/sharedStrings.xml', data: `<sst xmlns="${MAIN}"/>` }]);
+  assert.equal(outcome(() => readXlsx(noWorkbook, 'n.xlsx')), DAMAGED);
+  // A workbook part with no sheet at all is read as a workbook with no sheet.
+  const noSheets = buildXlsx({ sheets: [{ name: 'S', xml: '<sheetData/>' }], workbook: `<?xml version="1.0"?><workbook xmlns="${MAIN}" xmlns:r="${REL}"/>` });
+  assert.deepEqual(readXlsx(noSheets, 'n.xlsx').workbook.sheets, []);
+  const noRels = buildXlsx({ sheets: [{ name: 'S', xml: '<sheetData/>' }], rels: '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>' });
+  assert.equal(outcome(() => readXlsx(noRels, 'n.xlsx')), DAMAGED);
+  const outside = buildXlsx({
+    sheets: [{ name: 'S', xml: '<sheetData/>' }],
+    rels: '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="file:///etc/passwd" TargetMode="External"/></Relationships>',
+  });
+  assert.equal(outcome(() => readXlsx(outside, 'o.xlsx')), DAMAGED);
+  const noPart = buildXlsx({
+    sheets: [{ name: 'S', xml: '<sheetData/>' }],
+    rels: '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/missing.xml"/></Relationships>',
+  });
+  assert.equal(outcome(() => readXlsx(noPart, 'n.xlsx')), DAMAGED);
+});
+
+test('a cell that points at a string the table does not hold, and a value that is not a number, are damaged', () => {
+  const badIndex = buildXlsx({
+    sharedStrings: '<si><t>only one</t></si>',
+    sheets: [{ name: 'S', xml: rows([[1, '<c r="A1" t="s"><v>7</v></c>']]) }],
+  });
+  assert.equal(outcome(() => readXlsx(badIndex, 'b.xlsx')), DAMAGED);
+  const badNumber = buildXlsx({
+    sheets: [{ name: 'S', xml: rows([[1, '<c r="A1"><v>not a number</v></c>']]) }],
+  });
+  assert.equal(outcome(() => readXlsx(badNumber, 'b.xlsx')), DAMAGED);
+  const badAddress = buildXlsx({
+    sheets: [{ name: 'S', xml: rows([[1, '<c r="A0"><v>1</v></c>']]) }],
+  });
+  assert.equal(outcome(() => readXlsx(badAddress, 'b.xlsx')), DAMAGED);
+});
+
+test('a file with more sheets than the limit is refused before any sheet part is unpacked (14.18, 14.36)', () => {
+  const sheets = Array.from({ length: LIMITS.sheetCount + 1 }, (_, k) => ({ name: `S${k}`, xml: rows([[1, '<c r="A1"><v>1</v></c>']]) }));
+  const parts: string[] = [];
+  assert.equal(outcome(() => readXlsx(buildXlsx({ sheets }), 'many.xlsx', (part) => parts.push(part))), MESSAGES.spreadsheetTooManySheets(LIMITS.sheetCount + 1));
+  assert.equal(MESSAGES.spreadsheetTooManySheets(LIMITS.sheetCount + 1), `This spreadsheet has ${LIMITS.sheetCount + 1} sheets. DiffDoc compares spreadsheets up to ${LIMITS.sheetCount} sheets.`);
+  assert.deepEqual(parts.sort(), ['xl/_rels/workbook.xml.rels', 'xl/workbook.xml']);
+  // A file at the limit is read.
+  assert.equal(outcome(() => readXlsx(buildXlsx({ sheets: sheets.slice(0, LIMITS.sheetCount) }), 'limit.xlsx')), 'read');
+});
+
+/** A sheet of `cells` cells, 20 to a row; the last one is the cell `last` (a cell that would make the keeping walk fail). */
+function hugeSheet(cells: number, last: string): string {
+  const letters = (column: number) => String.fromCharCode(64 + column);
+  const out: string[] = ['<sheetData>'];
+  let made = 0;
+  for (let r = 1; made < cells; r++) {
+    const row: string[] = [];
+    for (let c = 1; c <= 20 && made < cells; c++, made++) {
+      row.push(made === cells - 1 ? last : `<c r="${letters(c)}${r}"><v>${made}</v></c>`);
+    }
+    out.push(`<row r="${r}">${row.join('')}</row>`);
+  }
+  out.push('</sheetData>');
+  return out.join('');
+}
+
+test('a sheet part bigger than half the unpacked limit is read: each pass over the parts has its own package', () => {
+  const limits = LIMITS as { -readonly [K in keyof typeof LIMITS]: number };
+  const saved = { ...limits };
+  try {
+    // A sheet part of about 5.6 MB: the reader reads it twice (the cheap bound, then the cells).
+    const bytes = buildXlsx({ sheets: [{ name: 'S', xml: hugeSheet(200_000, '<c r="T10000"><v>199999</v></c>') }] });
+    assert.equal(outcome(() => readXlsx(bytes, 'big.xlsx')), 'read');
+    // With the limit at 10 MB, one pass (5.6 MB) is inside it and the two passes together (11.2 MB)
+    // would not be: the file is read, because the bound of the package reader is on one pass.
+    limits.zipUnpackedBytes = 10_000_000;
+    assert.equal(outcome(() => readXlsx(bytes, 'big.xlsx')), 'read');
+    // A part over the limit of one pass is still refused, from the file list, before anything is unpacked.
+    limits.zipUnpackedBytes = 5_000_000;
+    assert.equal(outcome(() => readXlsx(bytes, 'big.xlsx')), UNSAFE);
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
+test('a huge sheet is refused with the cell message before any cell is kept (14.17, 14.19, 14.36)', () => {
+  // One cell more than the limit. The last cell points at a shared string the file does not hold:
+  // if the cells were ever built, the reader would answer "damaged" instead.
+  const cells = LIMITS.fileCells + 1;
+  const bytes = buildXlsx({ sheets: [{ name: 'Huge', xml: hugeSheet(cells, '<c r="T50001" t="s"><v>5</v></c>') }] });
+  const message = `This spreadsheet has ${cells.toLocaleString('en-US')} cells. DiffDoc compares spreadsheets up to ${LIMITS.fileCells.toLocaleString('en-US')} cells.`;
+  assert.equal(outcome(() => readXlsx(bytes, 'huge.xlsx')), message);
+  assert.equal(message, MESSAGES.spreadsheetTooManyCells(cells, LIMITS.fileCells));
+});
+
+test('a huge shared-string table is counted as cells and refused before any string is kept (14.19)', () => {
+  const entries = LIMITS.fileCells + 1;
+  const table: string[] = [];
+  for (let k = 0; k < entries; k++) table.push(`<si><t>${k.toString(36)}</t></si>`);
+  // One cell, and its index is past the end of the table: if the table and the cells were ever
+  // kept, the reader would answer "damaged" instead.
+  const bytes = buildXlsx({
+    sharedStrings: table.join(''),
+    sheets: [{ name: 'S', xml: rows([[1, '<c r="A1" t="s"><v>99999999</v></c>']]) }],
+  });
+  const total = entries + 1;
+  assert.equal(outcome(() => readXlsx(bytes, 'huge.xlsx')), MESSAGES.spreadsheetTooManyCells(total, LIMITS.fileCells));
+  assert.equal(MESSAGES.spreadsheetTooManyCells(total, LIMITS.fileCells),
+    `This spreadsheet has ${total.toLocaleString('en-US')} cells. DiffDoc compares spreadsheets up to ${LIMITS.fileCells.toLocaleString('en-US')} cells.`);
+});
+
+test('the cheap bound never refuses a file the exact count allows, and one message serves both cell limits (14.36)', () => {
+  const limits = LIMITS as { -readonly [K in keyof typeof LIMITS]: number };
+  const saved = { ...limits };
+  try {
+    // Six <c> elements, two of them cells (the other four are empty with no format).
+    const six = buildXlsx({ sheets: [{ name: 'S', xml: rows([[1, '<c r="A1"><v>1</v></c><c r="B1"/><c r="C1"/>'], [2, '<c r="A2"><v>2</v></c><c r="B2"/><c r="C2"/>']]) }] });
+    limits.fileCells = 3;
+    limits.sheetCells = 3;
+    // The bound says six and the exact count says two: the file is read.
+    assert.equal(outcome(() => readXlsx(six, 'six.xlsx')), 'read');
+    limits.fileCells = 1;
+    limits.sheetCells = 1;
+    assert.equal(outcome(() => readXlsx(six, 'six.xlsx')), 'This spreadsheet has 2 cells. DiffDoc compares spreadsheets up to 1 cells.');
+    // A file at the limit is read; one cell more is refused.
+    const five = buildXlsx({ sheets: [{ name: 'S', xml: rows([[1, '<c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c><c r="D1"><v>4</v></c><c r="E1"><v>5</v></c>']]) }] });
+    limits.fileCells = 5;
+    limits.sheetCells = 5;
+    assert.equal(outcome(() => readXlsx(five, 'five.xlsx')), 'read');
+    limits.fileCells = 4;
+    assert.equal(outcome(() => readXlsx(five, 'five.xlsx')), 'This spreadsheet has 5 cells. DiffDoc compares spreadsheets up to 4 cells.');
+    // Two sheets of four cells: the file is inside its own limit and a sheet is over the sheet limit.
+    const two = buildXlsx({
+      sheets: [
+        { name: 'A', xml: rows([[1, '<c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c><c r="D1"><v>4</v></c>']]) },
+        { name: 'B', xml: rows([[1, '<c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c><c r="D1"><v>4</v></c>']]) },
+      ],
+    });
+    limits.fileCells = 10;
+    limits.sheetCells = 3;
+    assert.equal(outcome(() => readXlsx(two, 'two.xlsx')), 'This spreadsheet has 8 cells. DiffDoc compares spreadsheets up to 3 cells.');
+    // The shared-string table counts towards the file's cells: three entries and two cells.
+    limits.fileCells = 4;
+    limits.sheetCells = 4;
+    const table = buildXlsx({
+      sharedStrings: '<si><t>a</t></si><si><t>b</t></si><si><t>c</t></si>',
+      sheets: [{ name: 'S', xml: rows([[1, '<c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c>']]) }],
+    });
+    assert.equal(outcome(() => readXlsx(table, 'table.xlsx')), 'This spreadsheet has 5 cells. DiffDoc compares spreadsheets up to 4 cells.');
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
+test('the front desk is not turned on by this part: an XLSX pair is still refused as unsupported', () => {
+  const bytes = buildXlsx({ sheets: [{ name: 'S', xml: rows([[1, '<c r="A1"><v>1</v></c>']]) }] });
+  const answer = checkFiles({ name: 'old.xlsx', bytes }, { name: 'new.xlsx', bytes });
+  assert.deepEqual(answer, { kind: 'refused', file: 'old', message: MESSAGES.unsupportedFormat('xlsx') });
+});

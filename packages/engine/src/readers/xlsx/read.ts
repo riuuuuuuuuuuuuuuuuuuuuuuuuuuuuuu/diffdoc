@@ -1,0 +1,222 @@
+// The XLSX reader: bytes in, SheetModel out (Stage 14 Part C, docs/STAGE14_PLAN.md, the plan's
+// Part C and the owner's answers of 2026-12-16).
+//
+// Our own reader on what the engine already ships: the Word reader's package reader (the three zip
+// limits, checked on the declared sizes before anything is unpacked and again on the real bytes),
+// the Word reader's streaming XML parser (no DOCTYPE, at most LIMITS.xmlMaxDepth levels, damaged
+// when not well-formed) and its Open Packaging relationships. No new dependency (14.16).
+//
+// The parts it asks for are five kinds and no other: the workbook, the workbook's relationships,
+// the shared-string table, the styles, and the sheet parts those relationships name. A macro
+// (`xl/vbaProject.bin`), an outside link (`xl/externalLinks/*`), an embedded object
+// (`xl/embeddings/*`), a control (`xl/activeX/*`, `xl/ctrlProps/*`), a drawing, a picture, a theme,
+// the calculation chain and the document properties are never unpacked, so nothing in them can
+// ever run or be read. A formula is kept as the text the file stores (14.5) and is never
+// calculated.
+//
+// The bounds (14.17 to 14.19, 14.36):
+// - more than LIMITS.sheetCount sheets is refused before any sheet part is unpacked;
+// - the cells of the file (every sheet's cells and the entries of the shared-string table) are
+//   checked against LIMITS.fileCells, and one sheet's cells against LIMITS.sheetCells, BEFORE the
+//   cells are kept. A cheap bound counts the elements that start in the parts without parsing
+//   them; only when that bound is over a limit does the reader make the exact count, keeping
+//   nothing, so the refusal carries the file's own number and no cell was ever held in memory.
+
+import type { Sheet, SheetModel } from '../../model/sheet.ts';
+import type { FileDetails } from '../../model/file.ts';
+import { LIMITS } from '../../model/limits.ts';
+import { MESSAGES } from '../../model/messages.ts';
+import { hasEncryptedPackage, isCompoundFile } from '../../intake/cfb.ts';
+import { openPackage, type Package } from '../docx/package.ts';
+import { relationships, type Relationship } from '../docx/opc.ts';
+import { parsePart } from '../docx/xml.ts';
+import { ReadRefusal, damaged } from '../refusal.ts';
+import { dropCovered, walkSheet } from './cells.ts';
+import {
+  SHARED_STRINGS, SHEETS_WITHOUT_CELLS, STYLES, WORKBOOK, WORKSHEET_TYPES, attr, path, relationshipId,
+} from './names.ts';
+import { countElementStarts } from './scan.ts';
+import { countSharedStrings, readSharedStrings } from './strings.ts';
+import { NO_STYLES, readStyles, type StyleTable } from './styles.ts';
+
+/** The workbook's own relationships, which name the part of every sheet. */
+const WORKBOOK_RELS = 'xl/_rels/workbook.xml.rels';
+
+/** A sheet of the workbook: its name, and the part that holds its cells when it has one. */
+interface SheetRef {
+  readonly name: string;
+  readonly part?: string;
+}
+
+/**
+ * Read one XLSX file.
+ *
+ * `onPart` is called with the name of every part the reader unpacks, once each; the tests use it
+ * to prove that a macro part, an outside link, an embedded object or a control is never unpacked.
+ *
+ * The front desk does not send XLSX files here yet: Part C builds the reader, and the part that
+ * turns the format on at the front desk is the one that also has the comparer (Part G).
+ */
+export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string) => void): SheetModel {
+  // 14.12: a password-protected XLSX is not a zip. It is a Compound File container holding the
+  // encrypted package in a stream named EncryptedPackage, the same container a locked Word file
+  // uses. DiffDoc never decrypts and never asks for a password.
+  if (isCompoundFile(bytes) && hasEncryptedPackage(bytes) === true) {
+    throw new ReadRefusal(MESSAGES.passwordProtectedXlsx);
+  }
+
+  const pkg = openPackage(bytes);
+  const told = new Set<string>();
+  const part = (wanted: string): string => {
+    if (!told.has(wanted)) { told.add(wanted); onPart?.(wanted); }
+    return wanted;
+  };
+
+  const sheets = readSheets(pkg, part);
+  // The sheets are known before any sheet part is unpacked, so a file with too many sheets is
+  // refused before a single cell is read (the owner's answer 14.36).
+  if (sheets.length > LIMITS.sheetCount) throw new ReadRefusal(MESSAGES.spreadsheetTooManySheets(sheets.length));
+
+  const styles = pkg.has(STYLES) ? readStyles(pkg, part(STYLES)) : NO_STYLES;
+
+  // The cheap bound: every <c> and <si> element that starts in the parts the reader will keep.
+  // The Word reader's package counts every byte it unpacks against LIMITS.zipUnpackedBytes, and
+  // this reader reads a sheet part more than once (once to bound it, once to keep it, and once
+  // more for the exact count when the bound is over), so each pass opens the package again: the
+  // limit then bounds the bytes of one pass, as it does for the Word reader's single pass.
+  let boundStrings = 0;
+  let boundCells = 0;
+  let boundSheet = 0;
+  const scanning = openPackage(bytes);
+  if (scanning.has(SHARED_STRINGS)) {
+    part(SHARED_STRINGS);
+    boundStrings = countElementStarts(scanning, SHARED_STRINGS, 'si');
+  }
+  for (const sheet of sheets) {
+    if (sheet.part === undefined) continue;
+    part(sheet.part);
+    const cells = countElementStarts(scanning, sheet.part, 'c');
+    boundCells += cells;
+    boundSheet = Math.max(boundSheet, cells);
+  }
+  if (boundStrings + boundCells > LIMITS.fileCells || boundSheet > LIMITS.sheetCells) {
+    // The exact count, keeping nothing: the file's own number for the message.
+    const counted = countWorkbook(openPackage(bytes), part, sheets, styles);
+    if (counted.fileCells > LIMITS.fileCells) {
+      throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(counted.fileCells, LIMITS.fileCells));
+    }
+    if (counted.sheetCells > LIMITS.sheetCells) {
+      throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(counted.fileCells, LIMITS.sheetCells));
+    }
+  }
+
+  // Keep the cells. The bounds were checked above; the two checks here are the backstop that
+  // keeps a file inside the limits whatever the cheap bound saw.
+  const keeping = openPackage(bytes);
+  const shared = keeping.has(SHARED_STRINGS) ? readSharedStrings(keeping, part(SHARED_STRINGS)) : [];
+  let total = shared.length;
+  if (total > LIMITS.fileCells) throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(total, LIMITS.fileCells));
+
+  const read: Sheet[] = [];
+  sheets.forEach((sheet, index) => {
+    if (sheet.part === undefined) {
+      read.push({ name: sheet.name, position: index + 1, cells: [] });
+      return;
+    }
+    const walk = walkSheet(keeping, part(sheet.part), styles, shared, true);
+    total += walk.count;
+    if (walk.count > LIMITS.sheetCells) throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(total, LIMITS.sheetCells));
+    if (total > LIMITS.fileCells) throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(total, LIMITS.fileCells));
+    const cells = dropCovered(walk.cells, walk.merges);
+    const range = usedRange(cells);
+    read.push({ name: sheet.name, position: index + 1, cells, ...(range ? { range } : {}) });
+  });
+
+  const details: FileDetails = { name, sizeBytes: bytes.length, format: 'xlsx' };
+  return {
+    kind: 'sheet',
+    format: 'xlsx',
+    workbook: {
+      details,
+      // The plan's Part C names five kinds of part, and the document properties are not one of
+      // them: `docProps/core.xml` and `docProps/app.xml` are never unpacked, so the workbook has
+      // no property to report.
+      properties: {},
+      sheets: read,
+    },
+  };
+}
+
+/** The sheets of the workbook, in file order, each through its own relationship. */
+function readSheets(pkg: Package, part: (wanted: string) => string): SheetRef[] {
+  if (!pkg.has(WORKBOOK)) throw damaged();
+  // The engine's own Open Packaging code reads the relationships OF the part it is given, so it is
+  // given the workbook; the hook is told the relationships file itself.
+  let rels: Relationship[] = [];
+  if (pkg.has(WORKBOOK_RELS)) {
+    part(WORKBOOK_RELS);
+    rels = relationships(pkg, WORKBOOK);
+  }
+  const byId = new Map(rels.map((rel) => [rel.id, rel]));
+  const sheets: SheetRef[] = [];
+  const track = path();
+  let inSheets = false;
+  parsePart(pkg, part(WORKBOOK), {
+    open(tag, depth) {
+      track.open(tag, depth);
+      const local = tag.local;
+      if (local === 'sheets') { inSheets = true; return; }
+      if (local !== 'sheet' || !inSheets || track.parentOf(depth) !== 'sheets') return;
+      const name = attr(tag, 'name');
+      if (name === undefined) throw damaged();
+      const id = relationshipId(tag);
+      const rel = id === undefined ? undefined : byId.get(id);
+      // A sheet that names no relationship, or one that points outside the file, is not a sheet
+      // this reader opens: a link outside the file is never followed.
+      if (!rel || rel.external !== undefined || rel.part === undefined) throw damaged();
+      if (WORKSHEET_TYPES.includes(rel.type)) {
+        if (!pkg.has(rel.part)) throw damaged();
+        sheets.push({ name, part: rel.part });
+      } else if (SHEETS_WITHOUT_CELLS.includes(rel.type)) {
+        // A chart sheet or a dialog sheet is a sheet of the workbook with no cell of its own.
+        sheets.push({ name });
+      } else throw damaged();
+    },
+    close(tag, depth) {
+      track.close(tag, depth);
+      if (tag.local === 'sheets') inSheets = false;
+    },
+  });
+  return sheets;
+}
+
+/** The file's own count of cells and shared strings, made without keeping any of them. */
+function countWorkbook(
+  pkg: Package,
+  part: (wanted: string) => string,
+  sheets: readonly SheetRef[],
+  styles: StyleTable,
+): { fileCells: number; sheetCells: number } {
+  const shared = pkg.has(SHARED_STRINGS) ? countSharedStrings(pkg, part(SHARED_STRINGS)) : 0;
+  let cells = 0;
+  let sheetCells = 0;
+  for (const sheet of sheets) {
+    if (sheet.part === undefined) continue;
+    const walk = walkSheet(pkg, part(sheet.part), styles, undefined, false);
+    cells += walk.count;
+    sheetCells = Math.max(sheetCells, walk.count);
+  }
+  return { fileCells: shared + cells, sheetCells };
+}
+
+/** The smallest rectangle that holds a cell: its last row and its last column. */
+function usedRange(cells: readonly { row: number; column: number }[]): { rows: number; columns: number } | undefined {
+  if (cells.length === 0) return undefined;
+  let rows = 0;
+  let columns = 0;
+  for (const cell of cells) {
+    if (cell.row > rows) rows = cell.row;
+    if (cell.column > columns) columns = cell.column;
+  }
+  return { rows, columns };
+}

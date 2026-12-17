@@ -1,0 +1,87 @@
+// The names an XLSX reader needs (Stage 14 Part C, the plan's Part C and section 6.1).
+//
+// The reader asks the package for five kinds of part and nothing else: the workbook, the workbook's
+// own relationships, the shared-string table, the styles, and the sheet parts the relationships
+// name. Every other part (a macro, an outside link, an embedded object, a control, a drawing, a
+// theme, the calculation chain, the document properties) is never unpacked.
+//
+// Elements are matched by their local name, never by their namespace, so a Strict Open XML file
+// (which uses the `purl.oclc.org/ooxml` namespaces) is read like a Transitional one. The two places
+// where the namespace matters are the ones below: the relationship type of a sheet part and the
+// `r:id` that ties a sheet to its relationship.
+
+import type { Tag } from '../xml.ts';
+
+/** The workbook part, the part the front desk (intake/spreadsheets.ts) tells an XLSX package by. */
+export const WORKBOOK = 'xl/workbook.xml';
+/** The shared-string table: every string a cell can point at by index. */
+export const SHARED_STRINGS = 'xl/sharedStrings.xml';
+/** The style tables: number formats, fonts, fills, borders and the cell styles that use them. */
+export const STYLES = 'xl/styles.xml';
+
+/** The relationships namespace, as Transitional and as Strict Open XML write it. */
+const RELATIONSHIP_NAMESPACES = [
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+  'http://purl.oclc.org/ooxml/officeDocument/relationships',
+] as const;
+
+/** The relationship types that name a sheet part with cells, in both namespaces. */
+export const WORKSHEET_TYPES: readonly string[] = RELATIONSHIP_NAMESPACES.map((ns) => `${ns}/worksheet`);
+
+/**
+ * The relationship types of a sheet that holds no cells (a chart sheet, a dialog sheet, a macro
+ * sheet). Such a sheet is still a sheet of the workbook: it is read as a sheet with no cell, and
+ * its part is never unpacked.
+ */
+export const SHEETS_WITHOUT_CELLS: readonly string[] = RELATIONSHIP_NAMESPACES.flatMap((ns) =>
+  [`${ns}/chartsheet`, `${ns}/dialogsheet`, `${ns}/macrosheet`]);
+
+/**
+ * An attribute's value by its local name, whatever namespace it is in. An attribute written without
+ * a prefix is found by its own name (the common case, and the cheap one); a prefixed one is found
+ * by walking the element's attributes, which is what the Strict rule needs.
+ */
+export function attr(tag: Tag, local: string): string | undefined {
+  const attributes = tag.attributes;
+  const direct = attributes[local];
+  if (direct !== undefined) return direct.value;
+  for (const key in attributes) {
+    const a = attributes[key];
+    if (a !== undefined && a.local === local) return a.value;
+  }
+  return undefined;
+}
+
+/**
+ * The `r:id` of a sheet: the attribute in either relationships namespace, or one written without a
+ * namespace at all. Never the `id` attribute of an element that carries both.
+ */
+export function relationshipId(tag: Tag): string | undefined {
+  let plain: string | undefined;
+  for (const a of Object.values(tag.attributes)) {
+    if (a.local !== 'id') continue;
+    if ((RELATIONSHIP_NAMESPACES as readonly string[]).includes(a.uri)) return a.value;
+    if (a.uri === '') plain ??= a.value;
+  }
+  return plain;
+}
+
+/**
+ * The path of local names, by depth, for a streaming parse: `open` and `close` feed it every
+ * element, and `parentOf(depth)` says what the element at `depth` sits in. Depth 1 is the root.
+ */
+export interface Path {
+  open(tag: Tag, depth: number): void;
+  close(tag: Tag, depth: number): void;
+  /** The local name of the parent of the element at `depth`, or undefined for the root. */
+  parentOf(depth: number): string | undefined;
+}
+
+export function path(): Path {
+  const names: string[] = [];
+  return {
+    open(tag, depth) { names[depth - 1] = tag.local; names.length = depth; },
+    close(_tag, depth) { names.length = depth - 1; },
+    parentOf(depth) { return names[depth - 2]; },
+  };
+}
