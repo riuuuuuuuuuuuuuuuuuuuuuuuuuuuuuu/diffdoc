@@ -552,6 +552,133 @@ test('14.45 (j): a column repeat that is not a whole number of at least 1 is dam
 });
 
 // ---------------------------------------------------------------------------
+// The data area (the owner's answer of 2026-12-18, 14.48)
+
+const YELLOW = '<style:style style:name="Yellow" style:family="table-cell"><style:table-cell-properties fo:background-color="#ffff00"/></style:style>';
+const GREEN = '<style:style style:name="Green" style:family="table-cell"><style:table-cell-properties fo:background-color="#ccffcc"/></style:style>';
+
+test('14.48 (a): a sheet coloured as a whole is read: the cells of the data area only, each with the fill (the shape of the real 4.ods)', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES + GREEN,
+    tables: [{
+      name: 'S',
+      rows: '<table:table-column table:number-columns-repeated="4" table:default-cell-style-name="Green"/>'
+        + '<table:table-column table:number-columns-repeated="16380"/>'
+        + [1, 2, 3, 4].map((r) => row([1, 2, 3, 4].map((c) => number(r * 4 + c)).join('')
+          + cell('table:style-name="Green" table:number-columns-repeated="16380"'))).join('')
+        + row(cell('table:number-columns-repeated="4"') + cell('table:style-name="Green" table:number-columns-repeated="16380"'), 1048571)
+        + row(cell('table:number-columns-repeated="4"') + cell('table:style-name="Green" table:number-columns-repeated="16380"')),
+    }],
+  });
+  const model = readOds(bytes, 'a.ods');
+  const sheet = model.workbook.sheets[0]!;
+  // Sixteen cells with a value, A1 to D4, and nothing else: the 16,380 coloured empty cells of
+  // every row are beyond the last column that holds a value.
+  assert.equal(sheet.cells.length, 16);
+  assert.deepEqual(sheet.range, { rows: 4, columns: 4 });
+  for (const kept of sheet.cells) assert.deepEqual(kept.format, { fill: '#CCFFCC' }, `cell ${kept.row},${kept.column}`);
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'number', number: 5 });
+});
+
+test('14.48 (b): a row filled to the last column is read: its five cells, not the 16,379 empty ones beyond the data area (the shape of the real 3.ods)', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES,
+    contentStyles: YELLOW,
+    tables: [{
+      name: 'S',
+      rows: '<table:table-column table:number-columns-repeated="5" table:default-cell-style-name="Default"/>'
+        + '<table:table-column table:number-columns-repeated="16379"/>'
+        + row(cell('table:number-columns-repeated="5"') + cell('table:style-name="Default" table:number-columns-repeated="16379"'), 2)
+        + row([10, 20, 30, 40, 50].map((v) => cell(`table:style-name="Yellow" office:value-type="float" office:value="${v}"`)).join('')
+          + cell('table:style-name="Yellow" table:number-columns-repeated="16379"')),
+    }],
+  });
+  const model = readOds(bytes, 'b.ods');
+  const sheet = model.workbook.sheets[0]!;
+  assert.equal(sheet.cells.length, 5);
+  assert.deepEqual(sheet.cells.map((kept) => [kept.row, kept.column]), [[3, 1], [3, 2], [3, 3], [3, 4], [3, 5]]);
+  assert.deepEqual(sheet.range, { rows: 3, columns: 5 });
+  for (const kept of sheet.cells) assert.deepEqual(kept.format, { fill: '#FFFF00' }, `cell ${kept.row},${kept.column}`);
+});
+
+test('14.48 (c): a formatted empty cell inside the data area is still a cell, with its format', () => {
+  const bytes = buildOds({
+    contentStyles: YELLOW,
+    tables: [{
+      name: 'S',
+      rows: row(number(1))                                  // A1
+        + row(cell() + cell('table:style-name="Yellow"'))    // B2: empty and coloured
+        + row(cell() + cell() + number(3)),                  // C3
+    }],
+  });
+  const model = readOds(bytes, 'c.ods');
+  assert.deepEqual(model.workbook.sheets[0]!.cells.map((kept) => [kept.row, kept.column]), [[1, 1], [2, 2], [3, 3]]);
+  assert.deepEqual(cellOf(model, 0, 2, 2)!.value, { kind: 'empty' });
+  assert.deepEqual(cellOf(model, 0, 2, 2)!.format, { fill: '#FFFF00' });
+  assert.deepEqual(model.workbook.sheets[0]!.range, { rows: 3, columns: 3 });
+});
+
+test('14.48 (d): a formatted empty cell one row below or one column right of the data area is dropped', () => {
+  const bytes = buildOds({
+    contentStyles: YELLOW,
+    tables: [{
+      name: 'S',
+      rows: row(number(1))                                                        // A1
+        + row(cell() + cell('table:style-name="Yellow"'))                         // B2: inside
+        + row(cell() + cell() + number(3) + cell('table:style-name="Yellow"'))    // C3, and D3: one column right
+        + row(cell('table:style-name="Yellow" table:number-columns-repeated="4"')),  // row 4: one row below
+    }],
+  });
+  const model = readOds(bytes, 'd.ods');
+  // The data area is A1 to C3.
+  assert.deepEqual(model.workbook.sheets[0]!.cells.map((kept) => [kept.row, kept.column]), [[1, 1], [2, 2], [3, 3]]);
+  assert.equal(cellOf(model, 0, 3, 4), undefined);
+  assert.equal(cellOf(model, 0, 4, 1), undefined);
+  assert.equal(cellOf(model, 0, 4, 4), undefined);
+});
+
+test('14.48 (e): a sheet with formatted cells and no value at all holds no cell', () => {
+  const bytes = buildOds({
+    contentStyles: YELLOW,
+    tables: [
+      { name: 'Coloured', rows: row(cell('table:style-name="Yellow" table:number-columns-repeated="16384"'), 1048576) },
+      { name: 'Few', rows: row(cell('table:style-name="Yellow"') + cell('table:style-name="Yellow"')) },
+    ],
+  });
+  const model = readOds(bytes, 'e.ods');
+  assert.deepEqual(model.workbook.sheets.map((sheet) => [sheet.name, sheet.cells.length, sheet.range]), [
+    ['Coloured', 0, undefined], ['Few', 0, undefined],
+  ]);
+});
+
+test('14.48 (f): a bomb of formatted empty cells inside a big data area is still refused with the cell message, and nothing is kept', () => {
+  const before = process.memoryUsage().heapUsed;
+  const bytes = buildOds({
+    contentStyles: YELLOW,
+    tables: [{
+      name: 'Bomb',
+      rows: row(number(1) + cell('table:style-name="Yellow" table:number-columns-repeated="16383"'))
+        + row(cell('table:style-name="Yellow" table:number-columns-repeated="16384"'), 1048574)
+        + row(cell('table:number-columns-repeated="16383"') + number(1)),
+    }],
+  });
+  const parts: string[] = [];
+  const started = performance.now();
+  const message = outcome(() => readOds(bytes, 'f.ods', (part) => parts.push(part)));
+  const elapsed = performance.now() - started;
+  // A1 and XFD1048576 hold values, so the data area is the whole sheet and every coloured cell is
+  // inside it: 16,384 in the first row, 16,384 in each of the 1,048,574 rows between, and one value
+  // in the last.
+  const cells = 16384 + 1048574 * 16384 + 1;
+  assert.equal(message, MESSAGES.spreadsheetTooManyCells(cells, LIMITS.fileCells));
+  // The properties are read after the count, so a refused file never unpacks meta.xml.
+  assert.deepEqual(parts, ['META-INF/manifest.xml', 'mimetype', 'styles.xml', 'content.xml']);
+  assert.ok(elapsed < 5_000, `the bomb was answered in ${elapsed.toFixed(1)} ms`);
+  const grown = (process.memoryUsage().heapUsed - before) / 1_048_576;
+  assert.ok(grown < 32, `the heap grew by ${grown.toFixed(1)} MB`);
+});
+
+// ---------------------------------------------------------------------------
 // The repeats
 
 test('the repeats are counted, and never expanded for empty cells', () => {
@@ -571,8 +698,9 @@ test('the repeats are counted, and never expanded for empty cells', () => {
         // An empty row, a million rows high, in the middle: the next row with a cell is a million rows further down.
         row(cell('table:number-columns-repeated="5"'), 1000000),
         row(cell('office:value-type="string"', shown('far down'))),
-        // An empty cell with a format is a cell, as many times as it is repeated; a covered cell
-        // with a format is counted and dropped.
+        // An empty cell with a format is a cell only inside the data area (14.48): this row is one
+        // row below the last row that holds a value, so its three cells, and the two covered ones,
+        // are dropped like the trailing run.
         row(cell('table:style-name="Plain" table:number-columns-repeated="3"') + covered('table:style-name="Plain" table:number-columns-repeated="2"')),
         // The trailing run of empty rows LibreOffice writes: dropped, so it does not count and does
         // not move the range.
@@ -586,15 +714,15 @@ test('the repeats are counted, and never expanded for empty cells', () => {
     [1, 1], [1, 2], [1, 3], [1, 1000004],
     [2, 1], [2, 2], [3, 1], [3, 2],
     [1000004, 1],
-    [1000005, 1], [1000005, 2], [1000005, 3],
   ]);
   assert.deepEqual(cellOf(model, 0, 1, 1000004)!.value, { kind: 'text', text: 'far right' });
   assert.deepEqual(cellOf(model, 0, 1000004, 1)!.value, { kind: 'text', text: 'far down' });
-  // The three cells with a format and no value are cells; the covered ones are not.
-  assert.deepEqual(cellOf(model, 0, 1000005, 2)!.value, { kind: 'empty' });
-  assert.deepEqual(cellOf(model, 0, 1000005, 2)!.format, { bold: true });
-  assert.equal(cells.length, 12);
-  assert.deepEqual(model.workbook.sheets[0]!.range, { rows: 1000005, columns: 1000004 });
+  // The three cells with a format and no value are outside the data area: they are not cells.
+  assert.equal(cellOf(model, 0, 1000005, 1), undefined);
+  assert.equal(cellOf(model, 0, 1000005, 2), undefined);
+  assert.equal(cellOf(model, 0, 1000005, 3), undefined);
+  assert.equal(cells.length, 9);
+  assert.deepEqual(model.workbook.sheets[0]!.range, { rows: 1000004, columns: 1000004 });
 });
 
 /** The repeat bomb of the plan's appendix A.8: one row 1,048,576 rows high, a cell 1,024 columns wide and an empty one 16,383 wide. */
@@ -685,12 +813,21 @@ test('the limits are read from LIMITS: sheets and cells (14.17, 14.18, 14.36)', 
     limits.sheetCells = 1;
     const tall = buildOds({ tables: [{ name: 'Tall', rows: row(cell('office:value-type="float" office:value="1"')) + row(cell('table:number-columns-repeated="1024"'), 1048576) }] });
     assert.equal(outcome(() => readOds(tall, 'tall.ods')), 'read');
-    // An empty cell with a format is a cell: three of them are three cells.
+    // An empty cell with a format is a cell only inside the data area (14.48): a sheet with no
+    // value has no data area, so its three formatted cells are not cells and the file is read.
+    const styledStyles = '<style:style style:name="ce1" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>';
     const styled = buildOds({
-      contentStyles: '<style:style style:name="ce1" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>',
+      contentStyles: styledStyles,
       tables: [{ name: 'Styled', rows: row(cell('table:style-name="ce1" table:number-columns-repeated="3"')) }],
     });
-    assert.equal(outcome(() => readOds(styled, 'styled.ods')), 'This spreadsheet has 3 cells. DiffDoc compares spreadsheets up to 1 cells.');
+    assert.equal(outcome(() => readOds(styled, 'styled.ods')), 'read');
+    // With a value in the row the three are inside the data area: three of them are three cells,
+    // and with the value the file holds four.
+    const inside = buildOds({
+      contentStyles: styledStyles,
+      tables: [{ name: 'Styled', rows: row(cell('table:style-name="ce1" table:number-columns-repeated="3"') + cell('office:value-type="float" office:value="1"')) }],
+    });
+    assert.equal(outcome(() => readOds(inside, 'styled.ods')), 'This spreadsheet has 4 cells. DiffDoc compares spreadsheets up to 1 cells.');
     // Two sheets of four cells: the file is over its own limit of seven.
     limits.fileCells = 7;
     limits.sheetCells = 7;

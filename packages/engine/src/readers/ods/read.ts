@@ -14,14 +14,18 @@
 // `manifest.rdf` are never unpacked, so nothing in them can ever run or be read. A formula is kept
 // as the text the file stores (14.5) and is never calculated.
 //
-// The bounds (14.17, 14.18 and 14.36):
+// The bounds (14.17, 14.18, 14.36 and 14.48):
 // - the cells of the file are counted against LIMITS.fileCells, and one sheet's cells against
 //   LIMITS.sheetCells, BEFORE the cells are kept: the first walk of content.xml keeps no cell and
-//   no value, and the second keeps them;
+//   no value, and the last keeps them;
 // - more than LIMITS.sheetCount sheets is refused with the sheet message, from the same count,
 //   before a cell is kept;
 // - a repeat whose count would pass a limit is refused by the count, never expanded first; the
-//   keeping walk checks again before it expands a row.
+//   keeping walk checks again before it expands a row;
+// - an empty cell that has only a format is a cell inside its sheet's data area only (14.48): a
+//   file whose first count is over a limit is counted again with those cells clipped to the data
+//   areas, and that exact count decides; a file inside the limits under the first count is inside
+//   them under the exact one too, because clipping only drops cells, so it is not counted twice.
 //
 // The date system: an ODS writes its dates out, so `Workbook.dateSystem` stays absent (the shared
 // language says so), and a date cell keeps the text the file stored.
@@ -90,10 +94,28 @@ export function readOds(bytes: Uint8Array, name: string, onPart?: (part: string)
   const styles = new StyleSet();
   const counting = openPackage(bytes);
   if (counting.has(STYLES)) parsePart(counting, part(STYLES), styles.handlers);
-  const counted = walkTables(counting, part(CONTENT), styles, false, styles.handlers);
+  // The first walk of content.xml: its automatic styles (so a cell style declared in content.xml
+  // wins over one of the same name in styles.xml) and the count of the cells the file holds when
+  // every formatted empty cell counts wherever it is, keeping no cell and no value. The same walk
+  // finds every sheet's data area, the last row and the last column that hold a value (14.48).
+  //
+  // The Word reader's package counts every byte it unpacks against LIMITS.zipUnpackedBytes, and
+  // this reader walks content.xml more than once, so each walk opens the package again: the limit
+  // then bounds the bytes of one walk, as it does for the Word reader's single pass, and a content
+  // part bigger than half the limit is read.
+  const rough = walkTables(counting, part(CONTENT), styles, false, styles.handlers);
   // The sheets are counted before a cell is kept, so a file with too many sheets is refused
   // before a single cell is read (the owner's answer 14.36).
-  if (counted.tables > LIMITS.sheetCount) throw new ReadRefusal(MESSAGES.spreadsheetTooManySheets(counted.tables));
+  if (rough.tables > LIMITS.sheetCount) throw new ReadRefusal(MESSAGES.spreadsheetTooManySheets(rough.tables));
+  // 14.48: an empty cell that has only a format is a cell inside its sheet's data area only.
+  // Dropping the others can only lower a count, so a file inside the limits under the first count
+  // is inside them under the exact one as well and needs no second count. A file over them is
+  // counted again with the formatted empty cells clipped to the data areas, and that exact count
+  // is the one the refusal names; no cell is kept before it is known.
+  let counted = rough;
+  if (rough.fileCells > LIMITS.fileCells || rough.sheetCells > LIMITS.sheetCells) {
+    counted = walkTables(openPackage(bytes), CONTENT, styles, false, undefined, rough.areas);
+  }
   // One message serves both cell limits, and it names the file's own count (14.36).
   if (counted.fileCells > LIMITS.fileCells) {
     throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(counted.fileCells, LIMITS.fileCells));
@@ -108,7 +130,7 @@ export function readOds(bytes: Uint8Array, name: string, onPart?: (part: string)
 
   // Keep the cells. The bounds were checked above; the checks inside the walk are the backstop
   // that keeps a file inside the limits whatever the count saw.
-  const walk = walkTables(openPackage(bytes), CONTENT, styles, true);
+  const walk = walkTables(openPackage(bytes), CONTENT, styles, true, undefined, counted.areas);
 
   const details: FileDetails = { name, sizeBytes: bytes.length, format: 'ods' };
   return {

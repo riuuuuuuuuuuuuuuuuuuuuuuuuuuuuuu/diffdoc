@@ -19,6 +19,14 @@
 // their repeats and never expanded: a run of columns that names one default is one entry, however
 // many columns it covers.
 //
+// THE DATA AREA (the owner's answer of 2026-12-18, 14.48). An empty cell that has only a format is
+// a cell only inside its sheet's data area: A1 to the last row that holds a value and the last
+// column that holds a value, each found on its own. Formatted empty cells beyond it are dropped,
+// like the trailing empty run, so a sheet coloured as a whole is read. A cell that holds a value
+// always counts, and the defaults of 14.45 still reach value cells only. Every walk finds the data
+// areas as it goes (no element is kept for them); a walk that is given the areas clips a repeated
+// run to them by arithmetic, so nothing is ever expanded to find the count.
+//
 // THE REPEATS. `table:number-rows-repeated` and `table:number-columns-repeated` are counted and
 // never expanded into memory for empty cells:
 // - a repeated cell that holds a value or a format is N cells, and each counts towards the cell
@@ -47,6 +55,15 @@ import { ReadRefusal, damaged } from '../refusal.ts';
 import { DRAW, OFFICE, TABLE, TEXT, attribute, type Tag } from './names.ts';
 import type { StyleTable } from './styles.ts';
 
+/**
+ * The data area of one sheet (14.48): the last row and the last column that hold a value, each
+ * counted from 1. Both are 0 for a sheet that holds no value: such a sheet has no data area.
+ */
+export interface DataArea {
+  readonly rows: number;
+  readonly columns: number;
+}
+
 /** What one walk of content.xml found. */
 export interface TablesWalk {
   /** The sheets of the file, in file order. Empty when the walk only counts. */
@@ -57,6 +74,8 @@ export interface TablesWalk {
   readonly fileCells: number;
   /** How many cells the largest sheet holds. */
   readonly sheetCells: number;
+  /** The data area of every sheet, in file order (14.48). */
+  readonly areas: readonly DataArea[];
 }
 
 type MutableCell = { -readonly [K in keyof SheetCell]: SheetCell[K] };
@@ -153,9 +172,14 @@ function tableAttribute(tag: Tag, local: string): string | undefined {
  * Walk content.xml. `styles` answers whether a cell has a format; `feed`, when given, is told
  * every event first, so the automatic styles of content.xml are read in the same pass as the
  * count that runs before anything is kept.
+ *
+ * `areas`, when given, are the data areas of the sheets (14.48): an empty cell that has only a
+ * format is then a cell inside its sheet's data area only. Without them every formatted empty cell
+ * is counted wherever it is, which is the bound the first count works with.
  */
-export function walkTables(pkg: Package, part: string, styles: StyleTable, keep: boolean, feed?: XmlHandlers): TablesWalk {
+export function walkTables(pkg: Package, part: string, styles: StyleTable, keep: boolean, feed?: XmlHandlers, areas?: readonly DataArea[]): TablesWalk {
   const sheets: Sheet[] = [];
+  const found: DataArea[] = [];
   let tables = 0;
   let fileCells = 0;
   let sheetCells = 0;
@@ -170,10 +194,19 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
   let maxRow = 0;
   let maxColumn = 0;
   let cells: SheetCell[] = [];
+  /** The data area of the sheet being read, as this walk finds it (14.48). */
+  let areaRows = 0;
+  let areaColumns = 0;
+  /** The data area of the sheet being read, when the walk is given one: a formatted empty cell beyond it is no cell. */
+  let clipping = false;
+  let clipRows = 0;
+  let clipColumns = 0;
   // The row being read.
   let rowDepth = 0;
   let rowRepeat = 1;
   let rowCells = 0;
+  /** How many columns of the row hold a value (the data area's last row is the last row with one). */
+  let rowValues = 0;
   let nextColumn = 1;
   let kept: KeptCell[] = [];
   /** The default cell style the row being read names, when it names one (14.45). */
@@ -325,11 +358,22 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
       else if (cellRepeat === 1) format = styles.formatOf(columnDefaultName(column));
       else byColumn = true;
     }
-    if (holdsValue || format !== undefined) {
-      rowCells += cellRepeat;
+    // 14.48: a cell that holds a value always counts and widens the data area; an empty cell with
+    // only a format counts inside the data area only, and a repeated one is clipped to the last
+    // value column by arithmetic, never expanded.
+    let repeat = cellRepeat;
+    if (holdsValue) {
+      rowValues += cellRepeat;
+      if (column + cellRepeat - 1 > areaColumns) areaColumns = column + cellRepeat - 1;
+    } else if (clipping && format !== undefined) {
+      if (column > clipColumns) repeat = 0;
+      else if (column + cellRepeat - 1 > clipColumns) repeat = clipColumns - column + 1;
+    }
+    if (holdsValue || (format !== undefined && repeat > 0)) {
+      rowCells += repeat;
       if (keep && !covered) {
         kept.push({
-          column, repeat: cellRepeat, value: valueOf(holdsValue),
+          column, repeat, value: valueOf(holdsValue),
           ...(formula !== undefined ? { formula } : {}),
           ...(format !== undefined ? { format } : {}),
           ...(byColumn ? { byColumn } : {}),
@@ -341,8 +385,13 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
 
   const finishRow = (): void => {
     rowDepth = 0;
-    if (rowCells === 0) { pendingEmpty += rowRepeat; return; }
-    const added = rowCells * rowRepeat;
+    const first = rowNumber + pendingEmpty + 1;
+    // The data area's last row is the last row that holds a value, repeats included (14.48).
+    if (rowValues > 0) areaRows = first + rowRepeat - 1;
+    // The rows of a repeated row that lie below the last value row hold no cell.
+    const rows = clipping ? Math.max(0, Math.min(first + rowRepeat - 1, clipRows) - first + 1) : rowRepeat;
+    if (rowCells === 0 || rows === 0) { pendingEmpty += rowRepeat; return; }
+    const added = rowCells * rows;
     // The backstop of the keeping walk: a repeat that would pass a limit is refused here, before
     // one row of it is expanded. (The count that runs first has already refused such a file.)
     if (keep && (sheetCount + added > LIMITS.sheetCells || fileCells + added > LIMITS.fileCells)) {
@@ -352,8 +401,7 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
     rowNumber += pendingEmpty;
     pendingEmpty = 0;
     if (keep) {
-      const first = rowNumber + 1;
-      for (let r = 0; r < rowRepeat; r++) {
+      for (let r = 0; r < rows; r++) {
         const row = first + r;
         for (const entry of kept) {
           const last = entry.column + entry.repeat;
@@ -384,6 +432,7 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
         ...(maxRow > 0 ? { range: { rows: maxRow, columns: maxColumn } } : {}),
       });
     }
+    found.push({ rows: areaRows, columns: areaColumns });
     sheetDepth = 0;
     sheetCount = 0;
     rowNumber = 0;
@@ -391,6 +440,11 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
     maxRow = 0;
     maxColumn = 0;
     cells = [];
+    areaRows = 0;
+    areaColumns = 0;
+    clipping = false;
+    clipRows = 0;
+    clipColumns = 0;
     rowDefault = undefined;
     columnDefaults = [];
     columnsDeclared = 0;
@@ -430,6 +484,12 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
             tables++;
             sheetName = name;
             sheetDepth = depth;
+            areaRows = 0;
+            areaColumns = 0;
+            const area = areas?.[tables - 1];
+            clipping = area !== undefined;
+            clipRows = area?.rows ?? 0;
+            clipColumns = area?.columns ?? 0;
             rowDefault = undefined;
             columnDefaults = [];
             columnsDeclared = 0;
@@ -465,6 +525,7 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
           rowRepeat = repeatOf(tableAttribute(tag, 'number-rows-repeated') ?? '1');
           rowDefault = named(tableAttribute(tag, 'default-cell-style-name'));
           rowCells = 0;
+          rowValues = 0;
           nextColumn = 1;
           kept = [];
           return;
@@ -503,5 +564,5 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
     },
   });
 
-  return { sheets, tables, fileCells, sheetCells };
+  return { sheets, tables, fileCells, sheetCells, areas: found };
 }
