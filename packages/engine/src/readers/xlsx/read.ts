@@ -27,10 +27,10 @@
 //   that bound is over a limit does the reader make the exact count, keeping nothing, so a
 //   refusal carries the file's own number and no cell and no string was ever held in memory.
 //
-// The date system (14.43): the reader records whether the workbook counts its dates from 1900 or
-// from 1904 (`workbookPr date1904`), and a date cell keeps the serial the file stored. Whether two
-// such cells are the same day on the calendar is `compare/sheetDates.ts`, which the comparer of
-// Part G uses; a number that is not shown as a date is never shifted.
+// The date system (14.43, 14.44): the reader records whether the workbook counts its dates from
+// 1900 or from 1904 (`workbookPr date1904`), and a date cell keeps the serial the file stored.
+// Whether two such cells are the same moment, to the millisecond, is `compare/sheetDates.ts`, which
+// the comparer of Part G uses; a number that is not shown as a date is never shifted.
 
 import type { DateSystem, Sheet, SheetModel } from '../../model/sheet.ts';
 import type { FileDetails } from '../../model/file.ts';

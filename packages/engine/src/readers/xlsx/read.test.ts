@@ -17,7 +17,7 @@ import { ReadRefusal } from '../refusal.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { checkFiles } from '../../intake/intake.ts';
-import { sameCalendarDay } from '../../compare/sheetDates.ts';
+import { sameMoment } from '../../compare/sheetDates.ts';
 import type { CellFormat, SheetCell, SheetModel } from '../../model/sheet.ts';
 
 /** The message a reader refuses with, or "read" when it reads. */
@@ -290,24 +290,38 @@ test("the workbook's document properties are read as the Word reader reads them 
   assert.equal(parts.includes('docProps/core.xml'), false);
 });
 
-test('the date system is recorded, and a date cell of a 1900 file and one of a 1904 file are the same day (14.43)', () => {
+test('the date system is recorded, and a date cell of a 1900 file and one of a 1904 file are the same moment (14.43, 14.44)', () => {
   // A1 is shown as a date (style 2 is "yyyy-mm-dd"); B1 is the same number shown as a number.
   const sheet = (serial: string) => rows([[1, `<c r="A1" s="2"><v>${serial}</v></c><c r="B1"><v>${serial}</v></c>`]]);
-  const old1900 = readXlsx(buildXlsx({ styles: STYLES, sheets: [{ name: 'S', xml: sheet('46346') }] }), 'old.xlsx');
-  const new1904 = readXlsx(buildXlsx({ styles: STYLES, date1904: true, sheets: [{ name: 'S', xml: sheet('44884') }] }), 'new.xlsx');
+  const read = (serial: string, date1904: boolean, name: string) =>
+    readXlsx(buildXlsx({ styles: STYLES, date1904, sheets: [{ name: 'S', xml: sheet(serial) }] }), name);
+  const storedOf = (model: SheetModel) => {
+    const value = cellOf(model, 0, 1, 1)!.value;
+    return value.kind === 'date' ? value.stored : '';
+  };
+  const old1900 = read('46346', false, 'old.xlsx');
+  const new1904 = read('44884', true, 'new.xlsx');
   assert.equal(old1900.workbook.dateSystem, '1900');
   assert.equal(new1904.workbook.dateSystem, '1904');
   // The stored value is still shown as the file stores it.
-  const oldCell = cellOf(old1900, 0, 1, 1)!.value;
-  const newCell = cellOf(new1904, 0, 1, 1)!.value;
-  assert.deepEqual(oldCell, { kind: 'date', stored: '46346' });
-  assert.deepEqual(newCell, { kind: 'date', stored: '44884' });
-  // The same day on the calendar: 46346 in a 1900 file and 44884 in a 1904 one. Neither a false
-  // date change (the serials differ) nor a missed one (the same serial would be another day).
-  assert.equal(sameCalendarDay(oldCell.kind === 'date' ? oldCell.stored : '', old1900.workbook.dateSystem, newCell.kind === 'date' ? newCell.stored : '', new1904.workbook.dateSystem), true);
-  const other = readXlsx(buildXlsx({ styles: STYLES, date1904: true, sheets: [{ name: 'S', xml: sheet('44885') }] }), 'other.xlsx');
-  const otherCell = cellOf(other, 0, 1, 1)!.value;
-  assert.equal(sameCalendarDay(oldCell.kind === 'date' ? oldCell.stored : '', old1900.workbook.dateSystem, otherCell.kind === 'date' ? otherCell.stored : '', other.workbook.dateSystem), false);
+  assert.deepEqual(cellOf(old1900, 0, 1, 1)!.value, { kind: 'date', stored: '46346' });
+  assert.deepEqual(cellOf(new1904, 0, 1, 1)!.value, { kind: 'date', stored: '44884' });
+  // The same moment: 46346 in a 1900 file and 44884 in a 1904 one. Neither a false date change
+  // (the serials differ) nor a missed one (the same serial would be another day).
+  assert.equal(sameMoment(storedOf(old1900), old1900.workbook.dateSystem, storedOf(new1904), new1904.workbook.dateSystem), true);
+  const other = read('44885', true, 'other.xlsx');
+  assert.equal(sameMoment(storedOf(old1900), old1900.workbook.dateSystem, storedOf(other), other.workbook.dateSystem), false);
+  // The same day at another time is a change (14.44): 9:00 against 17:00, in one file's system and
+  // across the two systems. 46346.375 is 9:00 and 46346.708333333336 is 17:00 in a 1900 file; the
+  // same two moments are 44884.375 and 44884.708333333336 in a 1904 file.
+  const morning = read('46346.375', false, 'morning.xlsx');
+  const evening = read('46346.708333333336', false, 'evening.xlsx');
+  const evening1904 = read('44884.708333333336', true, 'evening-1904.xlsx');
+  assert.equal(sameMoment(storedOf(morning), morning.workbook.dateSystem, storedOf(evening), evening.workbook.dateSystem), false);
+  assert.equal(sameMoment(storedOf(morning), morning.workbook.dateSystem, storedOf(evening1904), evening1904.workbook.dateSystem), false);
+  // The same time in the two systems is the same moment.
+  const morning1904 = read('44884.375', true, 'morning-1904.xlsx');
+  assert.equal(sameMoment(storedOf(morning), morning.workbook.dateSystem, storedOf(morning1904), morning1904.workbook.dateSystem), true);
   // A number that is not shown as a date is never shifted.
   assert.deepEqual(cellOf(old1900, 0, 1, 2)!.value, { kind: 'number', number: 46346 });
   assert.deepEqual(cellOf(new1904, 0, 1, 2)!.value, { kind: 'number', number: 44884 });

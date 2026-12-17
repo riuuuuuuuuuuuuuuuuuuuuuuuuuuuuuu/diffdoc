@@ -75,8 +75,8 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.43 on 2026-12-16 (section 1a); no question is
-open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.44 on 2026-12-16 and 2026-12-17 (section 1a);
+no question is open.**
 
 ---
 
@@ -96,6 +96,7 @@ Word for word, as the owner gave them:
 - 14.41 14.19 is changed: the cell limit counts cells only. "This spreadsheet has N cells" names the cells the file really holds. The shared-string table has a cap of its own, 1,000,000 entries (LIMITS, its own name); a file over it is refused with the existing unsafe message ("This file couldn't be opened safely, so DiffDoc stopped."), checked before the table is kept. No new wording.
 - 14.42 The reader also reads the workbook's document properties (docProps/core.xml: title, subject, author and the others the Word reader reads), so they are compared as for a Word file (SPEC 3.11). docProps/app.xml is still never unpacked.
 - 14.43 The 1904 date system is handled: the reader records whether each file uses the 1900 or the 1904 date system (workbookPr date1904), and two date cells are compared as the same day on the calendar, so a 1904 file against a 1900 file shows neither a false date change nor a missed one. A number that is not shown as a date is never shifted. The stored value is still shown as the file stores it.
+- 14.44 14.43 is made exact: two date cells are compared by their day and their time, to the millisecond (the finest step a spreadsheet stores), after the 1904 shift. Mon 9:00 against Mon 17:00 is a change; the same moment in a 1900 file and a 1904 file is not. The stored value is still shown as the file stores it.
 
 Each answer as section 12 recommends it, copied and not reworded:
 
