@@ -111,6 +111,14 @@ export const LIMITS = {
   /** The cells one spreadsheet file may hold, all its sheets together (the same answer, 14.17). */
   fileCells: 1_000_000,
   /**
+   * The entries the shared-string table of a spreadsheet may hold (Stage 14 Part C round 2, the
+   * owner's answer of 2026-12-17, 14.41: "the cell limit counts cells only … the shared-string
+   * table has a cap of its own"). A file over it is refused with `MESSAGES.unsafe`, before the
+   * table is kept. Measured in the plan (section 8.3): 1,000,000 entries with one cell take
+   * 3.3 s and 275 MB when they are read whole.
+   */
+  sharedStringEntries: 1_000_000,
+  /**
    * The sheets one spreadsheet file may hold (Stage 14 Part B, the owner's answer of 2026-12-16 to
    * 14.18). Measured: 500 sheets are read in 233 ms and 127 MB, so the number is a readability
    * bound, not a safety one; the zip limit of 2,000 entries already bounds the parts.

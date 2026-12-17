@@ -35,6 +35,12 @@ export interface XlsxParts {
   readonly rels?: string;
   /** The whole sheet part of the first sheet, replacing the wrapper around `xml`. */
   readonly rawSheet?: string;
+  /** The 1904 date system: the workbook part says `<workbookPr date1904="1"/>` (14.43). */
+  readonly date1904?: boolean;
+  /** The inside of `cp:coreProperties` (`docProps/core.xml`), related to the package as the Word fixture relates it (14.42). */
+  readonly core?: string;
+  /** The inside of `Properties` (`docProps/app.xml`), which the reader must never unpack. */
+  readonly app?: string;
 }
 
 const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -50,7 +56,7 @@ export function buildXlsx(parts: XlsxParts): Uint8Array {
     type: `${rel}/${sheet.kind ?? 'worksheet'}`,
   }));
   const workbook = parts.workbook ?? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
-    + `<workbook xmlns="${main}" xmlns:r="${rel}"><sheets>`
+    + `<workbook xmlns="${main}" xmlns:r="${rel}">${parts.date1904 ? '<workbookPr date1904="1"/>' : ''}<sheets>`
     + sheets.map((sheet, k) => `<sheet name="${escape(sheet.name)}" sheetId="${k + 1}" r:id="${sheet.id}"/>`).join('')
     + '</sheets></workbook>';
   const rels = parts.rels ?? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
@@ -67,7 +73,13 @@ export function buildXlsx(parts: XlsxParts): Uint8Array {
       + '<Default Extension="xml" ContentType="application/xml"/>'
       + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>' },
     { name: '_rels/.rels', data: `<?xml version="1.0"?><Relationships xmlns="${PACKAGE_RELS}">`
-      + `<Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+      + `<Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/>`
+      + (parts.core !== undefined ? '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' : '')
+      + (parts.app !== undefined ? '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>' : '')
+      + '</Relationships>' },
+    ...(parts.core !== undefined ? [{ name: 'docProps/core.xml', data: '<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+      + `xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">${parts.core}</cp:coreProperties>` }] : []),
+    ...(parts.app !== undefined ? [{ name: 'docProps/app.xml', data: `<?xml version="1.0"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">${parts.app}</Properties>` }] : []),
     { name: 'xl/workbook.xml', data: workbook },
     { name: 'xl/_rels/workbook.xml.rels', data: rels },
     ...(parts.sharedStrings !== undefined

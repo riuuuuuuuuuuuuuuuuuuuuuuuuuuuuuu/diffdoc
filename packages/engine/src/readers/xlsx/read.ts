@@ -1,36 +1,47 @@
 // The XLSX reader: bytes in, SheetModel out (Stage 14 Part C, docs/STAGE14_PLAN.md, the plan's
-// Part C and the owner's answers of 2026-12-16).
+// Part C and the owner's answers of 2026-12-16 and 2026-12-17).
 //
 // Our own reader on what the engine already ships: the Word reader's package reader (the three zip
 // limits, checked on the declared sizes before anything is unpacked and again on the real bytes),
 // the Word reader's streaming XML parser (no DOCTYPE, at most LIMITS.xmlMaxDepth levels, damaged
-// when not well-formed) and its Open Packaging relationships. No new dependency (14.16).
+// when not well-formed), its Open Packaging relationships and its document properties. No new
+// dependency (14.16).
 //
-// The parts it asks for are five kinds and no other: the workbook, the workbook's relationships,
-// the shared-string table, the styles, and the sheet parts those relationships name. A macro
-// (`xl/vbaProject.bin`), an outside link (`xl/externalLinks/*`), an embedded object
-// (`xl/embeddings/*`), a control (`xl/activeX/*`, `xl/ctrlProps/*`), a drawing, a picture, a theme,
-// the calculation chain and the document properties are never unpacked, so nothing in them can
-// ever run or be read. A formula is kept as the text the file stores (14.5) and is never
-// calculated.
+// The parts it asks for are six kinds and no other: the workbook, the workbook's relationships,
+// the shared-string table, the styles, the sheet parts those relationships name, and the
+// workbook's document properties (`docProps/core.xml`, found through the package's own
+// relationships, never by a guessed path; 14.42). A macro (`xl/vbaProject.bin`), an outside link
+// (`xl/externalLinks/*`), an embedded object (`xl/embeddings/*`), a control (`xl/activeX/*`,
+// `xl/ctrlProps/*`), a drawing, a picture, a theme, the calculation chain and `docProps/app.xml`
+// are never unpacked, so nothing in them can ever run or be read. A formula is kept as the text
+// the file stores (14.5) and is never calculated.
 //
-// The bounds (14.17 to 14.19, 14.36):
+// The bounds (14.17, 14.18, 14.36 and 14.41):
 // - more than LIMITS.sheetCount sheets is refused before any sheet part is unpacked;
-// - the cells of the file (every sheet's cells and the entries of the shared-string table) are
-//   checked against LIMITS.fileCells, and one sheet's cells against LIMITS.sheetCells, BEFORE the
-//   cells are kept. A cheap bound counts the elements that start in the parts without parsing
-//   them; only when that bound is over a limit does the reader make the exact count, keeping
-//   nothing, so the refusal carries the file's own number and no cell was ever held in memory.
+// - the cells of the file are checked against LIMITS.fileCells, and one sheet's cells against
+//   LIMITS.sheetCells, BEFORE the cells are kept; the entries of the shared-string table do not
+//   count as cells (14.41);
+// - the entries of the shared-string table are checked against LIMITS.sharedStringEntries,
+//   BEFORE the table is kept; a file over it is refused with the unsafe message;
+// - a cheap bound counts the elements that start in the parts without parsing them; only when
+//   that bound is over a limit does the reader make the exact count, keeping nothing, so a
+//   refusal carries the file's own number and no cell and no string was ever held in memory.
+//
+// The date system (14.43): the reader records whether the workbook counts its dates from 1900 or
+// from 1904 (`workbookPr date1904`), and a date cell keeps the serial the file stored. Whether two
+// such cells are the same day on the calendar is `compare/sheetDates.ts`, which the comparer of
+// Part G uses; a number that is not shown as a date is never shifted.
 
-import type { Sheet, SheetModel } from '../../model/sheet.ts';
+import type { DateSystem, Sheet, SheetModel } from '../../model/sheet.ts';
 import type { FileDetails } from '../../model/file.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { hasEncryptedPackage, isCompoundFile } from '../../intake/cfb.ts';
 import { openPackage, type Package } from '../docx/package.ts';
 import { relationships, type Relationship } from '../docx/opc.ts';
+import { readCoreProperties } from '../docx/properties.ts';
 import { parsePart } from '../docx/xml.ts';
-import { ReadRefusal, damaged } from '../refusal.ts';
+import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
 import { dropCovered, walkSheet } from './cells.ts';
 import {
   SHARED_STRINGS, SHEETS_WITHOUT_CELLS, STYLES, WORKBOOK, WORKSHEET_TYPES, attr, path, relationshipId,
@@ -41,6 +52,9 @@ import { NO_STYLES, readStyles, type StyleTable } from './styles.ts';
 
 /** The workbook's own relationships, which name the part of every sheet. */
 const WORKBOOK_RELS = 'xl/_rels/workbook.xml.rels';
+
+/** The package's own relationships, which name the part of the document properties (14.42). */
+const PACKAGE_RELS = '_rels/.rels';
 
 /** A sheet of the workbook: its name, and the part that holds its cells when it has one. */
 interface SheetRef {
@@ -72,10 +86,26 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
     return wanted;
   };
 
-  const sheets = readSheets(pkg, part);
+  const workbook = readSheets(pkg, part);
+  const sheets = workbook.sheets;
   // The sheets are known before any sheet part is unpacked, so a file with too many sheets is
   // refused before a single cell is read (the owner's answer 14.36).
   if (sheets.length > LIMITS.sheetCount) throw new ReadRefusal(MESSAGES.spreadsheetTooManySheets(sheets.length));
+
+  // The workbook's document properties, through the package's own relationships and never by a
+  // guessed path, read as the Word reader reads them: title, subject, author, keywords,
+  // description and category; the dates are never read. `docProps/app.xml` is never unpacked
+  // (14.42).
+  // (The engine's Open Packaging code reads the relationships OF the part it is given, so it is
+  // given the package itself, whose relationships file is `_rels/.rels`.)
+  let packageRels: Relationship[] = [];
+  if (pkg.has(PACKAGE_RELS)) {
+    part(PACKAGE_RELS);
+    packageRels = relationships(pkg, '');
+  }
+  const core = packageRels.find((rel) => rel.type.endsWith('/metadata/core-properties'))?.part;
+  if (core !== undefined && pkg.has(core)) part(core);
+  const properties = readCoreProperties(pkg, packageRels);
 
   const styles = pkg.has(STYLES) ? readStyles(pkg, part(STYLES)) : NO_STYLES;
 
@@ -99,7 +129,15 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
     boundCells += cells;
     boundSheet = Math.max(boundSheet, cells);
   }
-  if (boundStrings + boundCells > LIMITS.fileCells || boundSheet > LIMITS.sheetCells) {
+  // 14.41: the shared-string table has a cap of its own, and a file over it is refused as unsafe
+  // before the table is kept. The cheap bound can only over-count (text that looks like an entry),
+  // so the exact count, which keeps nothing, decides.
+  if (boundStrings > LIMITS.sharedStringEntries) {
+    const entries = countSharedStrings(openPackage(bytes), part(SHARED_STRINGS));
+    if (entries > LIMITS.sharedStringEntries) throw unsafe();
+  }
+  // The cells are counted on their own: the entries of the table are not cells (14.41).
+  if (boundCells > LIMITS.fileCells || boundSheet > LIMITS.sheetCells) {
     // The exact count, keeping nothing: the file's own number for the message.
     const counted = countWorkbook(openPackage(bytes), part, sheets, styles);
     if (counted.fileCells > LIMITS.fileCells) {
@@ -110,12 +148,12 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
     }
   }
 
-  // Keep the cells. The bounds were checked above; the two checks here are the backstop that
-  // keeps a file inside the limits whatever the cheap bound saw.
+  // Keep the table and the cells. The bounds were checked above; the checks here are the backstop
+  // that keeps a file inside the limits whatever the cheap bound saw.
   const keeping = openPackage(bytes);
   const shared = keeping.has(SHARED_STRINGS) ? readSharedStrings(keeping, part(SHARED_STRINGS)) : [];
-  let total = shared.length;
-  if (total > LIMITS.fileCells) throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(total, LIMITS.fileCells));
+  if (shared.length > LIMITS.sharedStringEntries) throw unsafe();
+  let total = 0;
 
   const read: Sheet[] = [];
   sheets.forEach((sheet, index) => {
@@ -138,17 +176,15 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
     format: 'xlsx',
     workbook: {
       details,
-      // The plan's Part C names five kinds of part, and the document properties are not one of
-      // them: `docProps/core.xml` and `docProps/app.xml` are never unpacked, so the workbook has
-      // no property to report.
-      properties: {},
+      properties,
+      dateSystem: workbook.dateSystem,
       sheets: read,
     },
   };
 }
 
 /** The sheets of the workbook, in file order, each through its own relationship. */
-function readSheets(pkg: Package, part: (wanted: string) => string): SheetRef[] {
+function readSheets(pkg: Package, part: (wanted: string) => string): { sheets: SheetRef[]; dateSystem: DateSystem } {
   if (!pkg.has(WORKBOOK)) throw damaged();
   // The engine's own Open Packaging code reads the relationships OF the part it is given, so it is
   // given the workbook; the hook is told the relationships file itself.
@@ -161,10 +197,17 @@ function readSheets(pkg: Package, part: (wanted: string) => string): SheetRef[] 
   const sheets: SheetRef[] = [];
   const track = path();
   let inSheets = false;
+  // 14.43: the 1900 system is the file's default; `workbookPr date1904` says the 1904 one.
+  let dateSystem: DateSystem = '1900';
   parsePart(pkg, part(WORKBOOK), {
     open(tag, depth) {
       track.open(tag, depth);
       const local = tag.local;
+      if (local === 'workbookPr') {
+        const date1904 = attr(tag, 'date1904');
+        if (date1904 === '1' || date1904 === 'true') dateSystem = '1904';
+        return;
+      }
       if (local === 'sheets') { inSheets = true; return; }
       if (local !== 'sheet' || !inSheets || track.parentOf(depth) !== 'sheets') return;
       const name = attr(tag, 'name');
@@ -187,7 +230,7 @@ function readSheets(pkg: Package, part: (wanted: string) => string): SheetRef[] 
       if (tag.local === 'sheets') inSheets = false;
     },
   });
-  return sheets;
+  return { sheets, dateSystem };
 }
 
 /** The file's own count of cells and shared strings, made without keeping any of them. */

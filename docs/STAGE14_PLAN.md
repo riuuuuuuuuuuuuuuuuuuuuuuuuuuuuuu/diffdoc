@@ -75,7 +75,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.33 on 2026-12-16 (section 1a); no question is
+whether `.xlsm` is read. **The owner answered 14.1 to 14.43 on 2026-12-16 (section 1a); no question is
 open.**
 
 ---
@@ -93,6 +93,9 @@ Word for word, as the owner gave them:
 - 14.38 The four changes held back in Part B are approved, and each happens in the part that turns that format on, as a message-only change shown in that part's report: (1) the XLSX password message (package.test.ts:153's expected text changes then); (2) the sentences of 14.22, 14.23 and 14.24 on the site (the six answer-key messages change then); (3) the misnamed rule (13.26's "damaged") for the five endings (misnamed-19-doc-xls changes then); (4) the misnamed matrix grows with Part J's pairs.
 - 14.39 The commit hook is not changed. A slow web test that blocks a commit is retried after 5 minutes, as now.
 - 14.40 A "Formatting changed" card may name two more properties: "number format" and "fill colour", for a cell's number format (1000 against 1,000) and its fill colour (14.35). The other names (bold, italic, underline, font, size, colour) are unchanged.
+- 14.41 14.19 is changed: the cell limit counts cells only. "This spreadsheet has N cells" names the cells the file really holds. The shared-string table has a cap of its own, 1,000,000 entries (LIMITS, its own name); a file over it is refused with the existing unsafe message ("This file couldn't be opened safely, so DiffDoc stopped."), checked before the table is kept. No new wording.
+- 14.42 The reader also reads the workbook's document properties (docProps/core.xml: title, subject, author and the others the Word reader reads), so they are compared as for a Word file (SPEC 3.11). docProps/app.xml is still never unpacked.
+- 14.43 The 1904 date system is handled: the reader records whether each file uses the 1900 or the 1904 date system (workbookPr date1904), and two date cells are compared as the same day on the calendar, so a 1904 file against a 1900 file shows neither a false date change nor a missed one. A number that is not shown as a date is never shifted. The stored value is still shown as the file stores it.
 
 Each answer as section 12 recommends it, copied and not reworded:
 

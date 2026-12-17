@@ -90,6 +90,13 @@ export interface Workbook {
   readonly details: FileDetails;
   /** The file's own properties, for example its title and author. */
   readonly properties: Readonly<Record<string, string>>;
+  /**
+   * Which date system the file counts its dates from (Stage 14 Part C round 2, the owner's answer
+   * of 2026-12-17, 14.43): the 1900 system, where day 1 is 1 January 1900, or the 1904 system,
+   * where day 0 is 1 January 1904 and the same day is 1,462 lower. Absent for a format whose dates
+   * are not counted from a day (a CSV, a TSV, an ODS, whose dates are written out).
+   */
+  readonly dateSystem?: DateSystem;
   readonly sheets: readonly Sheet[];
 }
 
@@ -99,3 +106,10 @@ export interface SheetModel {
   readonly format: SpreadsheetFormat;
   readonly workbook: Workbook;
 }
+
+/**
+ * The two date systems a spreadsheet can count its dates from (the owner's answer of 2026-12-17,
+ * 14.43). In the 1900 system day 1 is 1 January 1900; in the 1904 system day 0 is 1 January 1904,
+ * so the same day is 1,462 lower.
+ */
+export type DateSystem = '1900' | '1904';
