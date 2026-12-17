@@ -44,8 +44,10 @@ const MANIFEST_NS = 'urn:oasis:names:tc:opendocument:xmlns:manifest:1.0';
  * here, before `mimetype`, `styles.xml`, `content.xml`, `meta.xml` or any picture part is read.
  * A package with no manifest is not refused (the manifest is only an index; `mimetype` and the
  * parts still decide what the package is).
+ *
+ * Stage 14 Part D: the ODS reader makes the same check, before any other part, with this function.
  */
-function hasEncryptedPart(pkg: Package, onPart?: (part: string) => void): boolean {
+export function hasEncryptedPart(pkg: Package, onPart?: (part: string) => void): boolean {
   if (!pkg.has(MANIFEST)) return false;
   let encrypted = false;
   onPart?.(MANIFEST);

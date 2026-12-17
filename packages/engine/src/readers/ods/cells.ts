@@ -1,0 +1,417 @@
+// The tables of an ODS file's content.xml, walked once (Stage 14 Part D, the plan's Part D:
+// "content.xml for the tables, rows and cells", and the brief's "THE REPEATS (the important
+// part)").
+//
+// The same walk serves two callers: the reader that keeps the cells, and the exact count that runs
+// before anything is kept. With `keep` off, no cell object is made, no value is built and no text
+// is put together; only the counts are returned.
+//
+// A cell is a cell when it holds a value or a formula, or when it is empty but has a format that
+// sets something. An empty cell with no format is not a cell (the shared language's rule,
+// model/sheet.ts), so a sheet that only grew at the bottom holds nothing there.
+//
+// THE REPEATS. `table:number-rows-repeated` and `table:number-columns-repeated` are counted and
+// never expanded into memory for empty cells:
+// - a repeated cell that holds a value or a format is N cells, and each counts towards the cell
+//   limit; the row it sits in, repeated M times, makes M rows of them;
+// - an empty repeat only moves the row or column number;
+// - a trailing run of empty rows (the whole-sheet-height row LibreOffice writes) is dropped and
+//   does not count: it is held back until a row with a cell comes, and never committed when none
+//   does.
+// A repeat whose count would pass the limit is refused by the count that runs before anything is
+// kept, and again, as the backstop, before the keeping walk expands a row.
+//
+// The formula is kept as the file stores it: the text of `table:formula`, the "of:=" prefix
+// included, with nothing calculated. A cell covered by a merged range (`table:covered-table-cell`)
+// is dropped, so a merged range is one cell in its top-left corner; it still counts as the cell
+// the file holds.
+//
+// The walk is written for a sheet of a million cells: nothing is allocated per element, and a
+// cell's attributes are read in one pass over them.
+
+import type { CellFormat, CellValue, Sheet, SheetCell } from '../../model/sheet.ts';
+import { LIMITS } from '../../model/limits.ts';
+import { MESSAGES } from '../../model/messages.ts';
+import type { Package } from '../docx/package.ts';
+import { parsePart, type XmlHandlers } from '../docx/xml.ts';
+import { ReadRefusal, damaged } from '../refusal.ts';
+import { DRAW, OFFICE, TABLE, TEXT, attribute, type Tag } from './names.ts';
+import type { StyleTable } from './styles.ts';
+
+/** What one walk of content.xml found. */
+export interface TablesWalk {
+  /** The sheets of the file, in file order. Empty when the walk only counts. */
+  readonly sheets: Sheet[];
+  /** How many sheets the file holds. */
+  readonly tables: number;
+  /** How many cells the file holds. */
+  readonly fileCells: number;
+  /** How many cells the largest sheet holds. */
+  readonly sheetCells: number;
+}
+
+type MutableCell = { -readonly [K in keyof SheetCell]: SheetCell[K] };
+
+/** One cell element of a row that is a cell, before the row's repeat is worked out. */
+interface KeptCell {
+  readonly column: number;
+  readonly repeat: number;
+  readonly value: CellValue;
+  readonly formula?: string;
+  readonly format?: CellFormat;
+}
+
+const WHOLE_NUMBER = /^\d+$/;
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/** How many spaces one text:s element may stand for; a bigger count is cut (a hostile value). */
+const MAX_SPACES = 1_000;
+
+/** The wrappers a table's rows may sit in (ODF 1.2, 9.1.2): header rows, rows and row groups. */
+const ROW_GROUPS: ReadonlySet<string> = new Set(['table-header-rows', 'table-rows', 'table-row-group']);
+
+/**
+ * What a cell may hold that is not its text: a comment, a note, a picture or any other drawing, a
+ * table inside the cell, a ruby's reading. Their text is never the text of the cell.
+ */
+function notText(tag: Tag): boolean {
+  switch (tag.uri) {
+    case DRAW: return true;
+    case OFFICE: return tag.local === 'annotation';
+    case TEXT: return tag.local === 'note' || tag.local === 'ruby-text';
+    case TABLE: return tag.local === 'table';
+    default: return false;
+  }
+}
+
+/** A repeat count as the file writes it: a whole number of at least 1 (ODF 1.2, 18.2). */
+function repeatOf(raw: string): number {
+  if (!WHOLE_NUMBER.test(raw)) throw damaged();
+  const number = Number(raw);
+  if (number < 1) throw damaged();
+  return number;
+}
+
+/** A number as the file writes it (an xsd:double); anything else is a damaged file. */
+function numberOf(raw: string): number {
+  const text = raw.trim();
+  const number = NUMBER.test(text) ? Number(text) : Number.NaN;
+  if (!Number.isFinite(number)) throw damaged();
+  return number;
+}
+
+/**
+ * A boolean as the file writes it. ODF 1.2 says "true" or "false"; a whole number is read as
+ * LibreOffice reads it, so that 0 is false and any other number is true. The real file
+ * cachedValue.ods writes `office:boolean-value="8"` for a cell that shows TRUE. Anything else is
+ * a damaged file.
+ */
+function booleanOf(raw: string): boolean {
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  if (WHOLE_NUMBER.test(raw)) return Number(raw) !== 0;
+  throw damaged();
+}
+
+/** An attribute of the table namespace, by the name every producer writes first. */
+function tableAttribute(tag: Tag, local: string): string | undefined {
+  const direct = tag.attributes[`table:${local}`];
+  if (direct !== undefined && direct.uri === TABLE) return direct.value;
+  return attribute(tag, TABLE, local);
+}
+
+/**
+ * Walk content.xml. `styles` answers whether a cell has a format; `feed`, when given, is told
+ * every event first, so the automatic styles of content.xml are read in the same pass as the
+ * count that runs before anything is kept.
+ */
+export function walkTables(pkg: Package, part: string, styles: StyleTable, keep: boolean, feed?: XmlHandlers): TablesWalk {
+  const sheets: Sheet[] = [];
+  let tables = 0;
+  let fileCells = 0;
+  let sheetCells = 0;
+  // The sheet being read.
+  let sheetName = '';
+  let sheetDepth = 0;
+  let spreadsheetDepth = 0;
+  let sheetCount = 0;
+  /** Rows with a cell so far; the empty rows before them are committed when a row with a cell comes. */
+  let rowNumber = 0;
+  let pendingEmpty = 0;
+  let maxRow = 0;
+  let maxColumn = 0;
+  let cells: SheetCell[] = [];
+  // The row being read.
+  let rowDepth = 0;
+  let rowRepeat = 1;
+  let rowCells = 0;
+  let nextColumn = 1;
+  let kept: KeptCell[] = [];
+  // The cell being read.
+  let cellDepth = 0;
+  let column = 0;
+  let cellRepeat = 1;
+  let covered = false;
+  let styleName: string | undefined;
+  let type: string | undefined;
+  let formula: string | undefined;
+  let value: string | undefined;
+  let dateValue: string | undefined;
+  let timeValue: string | undefined;
+  let booleanValue: string | undefined;
+  let stringValue: string | undefined;
+  let paragraphs = 0;
+  let inParagraph = false;
+  let text = '';
+  let shown = '';
+  /** Whether the cell shows any text at all: the count that keeps nothing builds no string. */
+  let hasText = false;
+  /** How deep inside a comment, a note, a picture or a table of the cell the walk is. */
+  let skip = 0;
+  /** The local names of the table-namespace elements that are open, by depth. */
+  const names: string[] = [];
+
+  /** A piece of the text a cell shows. The walk that only counts notes that there is one. */
+  const add = (piece: string): void => {
+    if (piece === '') return;
+    if (keep) text += piece;
+    else hasText = true;
+  };
+
+  /**
+   * Whether the cell holds something. A cell with no value type holds something only when it
+   * shows text; a cell with a type holds the value its type names, and one that names no value is
+   * a damaged file (ODF 1.2, 19.385: the value attribute of the type "shall contain the value").
+   */
+  const holds = (): boolean => {
+    if (formula !== undefined) return true;
+    switch (type) {
+      case undefined: return keep ? shown !== '' : hasText;
+      case 'string': return true;
+      case 'float': case 'percentage': case 'currency': if (value === undefined) throw damaged(); return true;
+      case 'date': if (dateValue === undefined) throw damaged(); return true;
+      case 'time': if (timeValue === undefined) throw damaged(); return true;
+      case 'boolean': if (booleanValue === undefined) throw damaged(); return true;
+      case 'void': return false;
+      default: throw damaged();
+    }
+  };
+
+  /** What the cell holds, as the shared language says it. */
+  const valueOf = (holdsValue: boolean): CellValue => {
+    if (!holdsValue) return { kind: 'empty' };
+    switch (type) {
+      // A formula with no stored result and no text of its own: the file holds no value.
+      case undefined: return shown !== '' ? { kind: 'text', text: shown } : { kind: 'empty' };
+      // The text a string cell shows; a cell that shows nothing is read from its own value.
+      case 'string': return { kind: 'text', text: paragraphs > 0 ? shown : (stringValue ?? '') };
+      case 'float': case 'percentage': case 'currency': return { kind: 'number', number: numberOf(value!) };
+      case 'date': return { kind: 'date', stored: dateValue! };
+      // A time is a duration the file writes out ("PT09H00M00S"); it is kept as the text stored.
+      case 'time': return { kind: 'date', stored: timeValue! };
+      case 'boolean': return { kind: 'boolean', boolean: booleanOf(booleanValue!) };
+      default: return { kind: 'empty' };
+    }
+  };
+
+  const openCell = (tag: Tag, depth: number, isCovered: boolean): void => {
+    let repeat = 1;
+    let style: string | undefined;
+    let kind: string | undefined;
+    let cellFormula: string | undefined;
+    let cellValue: string | undefined;
+    let cellDate: string | undefined;
+    let cellTime: string | undefined;
+    let cellBoolean: string | undefined;
+    let cellString: string | undefined;
+    const attributes = tag.attributes;
+    for (const key in attributes) {
+      const a = attributes[key];
+      if (a === undefined) continue;
+      switch (a.local) {
+        case 'number-columns-repeated': if (a.uri === TABLE) repeat = repeatOf(a.value); break;
+        case 'style-name': if (a.uri === TABLE) style = a.value; break;
+        case 'formula': if (a.uri === TABLE) cellFormula = a.value; break;
+        case 'value-type': if (a.uri === OFFICE) kind = a.value; break;
+        case 'value': if (a.uri === OFFICE) cellValue = a.value; break;
+        case 'date-value': if (a.uri === OFFICE) cellDate = a.value; break;
+        case 'time-value': if (a.uri === OFFICE) cellTime = a.value; break;
+        case 'boolean-value': if (a.uri === OFFICE) cellBoolean = a.value; break;
+        case 'string-value': if (a.uri === OFFICE) cellString = a.value; break;
+        default: break;
+      }
+    }
+    column = nextColumn;
+    cellRepeat = repeat;
+    covered = isCovered;
+    styleName = style;
+    type = kind;
+    formula = cellFormula;
+    value = cellValue;
+    dateValue = cellDate;
+    timeValue = cellTime;
+    booleanValue = cellBoolean;
+    stringValue = cellString;
+    paragraphs = 0;
+    inParagraph = false;
+    text = '';
+    shown = '';
+    hasText = false;
+    skip = 0;
+    cellDepth = depth;
+  };
+
+  const finishCell = (): void => {
+    const format = styles.formatOf(styleName);
+    const holdsValue = holds();
+    if (holdsValue || format !== undefined) {
+      rowCells += cellRepeat;
+      if (keep && !covered) {
+        kept.push({
+          column, repeat: cellRepeat, value: valueOf(holdsValue),
+          ...(formula !== undefined ? { formula } : {}),
+          ...(format !== undefined ? { format } : {}),
+        });
+      }
+    }
+    nextColumn = column + cellRepeat;
+  };
+
+  const finishRow = (): void => {
+    rowDepth = 0;
+    if (rowCells === 0) { pendingEmpty += rowRepeat; return; }
+    const added = rowCells * rowRepeat;
+    // The backstop of the keeping walk: a repeat that would pass a limit is refused here, before
+    // one row of it is expanded. (The count that runs first has already refused such a file.)
+    if (keep && (sheetCount + added > LIMITS.sheetCells || fileCells + added > LIMITS.fileCells)) {
+      throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(fileCells + added,
+        sheetCount + added > LIMITS.sheetCells ? LIMITS.sheetCells : LIMITS.fileCells));
+    }
+    rowNumber += pendingEmpty;
+    pendingEmpty = 0;
+    if (keep) {
+      const first = rowNumber + 1;
+      for (let r = 0; r < rowRepeat; r++) {
+        const row = first + r;
+        for (const entry of kept) {
+          const last = entry.column + entry.repeat;
+          for (let c = entry.column; c < last; c++) {
+            const cell: MutableCell = { row, column: c, value: entry.value };
+            if (entry.formula !== undefined) cell.formula = entry.formula;
+            if (entry.format !== undefined) cell.format = entry.format;
+            cells.push(cell);
+            if (row > maxRow) maxRow = row;
+          }
+          if (last - 1 > maxColumn) maxColumn = last - 1;
+        }
+      }
+      kept = [];
+    }
+    rowNumber += rowRepeat;
+    sheetCount += added;
+    fileCells += added;
+    if (sheetCount > sheetCells) sheetCells = sheetCount;
+  };
+
+  const finishSheet = (): void => {
+    if (keep) {
+      sheets.push({
+        name: sheetName, position: tables, cells,
+        ...(maxRow > 0 ? { range: { rows: maxRow, columns: maxColumn } } : {}),
+      });
+    }
+    sheetDepth = 0;
+    sheetCount = 0;
+    rowNumber = 0;
+    pendingEmpty = 0;
+    maxRow = 0;
+    maxColumn = 0;
+    cells = [];
+  };
+
+  parsePart(pkg, part, {
+    open(tag, depth) {
+      feed?.open?.(tag, depth);
+      const local = tag.local;
+      names[depth - 1] = tag.uri === TABLE ? local : '';
+      names.length = depth;
+      if (cellDepth !== 0) {
+        // Inside a cell: only the text of its own paragraphs is the text of the cell.
+        if (notText(tag)) { skip++; return; }
+        if (depth === cellDepth + 1 && tag.uri === TEXT && (local === 'p' || local === 'h')) {
+          paragraphs++;
+          inParagraph = true;
+          text = '';
+          return;
+        }
+        if (inParagraph && skip === 0 && tag.uri === TEXT) {
+          if (local === 's') {
+            const count = Number(attribute(tag, TEXT, 'c') ?? '1');
+            add(' '.repeat(Number.isInteger(count) && count > 0 ? Math.min(count, MAX_SPACES) : 1));
+          } else if (local === 'tab') add('\t');
+          else if (local === 'line-break') add('\n');
+        }
+        return;
+      }
+      if (tag.uri === TABLE) {
+        if (local === 'table') {
+          // A sheet is a table written straight into the spreadsheet; a table inside a cell or
+          // anywhere else is not a sheet.
+          if (spreadsheetDepth !== 0 && depth === spreadsheetDepth + 1) {
+            const name = tableAttribute(tag, 'name');
+            if (name === undefined) throw damaged();
+            tables++;
+            sheetName = name;
+            sheetDepth = depth;
+          }
+          return;
+        }
+        if (local === 'table-row') {
+          // A row of the sheet sits in the sheet or in one of the row wrappers, and nowhere else.
+          if (sheetDepth === 0 || depth <= sheetDepth) return;
+          for (let at = sheetDepth; at <= depth - 2; at++) {
+            if (!ROW_GROUPS.has(names[at]!)) return;
+          }
+          rowDepth = depth;
+          rowRepeat = repeatOf(tableAttribute(tag, 'number-rows-repeated') ?? '1');
+          rowCells = 0;
+          nextColumn = 1;
+          kept = [];
+          return;
+        }
+        if ((local === 'table-cell' || local === 'covered-table-cell') && rowDepth !== 0 && depth === rowDepth + 1) {
+          openCell(tag, depth, local === 'covered-table-cell');
+        }
+        return;
+      }
+      if (tag.uri === OFFICE && local === 'spreadsheet') spreadsheetDepth = depth;
+    },
+    close(tag, depth) {
+      feed?.close?.(tag, depth);
+      names.length = depth - 1;
+      if (cellDepth !== 0) {
+        if (depth === cellDepth) { cellDepth = 0; finishCell(); return; }
+        const local = tag.local;
+        if (notText(tag)) { skip--; return; }
+        if (depth === cellDepth + 1 && tag.uri === TEXT && (local === 'p' || local === 'h') && inParagraph) {
+          inParagraph = false;
+          if (keep) {
+            // Several paragraphs are the lines of the cell.
+            if (paragraphs > 1) shown += '\n';
+            shown += text;
+          }
+        }
+        return;
+      }
+      if (rowDepth !== 0 && depth === rowDepth && tag.uri === TABLE && tag.local === 'table-row') { finishRow(); return; }
+      if (sheetDepth !== 0 && depth === sheetDepth && tag.uri === TABLE && tag.local === 'table') { finishSheet(); return; }
+      if (spreadsheetDepth !== 0 && depth === spreadsheetDepth && tag.uri === OFFICE && tag.local === 'spreadsheet') spreadsheetDepth = 0;
+    },
+    text(piece) {
+      feed?.text?.(piece);
+      if (cellDepth !== 0 && inParagraph && skip === 0) add(piece);
+    },
+  });
+
+  return { sheets, tables, fileCells, sheetCells };
+}

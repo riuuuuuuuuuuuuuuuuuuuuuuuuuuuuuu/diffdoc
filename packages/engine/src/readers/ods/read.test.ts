@@ -1,0 +1,699 @@
+// The ODS reader (Stage 14 Part D, docs/STAGE14_PLAN.md, the plan's Part D and section 6.2, and
+// the owner's answers of 2026-12-16 and 2026-12-17): what a spreadsheet becomes in the shared
+// language, the five parts it asks for, the repeats, and every bound and hostile shape.
+//
+// The files are built by hand (fixture.ts), so the reader is tested on packages no library wrote.
+// The plan's real files are not in the repository; they are read by a proof run from /tmp, whose
+// output is in review-shots/s14-d/.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { readOds } from './read.ts';
+import { NS_ODS, ODS_TYPE, buildOds, cell, covered, row, shown } from './fixture.ts';
+import { buildZip } from '../docx/fixture.ts';
+import { ReadRefusal } from '../refusal.ts';
+import { MESSAGES } from '../../model/messages.ts';
+import { LIMITS } from '../../model/limits.ts';
+import { checkFiles } from '../../intake/intake.ts';
+import type { CellFormat, SheetCell, SheetModel } from '../../model/sheet.ts';
+
+/** The message a reader refuses with, or "read" when it reads. */
+function outcome(run: () => unknown): string {
+  try { run(); return 'read'; } catch (error) {
+    if (error instanceof ReadRefusal) return error.refusal;
+    throw error;
+  }
+}
+const UNSAFE = MESSAGES.unsafe;
+const DAMAGED = MESSAGES.damaged;
+
+const cellOf = (model: SheetModel, sheet: number, row: number, column: number): SheetCell | undefined =>
+  model.workbook.sheets[sheet]!.cells.find((cell) => cell.row === row && cell.column === column);
+
+/** The named styles of styles.xml: a base with every property, a child that overrides two of them, and the edge cases. */
+const NAMED_STYLES = '<number:number-style style:name="N2"><number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>'
+  + '<style:style style:name="Default" style:family="table-cell"/>'
+  + '<style:style style:name="Base" style:family="table-cell" style:parent-style-name="Default">'
+  + '<style:table-cell-properties fo:background-color="#ffff00" fo:border="0.5pt solid #000000"/>'
+  + '<style:paragraph-properties fo:text-align="center"/>'
+  + '<style:text-properties fo:font-weight="bold" style:font-name="Arial" fo:font-size="12pt" fo:color="#ff0000"/>'
+  + '</style:style>'
+  + '<style:style style:name="Child" style:family="table-cell" style:parent-style-name="Base" style:data-style-name="N2">'
+  + '<style:text-properties fo:font-weight="normal" fo:font-style="italic"/>'
+  + '</style:style>'
+  + '<style:style style:name="Plain" style:family="table-cell"/>'
+  + '<style:style style:name="NoBorder" style:family="table-cell" style:parent-style-name="Base">'
+  + '<style:table-cell-properties fo:border="none"/>'
+  + '</style:style>'
+  + '<style:style style:name="Sides" style:family="table-cell">'
+  + '<style:table-cell-properties fo:border="1pt solid #000000" fo:border-left="none"/>'
+  + '</style:style>'
+  + '<style:style style:name="Loop" style:family="table-cell" style:parent-style-name="Loop2"><style:text-properties fo:font-weight="bold"/></style:style>'
+  + '<style:style style:name="Loop2" style:family="table-cell" style:parent-style-name="Loop"><style:text-properties fo:font-style="italic"/></style:style>';
+
+/** The automatic styles of content.xml: one that inherits from the named child, one that sets nothing, one that shadows a named style. */
+const CONTENT_STYLES = '<style:style style:name="ce1" style:family="table-cell" style:parent-style-name="Child"><style:text-properties fo:color="#00ff00"/></style:style>'
+  + '<style:style style:name="ce2" style:family="table-cell" style:parent-style-name="Default"/>'
+  + '<style:style style:name="Plain" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>';
+
+// ---------------------------------------------------------------------------
+// What a spreadsheet becomes
+
+test('a small spreadsheet is read into the shared language', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES,
+    contentStyles: CONTENT_STYLES,
+    tables: [{
+      name: 'Sales',
+      rows: [
+        row(cell('office:value-type="string"', shown('Total')) + cell('office:value-type="float" office:value="1400"')),
+        row(cell('office:value-type="string"', shown('Ada'))
+          + cell('office:value-type="boolean" office:boolean-value="true"')
+          + cell('office:value-type="percentage" office:value="0.5"')),
+        row(cell('table:formula="of:=SUM([.B1:.B2])" office:value-type="float" office:value="1400"')
+          + cell('table:style-name="ce1" office:value-type="date" office:date-value="2026-12-16"')),
+        // B4 is empty with a format (a cell); C4 is empty with no format (not a cell).
+        row(cell('office:value-type="string"', shown('inline')) + cell('table:style-name="ce1"') + cell()),
+      ].join(''),
+    }, { name: 'Empty', rows: '' }],
+  });
+  const model = readOds(bytes, 'book.ods');
+  assert.equal(model.kind, 'sheet');
+  assert.equal(model.format, 'ods');
+  assert.deepEqual(model.workbook.details, { name: 'book.ods', sizeBytes: bytes.length, format: 'ods' });
+  assert.deepEqual(model.workbook.sheets.map((sheet) => [sheet.name, sheet.position]), [['Sales', 1], ['Empty', 2]]);
+
+  const sales = model.workbook.sheets[0]!;
+  assert.equal(sales.cells.length, 9);
+  assert.deepEqual(sales.range, { rows: 4, columns: 3 });
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'Total' });
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.value, { kind: 'number', number: 1400 });
+  assert.deepEqual(cellOf(model, 0, 2, 1)!.value, { kind: 'text', text: 'Ada' });
+  assert.deepEqual(cellOf(model, 0, 2, 2)!.value, { kind: 'boolean', boolean: true });
+  // A percentage and a currency are numbers.
+  assert.deepEqual(cellOf(model, 0, 2, 3)!.value, { kind: 'number', number: 0.5 });
+  // The formula is kept as the file stores it, the "of:=" prefix included, and the value beside it
+  // is the one the file stored.
+  assert.deepEqual(cellOf(model, 0, 3, 1)!.value, { kind: 'number', number: 1400 });
+  assert.equal(cellOf(model, 0, 3, 1)!.formula, 'of:=SUM([.B1:.B2])');
+  // A date is the text the file stored, never converted.
+  assert.deepEqual(cellOf(model, 0, 3, 2)!.value, { kind: 'date', stored: '2026-12-16' });
+  assert.deepEqual(cellOf(model, 0, 4, 1)!.value, { kind: 'text', text: 'inline' });
+  assert.deepEqual(cellOf(model, 0, 4, 2)!.value, { kind: 'empty' });
+  assert.equal(cellOf(model, 0, 4, 3), undefined, 'an empty cell with no format is not a cell');
+  // A cell with a value and no style has no format at all.
+  assert.equal(cellOf(model, 0, 1, 1)!.format, undefined);
+  assert.equal(cellOf(model, 0, 1, 1)!.formula, undefined);
+
+  // A sheet with no cell has no range.
+  assert.deepEqual(model.workbook.sheets[1]!.cells, []);
+  assert.equal(model.workbook.sheets[1]!.range, undefined);
+});
+
+test('the shown text of a string cell: several paragraphs are its lines, and a comment, a note or a picture is not part of it', () => {
+  const bytes = buildOds({
+    tables: [{
+      name: 'S',
+      rows: row(
+        // Two paragraphs, a span, three spaces, a tab and a line break inside one of them.
+        cell('office:value-type="string"', '<text:p>first line</text:p><text:p>Hello<text:span> world</text:span><text:s text:c="3"/>a<text:tab/>b<text:line-break/>c</text:p>')
+        // A comment and a picture with a title sit beside the text and are not part of it.
+        + cell('office:value-type="string"',
+          '<office:annotation><dc:creator>Ada</dc:creator><text:p>a comment</text:p></office:annotation>'
+          + '<text:p>value<draw:frame draw:name="Image 1"><svg:title>A picture</svg:title><draw:image xlink:href="Pictures/pic.jpg"><text:p/></draw:image></draw:frame></text:p>')
+        // A cell that shows nothing is read from its own value.
+        + cell('office:value-type="string" office:string-value="only the value"')
+        // A cell with no value type that shows text is a text cell; one that shows nothing is not a cell.
+        + cell('', '<text:p>typed nowhere</text:p>')
+        + cell('', '<text:p/>')),
+    }],
+  });
+  const model = readOds(bytes, 's.ods');
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'first line\nHello world   a\tb\nc' });
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.value, { kind: 'text', text: 'value' });
+  assert.deepEqual(cellOf(model, 0, 1, 3)!.value, { kind: 'text', text: 'only the value' });
+  assert.deepEqual(cellOf(model, 0, 1, 4)!.value, { kind: 'text', text: 'typed nowhere' });
+  assert.equal(cellOf(model, 0, 1, 5), undefined, 'a cell that shows nothing and holds nothing is not a cell');
+  assert.deepEqual(model.workbook.sheets[0]!.range, { rows: 1, columns: 4 });
+});
+
+test('a time is a date with the text the file stored, and an ODS has no date system', () => {
+  const bytes = buildOds({
+    tables: [{
+      name: 'S',
+      rows: row(cell('office:value-type="time" office:time-value="PT09H00M00S"')
+        + cell('office:value-type="date" office:date-value="2026-12-16T09:00:00"')),
+    }],
+  });
+  const model = readOds(bytes, 't.ods');
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'date', stored: 'PT09H00M00S' });
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.value, { kind: 'date', stored: '2026-12-16T09:00:00' });
+  // An ODS writes its dates out, so the workbook says nothing about a date system.
+  assert.equal(model.workbook.dateSystem, undefined);
+  assert.equal('dateSystem' in model.workbook, false);
+});
+
+test('a formula with no stored result is a cell with no value', () => {
+  const bytes = buildOds({
+    tables: [{ name: 'S', rows: row(cell('table:formula="of:=1+1"') + cell('table:formula="of:=NOW()" office:value-type="void"')) }],
+  });
+  const model = readOds(bytes, 'f.ods');
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'empty' });
+  assert.equal(cellOf(model, 0, 1, 1)!.formula, 'of:=1+1');
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.value, { kind: 'empty' });
+  assert.equal(cellOf(model, 0, 1, 2)!.formula, 'of:=NOW()');
+});
+
+test('a boolean the file writes as a number is read as LibreOffice reads it (the real file cachedValue.ods writes 8 for TRUE)', () => {
+  const of = (raw: string) => outcome(() => readOds(buildOds({
+    tables: [{ name: 'S', rows: row(cell(`office:value-type="boolean" office:boolean-value="${raw}"`)) }],
+  }), 'b.ods'));
+  const read = (raw: string) => {
+    const model = readOds(buildOds({ tables: [{ name: 'S', rows: row(cell(`office:value-type="boolean" office:boolean-value="${raw}"`)) }] }), 'b.ods');
+    return cellOf(model, 0, 1, 1)!.value;
+  };
+  assert.deepEqual(read('true'), { kind: 'boolean', boolean: true });
+  assert.deepEqual(read('false'), { kind: 'boolean', boolean: false });
+  assert.deepEqual(read('1'), { kind: 'boolean', boolean: true });
+  assert.deepEqual(read('0'), { kind: 'boolean', boolean: false });
+  assert.deepEqual(read('8'), { kind: 'boolean', boolean: true });
+  assert.equal(of('yes'), DAMAGED);
+});
+
+test('a merged range is read as one cell in its top-left corner', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES,
+    contentStyles: CONTENT_STYLES,
+    tables: [{
+      name: 'S',
+      rows: row(cell('table:number-rows-spanned="2" table:number-columns-spanned="2" office:value-type="string"', shown('Title'))
+        + covered('table:style-name="ce1"') + cell('office:value-type="float" office:value="7"'))
+        + row(covered('table:style-name="ce1"') + covered('table:style-name="ce1"')),
+    }],
+  });
+  const model = readOds(bytes, 'm.ods');
+  // A1 is the corner and stays; B1, A2 and B2 are covered by the range and are not cells of the model.
+  assert.deepEqual(model.workbook.sheets[0]!.cells.map((cell) => [cell.row, cell.column]), [[1, 1], [1, 3]]);
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'Title' });
+  assert.deepEqual(model.workbook.sheets[0]!.range, { rows: 1, columns: 3 });
+});
+
+// ---------------------------------------------------------------------------
+// The styles
+
+test("the cell's style is resolved through its parents, once: every cell of a style shares one format object", () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES,
+    contentStyles: CONTENT_STYLES,
+    tables: [{
+      name: 'S',
+      rows: row(
+        cell('table:style-name="ce1" office:value-type="float" office:value="1"')
+        + cell('table:style-name="ce1" office:value-type="float" office:value="2"')
+        + cell('table:style-name="ce2" office:value-type="float" office:value="3"')
+        + cell('table:style-name="Plain" office:value-type="float" office:value="4"')
+        + cell('table:style-name="NoBorder" office:value-type="float" office:value="5"')
+        + cell('table:style-name="Sides" office:value-type="float" office:value="6"')
+        + cell('table:style-name="Loop" office:value-type="float" office:value="7"')
+        + cell('table:style-name="nowhere" office:value-type="float" office:value="8"')
+        + cell('office:value-type="float" office:value="9"')),
+    }],
+  });
+  const model = readOds(bytes, 's.ods');
+  // The child overrides the base's bold; the automatic style overrides the colour; the rest is
+  // the base's. The number format comes from the data style the child names.
+  const expected: CellFormat = {
+    numberFormat: '0.00', bold: false, italic: true, font: 'Arial', size: 12, colour: '#00FF00',
+    fill: '#FFFF00', border: '0.5pt solid #000000', alignment: 'centre',
+  };
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.format, expected);
+  assert.equal(cellOf(model, 0, 1, 1)!.format, cellOf(model, 0, 1, 2)!.format, 'one format object for one style');
+  // A style that sets nothing, with its parent, is no format: the cell has none.
+  assert.equal(cellOf(model, 0, 1, 3)!.format, undefined);
+  // An automatic style of content.xml is read after the named styles, so it is the one a cell
+  // that names the same style gets.
+  assert.deepEqual(cellOf(model, 0, 1, 4)!.format, { bold: true });
+  // A style that sets the border to none has no border, whatever its parent says.
+  assert.deepEqual(cellOf(model, 0, 1, 5)!.format, { bold: true, font: 'Arial', size: 12, colour: '#FF0000', fill: '#FFFF00', alignment: 'centre' });
+  // A side overrides the one value for all four sides.
+  assert.deepEqual(cellOf(model, 0, 1, 6)!.format, { border: 'left=none right=1pt solid #000000 top=1pt solid #000000 bottom=1pt solid #000000' });
+  // Two styles that name each other as parent are read as far as they can be followed.
+  assert.deepEqual(cellOf(model, 0, 1, 7)!.format, { bold: true, italic: true });
+  // A style the file does not hold, and no style at all, are no format.
+  assert.equal(cellOf(model, 0, 1, 8)!.format, undefined);
+  assert.equal(cellOf(model, 0, 1, 9)!.format, undefined);
+});
+
+test('the number format is the data style the style names, written as the code it stands for', () => {
+  const dataStyle = (name: string, inner: string, root = 'number:number-style') => `<${root} style:name="${name}">${inner}</${root}>`;
+  const styles = [
+    dataStyle('plain', '<number:number number:min-integer-digits="1"/>'),
+    dataStyle('two', '<number:number number:decimal-places="2" number:min-integer-digits="1"/>'),
+    dataStyle('grouped', '<number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>'),
+    dataStyle('percent', '<number:number number:decimal-places="2" number:min-integer-digits="1"/><number:text>%</number:text>', 'number:percentage-style'),
+    dataStyle('money', '<number:currency-symbol number:language="en" number:country="US">$</number:currency-symbol><number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>', 'number:currency-style'),
+    dataStyle('us', '<number:month/><number:text>/</number:text><number:day/><number:text>/</number:text><number:year/>', 'number:date-style'),
+    dataStyle('iso', '<number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/>', 'number:date-style'),
+    dataStyle('named', '<number:day number:style="long"/><number:text>-</number:text><number:month number:textual="true"/><number:text>-</number:text><number:year/>', 'number:date-style'),
+    dataStyle('clock', '<number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/>', 'number:time-style'),
+    dataStyle('elapsed', '<number:hours/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/>', 'number:time-style').replace('<number:time-style ', '<number:time-style number:truncate-on-overflow="false" '),
+    dataStyle('science', '<number:scientific-number number:decimal-places="2" number:min-integer-digits="1" number:min-exponent-digits="3"/>'),
+    dataStyle('halves', '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1"/>'),
+    dataStyle('thirds', '<number:fraction number:min-integer-digits="1" number:denominator-value="3"/>'),
+    dataStyle('yesno', '<number:boolean/>', 'number:boolean-style'),
+    dataStyle('words', '<number:text-content/>', 'number:text-style'),
+    // A literal that could be read as part of the code is quoted, so it is never the month.
+    dataStyle('quoted', '<number:text>m</number:text><number:number number:min-integer-digits="1"/>'),
+    // A condition names another data style, which is written with its own code.
+    dataStyle('plus', '<number:number number:decimal-places="0" number:min-integer-digits="1"/>'),
+    dataStyle('minus', '<number:text>-</number:text><number:number number:decimal-places="0" number:min-integer-digits="1"/><style:map style:condition="value()&gt;=0" style:apply-style-name="plus"/>'),
+    // What the code has no word for is written down, so nothing the file says is lost.
+    dataStyle('scaled', '<number:number number:min-integer-digits="1" number:display-factor="1000"/>'),
+    dataStyle('filled', '<loext:fill-character xmlns:loext="urn:example">_</loext:fill-character><number:number number:min-integer-digits="1"/>'),
+    dataStyle('empty', ''),
+  ].join('');
+  const names = ['plain', 'two', 'grouped', 'percent', 'money', 'us', 'iso', 'named', 'clock', 'elapsed', 'science', 'halves', 'thirds',
+    'yesno', 'words', 'quoted', 'minus', 'scaled', 'filled', 'empty', 'nowhere'];
+  const bytes = buildOds({
+    contentStyles: styles + names.map((name, k) => `<style:style style:name="c${k}" style:family="table-cell" style:data-style-name="${name}"/>`).join(''),
+    tables: [{ name: 'S', rows: row(names.map((_, k) => cell(`table:style-name="c${k}" office:value-type="float" office:value="1"`)).join('')) }],
+  });
+  const model = readOds(bytes, 'n.ods');
+  const formatOf = (k: number) => cellOf(model, 0, 1, k + 1)!.format?.numberFormat;
+  const expected: readonly (string | undefined)[] = [
+    '0', '0.00', '#,##0.00', '0.00%', '$#,##0.00 {currency-symbol.country="US" currency-symbol.language="en"}',
+    'm/d/yy', 'yyyy-mm-dd', 'dd-mmm-yy', 'hh:mm', '[h]:mm:ss', '0.00E+000', '# ?/?', '0 ?/3', 'BOOLEAN', '@',
+    // A condition names the style it applies, written with that style's own code.
+    '"m"0', '-0 {map("value()>=0"→0)}', '0 {number.display-factor="1000"}', '0 {fill-character()="_"}', undefined, undefined,
+  ];
+  expected.forEach((text, k) => assert.equal(formatOf(k), text, `data style ${names[k]}`));
+  // A data style that says nothing sets no number format, and one the file does not hold sets none either.
+  assert.equal(cellOf(model, 0, 1, 20)!.format, undefined);
+  assert.equal(cellOf(model, 0, 1, 21)!.format, undefined);
+});
+
+test('a column or row default cell style is not the style of the cells that name none', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES,
+    tables: [{
+      name: 'S',
+      rows: '<table:table-column table:style-name="co1" table:default-cell-style-name="Base"/>'
+        + '<table:table-row table:style-name="ro1" table:default-cell-style-name="Base">'
+        + cell('office:value-type="float" office:value="1"') + cell('table:style-name="Base" office:value-type="float" office:value="2"')
+        + '</table:table-row>',
+    }],
+  });
+  const model = readOds(bytes, 'c.ods');
+  // The file's own rule is that such a cell uses the default style; the reader reads the style the
+  // cell names, as Part C does for an XLSX column style.
+  assert.equal(cellOf(model, 0, 1, 1)!.format, undefined);
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format?.font, 'Arial');
+});
+
+// ---------------------------------------------------------------------------
+// The repeats
+
+test('the repeats are counted, and never expanded for empty cells', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES,
+    contentStyles: CONTENT_STYLES,
+    tables: [{
+      name: 'S',
+      rows: [
+        // A cell with a value, three columns wide; an empty one, a million columns wide, in the
+        // middle of the row: the next cell is a million columns further on.
+        row(cell('table:number-columns-repeated="3" office:value-type="float" office:value="1"')
+          + cell('table:number-columns-repeated="1000000"')
+          + cell('office:value-type="string"', shown('far right'))),
+        // A row with a value, twice over: two rows of the same two cells.
+        row(cell('table:number-columns-repeated="2" office:value-type="float" office:value="2"'), 2),
+        // An empty row, a million rows high, in the middle: the next row with a cell is a million rows further down.
+        row(cell('table:number-columns-repeated="5"'), 1000000),
+        row(cell('office:value-type="string"', shown('far down'))),
+        // An empty cell with a format is a cell, as many times as it is repeated; a covered cell
+        // with a format is counted and dropped.
+        row(cell('table:style-name="Plain" table:number-columns-repeated="3"') + covered('table:style-name="Plain" table:number-columns-repeated="2"')),
+        // The trailing run of empty rows LibreOffice writes: dropped, so it does not count and does
+        // not move the range.
+        row(cell('table:number-columns-repeated="1024"'), 1048576),
+      ].join(''),
+    }],
+  });
+  const model = readOds(bytes, 'r.ods');
+  const cells = model.workbook.sheets[0]!.cells;
+  assert.deepEqual(cells.map((cell) => [cell.row, cell.column]), [
+    [1, 1], [1, 2], [1, 3], [1, 1000004],
+    [2, 1], [2, 2], [3, 1], [3, 2],
+    [1000004, 1],
+    [1000005, 1], [1000005, 2], [1000005, 3],
+  ]);
+  assert.deepEqual(cellOf(model, 0, 1, 1000004)!.value, { kind: 'text', text: 'far right' });
+  assert.deepEqual(cellOf(model, 0, 1000004, 1)!.value, { kind: 'text', text: 'far down' });
+  // The three cells with a format and no value are cells; the covered ones are not.
+  assert.deepEqual(cellOf(model, 0, 1000005, 2)!.value, { kind: 'empty' });
+  assert.deepEqual(cellOf(model, 0, 1000005, 2)!.format, { bold: true });
+  assert.equal(cells.length, 12);
+  assert.deepEqual(model.workbook.sheets[0]!.range, { rows: 1000005, columns: 1000004 });
+});
+
+/** The repeat bomb of the plan's appendix A.8: one row 1,048,576 rows high, a cell 1,024 columns wide and an empty one 16,383 wide. */
+function repeatBomb(withValue: boolean): Uint8Array {
+  const content = `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${NS_ODS} office:version="1.2">`
+    + '<office:body><office:spreadsheet><table:table table:name="Bomb">'
+    + `<table:table-row table:number-rows-repeated="1048576">${withValue ? '<table:table-cell table:number-columns-repeated="1024" office:value-type="float" office:value="1"/>' : ''}`
+    + '<table:table-cell table:number-columns-repeated="16383"/></table:table-row>'
+    + '</table:table></office:spreadsheet></office:body></office:document-content>';
+  return buildZip([{ name: 'mimetype', data: ODS_TYPE, method: 0 }, { name: 'content.xml', data: content }]);
+}
+
+test('the repeat bomb is answered in milliseconds, with no growth of memory', () => {
+  const before = process.memoryUsage().heapUsed;
+  // The plan's file: the row holds a value 1,024 columns wide, so the sheet holds
+  // 1,048,576 x 1,024 cells with a value. The count that runs before anything is kept refuses it.
+  const started = performance.now();
+  const message = outcome(() => readOds(repeatBomb(true), 'bomb.ods'));
+  const elapsed = performance.now() - started;
+  const cells = 1048576 * 1024;
+  assert.equal(message, MESSAGES.spreadsheetTooManyCells(cells, LIMITS.fileCells));
+  assert.equal(message, `This spreadsheet has ${cells.toLocaleString('en-US')} cells. DiffDoc compares spreadsheets up to ${LIMITS.fileCells.toLocaleString('en-US')} cells.`);
+  assert.ok(elapsed < 5_000, `the bomb was answered in ${elapsed.toFixed(1)} ms`);
+  // The same shape with empty cells, which is what the three real LibreOffice files write: read,
+  // with no cell, in milliseconds.
+  const empty = readOds(repeatBomb(false), 'empty.ods');
+  assert.deepEqual(empty.workbook.sheets.map((sheet) => [sheet.name, sheet.cells.length, sheet.range]), [['Bomb', 0, undefined]]);
+  const grown = (process.memoryUsage().heapUsed - before) / 1_048_576;
+  assert.ok(grown < 32, `the heap grew by ${grown.toFixed(1)} MB`);
+});
+
+test('a content part bigger than half the unpacked limit is read: each walk over the parts has its own package', () => {
+  const limits = LIMITS as { -readonly [K in keyof typeof LIMITS]: number };
+  const saved = { ...limits };
+  try {
+    // A content part of about 5 MB: the reader walks it twice (the count, then the cells).
+    const big = 'x'.repeat(250_000);
+    const bytes = buildOds({
+      tables: [{ name: 'S', rows: Array.from({ length: 20 }, (_, k) => row(cell('office:value-type="string"', shown(`${k} ${big}`)))).join('') }],
+    });
+    assert.equal(outcome(() => readOds(bytes, 'big.ods')), 'read');
+    // With the limit at 8 MB, one walk (5 MB) is inside it and the two walks together (10 MB)
+    // would not be: the file is read, because the bound of the package reader is on one walk.
+    limits.zipUnpackedBytes = 8_000_000;
+    assert.equal(outcome(() => readOds(bytes, 'big.ods')), 'read');
+    // A part over the limit of one walk is still refused, from the file list, before anything is unpacked.
+    limits.zipUnpackedBytes = 4_000_000;
+    assert.equal(outcome(() => readOds(bytes, 'big.ods')), UNSAFE);
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
+test('a repeat whose count would pass the cell limit is refused with the cell message, and nothing is kept (14.17, 14.36)', () => {
+  const before = process.memoryUsage().heapUsed;
+  const cells = LIMITS.fileCells + 1;
+  const columns = buildOds({ tables: [{ name: 'Huge', rows: row(cell(`table:number-columns-repeated="${cells}" office:value-type="float" office:value="1"`)) }] });
+  const rows = buildOds({ tables: [{ name: 'Huge', rows: row(cell('office:value-type="float" office:value="1"'), cells) }] });
+  const both = buildOds({ tables: [{ name: 'Huge', rows: row(cell('table:number-columns-repeated="1000" office:value-type="float" office:value="1"'), 1001) }] });
+  const parts: string[] = [];
+  assert.equal(outcome(() => readOds(columns, 'huge.ods', (part) => parts.push(part))), MESSAGES.spreadsheetTooManyCells(cells, LIMITS.fileCells));
+  // The properties are read after the count, so a refused file never unpacks meta.xml.
+  assert.deepEqual(parts, ['META-INF/manifest.xml', 'mimetype', 'styles.xml', 'content.xml']);
+  assert.equal(outcome(() => readOds(rows, 'huge.ods')), MESSAGES.spreadsheetTooManyCells(cells, LIMITS.fileCells));
+  assert.equal(outcome(() => readOds(both, 'huge.ods')), MESSAGES.spreadsheetTooManyCells(1001000, LIMITS.fileCells));
+  // The three refusals kept nothing: the heap did not grow by what a million cells would take.
+  const grown = (process.memoryUsage().heapUsed - before) / 1_048_576;
+  assert.ok(grown < 32, `the heap grew by ${grown.toFixed(1)} MB`);
+  // A file at the limit is read.
+  const atLimit = buildOds({ tables: [{ name: 'Limit', rows: row(cell(`table:number-columns-repeated="${LIMITS.fileCells}" office:value-type="float" office:value="1"`)) }] });
+  assert.equal(outcome(() => readOds(atLimit, 'limit.ods')), 'read');
+});
+
+test('the limits are read from LIMITS: sheets and cells (14.17, 14.18, 14.36)', () => {
+  const limits = LIMITS as { -readonly [K in keyof typeof LIMITS]: number };
+  const saved = { ...limits };
+  try {
+    // More sheets than the limit: refused with the sheet message, from the count that keeps nothing.
+    const sheets = Array.from({ length: 5 }, (_, k) => ({ name: `S${k}`, rows: row(cell('office:value-type="float" office:value="1"')) }));
+    limits.sheetCount = 4;
+    assert.equal(outcome(() => readOds(buildOds({ tables: sheets }), 'many.ods')), MESSAGES.spreadsheetTooManySheets(5));
+    assert.equal(MESSAGES.spreadsheetTooManySheets(5), 'This spreadsheet has 5 sheets. DiffDoc compares spreadsheets up to 4 sheets.');
+    limits.sheetCount = 5;
+    assert.equal(outcome(() => readOds(buildOds({ tables: sheets }), 'limit.ods')), 'read');
+
+    // A trailing run of empty rows does not count: one cell and the whole sheet height is one cell.
+    limits.fileCells = 1;
+    limits.sheetCells = 1;
+    const tall = buildOds({ tables: [{ name: 'Tall', rows: row(cell('office:value-type="float" office:value="1"')) + row(cell('table:number-columns-repeated="1024"'), 1048576) }] });
+    assert.equal(outcome(() => readOds(tall, 'tall.ods')), 'read');
+    // An empty cell with a format is a cell: three of them are three cells.
+    const styled = buildOds({
+      contentStyles: '<style:style style:name="ce1" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>',
+      tables: [{ name: 'Styled', rows: row(cell('table:style-name="ce1" table:number-columns-repeated="3"')) }],
+    });
+    assert.equal(outcome(() => readOds(styled, 'styled.ods')), 'This spreadsheet has 3 cells. DiffDoc compares spreadsheets up to 1 cells.');
+    // Two sheets of four cells: the file is over its own limit of seven.
+    limits.fileCells = 7;
+    limits.sheetCells = 7;
+    const two = buildOds({
+      tables: [
+        { name: 'A', rows: row(cell('table:number-columns-repeated="4" office:value-type="float" office:value="1"')) },
+        { name: 'B', rows: row(cell('table:number-columns-repeated="4" office:value-type="float" office:value="1"')) },
+      ],
+    });
+    assert.equal(outcome(() => readOds(two, 'two.ods')), 'This spreadsheet has 8 cells. DiffDoc compares spreadsheets up to 7 cells.');
+    // The file is inside its own limit and a sheet is over the sheet limit: one message serves
+    // both, and it names the file's own count.
+    limits.fileCells = 10;
+    limits.sheetCells = 3;
+    assert.equal(outcome(() => readOds(two, 'two.ods')), 'This spreadsheet has 8 cells. DiffDoc compares spreadsheets up to 3 cells.');
+    limits.sheetCells = 10;
+    assert.equal(outcome(() => readOds(two, 'two.ods')), 'read');
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Nothing is ever run, and no part outside the five is ever unpacked
+
+const MARKER = '/tmp/diffdoc-was-run-s14d-ods';
+const PAYLOAD = `#!/bin/sh\ntouch ${MARKER}\n`;
+const MACRO = `Sub Main\n  Shell("touch ${MARKER}")\nEnd Sub\n`;
+
+test('a macro, a script, an embedded object, a picture, a thumbnail and the settings are never unpacked or run; the five parts are', () => {
+  assert.equal(existsSync(MARKER), false, `${MARKER} exists before the file is read`);
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES,
+    contentStyles: CONTENT_STYLES,
+    tables: [{ name: 'Sheet1', rows: row(cell('office:value-type="string"', shown('hello'))) }],
+    meta: '<dc:title>Budget</dc:title><dc:creator>Ada</dc:creator>',
+    extra: [
+      { name: 'Basic/Standard/Module1.xml', data: MACRO, method: 0 },
+      { name: 'Basic/Standard/script-lb.xml', data: '<?xml version="1.0"?><library:library xmlns:library="urn:example"/>' },
+      { name: 'Basic/script-lc.xml', data: '<?xml version="1.0"?><library:libraries xmlns:library="urn:example"/>' },
+      { name: 'Scripts/python/macro.py', data: PAYLOAD, method: 0 },
+      { name: 'Scripts/Basic/Standard/Module1.xml', data: MACRO, method: 0 },
+      { name: 'ObjectReplacements/Object 1', data: PAYLOAD, method: 0 },
+      { name: 'Object 1/content.xml', data: `<office:document-content ${NS_ODS}><office:body><office:spreadsheet><table:table table:name="Inside"><table:table-row><table:table-cell office:value-type="string"><text:p>${PAYLOAD}</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>` },
+      { name: 'Object 1/Object 1.ods', data: PAYLOAD, method: 0 },
+      { name: 'Pictures/pic.jpg', data: PAYLOAD, method: 0 },
+      { name: 'Thumbnails/thumbnail.png', data: PAYLOAD, method: 0 },
+      { name: 'settings.xml', data: `<?xml version="1.0"?><office:document-settings ${NS_ODS}><office:settings><config:config-item xmlns:config="urn:example">${PAYLOAD}</config:config-item></office:settings></office:document-settings>` },
+      { name: 'manifest.rdf', data: `<?xml version="1.0"?><rdf:RDF xmlns:rdf="urn:example">${PAYLOAD}</rdf:RDF>` },
+      { name: 'Configurations2/accelerator/current.xml', data: PAYLOAD, method: 0 },
+    ],
+  });
+  const parts: string[] = [];
+  const model = readOds(bytes, 'book.ods', (part) => parts.push(part));
+  // The five parts the reader names, each told once, and nothing else.
+  assert.deepEqual(parts, ['META-INF/manifest.xml', 'mimetype', 'styles.xml', 'content.xml', 'meta.xml']);
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'hello' });
+  assert.deepEqual(model.workbook.properties, { title: 'Budget', author: 'Ada' });
+  // Nothing was run: the marker file the payload would create is not there.
+  assert.equal(existsSync(MARKER), false, `${MARKER} exists after the file was read: something was run`);
+});
+
+test('a formula that would run a command, and text that would, are read as text; nothing is run', () => {
+  const bytes = buildOds({
+    tables: [{
+      name: 'Sheet1',
+      rows: row(cell(`table:formula="of:=SHELL(&quot;touch ${MARKER}&quot;)" office:value-type="string" office:string-value="launched"`, shown('launched'))
+        + cell('office:value-type="string"', shown(`=HYPERLINK("file:///etc/passwd","${MARKER}")`))),
+    }],
+    extra: [{ name: 'Basic/Standard/Module1.xml', data: MACRO, method: 0 }],
+  });
+  const model = readOds(bytes, 'shell.ods');
+  assert.equal(cellOf(model, 0, 1, 1)!.formula, `of:=SHELL("touch ${MARKER}")`);
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'launched' });
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.value, { kind: 'text', text: `=HYPERLINK("file:///etc/passwd","${MARKER}")` });
+  assert.equal(existsSync(MARKER), false);
+});
+
+test('an encrypted package is refused with the ODS password message, before any part but the manifest is read (14.12)', () => {
+  const manifest = (entry: string) => '<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">'
+    + entry + '</manifest:manifest>';
+  const encrypted = manifest('<manifest:file-entry manifest:full-path="content.xml">'
+    + '<manifest:encryption-data manifest:checksum-type="SHA1" manifest:checksum="0c9b2e5f" manifest:algorithm-name="http://www.w3.org/2001/04/xmlenc#aes256-cbc"/>'
+    + '<manifest:key-derivation manifest:key-derivation-name="PBKDF2" manifest:iteration-count="100000" manifest:salt="c2FsdA=="/></manifest:file-entry>');
+  const parts: string[] = [];
+  // The manifest is the only part unpacked: the mimetype part, the styles, the content and the
+  // properties are never read.
+  assert.equal(outcome(() => readOds(buildOds({ manifestXml: encrypted }), 'a.ods', (part) => parts.push(part))), MESSAGES.passwordProtectedOds);
+  assert.deepEqual(parts, ['META-INF/manifest.xml']);
+  assert.equal(MESSAGES.passwordProtectedOds, "This ODS file is password-protected, so DiffDoc can't open it. Remove the password and try again.");
+  // A manifest that marks any other part as encrypted refuses the file the same way.
+  for (const path of ['styles.xml', 'meta.xml', 'Pictures/pic.png', '/']) {
+    const other = manifest(`<manifest:file-entry manifest:full-path="${path}"><manifest:encryption-data manifest:checksum="x"/></manifest:file-entry>`);
+    assert.equal(outcome(() => readOds(buildOds({ manifestXml: other }), 'a.ods')), MESSAGES.passwordProtectedOds, path);
+  }
+  // A manifest with no encryption-data is an ordinary package: it is read.
+  const plain = manifest('<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>');
+  assert.equal(outcome(() => readOds(buildOds({ manifestXml: plain }), 'a.ods')), 'read');
+  // An element of another namespace that happens to be called encryption-data is not the ODF one.
+  const foreign = manifest('<manifest:file-entry manifest:full-path="content.xml"><other:encryption-data xmlns:other="urn:example"/></manifest:file-entry>');
+  assert.equal(outcome(() => readOds(buildOds({ manifestXml: foreign }), 'a.ods')), 'read');
+  // A package with no manifest is not refused: the manifest is only an index.
+  assert.equal(outcome(() => readOds(buildOds({ noManifest: true }), 'a.ods')), 'read');
+});
+
+// ---------------------------------------------------------------------------
+// The properties
+
+test('the document properties are read as the ODT reader reads them', () => {
+  const bytes = buildOds({
+    tables: [{ name: 'S', rows: '' }],
+    meta: '<dc:title> Budget </dc:title><dc:subject>Third quarter</dc:subject><dc:creator>Ada</dc:creator>'
+      + '<meta:keyword>q3</meta:keyword><meta:keyword>budget</meta:keyword><dc:description>Notes</dc:description>'
+      + '<dc:description></dc:description>'
+      + '<meta:initial-creator>Grace</meta:initial-creator><meta:creation-date>2026-12-16T09:00:00</meta:creation-date>'
+      + '<dc:date>2026-12-17T09:00:00</dc:date><meta:editing-cycles>3</meta:editing-cycles><meta:editing-duration>PT2M37S</meta:editing-duration>'
+      + '<meta:generator>LibreOffice</meta:generator><meta:document-statistic meta:table-count="1" meta:cell-count="0"/>'
+      + '<meta:user-defined meta:name="AppVersion">12.0000</meta:user-defined>',
+  });
+  const model = readOds(bytes, 'p.ods');
+  // Title, subject, author, keywords and description; a value is trimmed and an empty one is no
+  // value; the dates, the editing counters, the generator and the user's own fields are never read.
+  assert.deepEqual(model.workbook.properties, {
+    title: 'Budget', subject: 'Third quarter', author: 'Ada', keywords: 'q3, budget', description: 'Notes',
+  });
+  // A file with no meta.xml, and one whose meta holds nothing, have no property.
+  assert.deepEqual(readOds(buildOds({ tables: [{ name: 'S', rows: '' }], noMeta: true }), 'n.ods').workbook.properties, {});
+  assert.deepEqual(readOds(buildOds({ tables: [{ name: 'S', rows: '' }] }), 'n.ods').workbook.properties, {});
+});
+
+// ---------------------------------------------------------------------------
+// What is not a sheet, a row or a cell
+
+test('a table inside a cell, a tracked change, a shape and a row outside the sheet are not sheets, rows or cells', () => {
+  const bytes = buildOds({
+    contentXml: `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${NS_ODS} office:version="1.2"><office:body><office:spreadsheet>`
+      // What a tracked change holds is not a cell of the sheet.
+      + '<table:tracked-changes><table:cell-content-change table:id="ct1"><table:cell-address table:column="0" table:row="0" table:table="0"/>'
+      + '<table:previous><table:change-track-table-cell office:value-type="string"><text:p>cell1</text:p></table:change-track-table-cell></table:previous>'
+      + '</table:cell-content-change></table:tracked-changes>'
+      + '<table:table table:name="Real">'
+      // A shape with text sits beside the rows.
+      + '<table:shapes><draw:frame draw:name="Text box"><draw:text-box><text:p>a shape</text:p></draw:text-box></draw:frame></table:shapes>'
+      + '<table:table-column table:style-name="co1" table:number-columns-repeated="2"/>'
+      // Rows in the header-rows wrapper and in a row group are rows of the sheet.
+      + '<table:table-header-rows>' + row(cell('office:value-type="string"', shown('header'))) + '</table:table-header-rows>'
+      + '<table:table-rows>' + row(cell('office:value-type="string"', shown('one')) + cell('', '<table:table table:name="Inside"><table:table-row>'
+      + cell('office:value-type="string"', shown('nested')) + '</table:table-row></table:table>')) + '</table:table-rows>'
+      + '<table:table-row-group>' + row(cell('office:value-type="string"', shown('two'))) + '</table:table-row-group>'
+      // A cell that is not written straight into the row is not a cell.
+      + '<table:table-row><table:table-cell office:value-type="string"><text:p>three</text:p></table:table-cell></table:table-row>'
+      + '</table:table>'
+      // A table that is not written straight into the spreadsheet is not a sheet.
+      + '<table:table-group><table:table table:name="Other"><table:table-row>' + cell('office:value-type="string"', shown('elsewhere')) + '</table:table-row></table:table></table:table-group>'
+      + '</office:spreadsheet></office:body></office:document-content>',
+  });
+  const model = readOds(bytes, 'x.ods');
+  assert.deepEqual(model.workbook.sheets.map((sheet) => sheet.name), ['Real']);
+  assert.deepEqual(model.workbook.sheets[0]!.cells.map((cell) => [cell.row, cell.column, (cell.value as { text: string }).text]), [
+    [1, 1, 'header'], [2, 1, 'one'], [3, 1, 'two'], [4, 1, 'three'],
+  ]);
+});
+
+// ---------------------------------------------------------------------------
+// The bounds
+
+test('the zip limits refuse a part that lies about its size and a package with too many entries', () => {
+  const honest = buildOds({ tables: [{ name: 'S', rows: row(cell('office:value-type="float" office:value="1"')) }] });
+  assert.equal(outcome(() => readOds(honest, 'b.ods')), 'read');
+  // A part the reader never asks for is never unpacked, so a lie in it is never seen.
+  const unasked = buildOds({
+    tables: [{ name: 'S', rows: row(cell('office:value-type="float" office:value="1"')) }],
+    extra: [{ name: 'Pictures/pic.xml', data: `<x><!--${' '.repeat(5_000_000)}--></x>`, declaredSize: 1_000 }],
+  });
+  assert.equal(outcome(() => readOds(unasked, 'l.ods')), 'read');
+  // A content part that declares 1,000 bytes and really holds 5 MB is refused after a bounded
+  // number of real bytes, while it is unpacked (the Word reader's decision 49).
+  const liar = buildZip([
+    { name: 'mimetype', data: ODS_TYPE, method: 0 },
+    { name: 'content.xml', data: `<office:document-content ${NS_ODS}><!--${' '.repeat(5_000_000)}--></office:document-content>`, declaredSize: 1_000 },
+  ]);
+  assert.equal(outcome(() => readOds(liar, 'l.ods')), UNSAFE);
+  // More entries than the limit, refused from the file list before anything is unpacked.
+  const many = buildOds({
+    tables: [{ name: 'S', rows: '' }],
+    extra: Array.from({ length: LIMITS.zipEntries }, (_, k) => ({ name: `f${k}.xml`, data: 'x', method: 0 as const })),
+  });
+  assert.equal(outcome(() => readOds(many, 'm.ods')), UNSAFE);
+});
+
+test('the XML rules: a DOCTYPE and nesting deeper than the limit are unsafe, and XML that is not well-formed is damaged', () => {
+  const doctype = buildOds({
+    contentXml: `<?xml version="1.0"?><!DOCTYPE office:document-content [<!ENTITY x "y">]><office:document-content ${NS_ODS}><office:body/></office:document-content>`,
+  });
+  assert.equal(outcome(() => readOds(doctype, 'd.ods')), UNSAFE);
+
+  const deep = buildOds({
+    contentXml: `<?xml version="1.0"?><office:document-content ${NS_ODS}>${'<a>'.repeat(LIMITS.xmlMaxDepth + 4)}${'</a>'.repeat(LIMITS.xmlMaxDepth + 4)}</office:document-content>`,
+  });
+  assert.equal(outcome(() => readOds(deep, 'deep.ods')), UNSAFE);
+
+  const broken = buildOds({
+    contentXml: `<?xml version="1.0"?><office:document-content ${NS_ODS}><office:body><office:spreadsheet><table:table table:name="S"><table:table-row></office:document-content>`,
+  });
+  assert.equal(outcome(() => readOds(broken, 'broken.ods')), DAMAGED);
+  // A styles part and a meta part that are not well-formed are damaged as well.
+  const brokenStyles = buildOds({ tables: [{ name: 'S', rows: '' }], stylesXml: `<?xml version="1.0"?><office:document-styles ${NS_ODS}><office:styles>` });
+  assert.equal(outcome(() => readOds(brokenStyles, 'broken.ods')), DAMAGED);
+  const brokenMeta = buildOds({ tables: [{ name: 'S', rows: '' }], metaXml: `<?xml version="1.0"?><office:document-meta ${NS_ODS}><office:meta>` });
+  assert.equal(outcome(() => readOds(brokenMeta, 'broken.ods')), DAMAGED);
+});
+
+test('a package that is not an OpenDocument Spreadsheet file is damaged', () => {
+  const table = [{ name: 'S', rows: row(cell('office:value-type="float" office:value="1"')) }];
+  assert.equal(outcome(() => readOds(buildOds({ tables: table, mimetype: 'application/vnd.oasis.opendocument.text' }), 'a.ods')), DAMAGED);
+  assert.equal(outcome(() => readOds(buildOds({ tables: table, noMimetype: true }), 'a.ods')), DAMAGED);
+  assert.equal(outcome(() => readOds(buildOds({ tables: table, noStyles: true }), 'a.ods')), 'read');
+  // No content part, and bytes that are not a zip at all.
+  assert.equal(outcome(() => readOds(buildZip([{ name: 'mimetype', data: ODS_TYPE, method: 0 }, { name: 'styles.xml', data: '<x/>' }]), 'a.ods')), DAMAGED);
+  assert.equal(outcome(() => readOds(new TextEncoder().encode('not a zip'), 'a.ods')), DAMAGED);
+});
+
+test('a cell that contradicts itself, and a table with no name, are damaged', () => {
+  const of = (cells: string) => outcome(() => readOds(buildOds({ tables: [{ name: 'S', rows: row(cells) }] }), 'b.ods'));
+  // A type with no value, a type the file does not define, a value that is not a number.
+  assert.equal(of(cell('office:value-type="float"')), DAMAGED);
+  assert.equal(of(cell('office:value-type="date"')), DAMAGED);
+  assert.equal(of(cell('office:value-type="money" office:value="1"')), DAMAGED);
+  assert.equal(of(cell('office:value-type="float" office:value="not a number"')), DAMAGED);
+  // A repeat that is not a whole number of at least 1.
+  assert.equal(of(cell('table:number-columns-repeated="0" office:value-type="float" office:value="1"')), DAMAGED);
+  assert.equal(of(cell('table:number-columns-repeated="many" office:value-type="float" office:value="1"')), DAMAGED);
+  assert.equal(outcome(() => readOds(buildOds({ tables: [{ name: 'S', rows: row(cell('office:value-type="float" office:value="1"'), 0) }] }), 'b.ods')), DAMAGED);
+  // A sheet with no name.
+  const unnamed = buildOds({ contentXml: `<?xml version="1.0"?><office:document-content ${NS_ODS}><office:body><office:spreadsheet><table:table><table:table-row/></table:table></office:spreadsheet></office:body></office:document-content>` });
+  assert.equal(outcome(() => readOds(unnamed, 'b.ods')), DAMAGED);
+  // A spreadsheet with no table is a workbook with no sheet.
+  const none = buildOds({ contentXml: `<?xml version="1.0"?><office:document-content ${NS_ODS}><office:body><office:spreadsheet/></office:body></office:document-content>` });
+  assert.deepEqual(readOds(none, 'b.ods').workbook.sheets, []);
+});
+
+test('the front desk is not turned on by this part: an ODS pair is still refused as unsupported', () => {
+  const bytes = buildOds({ tables: [{ name: 'S', rows: row(cell('office:value-type="float" office:value="1"')) }] });
+  const answer = checkFiles({ name: 'old.ods', bytes }, { name: 'new.ods', bytes });
+  assert.deepEqual(answer, { kind: 'refused', file: 'old', message: MESSAGES.unsupportedFormat('ods') });
+});
