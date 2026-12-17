@@ -14,6 +14,20 @@
 // its Table 14 (the value attribute of each type), table:formula 19.642, style:style 16.2,
 // style:table-cell-properties 16.17, style:text-properties 16.16, style:paragraph-properties 16.14,
 // style:map 16.3, and the data styles of 16.27.
+//
+// The default cell styles of 14.45 are read from the same specification: table:table-column 9.1.6
+// (usable in table:table 9.1.2, table:table-column-group 9.1.10, table:table-header-columns 9.1.11
+// and table:table-columns 9.1.12) and its number-columns-repeated 19.675.4, and
+// table:default-cell-style-name 19.615 on a column and on a row ("Cells defined by a
+// <table:table-cell> element that do not have a table:style-name attribute value use the specified
+// default cell style. If an individual cell has a default style specified by a
+// table:default-cell-style-name attribute on a <table:table-column> element and by a
+// style:default-cell-style-name on a <table:table-row> element, the default style specified by the
+// <table:table-row> element shall be applied to the cell and the default style specified by the
+// <table:table-column element shall be ignored"), with table:style-name 19.726.13 ("If a cell does
+// not have a cell style assigned, then the table:default-cell-style-name attribute of the table row
+// specifies the cell style. If that does not exist, the table:default-cell-style-name attribute of
+// the table column specifies the cell style").
 
 import { DRAW, FO, OFFICE, STYLE, TABLE, TEXT, attribute, type Tag } from '../odt/names.ts';
 

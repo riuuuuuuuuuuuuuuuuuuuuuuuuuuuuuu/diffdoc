@@ -1,6 +1,7 @@
 // The ODS reader (Stage 14 Part D, docs/STAGE14_PLAN.md, the plan's Part D and section 6.2, and
 // the owner's answers of 2026-12-16 and 2026-12-17): what a spreadsheet becomes in the shared
-// language, the five parts it asks for, the repeats, and every bound and hostile shape.
+// language, the five parts it asks for, the repeats, the default cell styles of a row and a column
+// (14.45), and every bound and hostile shape.
 //
 // The files are built by hand (fixture.ts), so the reader is tested on packages no library wrote.
 // The plan's real files are not in the repository; they are read by a proof run from /tmp, whose
@@ -56,6 +57,20 @@ const NAMED_STYLES = '<number:number-style style:name="N2"><number:number number
 const CONTENT_STYLES = '<style:style style:name="ce1" style:family="table-cell" style:parent-style-name="Child"><style:text-properties fo:color="#00ff00"/></style:style>'
   + '<style:style style:name="ce2" style:family="table-cell" style:parent-style-name="Default"/>'
   + '<style:style style:name="Plain" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>';
+
+/** The styles a default cell style is tested with (14.45): two date formats and a bold. */
+const DEFAULT_STYLES = '<number:date-style style:name="N3"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/></number:date-style>'
+  + '<number:date-style style:name="N4"><number:day number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:year/></number:date-style>'
+  + '<style:style style:name="Date" style:family="table-cell" style:data-style-name="N3"/>'
+  + '<style:style style:name="Day" style:family="table-cell" style:data-style-name="N4"/>'
+  + '<style:style style:name="Bold" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>';
+const DATE: CellFormat = { numberFormat: 'yyyy-mm-dd' };
+const DAY: CellFormat = { numberFormat: 'dd/mm/yy' };
+const BOLD: CellFormat = { bold: true };
+/** A cell that holds a number. */
+const number = (n: number) => cell(`office:value-type="float" office:value="${n}"`);
+/** A cell that holds a date. */
+const date = (day: string) => cell(`office:value-type="date" office:date-value="${day}"`);
 
 // ---------------------------------------------------------------------------
 // What a spreadsheet becomes
@@ -293,22 +308,247 @@ test('the number format is the data style the style names, written as the code i
   assert.equal(cellOf(model, 0, 1, 21)!.format, undefined);
 });
 
-test('a column or row default cell style is not the style of the cells that name none', () => {
+// ---------------------------------------------------------------------------
+// The default cell styles (the owner's answer of 2026-12-17, 14.45)
+
+test('14.45 (a): a cell that holds a value in a column whose default cell style is a date is read with that format, and an empty cell is not a cell', () => {
   const bytes = buildOds({
-    namedStyles: NAMED_STYLES,
+    namedStyles: NAMED_STYLES + DEFAULT_STYLES,
     tables: [{
       name: 'S',
-      rows: '<table:table-column table:style-name="co1" table:default-cell-style-name="Base"/>'
-        + '<table:table-row table:style-name="ro1" table:default-cell-style-name="Base">'
-        + cell('office:value-type="float" office:value="1"') + cell('table:style-name="Base" office:value-type="float" office:value="2"')
-        + '</table:table-row>',
+      rows: '<table:table-column table:default-cell-style-name="Date"/>'
+        + '<table:table-column table:number-columns-repeated="2" table:default-cell-style-name="Bold"/>'
+        // An empty name names none, as LibreOffice reads it.
+        + '<table:table-column table:default-cell-style-name=""/>'
+        + row(date('2026-12-16') + number(1) + cell() + number(4))
+        + row(date('2026-12-17') + number(2) + number(3) + number(5)),
+    }],
+  });
+  const model = readOds(bytes, 'a.ods');
+  // A1 and A2 name no style: they take the default of column A. B and C take the default of the
+  // two columns that name Bold; D names none.
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.format, DATE);
+  assert.deepEqual(cellOf(model, 0, 2, 1)!.format, DATE);
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format, BOLD);
+  assert.deepEqual(cellOf(model, 0, 2, 2)!.format, BOLD);
+  assert.deepEqual(cellOf(model, 0, 2, 3)!.format, BOLD);
+  assert.equal(cellOf(model, 0, 1, 4)!.format, undefined);
+  assert.equal(cellOf(model, 0, 2, 4)!.format, undefined);
+  // The values are the file's own.
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'date', stored: '2026-12-16' });
+  // C1 is empty: a column default never makes an empty cell a cell.
+  assert.equal(cellOf(model, 0, 1, 3), undefined);
+  assert.equal(model.workbook.sheets[0]!.cells.length, 7);
+  // Every cell that takes one default shares one format object.
+  assert.equal(cellOf(model, 0, 1, 1)!.format, cellOf(model, 0, 2, 1)!.format);
+});
+
+test('14.45 (b): a cell that holds a value in a row whose default cell style is bold is read with that format, and an empty cell is not a cell', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES + DEFAULT_STYLES,
+    tables: [{
+      name: 'S',
+      rows: '<table:table-row table:default-cell-style-name="Bold">' + number(1) + number(2) + cell() + '</table:table-row>'
+        + '<table:table-row>' + number(3) + '</table:table-row>'
+        + '<table:table-row table:default-cell-style-name="Date" table:number-rows-repeated="2">' + date('2026-12-16') + '</table:table-row>',
+    }],
+  });
+  const model = readOds(bytes, 'b.ods');
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.format, BOLD);
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format, BOLD);
+  // C1 is empty: a row default never makes an empty cell a cell.
+  assert.equal(cellOf(model, 0, 1, 3), undefined);
+  // A row that names none gives its cells none.
+  assert.equal(cellOf(model, 0, 2, 1)!.format, undefined);
+  // A repeated row gives every row of it the row's default.
+  assert.deepEqual(cellOf(model, 0, 3, 1)!.format, DATE);
+  assert.deepEqual(cellOf(model, 0, 4, 1)!.format, DATE);
+  assert.equal(model.workbook.sheets[0]!.cells.length, 5);
+});
+
+test('14.45 (c): a cell that names a style of its own keeps it, whatever its row and its column name', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES + DEFAULT_STYLES,
+    contentStyles: CONTENT_STYLES,
+    tables: [{
+      name: 'S',
+      rows: '<table:table-column table:default-cell-style-name="Date"/>'
+        + '<table:table-column table:default-cell-style-name="Bold"/>'
+        + '<table:table-row table:default-cell-style-name="Bold">'
+        + cell('table:style-name="Base" office:value-type="float" office:value="1"')
+        // A style of its own that sets nothing: no format at all, not the row's and not the column's.
+        + cell('table:style-name="Default" office:value-type="float" office:value="2"')
+        + number(3)
+        + '</table:table-row>'
+        + row(number(4) + number(5)),
     }],
   });
   const model = readOds(bytes, 'c.ods');
-  // The file's own rule is that such a cell uses the default style; the reader reads the style the
-  // cell names, as Part C does for an XLSX column style.
-  assert.equal(cellOf(model, 0, 1, 1)!.format, undefined);
-  assert.deepEqual(cellOf(model, 0, 1, 2)!.format?.font, 'Arial');
+  // A1 names the base style: the base's own format, with nothing of the row's bold or the column's date.
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.format, {
+    bold: true, font: 'Arial', size: 12, colour: '#FF0000', fill: '#FFFF00', border: '0.5pt solid #000000', alignment: 'centre',
+  });
+  assert.equal(cellOf(model, 0, 1, 2)!.format, undefined);
+  // B1 and A2 name none: the row's default in row 1, the column's in row 2.
+  assert.deepEqual(cellOf(model, 0, 1, 3)!.format, BOLD);
+  assert.deepEqual(cellOf(model, 0, 2, 1)!.format, DATE);
+  assert.deepEqual(cellOf(model, 0, 2, 2)!.format, BOLD);
+});
+
+test('14.45 (d): a column default over the trailing 1,048,576-row empty run is read quickly, with the same cells as without it', () => {
+  // The sheet a real file holds: a date in column A, a number in the last column (XFD, column
+  // 16,384), and the empty row LibreOffice writes for the whole sheet height.
+  const sheet = (defaultStyle: string | undefined) => buildOds({
+    namedStyles: NAMED_STYLES + DEFAULT_STYLES,
+    tables: [{
+      name: 'S',
+      rows: `<table:table-column table:number-columns-repeated="16384"${defaultStyle === undefined ? '' : ` table:default-cell-style-name="${defaultStyle}"`}/>`
+        + row(date('2026-12-16') + cell('table:number-columns-repeated="16382"') + number(1))
+        + row(date('2026-12-17') + cell('table:number-columns-repeated="16382"') + number(2))
+        + row(cell('table:number-columns-repeated="16384"'), 1048576),
+    }],
+  });
+  const places: [number, number][] = [[1, 1], [1, 16384], [2, 1], [2, 16384]];
+  const plain = readOds(sheet(undefined), 'plain.ods');
+  assert.deepEqual(plain.workbook.sheets[0]!.cells.map((cell) => [cell.row, cell.column]), places);
+  assert.equal(plain.workbook.sheets[0]!.cells.length, 4);
+  const started = performance.now();
+  const styled = readOds(sheet('Date'), 'styled.ods');
+  const elapsed = performance.now() - started;
+  // The same cells: the default is never applied to an empty cell, so the trailing run stays empty.
+  assert.deepEqual(styled.workbook.sheets[0]!.cells.map((cell) => [cell.row, cell.column]), places);
+  assert.equal(styled.workbook.sheets[0]!.cells.length, 4);
+  assert.deepEqual(styled.workbook.sheets[0]!.range, { rows: 2, columns: 16384 });
+  for (const [r, c] of places) {
+    assert.equal(cellOf(plain, 0, r, c)!.format, undefined);
+    assert.deepEqual(cellOf(styled, 0, r, c)!.format, DATE, `cell ${r},${c}`);
+  }
+  assert.ok(elapsed < 5_000, `the sheet with a default was read in ${elapsed.toFixed(1)} ms`);
+});
+
+test('14.45 (e): a whole-column format change gives every value cell of the column the new format', () => {
+  // The two files of the real proof: the same ten dates, column A formatted one way in the old
+  // file and another way in the new one.
+  const sheet = (defaultStyle: string) => buildOds({
+    namedStyles: NAMED_STYLES + DEFAULT_STYLES,
+    tables: [{
+      name: 'S',
+      rows: `<table:table-column table:default-cell-style-name="${defaultStyle}"/>`
+        + Array.from({ length: 10 }, () => row(date('2026-12-16'))).join(''),
+    }],
+  });
+  const oldModel = readOds(sheet('Date'), 'old.ods');
+  const newModel = readOds(sheet('Day'), 'new.ods');
+  assert.equal(oldModel.workbook.sheets[0]!.cells.length, 10);
+  assert.equal(newModel.workbook.sheets[0]!.cells.length, 10);
+  for (let r = 1; r <= 10; r++) {
+    assert.deepEqual(cellOf(oldModel, 0, r, 1)!.value, { kind: 'date', stored: '2026-12-16' });
+    assert.deepEqual(cellOf(newModel, 0, r, 1)!.value, { kind: 'date', stored: '2026-12-16' });
+    assert.deepEqual(cellOf(oldModel, 0, r, 1)!.format, DATE, `old row ${r}`);
+    assert.deepEqual(cellOf(newModel, 0, r, 1)!.format, DAY, `new row ${r}`);
+  }
+});
+
+test('14.45 (f): a column default that covers a billion columns is never expanded: the far cell takes its own column default', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES + DEFAULT_STYLES,
+    tables: [{
+      name: 'S',
+      rows: '<table:table-column table:number-columns-repeated="16384" table:default-cell-style-name="Date"/>'
+        + '<table:table-column table:number-columns-repeated="1073741824" table:default-cell-style-name="Bold"/>'
+        + row(cell('table:number-columns-repeated="16384"') + number(1))
+        + row(date('2026-12-16')),
+    }],
+  });
+  const before = process.memoryUsage().heapUsed;
+  const started = performance.now();
+  const model = readOds(bytes, 'far.ods');
+  const elapsed = performance.now() - started;
+  assert.deepEqual(model.workbook.sheets[0]!.cells.map((cell) => [cell.row, cell.column]), [[1, 16385], [2, 1]]);
+  assert.deepEqual(cellOf(model, 0, 1, 16385)!.format, BOLD);
+  assert.deepEqual(cellOf(model, 0, 2, 1)!.format, DATE);
+  assert.deepEqual(model.workbook.sheets[0]!.range, { rows: 2, columns: 16385 });
+  assert.ok(elapsed < 5_000, `the file was read in ${elapsed.toFixed(1)} ms`);
+  const grown = (process.memoryUsage().heapUsed - before) / 1_048_576;
+  assert.ok(grown < 32, `the heap grew by ${grown.toFixed(1)} MB`);
+});
+
+test('14.45 (g): when the row and the column both name a default cell style, the cell takes the row\'s, even when the row\'s style sets nothing', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES + DEFAULT_STYLES,
+    tables: [{
+      name: 'S',
+      rows: '<table:table-column table:default-cell-style-name="Date"/>'
+        + '<table:table-column table:default-cell-style-name="Bold"/>'
+        + '<table:table-row table:default-cell-style-name="Bold">' + number(1) + number(2) + '</table:table-row>'
+        // A row default that sets nothing is still a default: the column's is ignored.
+        + '<table:table-row table:default-cell-style-name="Default">' + number(3) + number(4) + '</table:table-row>'
+        + row(number(5) + number(6)),
+    }],
+  });
+  const model = readOds(bytes, 'g.ods');
+  // A1: the row names Bold and the column names Date; the row's wins.
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.format, BOLD);
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format, BOLD);
+  assert.equal(cellOf(model, 0, 2, 1)!.format, undefined);
+  assert.equal(cellOf(model, 0, 2, 2)!.format, undefined);
+  // Row 3 names none: the columns' own defaults.
+  assert.deepEqual(cellOf(model, 0, 3, 1)!.format, DATE);
+  assert.deepEqual(cellOf(model, 0, 3, 2)!.format, BOLD);
+});
+
+test('14.45 (h): a column default is read in the column wrappers, and a column written anywhere else is not a column of the sheet', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES + DEFAULT_STYLES,
+    tables: [{
+      name: 'S',
+      rows: '<table:table-header-columns><table:table-column table:default-cell-style-name="Date"/></table:table-header-columns>'
+        + '<table:table-columns><table:table-column table:default-cell-style-name="Bold"/></table:table-columns>'
+        + '<table:table-column-group><table:table-column table:default-cell-style-name="Day"/></table:table-column-group>'
+        + row(number(1) + number(2) + number(3))
+        // A column written inside a row, and one inside a table that sits in a cell, are not columns of the sheet.
+        + row('<table:table-column table:default-cell-style-name="Bold"/>' + number(4)
+          + cell('', '<table:table table:name="Inside"><table:table-column table:default-cell-style-name="Bold"/><table:table-row>' + number(5) + '</table:table-row></table:table>')),
+    }],
+  });
+  const model = readOds(bytes, 'h.ods');
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.format, DATE);
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format, BOLD);
+  assert.deepEqual(cellOf(model, 0, 1, 3)!.format, DAY);
+  // A2 is in column A, whose default is the header column's Date, not the Bold of the column written in the row.
+  assert.deepEqual(cellOf(model, 0, 2, 1)!.format, DATE);
+  // B2 holds a table and no text: it is not a cell, and the table inside it is not a sheet.
+  assert.equal(cellOf(model, 0, 2, 2), undefined);
+  assert.deepEqual(model.workbook.sheets.map((sheet) => [sheet.name, sheet.cells.length]), [['S', 4]]);
+});
+
+test('14.45 (i): a cell repeated across columns takes each column\'s own default', () => {
+  const bytes = buildOds({
+    namedStyles: NAMED_STYLES + DEFAULT_STYLES,
+    tables: [{
+      name: 'S',
+      rows: '<table:table-column table:default-cell-style-name="Date"/>'
+        + '<table:table-column table:default-cell-style-name="Bold"/>'
+        + '<table:table-column table:default-cell-style-name="Day"/>'
+        + row(cell('table:number-columns-repeated="3" office:value-type="float" office:value="1"')),
+    }],
+  });
+  const model = readOds(bytes, 'i.ods');
+  assert.deepEqual(model.workbook.sheets[0]!.cells.map((cell) => [cell.row, cell.column]), [[1, 1], [1, 2], [1, 3]]);
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.format, DATE);
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format, BOLD);
+  assert.deepEqual(cellOf(model, 0, 1, 3)!.format, DAY);
+});
+
+test('14.45 (j): a column repeat that is not a whole number of at least 1 is damaged', () => {
+  const of = (columns: string) => outcome(() => readOds(buildOds({
+    namedStyles: NAMED_STYLES + DEFAULT_STYLES,
+    tables: [{ name: 'S', rows: columns + row(number(1)) }],
+  }), 'j.ods'));
+  assert.equal(of('<table:table-column table:number-columns-repeated="0"/>'), DAMAGED);
+  assert.equal(of('<table:table-column table:number-columns-repeated="many"/>'), DAMAGED);
+  assert.equal(of('<table:table-column table:number-columns-repeated="-1"/>'), DAMAGED);
+  assert.equal(of('<table:table-column table:number-columns-repeated="2"/>'), 'read');
 });
 
 // ---------------------------------------------------------------------------

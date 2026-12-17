@@ -1,7 +1,6 @@
 # Stage 14 plan: Spreadsheets (XLSX, XLS, ODS, CSV, TSV)
 
-**State (2026-12-16): the plan is written and the owner's answers are in (section 1a: 14.1 to
-14.40); Parts A and B are built; Part C is next.** The plan itself was written on branch
+**State (2026-12-17): Parts A, B and C are done and merged (master 645a8ed); Part D is built on claude/s14-d and under review; Part E (the XLS reader) is next.** The plan itself was written on branch
 `claude/s14-plan` from `origin/claude/s13-k` (`85fc348`); what each part built is in that part's
 report. Every probe was run in `/tmp`
 (`/tmp/s14-probe`, outside the repository, with its own `node_modules`); the raw output is in
@@ -75,8 +74,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.44 on 2026-12-16 and 2026-12-17 (section 1a);
-no question is open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.47 on 2026-12-16 and 2026-12-17 (section 1a); no question is open.**
 
 ---
 
@@ -97,6 +95,9 @@ Word for word, as the owner gave them:
 - 14.42 The reader also reads the workbook's document properties (docProps/core.xml: title, subject, author and the others the Word reader reads), so they are compared as for a Word file (SPEC 3.11). docProps/app.xml is still never unpacked.
 - 14.43 The 1904 date system is handled: the reader records whether each file uses the 1900 or the 1904 date system (workbookPr date1904), and two date cells are compared as the same day on the calendar, so a 1904 file against a 1900 file shows neither a false date change nor a missed one. A number that is not shown as a date is never shifted. The stored value is still shown as the file stores it.
 - 14.44 14.43 is made exact: two date cells are compared by their day and their time, to the millisecond (the finest step a spreadsheet stores), after the 1904 shift. Mon 9:00 against Mon 17:00 is a change; the same moment in a 1900 file and a 1904 file is not. The stored value is still shown as the file stores it.
+- 14.45 In an ODS file, a cell that holds a value and has no style of its own takes the default cell style its row or its column names (table:default-cell-style-name), so a whole-column or whole-row format, and a change to it, is read. An empty cell never becomes a cell this way, so a formatted column does not turn a million empty cells into cells.
+- 14.46 A repeated row or cell that holds a value or a format counts as its cells times its repeats. The 822-byte repeat bomb of A.8 (1,073,741,824 cells) is refused with the cell message and nothing kept; the same shape with empty cells is read.
+- 14.47 An ODS file has no category property: title, subject, author, keywords and description are read, as for ODT.
 
 Each answer as section 12 recommends it, copied and not reworded:
 
