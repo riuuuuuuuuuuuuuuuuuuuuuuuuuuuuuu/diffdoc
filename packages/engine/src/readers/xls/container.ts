@@ -9,16 +9,19 @@
 // This file holds the one call to `CFB.read`, and `onOpen` is called immediately before it, so a
 // test that counts `onOpen` proves the call is never made for a container that fails the check.
 //
-// **Only one stream is ever taken out**: `Workbook` ([MS-XLS] 2.1.1). Every other stream and
-// storage (a macro storage and its `Module1`, `_VBA_PROJECT`, `dir` and `__SRP_*` streams, the
-// `\005SummaryInformation` and `\005DocumentSummaryInformation` streams, `MsoDataStore`, `Ctls`,
-// `ObjectPool`) is counted for `LIMITS.cfbEntries` by the check and is never taken out of the
-// container, so nothing in it can ever run or be read (the plan's section 8.2).
+// **Only two streams are ever taken out**: `Workbook` ([MS-XLS] 2.1.1) and the
+// `\005SummaryInformation` stream the DOC reader takes out, which holds the document properties
+// (the owner's answer of 2026-12-18, 14.50). Every other stream and storage (a macro storage and
+// its `Module1`, `_VBA_PROJECT`, `dir` and `__SRP_*` streams, the
+// `\005DocumentSummaryInformation` stream, `MsoDataStore`, `Ctls`, `ObjectPool`) is counted for
+// `LIMITS.cfbEntries` by the check and is never taken out of the container, so nothing in it can
+// ever run or be read (the plan's section 8.2).
 
 import { read as readContainer } from 'cfb';
 import { inspectContainer } from '../../intake/cfb.ts';
 import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
 import { MESSAGES } from '../../model/messages.ts';
+import { SUMMARY_STREAM } from '../doc/container.ts';
 
 /** What the tests watch: the call to `CFB.read`, and every stream the reader takes out. */
 export interface ContainerHooks {
@@ -28,19 +31,17 @@ export interface ContainerHooks {
   readonly onStream?: (name: string) => void;
 }
 
-/** The one stream the reader takes out ([MS-XLS] 2.1.1). */
+/** The two streams the reader takes out ([MS-XLS] 2.1.1, and 14.50). */
 export const WORKBOOK_STREAM = 'Workbook';
 
 /** The name a BIFF5 (or older) workbook gives its stream: a format this reader does not read. */
 export const BOOK_STREAM = 'Book';
 
 /**
- * A workbook stream that is not BIFF8 (a BIFF5 or older BOF, or a `Book` stream instead of
- * `Workbook`) is refused with the engine's own unsafe message, "This file couldn't be opened
- * safely, so DiffDoc stopped." It is the one existing message that stops without saying anything
- * about the file: an Excel 95 file is not damaged, it is a format this reader does not read.
+ * A workbook saved by Excel 95 or older (a BIFF5 or older BOF, or a stream named `Book` instead of
+ * `Workbook`) is refused with the owner's sentence of 2026-12-18 (14.51), word for word.
  */
-export const notBiff8 = (): ReadRefusal => new ReadRefusal(MESSAGES.unsafe);
+export const notBiff8 = (): ReadRefusal => new ReadRefusal(MESSAGES.xlsExcel95OrOlder);
 
 /**
  * `cfb` hands back its streams as a plain array of bytes in the browser (it only builds a `Buffer`
@@ -60,8 +61,17 @@ function streamBytes(content: unknown): Uint8Array | undefined {
   return out;
 }
 
+/** The container opened: the workbook stream, and the summary-information stream when it holds one. */
+export interface OpenedWorkbook {
+  /** The `Workbook` stream ([MS-XLS] 2.1.1). */
+  readonly workbook: Uint8Array;
+  /** The `\005SummaryInformation` stream the DOC reader takes out (14.50), when the container holds one. */
+  readonly summary: Uint8Array | undefined;
+}
+
 /**
- * Open one Compound File container and take out its `Workbook` stream.
+ * Open one Compound File container and take out its `Workbook` stream and, when it has one, its
+ * `\005SummaryInformation` stream (14.50).
  *
  * A container that fails our own check is refused here, before `CFB.read` is called: too many
  * entries and a chain that cycles or runs off the file are refused as unsafe, and a header this
@@ -69,7 +79,7 @@ function streamBytes(content: unknown): Uint8Array | undefined {
  * with no workbook stream at all), is refused as damaged. Both are messages the engine already
  * has; no new wording is introduced.
  */
-export function openWorkbook(bytes: Uint8Array, hooks?: ContainerHooks): Uint8Array {
+export function openWorkbook(bytes: Uint8Array, hooks?: ContainerHooks): OpenedWorkbook {
   const verdict = inspectContainer(bytes);
   if (verdict.kind === 'unreadable') {
     throw verdict.reason === 'entries' || verdict.reason === 'chain' ? unsafe() : damaged();
@@ -95,5 +105,14 @@ export function openWorkbook(bytes: Uint8Array, hooks?: ContainerHooks): Uint8Ar
   hooks?.onStream?.(WORKBOOK_STREAM);
   const workbook = streamBytes(found.content);
   if (!workbook) throw damaged();
-  return workbook;
+
+  // 14.50: the summary-information stream the DOC reader takes out, and no other. It is read by
+  // the DOC reader's own code (readers/doc/properties.ts), as data and never as anything else.
+  const held = entries.find((entry) => entry.name === SUMMARY_STREAM && entry.type === 2);
+  let summary: Uint8Array | undefined;
+  if (held !== undefined) {
+    hooks?.onStream?.(SUMMARY_STREAM);
+    summary = streamBytes(held.content);
+  }
+  return { workbook, summary };
 }

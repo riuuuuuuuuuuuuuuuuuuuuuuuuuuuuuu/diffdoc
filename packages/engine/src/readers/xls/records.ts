@@ -18,6 +18,7 @@ export const RECORD = {
   PALETTE: 0x0092,
   MULRK: 0x00bd,
   MULBLANK: 0x00be,
+  RSTRING: 0x00d6,
   XF: 0x00e0,
   MERGEDCELLS: 0x00e5,
   SST: 0x00fc,

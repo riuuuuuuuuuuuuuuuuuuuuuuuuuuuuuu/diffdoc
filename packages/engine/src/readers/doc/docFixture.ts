@@ -433,7 +433,7 @@ export function pictureRecord(image: Uint8Array): Uint8Array {
 }
 
 /** The `\005SummaryInformation` stream ([MS-OLEPS] 2.21 and 3.1). */
-function summaryInformation(properties: DocProperties): Uint8Array {
+export function summaryInformation(properties: DocProperties): Uint8Array {
   const values: { id: number; type: number; bytes: number[] }[] = [];
   const text = (id: number, value: string | undefined) => {
     if (value === undefined) return;

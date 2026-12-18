@@ -1,15 +1,15 @@
 // The XLS reader: bytes in, SheetModel out (Stage 14 Part E, docs/STAGE14_PLAN.md, the plan's
-// Part E and section 6.3, and the owner's answers of 2026-12-16 and 2026-12-17).
+// Part E and section 6.3, and the owner's answers of 2026-12-16, 2026-12-17 and 2026-12-18).
 //
 // Our own reader on what the engine already ships: the container check of Stage 13
 // (`inspectContainer`, with the owner's answers 14.15 and 14.33), `cfb` 1.2.2, and a walk of the
 // BIFF8 records of the `Workbook` stream that is ours. No new dependency (14.16).
 //
-// The stream it takes out is one and no other: `Workbook`. A macro storage and its `Module1`,
-// `_VBA_PROJECT`, `dir` and `__SRP_*` streams, the `\005SummaryInformation` and
-// `\005DocumentSummaryInformation` streams, `MsoDataStore`, `Ctls` and `ObjectPool` are never taken
-// out, so nothing in them can ever run or be read. A formula is kept as the tokens the file stores
-// (14.5) and is never calculated.
+// The streams it takes out are two and no other: `Workbook`, and the `\005SummaryInformation`
+// stream the DOC reader takes out (14.50). A macro storage and its `Module1`, `_VBA_PROJECT`,
+// `dir` and `__SRP_*` streams, the `\005DocumentSummaryInformation` stream, `MsoDataStore`, `Ctls`
+// and `ObjectPool` are never taken out, so nothing in them can ever run or be read. A formula is
+// kept as the tokens the file stores (14.5) and is never calculated.
 //
 // The bounds (14.17, 14.18, 14.36 and 14.41):
 // - more than LIMITS.sheetCount sheets is refused as the BOUNDSHEET records are read, before a
@@ -25,9 +25,11 @@
 // the XLSX reader does. Whether two such cells are the same moment is `compare/sheetDates.ts`,
 // which the comparer of Part G uses.
 //
-// The properties: only the `Workbook` stream is taken out, and an XLS file keeps its document
-// properties in the `\005SummaryInformation` stream, which this reader does not take out. So an
-// XLS file gives no properties.
+// The properties (14.50): the `\005SummaryInformation` stream is read by the DOC reader's own
+// code (`readers/doc/properties.ts`), which gives the title, the subject, the author, the keywords
+// and the description, as for a Word file. A file with no such stream gives no properties.
+//
+// A workbook saved by Excel 95 or older is refused with the owner's sentence (14.51).
 //
 // The front desk does not send XLS files here yet: Part E builds the reader, and the part that
 // turns the format on at the front desk is the one that also has the comparer (Part G).
@@ -37,6 +39,7 @@ import type { FileDetails } from '../../model/file.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { ReadRefusal } from '../refusal.ts';
+import { readSummaryInformation } from '../doc/properties.ts';
 import { dropCovered } from '../xlsx/cells.ts';
 import { openWorkbook, type ContainerHooks } from './container.ts';
 import { Stream } from './records.ts';
@@ -61,7 +64,8 @@ function usedRange(cells: readonly { row: number; column: number }[]): { rows: n
  * and `onStream` with the name of every stream the reader takes out of the container.
  */
 export function readXls(bytes: Uint8Array, name: string, hooks?: ContainerHooks): SheetModel {
-  const source = openWorkbook(bytes, hooks);
+  const opened = openWorkbook(bytes, hooks);
+  const source = opened.workbook;
   const stream = new Stream(source);
   // 14.12: a password-protected XLS says so in a FILEPASS record, which comes before everything
   // else in the stream. DiffDoc never decrypts and never asks for a password.
@@ -89,10 +93,13 @@ export function readXls(bytes: Uint8Array, name: string, hooks?: ContainerHooks)
     return { name: ref.name, position: index + 1, cells, ...(range ? { range } : {}) };
   });
 
+  // 14.50: the document properties, by the DOC reader's own code and from the stream it takes out.
+  const properties = readSummaryInformation(opened.summary).properties;
+
   const details: FileDetails = { name, sizeBytes: bytes.length, format: 'xls' };
   return {
     kind: 'sheet',
     format: 'xls',
-    workbook: { details, properties: {}, dateSystem: kept.dateSystem, sheets },
+    workbook: { details, properties, dateSystem: kept.dateSystem, sheets },
   };
 }

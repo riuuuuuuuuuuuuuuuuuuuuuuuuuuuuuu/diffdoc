@@ -16,8 +16,11 @@
 //   of that index (the same table the XLSX reader uses); index 0 is "General" and is not written;
 // - the font is the FONT record the XF names; font 0 is the workbook's default font, the one every
 //   cell has, so a cell that uses it has no font of its own, as in the XLSX reader. There is no
-//   font 4: an index above 4 names the record before it. The weight and the slant are always
-//   written, so bold and italic are true or false and never absent;
+//   font 4: an index above 4 names the record before it. A font is compared by what it is and not
+//   by its number (the owner's answer of 2026-12-18, 14.49): each property (bold, italic, the name,
+//   the size, the colour) is written only when it differs from font 0's, so a font that is the
+//   default font under another number adds nothing, and bold false and italic false are absent
+//   unless font 0 is bold or italic. The reader writes no underline (the shared language has none);
 // - a colour is an index into the palette (the file's own PALETTE record, or the default palette
 //   when it has none); an index that names no palette colour (64 and up: the system colours and
 //   "automatic") gives no colour, as an indexed or themed colour gives none in the XLSX reader;
@@ -92,13 +95,16 @@ const ALIGNMENTS: readonly (string | undefined)[] = [
 type MutableFormat = { -readonly [K in keyof CellFormat]: CellFormat[K] };
 
 /** A font as the FONT record says it. */
-interface Font {
+interface FontRecord {
   readonly bold: boolean;
   readonly italic: boolean;
   readonly name?: string;
   readonly size?: number;
   readonly colour?: string;
 }
+
+/** What a cell's font adds to the workbook's default font: only the properties that differ (14.49). */
+type Font = { readonly [K in keyof FontRecord]?: FontRecord[K] };
 
 const le16 = (bytes: Uint8Array, at: number) => bytes[at]! | (bytes[at + 1]! << 8);
 const le32 = (bytes: Uint8Array, at: number) =>
@@ -198,19 +204,16 @@ export class StyleTables {
     return this.palette[index - 8];
   }
 
-  /** The font an XF names, or undefined for the default font and for an index the file does not hold. */
-  private font(index: number): Font | undefined {
-    if (index === 0) return undefined;
-    // There is no font 4: the fifth FONT record is font 5.
-    const at = index > 4 ? index - 1 : index;
-    if (index === 4 || at >= this.fontEnds.length) return undefined;
+  /** The FONT record at place `at` of the table (place 0 is the workbook's default font). */
+  private record(at: number): FontRecord | undefined {
+    if (at >= this.fontEnds.length) return undefined;
     const start = at === 0 ? 0 : this.fontEnds[at - 1]!;
     const bytes = this.fonts.subarray(start, this.fontEnds[at]!);
     const flags = le16(bytes, 2);
     const height = le16(bytes, 0);
     const nameLength = bytes[14]!;
     const wide = (bytes[15]! & 0x01) !== 0;
-    const font: { -readonly [K in keyof Font]: Font[K] } = {
+    const font: { -readonly [K in keyof FontRecord]: FontRecord[K] } = {
       bold: le16(bytes, 6) >= BOLD_WEIGHT,
       italic: (flags & ITALIC) !== 0,
     };
@@ -222,6 +225,28 @@ export class StyleTables {
     const colour = this.colourOf(le16(bytes, 4));
     if (colour !== undefined) font.colour = colour;
     return font;
+  }
+
+  /**
+   * The font an XF names, as the properties that differ from the workbook's default font (font 0),
+   * or undefined when the XF names font 0, an index the file does not hold, or a font that is the
+   * default font under another number (14.49).
+   */
+  private font(index: number): Font | undefined {
+    if (index === 0) return undefined;
+    // There is no font 4: the fifth FONT record is font 5.
+    const at = index > 4 ? index - 1 : index;
+    if (index === 4) return undefined;
+    const own = this.record(at);
+    const base = this.record(0);
+    if (own === undefined || base === undefined) return undefined;
+    const font: { -readonly [K in keyof Font]: Font[K] } = {};
+    if (own.bold !== base.bold) font.bold = own.bold;
+    if (own.italic !== base.italic) font.italic = own.italic;
+    if (own.name !== undefined && own.name !== base.name) font.name = own.name;
+    if (own.size !== undefined && own.size !== base.size) font.size = own.size;
+    if (own.colour !== undefined && own.colour !== base.colour) font.colour = own.colour;
+    return Object.keys(font).length > 0 ? font : undefined;
   }
 
   private resolve(index: number): CellFormat | null {
@@ -250,8 +275,8 @@ export class StyleTables {
     }
     const font = this.font(fontIndex);
     if (font !== undefined) {
-      format.bold = font.bold;
-      format.italic = font.italic;
+      if (font.bold !== undefined) format.bold = font.bold;
+      if (font.italic !== undefined) format.italic = font.italic;
       if (font.name !== undefined) format.font = font.name;
       if (font.size !== undefined) format.size = font.size;
       if (font.colour !== undefined) format.colour = font.colour;

@@ -229,6 +229,11 @@ export const MESSAGES = {
   passwordProtectedCsv: "This CSV file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
   passwordProtectedTsv: "This TSV file is password-protected, so DiffDoc can't open it. Remove the password and try again.",
   /**
+   * Stage 14 Part E round 2, the owner's answer of 2026-12-18 to 14.51, word for word: a workbook
+   * saved by Excel 95 or older (a BIFF5 or older BOF, or a stream named `Book`).
+   */
+  xlsExcel95OrOlder: "This XLS file was saved by Excel 95 or older, which DiffDoc doesn't read. Save it again as a newer XLS or XLSX and try again.",
+  /**
    * Stage 14 Part B, the owner's answer of 2026-12-16 to 14.25, word for word: the message of a
    * spreadsheet over the cell limit. `cells` is the file's own count and `limitCells` is the limit
    * that applies, read from LIMITS (`sheetCells` or `fileCells`, the owner's answer to 14.17).
@@ -707,6 +712,7 @@ export type RefusalMessage = MessageText<
   | 'passwordProtected' | 'passwordProtectedWord' | 'passwordProtectedOdt' | 'passwordProtectedDoc'
   | 'passwordProtectedXlsx' | 'passwordProtectedXls' | 'passwordProtectedOds'
   | 'passwordProtectedCsv' | 'passwordProtectedTsv' | 'spreadsheetTooManyCells' | 'spreadsheetTooManySheets'
+  | 'xlsExcel95OrOlder'
   | 'damaged' | 'unsafe' | 'pictureTooLarge' | 'browserAltersPictures' | 'fileUnreadable'
   | 'mdTooComplex'
 >;

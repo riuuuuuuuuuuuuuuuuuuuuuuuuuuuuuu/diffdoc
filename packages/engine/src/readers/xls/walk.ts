@@ -14,7 +14,9 @@
 // A cell is a cell when it holds a value or a formula, or when it is empty but has a format that
 // sets something (a BLANK or MULBLANK cell). An empty cell with no format is not a cell (the
 // shared language's rule, model/sheet.ts). A formula is kept as the tokens the file stores and
-// its cached result is the cell's value; nothing is ever calculated.
+// its cached result is the cell's value; nothing is ever calculated. A text cell is a LABELSST, a
+// LABEL or an RSTRING record; an RSTRING's formatting runs and phonetic data are never part of its
+// text.
 
 import type { CellValue, DateSystem, SheetCell } from '../../model/sheet.ts';
 import { LIMITS } from '../../model/limits.ts';
@@ -440,6 +442,33 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
         if (length < 9 + count * (wide ? 2 : 1)) throw damaged();
         countCell();
         if (keep) push(row, column, { kind: 'text', text: decode(stream, data + 9, count, wide) }, stream.u16(data + 4));
+        break;
+      }
+      case RECORD.RSTRING: {
+        // A text cell whose string may carry formatting runs and phonetic data: the row, the
+        // column, the format, the length in two bytes, the flag, then the number of runs (two
+        // bytes) when the flag says the string is rich and the size of the phonetic data (four
+        // bytes) when the flag says it has some, then the characters. The runs and the phonetic
+        // data follow the characters; they are never part of the text and are not looked at.
+        if (length < 9) throw damaged();
+        const row = stream.u16(data);
+        const column = stream.u16(data + 2);
+        if (column > LAST_COLUMN) throw damaged();
+        const count = stream.u16(data + 6);
+        const flags = stream.u8(data + 8);
+        const wide = (flags & 0x01) !== 0;
+        let cursor = data + 9;
+        if ((flags & 0x08) !== 0) {
+          if (end - cursor < 2) throw damaged();
+          cursor += 2;
+        }
+        if ((flags & 0x04) !== 0) {
+          if (end - cursor < 4) throw damaged();
+          cursor += 4;
+        }
+        if (end - cursor < count * (wide ? 2 : 1)) throw damaged();
+        countCell();
+        if (keep) push(row, column, { kind: 'text', text: decode(stream, cursor, count, wide) }, stream.u16(data + 4));
         break;
       }
       case RECORD.RK: {

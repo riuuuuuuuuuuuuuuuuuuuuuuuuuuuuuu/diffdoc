@@ -14,9 +14,10 @@ import { buildContainer, type ContainerOptions, type StreamSpec } from '../doc/c
 /** The record ids the builders write. */
 export const REC = {
   FORMULA: 0x0006, EOF: 0x000a, EXTERNSHEET: 0x0017, DATEMODE: 0x0022, FILEPASS: 0x002f, FONT: 0x0031,
-  CONTINUE: 0x003c, BOUNDSHEET: 0x0085, PALETTE: 0x0092, MULRK: 0x00bd, MULBLANK: 0x00be, XF: 0x00e0,
-  MERGEDCELLS: 0x00e5, SST: 0x00fc, LABELSST: 0x00fd, SUPBOOK: 0x01ae, BLANK: 0x0201, NUMBER: 0x0203,
-  LABEL: 0x0204, BOOLERR: 0x0205, STRING: 0x0207, RK: 0x027e, FORMAT: 0x041e, SHRFMLA: 0x04bc, BOF: 0x0809,
+  CONTINUE: 0x003c, BOUNDSHEET: 0x0085, PALETTE: 0x0092, MULRK: 0x00bd, MULBLANK: 0x00be, RSTRING: 0x00d6,
+  XF: 0x00e0, MERGEDCELLS: 0x00e5, SST: 0x00fc, LABELSST: 0x00fd, SUPBOOK: 0x01ae, BLANK: 0x0201,
+  NUMBER: 0x0203, LABEL: 0x0204, BOOLERR: 0x0205, STRING: 0x0207, RK: 0x027e, FORMAT: 0x041e,
+  SHRFMLA: 0x04bc, BOF: 0x0809,
 } as const;
 
 /** A growable little-endian byte writer. */
@@ -354,6 +355,29 @@ export function labelSst(row: number, column: number, xfIndex: number, index: nu
 /** A LABEL record: a text cell that holds its text. */
 export function label(row: number, column: number, xfIndex: number, text: string): Uint8Array {
   return record(REC.LABEL, new Writer().u16(row).u16(column).u16(xfIndex).raw(unicodeString(text)).done());
+}
+
+/**
+ * An RSTRING record: a text cell whose string may carry formatting runs and phonetic data. The
+ * length is in two bytes, then the flag, then the number of runs (two bytes) when the flag says
+ * the string is rich and the size of the phonetic data (four bytes) when the flag says it has
+ * some, then the characters, then the runs (four bytes each) and the phonetic data. The runs and
+ * the phonetic data are never part of the text.
+ */
+export function rstring(
+  row: number, column: number, xfIndex: number, text: string,
+  options: { readonly runs?: number; readonly extended?: number; readonly wide?: boolean } = {},
+): Uint8Array {
+  const wide = options.wide ?? needsWide(text);
+  const runs = options.runs ?? 0;
+  const extended = options.extended ?? 0;
+  const out = new Writer().u16(row).u16(column).u16(xfIndex).u16(text.length)
+    .u8((wide ? 1 : 0) | (runs > 0 ? 0x08 : 0) | (extended > 0 ? 0x04 : 0));
+  if (runs > 0) out.u16(runs);
+  if (extended > 0) out.u32(extended);
+  out.raw(characters(text, wide));
+  for (let k = 0; k < runs * 4 + extended; k++) out.u8(0x55);
+  return record(REC.RSTRING, out.done());
 }
 
 /** An RK record: a number cell whose value is an RK value. */

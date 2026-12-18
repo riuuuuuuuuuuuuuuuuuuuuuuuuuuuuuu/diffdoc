@@ -1,6 +1,6 @@
 // The XLS reader (Stage 14 Part E, docs/STAGE14_PLAN.md, the plan's Part E and section 6.3, and
-// the owner's answers of 2026-12-16 and 2026-12-17): what a workbook becomes in the shared
-// language, the one stream it takes out, and every bound and hostile shape.
+// the owner's answers of 2026-12-16, 2026-12-17 and 2026-12-18): what a workbook becomes in the
+// shared language, the two streams it takes out, and every bound and hostile shape.
 //
 // The files are built by hand (fixture.ts), so the reader is tested on containers and records no
 // library wrote. The plan's real files are not in the repository; they are read by a proof run
@@ -13,10 +13,11 @@ import { read as readContainer } from 'cfb';
 import { readXls } from './read.ts';
 import {
   REC, Writer, blank, bof, boolErr, buildXls, characters, concat, datemode, eof, externsheet, filepass, font, format,
-  formula, label, labelSst, mergedCells, mulBlank, mulRk, number, palette, ptgExp, record, rk, rkValue, sheetPositions,
-  shrfmla, sst, stringRecords, supbook, workbookStream, xf,
+  formula, label, labelSst, mergedCells, mulBlank, mulRk, number, palette, ptgExp, record, rk, rkValue, rstring,
+  sheetPositions, shrfmla, sst, stringRecords, supbook, workbookStream, xf,
 } from './fixture.ts';
 import { buildContainer } from '../doc/containerFixture.ts';
+import { summaryInformation } from '../doc/docFixture.ts';
 import { packContainer } from '../../intake/partialSectorFixture.ts';
 import { inspectContainer } from '../../intake/cfb.ts';
 import { ReadRefusal } from '../refusal.ts';
@@ -41,7 +42,8 @@ const cellOf = (model: SheetModel, sheet: number, row: number, column: number): 
 
 /**
  * The fonts of the tests. There is no font 4: the fifth FONT record is font 5, so the array holds
- * fonts 0, 1, 2, 3, 5, 6 and 7.
+ * fonts 0, 1, 2, 3, 5, 6 and 7. Font 0 is Arial 10, plain, with no colour; the sixth record (font
+ * 6) differs from it in every property, and the seventh (font 7) in its name and its size.
  */
 const FONTS = [
   font({}),
@@ -49,7 +51,7 @@ const FONTS = [
   font({}),
   font({}),
   font({}),
-  font({ name: 'Arial', height: 240, weight: 0x02bc, italic: true, colour: 10 }),
+  font({ name: 'Verdana', height: 240, weight: 0x02bc, italic: true, colour: 10 }),
   font({ name: 'Calibri', height: 220 }),
 ];
 
@@ -57,10 +59,10 @@ const FONTS = [
 const FORMATS = [format(164, 'yyyy-mm-dd')];
 
 /**
- * The cell formats of the tests: 0 sets nothing, 1 is a bold italic red Arial on yellow with
- * borders and a centred alignment, 2 a date, 3 a built-in number format on another font, 4 the
- * fifth font record, 5 a font that does not exist, 6 a pattern, 7 nothing again, 8 an alignment
- * alone, 9 a solid fill whose colours name none of the palette.
+ * The cell formats of the tests: 0 sets nothing, 1 is a bold italic red Verdana on yellow with
+ * borders and a centred alignment, 2 a date, 3 a built-in number format on another font, 4 a font
+ * that is font 0 under another number (14.49), 5 a font that does not exist, 6 a pattern, 7 nothing
+ * again, 8 an alignment alone, 9 a solid fill whose colours name none of the palette.
  */
 const XFS = [
   xf({}),
@@ -78,7 +80,7 @@ const XFS = [
 const STYLES = [...FONTS, ...FORMATS, ...XFS];
 
 const FULL: CellFormat = {
-  bold: true, italic: true, font: 'Arial', size: 12, colour: '#FF0000', fill: '#FFFF00',
+  bold: true, italic: true, font: 'Verdana', size: 12, colour: '#FF0000', fill: '#FFFF00',
   border: 'left:thin#000000 right:thin#000000 top:medium#FF0000 bottom:medium#FF0000', alignment: 'centre',
 };
 
@@ -114,8 +116,8 @@ test('a small workbook is read into the shared language', () => {
   assert.equal(model.kind, 'sheet');
   assert.equal(model.format, 'xls');
   assert.deepEqual(model.workbook.details, { name: 'book.xls', sizeBytes: bytes.length, format: 'xls' });
-  // Only the Workbook stream is taken out, and an XLS file gives no properties (the summary
-  // information stream is not one this reader takes out).
+  // This file holds no summary-information stream, so it gives no properties (a file that holds
+  // one gives the properties the DOC reader reads from it, 14.50).
   assert.deepEqual(model.workbook.properties, {});
   assert.equal(model.workbook.dateSystem, '1900');
   assert.deepEqual(model.workbook.sheets.map((sheet) => [sheet.name, sheet.position]), [['Sales', 1], ['Empty', 2]]);
@@ -140,7 +142,7 @@ test('a small workbook is read into the shared language', () => {
   // MULRK: one cell a column, each with its own format. MULBLANK: only the two with a format are cells.
   assert.deepEqual(cellOf(model, 0, 5, 1)!.value, { kind: 'number', number: 1 });
   assert.deepEqual(cellOf(model, 0, 5, 2)!.value, { kind: 'number', number: 2 });
-  assert.deepEqual(cellOf(model, 0, 5, 2)!.format, { numberFormat: '0.00', bold: false, italic: false, font: 'Calibri', size: 11 });
+  assert.deepEqual(cellOf(model, 0, 5, 2)!.format, { numberFormat: '0.00', font: 'Calibri', size: 11 });
   assert.deepEqual(cellOf(model, 0, 5, 3)!.value, { kind: 'number', number: 3 });
   assert.deepEqual(cellOf(model, 0, 6, 2)!.value, { kind: 'empty' });
   assert.deepEqual(cellOf(model, 0, 6, 4)!.value, { kind: 'empty' });
@@ -296,10 +298,11 @@ test('the cell format is the XF the cell names, resolved once, and a property th
   // 0 sets nothing; 1 is the full format.
   assert.equal(formats[0], undefined);
   assert.deepEqual(formats[1], FULL);
-  // 2 a date; 3 a built-in number format on another font; 4 the fifth font record (there is no font 4).
+  // 2 a date; 3 a built-in number format on another font (bold and italic are not written, for
+  // they are what font 0 has); 4 a font that is font 0 under another number (14.49).
   assert.deepEqual(formats[2], { numberFormat: 'yyyy-mm-dd' });
-  assert.deepEqual(formats[3], { numberFormat: '0.00', bold: false, italic: false, font: 'Calibri', size: 11 });
-  assert.deepEqual(formats[4], { bold: false, italic: false, font: 'Arial', size: 10 });
+  assert.deepEqual(formats[3], { numberFormat: '0.00', font: 'Calibri', size: 11 });
+  assert.equal(formats[4], undefined, 'a font that says what font 0 says adds nothing');
   assert.equal(formats[5], undefined, 'there is no font 4');
   // 6 a pattern, written as the pattern and the colours; 7 nothing; 8 an alignment alone.
   assert.deepEqual(formats[6], { fill: 'fine dots #FF0000 #FFFFFF' });
@@ -312,6 +315,33 @@ test('the cell format is the XF the cell names, resolved once, and a property th
   // A format index the file does not hold is no format.
   const unknown = readXls(buildXls({ after: STYLES, sheets: [{ name: 'S', records: [number(0, 0, 99, 1)] }] }), 'unknown.xls');
   assert.equal(cellOf(unknown, 0, 1, 1)!.format, undefined);
+});
+
+test('a font is compared by what it is, not by its number: a property equal to font 0 is not written (14.49)', () => {
+  // Font 0 is Arial 10, plain, with no colour. The fifth FONT record (font 5) is the one the cells
+  // name; there is no font 4.
+  const read = (fonts: Uint8Array[], xfIndex: number) => readXls(buildXls({
+    after: [...fonts, xf({ font: xfIndex })],
+    sheets: [{ name: 'S', records: [number(0, 0, 0, 1), blank(0, 1, 0)] }],
+  }), 'fonts.xls');
+  const same = [font({}), font({}), font({}), font({}), font({})];
+  // One workbook whose cells name font 0, one whose cells name font 5, which says what font 0
+  // says: the same cells, and the empty cell with that format is not a cell in either.
+  const byZero = read(same, 0);
+  const byFive = read(same, 5);
+  assert.deepEqual(byFive.workbook.sheets, byZero.workbook.sheets);
+  assert.equal(cellOf(byZero, 0, 1, 1)!.format, undefined);
+  assert.equal(cellOf(byZero, 0, 1, 2), undefined, 'an empty cell whose format sets nothing is not a cell');
+  // A font that differs from font 0 in one property writes that property and nothing else.
+  const differing = (fifth: Uint8Array) => cellOf(read([font({}), font({}), font({}), font({}), fifth], 5), 0, 1, 1)!.format;
+  assert.deepEqual(differing(font({ weight: 0x02bc })), { bold: true });
+  assert.deepEqual(differing(font({ italic: true })), { italic: true });
+  assert.deepEqual(differing(font({ name: 'Verdana' })), { font: 'Verdana' });
+  assert.deepEqual(differing(font({ height: 240 })), { size: 12 });
+  assert.deepEqual(differing(font({ colour: 10 })), { colour: '#FF0000' });
+  // The other way round: font 0 is bold and the font the cell names is not.
+  const baseBold = cellOf(read([font({ weight: 0x02bc }), font({}), font({}), font({}), font({})], 5), 0, 1, 1)!.format;
+  assert.deepEqual(baseBold, { bold: false });
 });
 
 test('the colours are the palette\'s: the eight basic colours, the file\'s own palette, the default palette', () => {
@@ -449,6 +479,43 @@ test('a shared formula\'s tokens are kept with the cell: the cell\'s own PtgExp,
   assert.equal(cellOf(own, 0, 1, 1)!.formula, '1e0100');
 });
 
+test('an RSTRING cell is read as a text cell: its string, and never its formatting runs', () => {
+  const bytes = buildXls({
+    after: STYLES,
+    sheets: [{
+      name: 'S',
+      records: [
+        rstring(0, 0, 0, 'plain'),
+        rstring(0, 1, 1, 'rich text', { runs: 2 }),
+        rstring(0, 2, 0, 'with phonetic data', { extended: 7 }),
+        rstring(0, 3, 0, 'both', { runs: 1, extended: 3 }),
+        rstring(0, 4, 0, 'Ünïcödé ☃'),
+        rstring(0, 5, 0, 'wide', { wide: true }),
+        rstring(0, 6, 0, ''),
+      ],
+    }],
+  });
+  const model = readXls(bytes, 'rstring.xls');
+  const cells = model.workbook.sheets[0]!.cells;
+  assert.equal(cells.length, 7);
+  assert.deepEqual(cells.map((cell) => cell.value), [
+    { kind: 'text', text: 'plain' }, { kind: 'text', text: 'rich text' }, { kind: 'text', text: 'with phonetic data' },
+    { kind: 'text', text: 'both' }, { kind: 'text', text: 'Ünïcödé ☃' }, { kind: 'text', text: 'wide' }, { kind: 'text', text: '' },
+  ]);
+  // The format is the XF the cell names.
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format, FULL);
+  // What follows the characters is never looked at: a record that says it holds nine runs and
+  // holds none is read as its text.
+  const cut = buildXls({
+    after: STYLES,
+    sheets: [{
+      name: 'S',
+      records: [record(REC.RSTRING, concat([new Writer().u16(0).u16(0).u16(0).u16(5).u8(0x08).u16(9).done(), characters('abcde', false)]))],
+    }],
+  });
+  assert.deepEqual(cellOf(readXls(cut, 'cut.xls'), 0, 1, 1)!.value, { kind: 'text', text: 'abcde' });
+});
+
 test('a chart sheet and a macro sheet are sheets with no cell, a module is not a sheet, and a chart inside a sheet is not read', () => {
   const bytes = buildXls({
     after: [...STYLES, ...sst([{ pieces: ['hello'] }])],
@@ -523,7 +590,7 @@ test('the stream is read up to the last sheet, and what follows it is never look
 });
 
 // ---------------------------------------------------------------------------
-// Nothing is ever run, and no stream other than the Workbook stream is ever taken out
+// Nothing is ever run, and no stream other than the two the reader takes out is ever taken out
 
 const MARKER = '/tmp/diffdoc-was-run-s14e-xls';
 const PAYLOAD = `#!/bin/sh\ntouch ${MARKER}\n`;
@@ -548,7 +615,7 @@ const HOSTILE_STREAMS = [
   { name: '\u0001Ole10Native', data: new Uint8Array([...Buffer.from(PAYLOAD, 'latin1')]) },
 ];
 
-test('a macro storage, the summary information, MsoDataStore, Ctls and ObjectPool are never taken out or run', () => {
+test('a macro storage, MsoDataStore, Ctls and ObjectPool are never taken out; the summary information is only parsed as data; nothing is run', () => {
   assert.equal(existsSync(MARKER), false, `${MARKER} exists before the file is read`);
   const bytes = buildXls({
     after: [...STYLES, ...sst([{ pieces: ['hello'] }])],
@@ -565,11 +632,50 @@ test('a macro storage, the summary information, MsoDataStore, Ctls and ObjectPoo
   const streams: string[] = [];
   const model = readXls(bytes, 'macro.xls', { onOpen: () => { opened++; }, onStream: (name) => streams.push(name) });
   assert.equal(opened, 1, 'cfb is called once, for a container that passed our own check');
-  assert.deepEqual(streams, ['Workbook'], 'the reader takes out one stream and no other');
+  // 14.50: the two streams the reader takes out, and no other. Here the summary-information stream
+  // holds a payload and not a property set: it is parsed as data and gives no property.
+  assert.deepEqual(streams, ['Workbook', '\u0005SummaryInformation'], 'the reader takes out two streams and no other');
   assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'hello' });
-  assert.deepEqual(model.workbook.properties, {}, 'the summary information stream is not read');
+  assert.deepEqual(model.workbook.properties, {}, 'a summary information stream that is not a property set gives no property');
   // Nothing was run: the marker file the payload would create is not there.
   assert.equal(existsSync(MARKER), false, `${MARKER} exists after the file was read: something was run`);
+});
+
+test('the document properties are read from the summary-information stream by the DOC reader\'s own code (14.50)', () => {
+  const bytes = buildXls({
+    after: [...STYLES, ...sst([{ pieces: ['hello'] }])],
+    sheets: [{ name: 'Sheet1', records: [labelSst(0, 0, 0, 0)] }],
+    streams: [{
+      name: '\u0005SummaryInformation',
+      data: summaryInformation({ title: 'Sales 2026', subject: 'Quarterly figures', author: 'Ada', keywords: 'sales, 2026', comments: 'The first draft.', pageCount: 12 }),
+    }],
+  });
+  const streams: string[] = [];
+  const model = readXls(bytes, 'props.xls', { onStream: (name) => streams.push(name) });
+  assert.deepEqual(streams, ['Workbook', '\u0005SummaryInformation']);
+  // The five properties the Word reader compares, under the same names; the page count is the DOC
+  // reader's own and is not a property of a workbook.
+  assert.deepEqual(model.workbook.properties, {
+    title: 'Sales 2026', subject: 'Quarterly figures', author: 'Ada', keywords: 'sales, 2026', description: 'The first draft.',
+  });
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'hello' });
+  // A file with no summary-information stream gives no property, and one stream is taken out.
+  const plain: string[] = [];
+  const none = readXls(buildXls({ after: STYLES, sheets: [{ name: 'S', records: [number(0, 0, 0, 1)] }] }), 'plain.xls', { onStream: (name) => plain.push(name) });
+  assert.deepEqual(plain, ['Workbook']);
+  assert.deepEqual(none.workbook.properties, {});
+  // The document-summary stream is never taken out, whatever it holds.
+  const withBoth: string[] = [];
+  const both = readXls(buildXls({
+    after: STYLES,
+    sheets: [{ name: 'S', records: [number(0, 0, 0, 1)] }],
+    streams: [
+      { name: '\u0005SummaryInformation', data: summaryInformation({ title: 'T' }) },
+      { name: '\u0005DocumentSummaryInformation', data: summaryInformation({ title: 'Never read' }) },
+    ],
+  }), 'both.xls', { onStream: (name) => withBoth.push(name) });
+  assert.deepEqual(withBoth, ['Workbook', '\u0005SummaryInformation']);
+  assert.deepEqual(both.workbook.properties, { title: 'T' });
 });
 
 test('a formula that would run a command, and text that would, are kept as tokens and as text; nothing is run', () => {
@@ -633,15 +739,20 @@ test('a password-protected workbook gets the XLS password message before any cel
   assert.equal(outcome(() => readXls(plain, 'plain.xls')), 'read');
 });
 
-test('a workbook that is not BIFF8, and a container that is not a workbook, are refused with the engine\'s own messages', () => {
+test('a workbook saved by Excel 95 or older, and a container that is not a workbook, are refused (14.51)', () => {
   const sheet = [{ name: 'S', records: [number(0, 0, 0, 1)] }];
-  // A BIFF5 BOF in a `Workbook` stream, and a BIFF5 file, whose stream is named `Book`: a format
-  // this reader does not read. It is refused as unsafe, the message that stops without saying
-  // anything about the file (an Excel 95 file is not damaged).
-  assert.equal(outcome(() => readXls(buildXls({ version: 0x0500, sheets: sheet }), 'biff5.xls')), UNSAFE);
-  assert.equal(outcome(() => readXls(buildXls({ version: 0x0500, stream: 'Book', sheets: sheet }), 'book.xls')), UNSAFE);
-  assert.equal(outcome(() => readXls(buildXls({ stream: 'Book', sheets: sheet }), 'book8.xls')), UNSAFE);
-  assert.equal(UNSAFE, "This file couldn't be opened safely, so DiffDoc stopped.");
+  // A BIFF5 BOF in a `Workbook` stream, a BIFF5 file whose stream is named `Book`, and a BIFF8
+  // BOF in a stream named `Book`: a workbook saved by Excel 95 or older, which this reader does not
+  // read. The owner's sentence, word for word (14.51).
+  assert.equal(outcome(() => readXls(buildXls({ version: 0x0500, sheets: sheet }), 'biff5.xls')), MESSAGES.xlsExcel95OrOlder);
+  assert.equal(outcome(() => readXls(buildXls({ version: 0x0500, stream: 'Book', sheets: sheet }), 'book.xls')), MESSAGES.xlsExcel95OrOlder);
+  assert.equal(outcome(() => readXls(buildXls({ stream: 'Book', sheets: sheet }), 'book8.xls')), MESSAGES.xlsExcel95OrOlder);
+  assert.equal(MESSAGES.xlsExcel95OrOlder, "This XLS file was saved by Excel 95 or older, which DiffDoc doesn't read. Save it again as a newer XLS or XLSX and try again.");
+  // The stream named `Book` is looked at by name only: it is never taken out.
+  const streams: string[] = [];
+  assert.equal(outcome(() => readXls(buildXls({ stream: 'Book', sheets: sheet }), 'book8.xls', { onStream: (name) => streams.push(name) })),
+    MESSAGES.xlsExcel95OrOlder);
+  assert.deepEqual(streams, [], 'no stream of a workbook saved by Excel 95 or older is taken out');
   // A stream that does not open with the workbook globals is not a workbook: it is damaged.
   assert.equal(outcome(() => readXls(buildXls({ first: 0x0010, sheets: sheet }), 'sheet.xls')), DAMAGED);
   assert.equal(outcome(() => readXls(buildXls({ firstRecord: record(0x0042, [0, 0]), sheets: sheet }), 'other.xls')), DAMAGED);
@@ -807,6 +918,11 @@ test('a damaged record is refused as damaged: never a crash, never a loop', () =
     ['a BOOLERR whose flag is neither', good([record(REC.BOOLERR, new Uint8Array([0, 0, 0, 0, 0, 0, 1, 2]))])],
     ['a cell record shorter than its fields', good([record(REC.LABELSST, new Uint8Array(9))])],
     ['a text cell whose text does not fit its record', good([record(REC.LABEL, concat([new Uint8Array([0, 0, 0, 0, 0, 0, 10, 0, 0]), characters('abc', false)]))])],
+    ['an RSTRING record shorter than its fields', good([record(REC.RSTRING, new Uint8Array(8))])],
+    ['an RSTRING whose characters do not fit its record', good([record(REC.RSTRING, concat([new Writer().u16(0).u16(0).u16(0).u16(10).u8(0).done(), characters('abc', false)]))])],
+    ['an RSTRING whose runs do not fit its record', good([record(REC.RSTRING, new Writer().u16(0).u16(0).u16(0).u16(3).u8(0x08).u8(1).done())])],
+    ['an RSTRING whose phonetic size does not fit its record', good([record(REC.RSTRING, new Writer().u16(0).u16(0).u16(0).u16(3).u8(0x04).u16(0).u8(1).done())])],
+    ['an RSTRING in a column beyond the sheet', good([rstring(0, 300, 0, 'x')])],
     ['a cell that names a string the table does not hold', withStrings([labelSst(0, 0, 0, 99)])],
     // Formulas and their results.
     ['a formula record shorter than its fields', good([record(REC.FORMULA, new Uint8Array(21))])],
