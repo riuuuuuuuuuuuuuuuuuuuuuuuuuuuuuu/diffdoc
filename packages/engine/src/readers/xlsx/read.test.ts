@@ -574,6 +574,38 @@ test('the cheap bound never refuses a file the exact count allows, and one messa
   }
 });
 
+test('the exact count counts cells only: the shared-string entries never push a file over the cell limit (14.41)', () => {
+  const limits = LIMITS as { -readonly [K in keyof typeof LIMITS]: number };
+  const saved = { ...limits };
+  try {
+    // Twelve <c> elements, three of them cells (the other nine are empty with no format), and a
+    // table of nine entries.
+    const bytes = buildXlsx({
+      sharedStrings: Array.from({ length: 9 }, (_, k) => `<si><t>s${k}</t></si>`).join(''),
+      sheets: [{
+        name: 'S',
+        xml: rows([
+          [1, '<c r="A1" t="s"><v>0</v></c><c r="B1"/><c r="C1"/><c r="D1"/>'],
+          [2, '<c r="A2" t="s"><v>1</v></c><c r="B2"/><c r="C2"/><c r="D2"/>'],
+          [3, '<c r="A3" t="s"><v>2</v></c><c r="B3"/><c r="C3"/><c r="D3"/>'],
+        ]),
+      }],
+    });
+    limits.fileCells = 10;
+    limits.sheetCells = 10;
+    // The cheap bound says twelve, over the limit of ten, so the exact count decides. It says
+    // three cells: the file is read. (A count that adds the nine entries of the table to the cells
+    // would say twelve and refuse it, although its cells are inside the limit.)
+    assert.equal(outcome(() => readXlsx(bytes, 'three.xlsx')), 'read');
+    // A file truly over the cell limit is still refused, and the message names its own cells.
+    limits.fileCells = 2;
+    limits.sheetCells = 2;
+    assert.equal(outcome(() => readXlsx(bytes, 'three.xlsx')), 'This spreadsheet has 3 cells. DiffDoc compares spreadsheets up to 2 cells.');
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
 test('the front desk is not turned on by this part: an XLSX pair is still refused as unsupported', () => {
   const bytes = buildXlsx({ sheets: [{ name: 'S', xml: rows([[1, '<c r="A1"><v>1</v></c>']]) }] });
   const answer = checkFiles({ name: 'old.xlsx', bytes }, { name: 'new.xlsx', bytes });

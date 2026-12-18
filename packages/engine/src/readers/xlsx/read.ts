@@ -233,14 +233,13 @@ function readSheets(pkg: Package, part: (wanted: string) => string): { sheets: S
   return { sheets, dateSystem };
 }
 
-/** The file's own count of cells and shared strings, made without keeping any of them. */
+/** The file's own count of cells, made without keeping any of them (the entries of the shared-string table are not cells, 14.41). */
 function countWorkbook(
   pkg: Package,
   part: (wanted: string) => string,
   sheets: readonly SheetRef[],
   styles: StyleTable,
 ): { fileCells: number; sheetCells: number } {
-  const shared = pkg.has(SHARED_STRINGS) ? countSharedStrings(pkg, part(SHARED_STRINGS)) : 0;
   let cells = 0;
   let sheetCells = 0;
   for (const sheet of sheets) {
@@ -249,7 +248,7 @@ function countWorkbook(
     cells += walk.count;
     sheetCells = Math.max(sheetCells, walk.count);
   }
-  return { fileCells: shared + cells, sheetCells };
+  return { fileCells: cells, sheetCells };
 }
 
 /** The smallest rectangle that holds a cell: its last row and its last column. */
