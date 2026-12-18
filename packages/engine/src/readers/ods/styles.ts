@@ -16,8 +16,13 @@
 // Three things are read the way the file itself says they work (ODF 1.2):
 // - A property a style sets to nothing (a border of "none", a background of "transparent") is
 //   remembered as "set to nothing", so it overrides the parent and then counts as absent.
-// - `style:default-style` is not read: it is what every cell has, so a cell that uses it has no
-//   format of its own, exactly as the XLSX reader treats the workbook's default font.
+// - `style:default-style` is the default style of the family: it sits under every cell style that
+//   names no parent (ODF 1.2, 16.2), and with the named style "Default" over it, it is the
+//   workbook's own default, the look of a cell that nothing styles (the owner's answer of
+//   2026-12-18, 14.52). A property is written only when it differs from that default, so two cells
+//   that look the same give the same format whatever style they name. A property the default does
+//   not set is compared with "not set", so any value a style has for it is a difference; a
+//   property the style (with its parents) does not set, or sets to nothing, is never written.
 // - The number format is the data style the cell's style names, written out as the format code it
 //   stands for ("0.00", "m/d/yy", "$#,##0.00"). An ODS stores a data style as a tree of elements
 //   rather than a code, so the reader writes that tree out in the code's own words, in document
@@ -45,7 +50,7 @@ export interface StyleTable {
   readonly dataStyles: number;
   /**
    * The format of a cell's style name, or undefined when the name is absent, when the file holds
-   * no such style, or when the style (with its parents) sets nothing.
+   * no such style, or when the style (with its parents) adds nothing to the workbook's default.
    */
   formatOf(name: string | undefined): CellFormat | undefined;
 }
@@ -173,19 +178,48 @@ function borderOf(style: RawStyle): Maybe<string> | undefined {
   return `left=${values[0]} right=${values[1]} top=${values[2]} bottom=${values[3]}`;
 }
 
-/** The nine properties of a merged style, without the ones that are absent. */
-function cellFormatOf(merged: Merged | undefined): CellFormat | undefined {
-  if (merged === undefined) return undefined;
+/** A merged style that sets nothing. */
+const NOTHING: Merged = {
+  numberFormat: undefined, bold: undefined, italic: undefined, font: undefined, size: undefined,
+  colour: undefined, fill: undefined, border: undefined, alignment: undefined,
+};
+
+/**
+ * A merged style over another: a property the style sets (even to nothing) is its own, else the one
+ * under it.
+ */
+function under(own: Merged, base: Merged): Merged {
+  const pick = <T>(ownValue: Maybe<T> | undefined, baseValue: Maybe<T> | undefined) => (ownValue !== undefined ? ownValue : baseValue);
+  return {
+    numberFormat: pick(own.numberFormat, base.numberFormat),
+    bold: pick(own.bold, base.bold),
+    italic: pick(own.italic, base.italic),
+    font: pick(own.font, base.font),
+    size: pick(own.size, base.size),
+    colour: pick(own.colour, base.colour),
+    fill: pick(own.fill, base.fill),
+    border: pick(own.border, base.border),
+    alignment: pick(own.alignment, base.alignment),
+  };
+}
+
+/**
+ * The properties of a merged style that differ from the workbook's default, or undefined when none
+ * does (14.52). A property the default does not set is compared with "not set", so any value the
+ * style has for it is a difference; a property the style does not set, or sets to nothing, is
+ * never written.
+ */
+function differenceOf(own: Merged, base: Merged): CellFormat | undefined {
   const format: { -readonly [K in keyof CellFormat]: CellFormat[K] } = {};
-  if (merged.numberFormat !== undefined && merged.numberFormat !== null) format.numberFormat = merged.numberFormat;
-  if (merged.bold !== undefined && merged.bold !== null) format.bold = merged.bold;
-  if (merged.italic !== undefined && merged.italic !== null) format.italic = merged.italic;
-  if (merged.font !== undefined && merged.font !== null) format.font = merged.font;
-  if (merged.size !== undefined && merged.size !== null) format.size = merged.size;
-  if (merged.colour !== undefined && merged.colour !== null) format.colour = merged.colour;
-  if (merged.fill !== undefined && merged.fill !== null) format.fill = merged.fill;
-  if (merged.border !== undefined && merged.border !== null) format.border = merged.border;
-  if (merged.alignment !== undefined && merged.alignment !== null) format.alignment = merged.alignment;
+  if (own.numberFormat !== undefined && own.numberFormat !== null && own.numberFormat !== base.numberFormat) format.numberFormat = own.numberFormat;
+  if (own.bold !== undefined && own.bold !== null && own.bold !== base.bold) format.bold = own.bold;
+  if (own.italic !== undefined && own.italic !== null && own.italic !== base.italic) format.italic = own.italic;
+  if (own.font !== undefined && own.font !== null && own.font !== base.font) format.font = own.font;
+  if (own.size !== undefined && own.size !== null && own.size !== base.size) format.size = own.size;
+  if (own.colour !== undefined && own.colour !== null && own.colour !== base.colour) format.colour = own.colour;
+  if (own.fill !== undefined && own.fill !== null && own.fill !== base.fill) format.fill = own.fill;
+  if (own.border !== undefined && own.border !== null && own.border !== base.border) format.border = own.border;
+  if (own.alignment !== undefined && own.alignment !== null && own.alignment !== base.alignment) format.alignment = own.alignment;
   return Object.keys(format).length > 0 ? format : undefined;
 }
 
@@ -200,6 +234,12 @@ export class StyleSet implements StyleTable {
   private declarations = 0;
   private styleDepth = 0;
   private style: RawStyle | undefined;
+  /** The default style of the family (`style:default-style`), the one every cell has under its own. */
+  private defaultStyle: RawStyle | undefined;
+  /** The default style of the family as merged properties, and the generation it was worked out from. */
+  private element: { generation: number; merged: Merged } | undefined;
+  /** The workbook's own default, and the generation of the tables it was worked out from. */
+  private base: { generation: number; merged: Merged } | undefined;
   private dataDepth = 0;
   private stack: DataNode[] = [];
 
@@ -220,7 +260,9 @@ export class StyleSet implements StyleTable {
     // A style added after an answer was worked out (a file that puts its styles after its
     // tables) makes every earlier answer stale, so the answer is worked out again.
     if (known !== undefined && known.generation === this.generation) return known.format;
-    const format = cellFormatOf(this.mergedOf(name, new Set()));
+    const merged = this.mergedOf(name, new Set());
+    // A style the file does not hold leaves the cell looking like the workbook's default.
+    const format = merged === undefined ? undefined : differenceOf(merged, this.defaultOf());
     this.formats.set(name, { generation: this.generation, format });
     return format;
   }
@@ -262,6 +304,21 @@ export class StyleSet implements StyleTable {
       // A style of content.xml is read after the styles of styles.xml, so it is the one a cell
       // that names the same style gets.
       this.cells.set(name, this.style);
+      this.generation++;
+      this.styleDepth = depth;
+      return;
+    }
+    if (tag.uri === STYLE && local === 'default-style') {
+      if (attribute(tag, STYLE, 'family') !== 'table-cell') return;
+      // The default style of the family: no cell names it, and it sits under every style that
+      // names no parent. One declared later (in content.xml) replaces one declared earlier.
+      this.style = {
+        parent: undefined,
+        dataStyle: attribute(tag, STYLE, 'data-style-name'),
+        fill: undefined, left: undefined, right: undefined, top: undefined, bottom: undefined,
+        bold: undefined, italic: undefined, font: undefined, size: undefined, colour: undefined, alignment: undefined,
+      };
+      this.defaultStyle = this.style;
       this.generation++;
       this.styleDepth = depth;
       return;
@@ -346,12 +403,9 @@ export class StyleSet implements StyleTable {
     }
   }
 
-  /** A cell style with the properties of its parents under its own; undefined when the file holds no such style. */
-  private mergedOf(name: string, seen: Set<string>): Merged | undefined {
-    const raw = this.cells.get(name);
-    if (raw === undefined || seen.has(name) || seen.size >= MAX_PARENTS) return undefined;
-    seen.add(name);
-    const own: Merged = {
+  /** One style's own nine properties: what it says, and "set to nothing" for what it sets to nothing. */
+  private ownOf(raw: RawStyle): Merged {
+    return {
       numberFormat: raw.dataStyle === undefined ? undefined : (this.render(raw.dataStyle, new Set()) ?? null),
       bold: raw.bold,
       italic: raw.italic,
@@ -362,21 +416,45 @@ export class StyleSet implements StyleTable {
       border: borderOf(raw),
       alignment: raw.alignment,
     };
-    if (raw.parent === undefined) return own;
+  }
+
+  /** The default style of the family, or a style that sets nothing when the file declares none. */
+  private elementOf(): Merged {
+    const known = this.element;
+    if (known !== undefined && known.generation === this.generation) return known.merged;
+    const merged = this.defaultStyle === undefined ? NOTHING : this.ownOf(this.defaultStyle);
+    this.element = { generation: this.generation, merged };
+    return merged;
+  }
+
+  /**
+   * The workbook's own default, the look of a cell that nothing styles (14.52): the default style
+   * of the family with the named style "Default" over it, as LibreOffice applies them.
+   */
+  private defaultOf(): Merged {
+    const known = this.base;
+    if (known !== undefined && known.generation === this.generation) return known.merged;
+    const element = this.elementOf();
+    const merged = this.cells.has('Default') ? (this.mergedOf('Default', new Set()) ?? element) : element;
+    this.base = { generation: this.generation, merged };
+    return merged;
+  }
+
+  /**
+   * A cell style with the properties of its parents under its own, and the default style of the
+   * family under a style that names no parent or one the file does not hold (ODF 1.2, 16.2);
+   * undefined when the file holds no such style.
+   */
+  private mergedOf(name: string, seen: Set<string>): Merged | undefined {
+    const raw = this.cells.get(name);
+    if (raw === undefined || seen.has(name) || seen.size >= MAX_PARENTS) return undefined;
+    seen.add(name);
+    const own = this.ownOf(raw);
+    if (raw.parent === undefined) return under(own, this.elementOf());
     const base = this.mergedOf(raw.parent, seen);
-    if (base === undefined) return own;
-    const under = <T>(ownValue: Maybe<T> | undefined, baseValue: Maybe<T> | undefined) => (ownValue !== undefined ? ownValue : baseValue);
-    return {
-      numberFormat: under(own.numberFormat, base.numberFormat),
-      bold: under(own.bold, base.bold),
-      italic: under(own.italic, base.italic),
-      font: under(own.font, base.font),
-      size: under(own.size, base.size),
-      colour: under(own.colour, base.colour),
-      fill: under(own.fill, base.fill),
-      border: under(own.border, base.border),
-      alignment: under(own.alignment, base.alignment),
-    };
+    // A parent already followed (two styles that name each other) or a chain too deep leaves the
+    // default style of the family under the style.
+    return under(own, base ?? this.elementOf());
   }
 
   /** The format code a data style stands for, or undefined when the file holds no such style or it says nothing. */

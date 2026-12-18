@@ -611,3 +611,61 @@ test('the front desk is not turned on by this part: an XLSX pair is still refuse
   const answer = checkFiles({ name: 'old.xlsx', bytes }, { name: 'new.xlsx', bytes });
   assert.deepEqual(answer, { kind: 'refused', file: 'old', message: MESSAGES.unsupportedFormat('xlsx') });
 });
+
+// ---------------------------------------------------------------------------
+// The workbook's own default (the owner's answers of 2026-12-18, 14.52 and 14.53)
+
+test("a style is compared with the workbook's own default, the first cell style: B1 on a font identical to font 0 gives the same cells as A1 (14.52, 14.53)", () => {
+  // Font 0 and font 1 say the same thing; the first cell style names font 0 and the second font 1.
+  const styles = '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
+    + '<font><sz val="11"/><name val="Calibri"/></font></fonts>'
+    + '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>'
+    + '<borders count="1"><border><left/><right/><top/><bottom/></border></borders>'
+    + '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>'
+    + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1"/></cellXfs>';
+  const sheet = (b1: string) => rows([[1, `<c r="A1" s="0"><v>1</v></c>${b1}<c r="C1" s="1"/><c r="D1" s="0"/>`]]);
+  const styled = readXlsx(buildXlsx({ styles, sheets: [{ name: 'S', xml: sheet('<c r="B1" s="1"><v>1</v></c>') }] }), 'styled.xlsx');
+  const plain = readXlsx(buildXlsx({ styles, sheets: [{ name: 'S', xml: sheet('<c r="B1"><v>1</v></c>') }] }), 'plain.xlsx');
+  // A1 names the default and B1 a style whose font is font 0 under another number: the same cells.
+  assert.deepEqual(styled.workbook.sheets, plain.workbook.sheets);
+  assert.deepEqual(cellOf(styled, 0, 1, 2)!.value, { kind: 'number', number: 1 });
+  assert.equal(cellOf(styled, 0, 1, 1)!.format, undefined);
+  assert.equal(cellOf(styled, 0, 1, 2)!.format, undefined);
+  // An empty cell whose style adds nothing to the default is not a cell, and does not count (14.53).
+  assert.equal(cellOf(styled, 0, 1, 3), undefined);
+  assert.equal(cellOf(styled, 0, 1, 4), undefined);
+  assert.equal(styled.workbook.sheets[0]!.cells.length, 2);
+});
+
+test('a style that really differs from the default shows exactly what differs: bold, a fill, another number format (14.52)', () => {
+  // The workbook's default is the first cell style: Calibri 11 on a yellow fill with a thin
+  // border, centred. Every other style keeps all of that and changes one thing.
+  const keeps = 'applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"';
+  const styles = '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts>'
+    + '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font>'
+    + '<font><b/><sz val="11"/><name val="Calibri"/></font>'
+    + '<font><sz val="12"/><name val="Calibri"/></font>'
+    + '<font><sz val="11"/><name val="Verdana"/></font></fonts>'
+    + '<fills count="2"><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill>'
+    + '<fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills>'
+    + '<borders count="1"><border><left style="thin"><color rgb="FF000000"/></left><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders>'
+    + '<cellXfs count="7">'
+    + `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" ${keeps}><alignment horizontal="center"/></xf>`
+    + `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" ${keeps}><alignment horizontal="center"/></xf>`
+    + `<xf numFmtId="0" fontId="0" fillId="1" borderId="0" ${keeps}><alignment horizontal="center"/></xf>`
+    + `<xf numFmtId="164" fontId="0" fillId="0" borderId="0" applyNumberFormat="1" ${keeps}><alignment horizontal="center"/></xf>`
+    + `<xf numFmtId="0" fontId="2" fillId="0" borderId="0" ${keeps}><alignment horizontal="center"/></xf>`
+    + `<xf numFmtId="0" fontId="3" fillId="0" borderId="0" ${keeps}><alignment horizontal="center"/></xf>`
+    + `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" ${keeps}><alignment horizontal="right"/></xf>`
+    + '</cellXfs>';
+  const cells = [0, 1, 2, 3, 4, 5, 6].map((k) => `<c r="${String.fromCharCode(65 + k)}1" s="${k}"><v>1</v></c>`).join('');
+  const model = readXlsx(buildXlsx({ styles, sheets: [{ name: 'S', xml: rows([[1, cells]]) }] }), 'differs.xlsx');
+  const formatOf = (column: number) => cellOf(model, 0, 1, column)!.format;
+  assert.equal(formatOf(1), undefined, 'the default itself is no format');
+  assert.deepEqual(formatOf(2), { bold: true });
+  assert.deepEqual(formatOf(3), { fill: '#00FF00' });
+  assert.deepEqual(formatOf(4), { numberFormat: '0.00' });
+  assert.deepEqual(formatOf(5), { size: 12 });
+  assert.deepEqual(formatOf(6), { font: 'Verdana' });
+  assert.deepEqual(formatOf(7), { alignment: 'right' });
+});

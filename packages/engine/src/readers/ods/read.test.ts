@@ -1074,3 +1074,82 @@ test('the front desk is not turned on by this part: an ODS pair is still refused
   const answer = checkFiles({ name: 'old.ods', bytes }, { name: 'new.ods', bytes });
   assert.deepEqual(answer, { kind: 'refused', file: 'old', message: MESSAGES.unsupportedFormat('ods') });
 });
+
+// ---------------------------------------------------------------------------
+// The workbook's own default (the owner's answers of 2026-12-18, 14.52 and 14.53)
+
+test("a style is compared with the workbook's own default: B1 on a style identical to the default gives the same cells as A1 with no style (14.52, 14.53)", () => {
+  // The default style of the family is bold, and so is the named style "Default" over it.
+  const namedStyles = '<style:default-style style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:default-style>'
+    + '<style:style style:name="Default" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>'
+    + '<style:style style:name="Same" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>'
+    + '<style:style style:name="Heir" style:family="table-cell" style:parent-style-name="Default"/>';
+  const sheet = (b1: string) => row(number(1) + b1 + cell('table:style-name="Same"') + cell('table:style-name="Heir"'));
+  const styled = readOds(buildOds({ namedStyles, tables: [{ name: 'S', rows: sheet(cell('table:style-name="Same" office:value-type="float" office:value="1"')) }] }), 'styled.ods');
+  const plain = readOds(buildOds({ namedStyles, tables: [{ name: 'S', rows: sheet(number(1)) }] }), 'plain.ods');
+  // A1 names no style and B1 a style that says what the default says: the same cells.
+  assert.deepEqual(styled.workbook.sheets, plain.workbook.sheets);
+  assert.deepEqual(cellOf(styled, 0, 1, 2)!.value, { kind: 'number', number: 1 });
+  assert.equal(cellOf(styled, 0, 1, 1)!.format, undefined);
+  assert.equal(cellOf(styled, 0, 1, 2)!.format, undefined);
+  // An empty cell whose style adds nothing to the default is not a cell, and does not count (14.53).
+  assert.equal(cellOf(styled, 0, 1, 3), undefined);
+  assert.equal(cellOf(styled, 0, 1, 4), undefined);
+  assert.equal(styled.workbook.sheets[0]!.cells.length, 2);
+});
+
+test("a style that really differs from the workbook's own default shows exactly what differs (14.52)", () => {
+  // The default is the default style of the family (Liberation Sans 10 pt on a yellow fill with a
+  // border) with the named style "Default" over it (black). Every other style changes one thing.
+  const namedStyles = '<number:number-style style:name="N2"><number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>'
+    + '<style:default-style style:family="table-cell">'
+    + '<style:table-cell-properties fo:background-color="#ffff00" fo:border="0.5pt solid #000000"/>'
+    + '<style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt"/>'
+    + '</style:default-style>'
+    + '<style:style style:name="Default" style:family="table-cell"><style:text-properties fo:color="#000000"/></style:style>'
+    + '<style:style style:name="Again" style:family="table-cell" style:parent-style-name="Default">'
+    + '<style:table-cell-properties fo:background-color="#ffff00" fo:border="0.5pt solid #000000"/>'
+    + '<style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt" fo:color="#000000"/>'
+    + '</style:style>'
+    + '<style:style style:name="Bold" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>'
+    + '<style:style style:name="Green" style:family="table-cell"><style:table-cell-properties fo:background-color="#00ff00"/></style:style>'
+    + '<style:style style:name="Money" style:family="table-cell" style:data-style-name="N2"/>'
+    + '<style:style style:name="Big" style:family="table-cell"><style:text-properties fo:font-size="12pt"/></style:style>'
+    + '<style:style style:name="Right" style:family="table-cell"><style:paragraph-properties fo:text-align="end"/></style:style>';
+  const names = [undefined, 'Default', 'Again', 'Bold', 'Green', 'Money', 'Big', 'Right'];
+  const cells = names.map((name, k) => cell(`${name === undefined ? '' : `table:style-name="${name}" `}office:value-type="float" office:value="${k + 1}"`)).join('');
+  const model = readOds(buildOds({ namedStyles, tables: [{ name: 'S', rows: row(cells) }] }), 'differs.ods');
+  const formatOf = (column: number) => cellOf(model, 0, 1, column)!.format;
+  assert.equal(formatOf(1), undefined, 'a cell with no style looks like the default');
+  assert.equal(formatOf(2), undefined, 'the default itself is no format');
+  assert.equal(formatOf(3), undefined, 'a style that says again what the default says adds nothing');
+  assert.deepEqual(formatOf(4), { bold: true });
+  assert.deepEqual(formatOf(5), { fill: '#00FF00' });
+  assert.deepEqual(formatOf(6), { numberFormat: '0.00' });
+  assert.deepEqual(formatOf(7), { size: 12 });
+  assert.deepEqual(formatOf(8), { alignment: 'right' });
+});
+
+test("a column default that is bold still makes its value cells bold, and shows only what differs from the workbook's default (14.45, 14.52)", () => {
+  const namedStyles = '<style:default-style style:family="table-cell"><style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt"/></style:default-style>'
+    + '<style:style style:name="Default" style:family="table-cell"><style:text-properties fo:color="#000000"/></style:style>'
+    + '<style:style style:name="Bold" style:family="table-cell" style:parent-style-name="Default"><style:text-properties fo:font-weight="bold"/></style:style>';
+  const bytes = buildOds({
+    namedStyles,
+    tables: [{
+      name: 'S',
+      rows: '<table:table-column table:default-cell-style-name="Bold"/>'
+        + row(number(1) + number(2) + cell('table:style-name="Default" office:value-type="float" office:value="3"'))
+        + row(cell() + cell('table:style-name="Bold" office:value-type="float" office:value="4"') + cell()),
+    }],
+  });
+  const model = readOds(bytes, 'column.ods');
+  // The column's default makes the value cell of the first column bold, and shows nothing else.
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.format, { bold: true });
+  // A cell with a style of its own keeps it, and one that names the default has no format.
+  assert.deepEqual(cellOf(model, 0, 2, 2)!.format, { bold: true });
+  assert.equal(cellOf(model, 0, 1, 3)!.format, undefined);
+  // An empty cell is never made a cell by a default (14.45).
+  assert.equal(cellOf(model, 0, 2, 1), undefined);
+  assert.equal(cellOf(model, 0, 2, 3), undefined);
+});

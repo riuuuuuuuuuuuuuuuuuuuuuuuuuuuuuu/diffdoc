@@ -12,6 +12,15 @@
 // absent, and a style that sets nothing is no format at all: a cell that is empty and has such a
 // style is not a cell.
 //
+// What a style resolves to is compared with the workbook's own default, the look of a cell that
+// nothing styles: the first cell style (`cellXfs[0]`, which a cell that names no style uses, as a
+// cell with `s="0"` does), with its font, fill, border, number format and alignment (the owner's
+// answer of 2026-12-18, 14.52). A property is written only when it differs from the default's, so
+// two cells that look the same give the same format whatever style or font record they name. A
+// property the default does not set is compared with "not set", so any value a style has for it is
+// a difference; a property the style itself does not set is never written, whatever the default
+// says, for the shared language has no word for "not set".
+//
 // "General" (number format 0) is the file's own word for "no number format", so it is not written.
 
 import type { CellFormat } from '../../model/sheet.ts';
@@ -23,7 +32,7 @@ import { attr, path } from './names.ts';
 export interface StyleTable {
   /** How many cell styles the file holds. */
   readonly size: number;
-  /** The format of a style index, or undefined when the index is out of range or the style sets nothing. */
+  /** The format of a style index, or undefined when the index is out of range or the style adds nothing to the workbook's default. */
   formatOf(index: number | undefined): CellFormat | undefined;
   /** Whether a style index's number format shows a date or a time. */
   isDate(index: number | undefined): boolean;
@@ -87,6 +96,27 @@ function id(value: string | undefined): number {
 
 /** An `applyX` flag: a style applies unless the file says "0" or "false". */
 const applies = (value: string | undefined) => value !== '0' && value !== 'false';
+
+type MutableFormat = { -readonly [K in keyof CellFormat]: CellFormat[K] };
+
+/**
+ * The properties of a format that differ from the workbook's default, or undefined when none does
+ * (14.52). A property the default does not set is compared with "not set", so any value the format
+ * has for it is a difference; a property the format does not set is never written.
+ */
+function differenceFrom(format: CellFormat, base: CellFormat | undefined): CellFormat | undefined {
+  const out: MutableFormat = {};
+  if (format.numberFormat !== undefined && format.numberFormat !== base?.numberFormat) out.numberFormat = format.numberFormat;
+  if (format.bold !== undefined && format.bold !== base?.bold) out.bold = format.bold;
+  if (format.italic !== undefined && format.italic !== base?.italic) out.italic = format.italic;
+  if (format.font !== undefined && format.font !== base?.font) out.font = format.font;
+  if (format.size !== undefined && format.size !== base?.size) out.size = format.size;
+  if (format.colour !== undefined && format.colour !== base?.colour) out.colour = format.colour;
+  if (format.fill !== undefined && format.fill !== base?.fill) out.fill = format.fill;
+  if (format.border !== undefined && format.border !== base?.border) out.border = format.border;
+  if (format.alignment !== undefined && format.alignment !== base?.alignment) out.alignment = format.alignment;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 
 interface Font {
   bold?: boolean;
@@ -197,17 +227,14 @@ export function readStyles(pkg: Package, part: string): StyleTable {
   });
 
   const codeOf = (numFmtId: number) => custom.get(numFmtId) ?? BUILT_IN_NUMBER_FORMATS[numFmtId];
-  const formats = styles.map((s): CellFormat | undefined => {
-    const format: { -readonly [K in keyof CellFormat]: CellFormat[K] } = {};
+  /** Every property a cell style resolves to, as the file writes it. */
+  const full = styles.map((s): CellFormat => {
+    const format: MutableFormat = {};
     if (s.applyNumberFormat && s.numFmtId !== 0) {
       const code = codeOf(s.numFmtId);
       if (code !== undefined) format.numberFormat = code;
     }
-    // Font 0 is the workbook's default font, the one every cell has: a cell that uses it has no
-    // font of its own, exactly like a cell with no style index at all. (Two files whose default
-    // fonts differ therefore show no font change on a cell that uses its own file's default; the
-    // two cells are still the same cell, `<c r="A1"/>` and `<c r="A1" s="0"/>` alike.)
-    if (s.applyFont && s.fontId !== 0) {
+    if (s.applyFont) {
       const f = fonts[s.fontId];
       if (f) {
         if (f.bold !== undefined) format.bold = f.bold;
@@ -226,8 +253,14 @@ export function readStyles(pkg: Package, part: string): StyleTable {
       if (border !== undefined) format.border = border;
     }
     if (s.applyAlignment && s.alignment !== undefined) format.alignment = s.alignment;
-    return Object.keys(format).length > 0 ? format : undefined;
+    return format;
   });
+  // 14.52: the workbook's own default is what the first cell style resolves to, and a property is
+  // written only when it differs from it. (Two files whose defaults differ therefore show no
+  // change on a cell that looks like its own file's default; the two cells are still the same
+  // cell, `<c r="A1"/>` and `<c r="A1" s="0"/>` alike.)
+  const base = full[0];
+  const formats = full.map((format) => differenceFrom(format, base));
   const dates = styles.map((s) => {
     if (!s.applyNumberFormat) return false;
     const code = codeOf(s.numFmtId);

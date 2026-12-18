@@ -8,8 +8,8 @@
 //
 // The shared language's CellFormat (model/sheet.ts) has nine properties: number format, bold,
 // italic, font, size, colour, fill, border and alignment. A property the file does not set is
-// absent, and an XF that sets nothing is no format at all: a cell that is empty and has such a
-// format is not a cell.
+// absent, and an XF that adds nothing to the workbook's default is no format at all: a cell that
+// is empty and has such a format is not a cell.
 //
 // What an XLS file says, and how it is read here:
 // - the number format is the code of the FORMAT record with the XF's index, or the built-in code
@@ -27,6 +27,14 @@
 // - the fill is the pattern and the colours the XF names, written as the XLSX reader writes them;
 // - the border is read per side, as the XLSX reader reads it; the diagonal is not;
 // - the alignment is the horizontal one, in the shared language's word ("centre" for the middle).
+//
+// The number format, the fill, the border and the alignment are compared with the workbook's own
+// default, the look of a cell that nothing styles (the owner's answer of 2026-12-18, 14.52): the
+// first XF that is a cell XF (fStyle = 0), which is the default cell XF. A property is written
+// only when it differs from that default's, so two cells that look the same give the same format
+// whatever XF they name. A property the default does not set is compared with "not set", so any
+// value an XF has for it is a difference; a property the XF does not set is never written, for the
+// shared language has no word for "not set". (The font keeps 14.49's default, font 0.)
 //
 // The "apply" bits of an XF (fAtrNum, fAtrFnt, fAtrAlc, fAtrBdr, fAtrPat) are not read. Real files
 // do not keep them: `ex45698-22488.xls` gives 44 of its 46 cell formats fAtrFnt = 0 and
@@ -94,6 +102,18 @@ const ALIGNMENTS: readonly (string | undefined)[] = [
 
 type MutableFormat = { -readonly [K in keyof CellFormat]: CellFormat[K] };
 
+/** The flag of a style XF, in the XF record's grbit (bit 2); a cell XF has it clear ([MS-XLS] 2.4.353). */
+const STYLE_XF = 0x0004;
+
+/** What an XF names, as the file writes it. */
+interface Look {
+  readonly fontIndex: number;
+  readonly numberFormat?: string;
+  readonly fill?: string;
+  readonly border?: string;
+  readonly alignment?: string;
+}
+
 /** A font as the FONT record says it. */
 interface FontRecord {
   readonly bold: boolean;
@@ -125,6 +145,8 @@ export class StyleTables {
   private xfs = new Uint8Array(XF_SIZE * 16);
   private xfCount = 0;
   private palette: readonly string[] = DEFAULT_PALETTE;
+  /** The look of the default cell XF (14.52), worked out when the first cell's format is asked for. */
+  private base: Look | undefined;
   /** The resolved format of every XF a cell has named; null is an XF that sets nothing. */
   private readonly resolved = new Map<number, CellFormat | null>();
   private readonly dates = new Map<number, boolean>();
@@ -168,12 +190,12 @@ export class StyleTables {
     this.palette = colours;
   }
 
-  /** The format of an XF index, or undefined when the index is out of range or the XF sets nothing. */
+  /** The format of an XF index, or undefined when the index is out of range or the XF adds nothing to the workbook's default. */
   formatOf(index: number): CellFormat | undefined {
     return this.resolve(index) ?? undefined;
   }
 
-  /** Whether an XF index sets anything at all: the test that decides whether an empty cell is a cell. */
+  /** Whether an XF index adds anything to the workbook's default: the test that decides whether an empty cell is a cell. */
   setsAnything(index: number): boolean {
     return this.resolve(index) !== null;
   }
@@ -257,29 +279,19 @@ export class StyleTables {
     return format;
   }
 
-  private build(index: number): CellFormat | null {
-    if (index >= this.xfCount) return null;
+  /** The look an XF names: its font, and the number format, fill, border and alignment it sets. */
+  private lookOf(index: number): Look {
     const at = index * XF_SIZE;
-    const fontIndex = le16(this.xfs, at);
-    const numberFormat = le16(this.xfs, at + 2);
-    const alignment = this.xfs[at + 6]! & 0x07;
     const lines = le16(this.xfs, at + 10);
     const sideColours = le16(this.xfs, at + 12);
     const moreColours = le32(this.xfs, at + 14);
     const fillColours = le16(this.xfs, at + 18);
+    const look: { -readonly [K in keyof Look]: Look[K] } = { fontIndex: le16(this.xfs, at) };
 
-    const format: MutableFormat = {};
+    const numberFormat = le16(this.xfs, at + 2);
     if (numberFormat !== 0) {
       const code = this.codeOf(numberFormat);
-      if (code !== undefined) format.numberFormat = code;
-    }
-    const font = this.font(fontIndex);
-    if (font !== undefined) {
-      if (font.bold !== undefined) format.bold = font.bold;
-      if (font.italic !== undefined) format.italic = font.italic;
-      if (font.name !== undefined) format.font = font.name;
-      if (font.size !== undefined) format.size = font.size;
-      if (font.colour !== undefined) format.colour = font.colour;
+      if (code !== undefined) look.numberFormat = code;
     }
 
     // The pattern sits in the high six bits of the four bytes at offset 14.
@@ -289,10 +301,10 @@ export class StyleTables {
       const background = this.colourOf((fillColours >>> 7) & 0x7f);
       if (pattern === 1) {
         const solid = foreground ?? background;
-        if (solid !== undefined) format.fill = solid;
+        if (solid !== undefined) look.fill = solid;
       } else {
         const name = FILL_PATTERNS[pattern] ?? String(pattern);
-        format.fill = [name, foreground, background].filter((part) => part !== undefined).join(' ');
+        look.fill = [name, foreground, background].filter((part) => part !== undefined).join(' ');
       }
     }
 
@@ -304,10 +316,47 @@ export class StyleTables {
       const colour = this.colourOf(colourIndex);
       sides.push(`${BORDER_SIDES[k]}:${BORDER_STYLES[style] ?? String(style)}${colour ?? ''}`);
     }
-    if (sides.length > 0) format.border = sides.join(' ');
+    if (sides.length > 0) look.border = sides.join(' ');
 
-    const horizontal = ALIGNMENTS[alignment];
-    if (horizontal !== undefined) format.alignment = horizontal;
+    const horizontal = ALIGNMENTS[this.xfs[at + 6]! & 0x07];
+    if (horizontal !== undefined) look.alignment = horizontal;
+    return look;
+  }
+
+  /**
+   * The look of the default cell XF, the first XF that is a cell XF (14.52), or a look that sets
+   * nothing when the file holds no cell XF. The XF records are all read before the first cell, so
+   * the answer is worked out once, when the first cell's format is asked for.
+   */
+  private baseLook(): Look {
+    if (this.base !== undefined) return this.base;
+    let base: Look = { fontIndex: 0 };
+    for (let index = 0; index < this.xfCount; index++) {
+      if ((le16(this.xfs, index * XF_SIZE + 4) & STYLE_XF) === 0) { base = this.lookOf(index); break; }
+    }
+    this.base = base;
+    return base;
+  }
+
+  private build(index: number): CellFormat | null {
+    if (index >= this.xfCount) return null;
+    const own = this.lookOf(index);
+    const base = this.baseLook();
+    const format: MutableFormat = {};
+    // 14.52: a property is written only when it differs from the default cell XF's.
+    if (own.numberFormat !== undefined && own.numberFormat !== base.numberFormat) format.numberFormat = own.numberFormat;
+    // 14.49: the font's properties are written when they differ from font 0's.
+    const font = this.font(own.fontIndex);
+    if (font !== undefined) {
+      if (font.bold !== undefined) format.bold = font.bold;
+      if (font.italic !== undefined) format.italic = font.italic;
+      if (font.name !== undefined) format.font = font.name;
+      if (font.size !== undefined) format.size = font.size;
+      if (font.colour !== undefined) format.colour = font.colour;
+    }
+    if (own.fill !== undefined && own.fill !== base.fill) format.fill = own.fill;
+    if (own.border !== undefined && own.border !== base.border) format.border = own.border;
+    if (own.alignment !== undefined && own.alignment !== base.alignment) format.alignment = own.alignment;
 
     return Object.keys(format).length > 0 ? format : null;
   }

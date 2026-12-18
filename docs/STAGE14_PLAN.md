@@ -74,7 +74,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.51 on 2026-12-16, 2026-12-17 and 2026-12-18 (section 1a); no question is open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.53 on 2026-12-16, 2026-12-17 and 2026-12-18 (section 1a); no question is open.**
 
 ---
 
@@ -102,6 +102,8 @@ Word for word, as the owner gave them:
 - 14.49 In an XLS file, a font is compared by what it is, not by its number: a font property whose value equals the workbook's default font (font 0) is not written, whatever index the XF names. Two files that store the same default font under different numbers give the same cells.
 - 14.50 An XLS file's document properties are read from the same summary-information stream(s), with the same code, as the DOC reader reads them; no other stream than those and Workbook is ever taken out.
 - 14.51 A workbook saved by Excel 95 or older (a BIFF5 or older BOF, or a stream named Book) is refused with: "This XLS file was saved by Excel 95 or older, which DiffDoc doesn't read. Save it again as a newer XLS or XLSX and try again."
+- 14.52 14.49's rule holds for all three readers alike: in XLSX, XLS and ODS a format property is written only when it differs from the workbook's own default (the look of a cell that nothing styles), so two cells that look the same give the same format, whatever style or font record they name. 14.45 stays: a row or column default that differs from the workbook's default is still shown on the cells that hold a value.
+- 14.53 An empty cell whose format sets nothing after 14.49 and 14.52 is not a cell, as everywhere else (so FormulaEvalTestData.xls keeps 4,694 cells).
 
 Each answer as section 12 recommends it, copied and not reworded:
 

@@ -1039,3 +1039,43 @@ test('cfb is pinned exactly to the version the reader was checked against', () =
   const installed = JSON.parse(readFileSync(new URL('../../../../../node_modules/cfb/package.json', import.meta.url), 'utf8')) as { version: string };
   assert.equal(installed.version, '1.2.2', 'the installed cfb');
 });
+
+// ---------------------------------------------------------------------------
+// The workbook's own default (the owner's answers of 2026-12-18, 14.52 and 14.53)
+
+test('the number format, the fill, the border and the alignment are compared with the default cell XF, the first cell XF (14.52, 14.53)', () => {
+  // XFs 0 and 1 are style XFs, so the first cell XF is XF 2: the workbook's default, a date format
+  // on a yellow fill with thin borders, centred.
+  const look = { format: 164, pattern: 1, foreground: 13, borders: [1, 1, 1, 1], alignment: 2 } as const;
+  const xfs = [
+    xf({ style: true }),
+    xf({ style: true, pattern: 1, foreground: 10 }),
+    xf(look),                                       // 2: the default cell XF
+    xf(look),                                       // 3: the same look under another index
+    xf({ format: 164 }),                            // 4: the default's number format alone
+    xf({ pattern: 1, foreground: 13 }),             // 5: the default's fill alone
+    xf({ borders: [1, 1, 1, 1] }),                  // 6: the default's border alone
+    xf({ alignment: 2 }),                           // 7: the default's alignment alone
+    xf({ format: 165 }),                            // 8: another number format
+    xf({ pattern: 1, foreground: 10 }),             // 9: another fill
+    xf({ borders: [2, 2, 2, 2] }),                  // 10: another border
+    xf({ alignment: 1 }),                           // 11: another alignment
+    xf({ ...look, alignment: 1 }),                  // 12: the default's whole look with another alignment
+  ];
+  const records = [...xfs.map((_, index) => number(index, 0, index, index + 1)), blank(13, 0, 3)];
+  const model = readXls(buildXls({ after: [...FONTS, ...FORMATS, format(165, '0.00'), ...xfs], sheets: [{ name: 'S', records }] }), 'default.xls');
+  const formatOf = (row: number) => cellOf(model, 0, row, 1)!.format;
+  // The default itself, the same look under another index, and an XF that has one thing of the
+  // default and nothing else, are no format.
+  for (const row of [3, 4, 5, 6, 7, 8]) assert.equal(formatOf(row), undefined, `XF ${row - 1}`);
+  // An XF that differs in one thing shows exactly that thing.
+  assert.deepEqual(formatOf(9), { numberFormat: '0.00' });
+  assert.deepEqual(formatOf(10), { fill: '#FF0000' });
+  assert.deepEqual(formatOf(11), { border: 'left:medium#000000 right:medium#000000 top:medium#000000 bottom:medium#000000' });
+  assert.deepEqual(formatOf(12), { alignment: 'left' });
+  // The default's whole look with one thing changed shows the one thing that changed.
+  assert.deepEqual(formatOf(13), { alignment: 'left' });
+  // An empty cell whose XF adds nothing to the default is not a cell, and does not count (14.53).
+  assert.equal(cellOf(model, 0, 14, 1), undefined);
+  assert.equal(model.workbook.sheets[0]!.cells.length, 13);
+});
