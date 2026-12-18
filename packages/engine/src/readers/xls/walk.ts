@@ -1,0 +1,662 @@
+// The records of the `Workbook` stream, walked once (Stage 14 Part E; docs/STAGE14_PLAN.md section
+// 6.3 and Part E).
+//
+// The same walk serves two callers: the reader that keeps the cells, and the count that runs
+// before anything is kept. With `keep` off, no cell object is made, no value is built, no text is
+// decoded and no merged range is kept; only the counts are returned.
+//
+// The stream is a run of substreams: the workbook globals (the sheets, the style tables and the
+// shared-string table), then one substream per sheet. A substream opens with a BOF record and
+// closes with its EOF record, and a substream may hold another (a chart drawn on a worksheet has
+// its own BOF and EOF), so the walk counts the depth and reads cell records at depth 1 only: a
+// chart's own FORMULA record is never a cell.
+//
+// A cell is a cell when it holds a value or a formula, or when it is empty but has a format that
+// sets something (a BLANK or MULBLANK cell). An empty cell with no format is not a cell (the
+// shared language's rule, model/sheet.ts). A formula is kept as the tokens the file stores and
+// its cached result is the cell's value; nothing is ever calculated.
+
+import type { CellValue, DateSystem, SheetCell } from '../../model/sheet.ts';
+import { LIMITS } from '../../model/limits.ts';
+import { MESSAGES } from '../../model/messages.ts';
+import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
+import { notBiff8 } from './container.ts';
+import { BIFF8, LAST_COLUMN, RECORD, SUBSTREAM, Stream } from './records.ts';
+import { decode, readFormatCode, readSharedStrings, readStringRecord, type Segment } from './strings.ts';
+import { StyleTables } from './styles.ts';
+
+/** One sheet of the workbook, as BOUNDSHEET names it. */
+export interface SheetRef {
+  /** The name the user sees in the tab. */
+  readonly name: string;
+  /** The kind BOUNDSHEET names: 0 a worksheet or dialog sheet, 1 a macro sheet, 2 a chart sheet. */
+  readonly kind: number;
+}
+
+/** What one walk of the stream found. */
+export interface Walked {
+  /** The sheets of the workbook, in the order BOUNDSHEET lists them. */
+  readonly sheets: readonly SheetRef[];
+  readonly dateSystem: DateSystem;
+  readonly styles: StyleTables;
+  /** The shared-string table; empty when the walk only counts. */
+  readonly shared: readonly string[];
+  /** How many entries the shared-string table holds. */
+  readonly sharedCount: number;
+  /** How many cells the file holds. */
+  readonly fileCells: number;
+  /** How many cells the largest sheet holds. */
+  readonly sheetCells: number;
+  /** The cells of each sheet, in file order; empty when the walk only counts. */
+  readonly cells: readonly (readonly SheetCell[])[];
+  /** The merged ranges of each sheet, as the XLSX reader keeps them; empty when the walk only counts. */
+  readonly merges: readonly (readonly number[])[];
+}
+
+type MutableCell = { -readonly [K in keyof SheetCell]: SheetCell[K] };
+
+interface SheetEntry extends SheetRef {
+  /** Where the sheet's BOF record starts in the stream. */
+  readonly position: number;
+  /** Whether a BOF record has been read at `position`. */
+  read: boolean;
+}
+
+/** A formula whose cached result is text: the STRING record that holds it must come next. */
+interface PendingResult {
+  readonly row: number;
+  readonly column: number;
+  readonly xf: number;
+  readonly tokensAt: number;
+  readonly tokens: number;
+  readonly shared: boolean;
+}
+
+/** A MERGECELLS record being read, with the ranges that may go on into CONTINUE records. */
+interface OpenMerge {
+  remaining: number;
+  at: number;
+  end: number;
+}
+
+/** The bytes of a shared formula's tokens, in the stream. */
+interface SharedTokens {
+  readonly at: number;
+  readonly length: number;
+}
+
+/** The errors a cell can hold ([MS-XLS] 2.5.10, bErr), by the name the XLSX reader would read. */
+const ERROR_NAMES: Readonly<Record<number, string>> = {
+  0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: '#VALUE!', 0x17: '#REF!',
+  0x1d: '#NAME?', 0x24: '#NUM!', 0x2a: '#N/A', 0x2b: '#GETTING_DATA',
+};
+
+const HEX = Array.from({ length: 256 }, (_, value) => value.toString(16).padStart(2, '0'));
+
+/** The eight scratch bytes an RK value's double is put together in. */
+const scratch = new DataView(new ArrayBuffer(8));
+
+/** The tokens of a formula, as lowercase hexadecimal: two digits a byte, nothing between them. */
+function hex(bytes: Uint8Array, at: number, length: number): string {
+  let text = '';
+  for (let k = 0; k < length; k++) text += HEX[bytes[at + k]!];
+  return text;
+}
+
+/**
+ * The number an RK value stands for ([MS-XLS] 2.5.122): the low two bits are flags, and the other
+ * thirty bits are either a signed whole number or the high thirty bits of a double. Bit 0 says the
+ * number is a hundredth.
+ */
+function rkNumber(rk: number): number {
+  let value: number;
+  if ((rk & 0x02) !== 0) {
+    value = (rk | 0) >> 2;
+  } else {
+    // The other thirty bits are the high thirty bits of a double, stored little end first.
+    scratch.setUint32(0, 0, true);
+    scratch.setUint32(4, rk & 0xfffffffc, true);
+    value = scratch.getFloat64(0, true);
+  }
+  return (rk & 0x01) !== 0 ? value / 100 : value;
+}
+
+function booleanOf(value: number): boolean {
+  if (value === 0) return false;
+  if (value === 1) return true;
+  throw damaged();
+}
+
+function errorName(code: number): string {
+  const name = ERROR_NAMES[code];
+  if (name === undefined) throw damaged();
+  return name;
+}
+
+/**
+ * The first record of the stream must be the BOF of the workbook globals, and it must say BIFF8.
+ * A BOF of another version is a format this reader does not read; a stream that does not open
+ * with the globals is not a workbook.
+ */
+export function checkWorkbookStart(stream: Stream): void {
+  if (stream.length < 4 || stream.u16(0) !== RECORD.BOF) throw damaged();
+  const length = stream.u16(2);
+  if (length < 4 || 4 + length > stream.length) throw damaged();
+  if (stream.u16(4) !== BIFF8) throw notBiff8();
+  if (stream.u16(6) !== SUBSTREAM.GLOBALS) throw damaged();
+}
+
+/**
+ * A FILEPASS record means the workbook is encrypted: the file is refused with the XLS password
+ * sentence before anything else is read (14.12). The records of the globals are walked by their
+ * headers only, up to the EOF that closes the globals, so no cell and no string is read first.
+ */
+export function refuseEncrypted(stream: Stream): void {
+  let depth = 0;
+  for (let at = 0; at + 4 <= stream.length;) {
+    const id = stream.u16(at);
+    const length = stream.u16(at + 2);
+    if (at + 4 + length > stream.length) throw damaged();
+    if (id === RECORD.BOF) {
+      depth++;
+    } else if (id === RECORD.EOF) {
+      if (depth === 0) throw damaged();
+      depth--;
+      if (depth === 0) return;
+    } else if (id === RECORD.FILEPASS && depth === 1) {
+      throw new ReadRefusal(MESSAGES.passwordProtectedXls);
+    }
+    at += 4 + length;
+  }
+}
+
+/**
+ * The shared formulas of one sheet: the SHRFMLA record that follows the FORMULA record of the
+ * cell that holds the shared formula ([MS-XLS] 2.4.269), by that cell's row and column. Only the
+ * record headers are walked, from the sheet's BOF to its EOF.
+ */
+function collectSharedFormulas(stream: Stream, start: number): Map<number, SharedTokens> {
+  const found = new Map<number, SharedTokens>();
+  let depth = 0;
+  let master: number | undefined;
+  for (let at = start; at + 4 <= stream.length;) {
+    const id = stream.u16(at);
+    const length = stream.u16(at + 2);
+    if (at + 4 + length > stream.length) throw damaged();
+    const data = at + 4;
+    if (id === RECORD.BOF) {
+      depth++;
+      master = undefined;
+    } else if (id === RECORD.EOF) {
+      depth--;
+      if (depth <= 0) break;
+      master = undefined;
+    } else if (depth !== 1) {
+      master = undefined;
+    } else if (id === RECORD.FORMULA && length >= 6) {
+      master = (stream.u16(data) << 16) | stream.u16(data + 2);
+    } else {
+      if (id === RECORD.SHRFMLA && master !== undefined) {
+        if (length < 10) throw damaged();
+        const tokens = stream.u16(data + 8);
+        if (length < 10 + tokens) throw damaged();
+        found.set(master, { at: data + 10, length: tokens });
+      }
+      master = undefined;
+    }
+    at += 4 + length;
+  }
+  return found;
+}
+
+/**
+ * The sheet name of a BOUNDSHEET record: a ShortXLUnicodeString ([MS-XLS] 2.5.240) whose fields
+ * start at `at` and must end before `end`: the count in one byte, the flag, then that many
+ * characters. The other seven bits of the flag are reserved and MUST be ignored (POI reads a
+ * sheet name the same way), and what follows the characters in the record is not part of the
+ * name. A name whose characters do not fit the record is a damaged file.
+ */
+function readSheetName(stream: Stream, at: number, end: number): string {
+  if (end - at < 2) throw damaged();
+  const count = stream.u8(at);
+  const wide = (stream.u8(at + 1) & 0x01) !== 0;
+  const cursor = at + 2;
+  if (end - cursor < count * (wide ? 2 : 1)) throw damaged();
+  return decode(stream, cursor, count, wide);
+}
+
+/** Walk the `Workbook` stream once. */
+export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
+  const stream = new Stream(source);
+  const styles = new StyleTables();
+  const sheets: SheetEntry[] = [];
+  const byPosition = new Map<number, SheetEntry>();
+  const cells: SheetCell[][] = [];
+  const merges: number[][] = [];
+  /** One text for all the cells that hold the same formula. */
+  const formulas = new Map<string, string>();
+  let shared: string[] = [];
+  let sharedCount = 0;
+  let sharedRead = false;
+  let dateSystem: DateSystem = '1900';
+  let fileCells = 0;
+  let sheetCells = 0;
+
+  // Where the walk is.
+  let depth = 0;
+  let globals = false;
+  let sheet: SheetEntry | null = null;
+  let sheetIndex = -1;
+  let visited = 0;
+  // The sheet being read.
+  let sheetCount = 0;
+  let kept: SheetCell[] = [];
+  let merged: number[] = [];
+  let sharedFormulas = new Map<number, SharedTokens>();
+  // A string being read across CONTINUE records: the shared-string table, or a formula's result.
+  // (The three are written as `null as ...` so that the type checker keeps their real type here,
+  // although they are assigned inside the functions below.)
+  let strings = null as { kind: 'sst' | 'result'; segments: Segment[] } | null;
+  let pending = null as PendingResult | null;
+  let merge = null as OpenMerge | null;
+
+  const countCell = (): void => {
+    sheetCount++;
+    // The backstop of the keeping walk: the count that ran first has already refused such a file.
+    if (keep && (sheetCount > LIMITS.sheetCells || fileCells + sheetCount > LIMITS.fileCells)) {
+      throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(fileCells + sheetCount,
+        sheetCount > LIMITS.sheetCells ? LIMITS.sheetCells : LIMITS.fileCells));
+    }
+  };
+
+  const push = (row: number, column: number, value: CellValue, xf: number, formula?: string): void => {
+    const cell: MutableCell = { row: row + 1, column: column + 1, value };
+    if (formula !== undefined) cell.formula = formula;
+    const format = styles.formatOf(xf);
+    if (format !== undefined) cell.format = format;
+    kept.push(cell);
+  };
+
+  /**
+   * The formula as the file stores it: the cell's own tokens in lowercase hexadecimal. The tokens
+   * of a shared formula are not in the cell: the cell holds one PtgExp, which names the cell whose
+   * FORMULA record the SHRFMLA record follows, so the shared tokens are written after a colon.
+   */
+  const formulaText = (at: number, length: number, shared: boolean): string => {
+    let text = hex(stream.bytes, at, length);
+    if (shared && length === 5 && stream.u8(at) === 0x01) {
+      const master = (stream.u16(at + 1) << 16) | stream.u16(at + 3);
+      const found = sharedFormulas.get(master);
+      if (found !== undefined) text += `:${hex(stream.bytes, found.at, found.length)}`;
+    }
+    const known = formulas.get(text);
+    if (known !== undefined) return known;
+    formulas.set(text, text);
+    return text;
+  };
+
+  /** A number is a date when the cell's format shows one: the serial is kept as the file stored it. */
+  const numeric = (value: number, xf: number): CellValue =>
+    styles.isDate(xf) ? { kind: 'date', stored: String(value) } : { kind: 'number', number: value };
+
+  const closeStrings = (): void => {
+    if (strings === null) return;
+    const open = strings;
+    strings = null;
+    if (open.kind === 'sst') {
+      const table = readSharedStrings(stream, open.segments, keep);
+      sharedCount = table.count;
+      shared = table.strings;
+      return;
+    }
+    const text = readStringRecord(stream, open.segments, keep);
+    const result = pending!;
+    pending = null;
+    if (keep) push(result.row, result.column, { kind: 'text', text: text! }, result.xf, formulaText(result.tokensAt, result.tokens, result.shared));
+  };
+
+  const readMerges = (): void => {
+    if (merge === null) return;
+    while (merge.remaining > 0) {
+      if (merge.end - merge.at < 8) {
+        // The rest of the ranges is in a CONTINUE record; a range itself is never cut in two.
+        if (merge.end === merge.at) return;
+        throw damaged();
+      }
+      const firstRow = stream.u16(merge.at);
+      const lastRow = stream.u16(merge.at + 2);
+      const firstColumn = stream.u16(merge.at + 4);
+      const lastColumn = stream.u16(merge.at + 6);
+      if (firstRow > lastRow || firstColumn > lastColumn || lastColumn > LAST_COLUMN) throw damaged();
+      if (keep) {
+        // The work a merged range can cost is bounded by the cell limit, and so is the memory.
+        if (merged.length / 4 >= LIMITS.fileCells) throw unsafe();
+        merged.push(firstRow + 1, firstColumn + 1, lastRow + 1, lastColumn + 1);
+      }
+      merge.at += 8;
+      merge.remaining--;
+    }
+    merge = null;
+  };
+
+  const closeMerge = (): void => {
+    if (merge !== null && merge.remaining > 0) throw damaged();
+    merge = null;
+  };
+
+  const finishSheet = (): void => {
+    fileCells += sheetCount;
+    if (sheetCount > sheetCells) sheetCells = sheetCount;
+    if (keep) {
+      cells[sheetIndex] = kept;
+      merges[sheetIndex] = merged;
+    }
+  };
+
+  const globalsRecord = (id: number, data: number, length: number): void => {
+    switch (id) {
+      case RECORD.BOUNDSHEET: {
+        if (length < 8) throw damaged();
+        const kind = (stream.u16(data + 4) >>> 8) & 0x07;
+        // A Visual Basic module (6) is part of the macro project and not a sheet of the workbook;
+        // a kind the format does not define is not one either.
+        if (kind > 2) break;
+        const position = stream.u32(data);
+        const name = readSheetName(stream, data + 6, data + length);
+        const entry: SheetEntry = { name, kind, position, read: false };
+        sheets.push(entry);
+        if (!byPosition.has(position)) byPosition.set(position, entry);
+        // The sheets are known before any sheet is read, so a file with too many sheets is refused
+        // before a single cell (14.18, 14.36).
+        if (sheets.length > LIMITS.sheetCount) throw new ReadRefusal(MESSAGES.spreadsheetTooManySheets(sheets.length));
+        break;
+      }
+      case RECORD.SST: {
+        if (sharedRead) break;
+        sharedRead = true;
+        strings = { kind: 'sst', segments: [{ at: data, length }] };
+        break;
+      }
+      case RECORD.FORMAT: {
+        styles.addFormat(stream.u16(data), readFormatCode(stream, data, length));
+        break;
+      }
+      case RECORD.XF: {
+        if (length < 20) throw damaged();
+        styles.addXf(stream, data);
+        break;
+      }
+      case RECORD.FONT: {
+        if (length < 16) throw damaged();
+        const nameLength = stream.u8(data + 14);
+        const wide = (stream.u8(data + 15) & 0x01) !== 0;
+        if (length < 16 + nameLength * (wide ? 2 : 1)) throw damaged();
+        styles.addFont(stream, data, length);
+        break;
+      }
+      case RECORD.PALETTE: {
+        if (length < 2) throw damaged();
+        styles.addPalette(stream, data, length);
+        break;
+      }
+      case RECORD.DATEMODE: {
+        if (length < 2) throw damaged();
+        if (stream.u16(data) === 1) dateSystem = '1904';
+        break;
+      }
+      case RECORD.FILEPASS: {
+        throw new ReadRefusal(MESSAGES.passwordProtectedXls);
+      }
+      default:
+        // SUPBOOK and EXTERNSHEET (links to other workbooks) and every other record are skipped
+        // by their length.
+        break;
+    }
+  };
+
+  const sheetRecord = (id: number, data: number, length: number): void => {
+    const end = data + length;
+    switch (id) {
+      case RECORD.LABELSST: {
+        if (length < 10) throw damaged();
+        const row = stream.u16(data);
+        const column = stream.u16(data + 2);
+        if (column > LAST_COLUMN) throw damaged();
+        countCell();
+        if (keep) {
+          const index = stream.u32(data + 6);
+          if (index >= shared.length) throw damaged();
+          push(row, column, { kind: 'text', text: shared[index]! }, stream.u16(data + 4));
+        }
+        break;
+      }
+      case RECORD.LABEL: {
+        if (length < 9) throw damaged();
+        const row = stream.u16(data);
+        const column = stream.u16(data + 2);
+        if (column > LAST_COLUMN) throw damaged();
+        const count = stream.u16(data + 6);
+        const wide = (stream.u8(data + 8) & 0x01) !== 0;
+        if (length < 9 + count * (wide ? 2 : 1)) throw damaged();
+        countCell();
+        if (keep) push(row, column, { kind: 'text', text: decode(stream, data + 9, count, wide) }, stream.u16(data + 4));
+        break;
+      }
+      case RECORD.RK: {
+        if (length < 10) throw damaged();
+        const row = stream.u16(data);
+        const column = stream.u16(data + 2);
+        if (column > LAST_COLUMN) throw damaged();
+        const xf = stream.u16(data + 4);
+        const value = rkNumber(stream.u32(data + 6));
+        if (!Number.isFinite(value)) throw damaged();
+        countCell();
+        if (keep) push(row, column, numeric(value, xf), xf);
+        break;
+      }
+      case RECORD.MULRK: {
+        // The row, the first column, one (format, RK value) pair a column, and the last column.
+        if (length < 12 || (length - 6) % 6 !== 0) throw damaged();
+        const row = stream.u16(data);
+        const first = stream.u16(data + 2);
+        const last = stream.u16(end - 2);
+        const entries = (length - 6) / 6;
+        if (last < first || last - first + 1 !== entries || last > LAST_COLUMN) throw damaged();
+        for (let k = 0; k < entries; k++) {
+          const xf = stream.u16(data + 4 + 6 * k);
+          const value = rkNumber(stream.u32(data + 6 + 6 * k));
+          if (!Number.isFinite(value)) throw damaged();
+          countCell();
+          if (keep) push(row, first + k, numeric(value, xf), xf);
+        }
+        break;
+      }
+      case RECORD.NUMBER: {
+        if (length < 14) throw damaged();
+        const row = stream.u16(data);
+        const column = stream.u16(data + 2);
+        if (column > LAST_COLUMN) throw damaged();
+        const xf = stream.u16(data + 4);
+        const value = stream.f64(data + 6);
+        if (!Number.isFinite(value)) throw damaged();
+        countCell();
+        if (keep) push(row, column, numeric(value, xf), xf);
+        break;
+      }
+      case RECORD.FORMULA: {
+        // The row, the column, the format, the cached result (8 bytes), the flags (2), a counter
+        // (4), the length of the tokens (2) and the tokens.
+        if (length < 22) throw damaged();
+        const row = stream.u16(data);
+        const column = stream.u16(data + 2);
+        if (column > LAST_COLUMN) throw damaged();
+        const xf = stream.u16(data + 4);
+        const tokens = stream.u16(data + 20);
+        if (length < 22 + tokens) throw damaged();
+        countCell();
+        const flags = stream.u16(data + 14);
+        let value: CellValue | undefined;
+        if (stream.u16(data + 12) === 0xffff) {
+          // Not a number: the first byte says what it is and the third holds it.
+          const kind = stream.u8(data + 6);
+          if (kind === 0) value = undefined;
+          else if (kind === 1) value = { kind: 'boolean', boolean: booleanOf(stream.u8(data + 8)) };
+          else if (kind === 2) value = { kind: 'error', error: errorName(stream.u8(data + 8)) };
+          else if (kind === 3) value = { kind: 'text', text: '' };
+          else throw damaged();
+        } else {
+          const number = stream.f64(data + 6);
+          if (!Number.isFinite(number)) throw damaged();
+          value = numeric(number, xf);
+        }
+        if (value === undefined) {
+          pending = { row, column, xf, tokensAt: data + 22, tokens, shared: (flags & 0x0008) !== 0 };
+        } else if (keep) {
+          push(row, column, value, xf, formulaText(data + 22, tokens, (flags & 0x0008) !== 0));
+        }
+        break;
+      }
+      case RECORD.STRING: {
+        // The result of the formula before it, and of no other record.
+        if (pending === null) throw damaged();
+        strings = { kind: 'result', segments: [{ at: data, length }] };
+        break;
+      }
+      case RECORD.BOOLERR: {
+        if (length < 8) throw damaged();
+        const row = stream.u16(data);
+        const column = stream.u16(data + 2);
+        if (column > LAST_COLUMN) throw damaged();
+        const held = stream.u8(data + 6);
+        const isError = stream.u8(data + 7);
+        let value: CellValue;
+        if (isError === 0) value = { kind: 'boolean', boolean: booleanOf(held) };
+        else if (isError === 1) value = { kind: 'error', error: errorName(held) };
+        else throw damaged();
+        countCell();
+        if (keep) push(row, column, value, stream.u16(data + 4));
+        break;
+      }
+      case RECORD.BLANK: {
+        if (length < 6) throw damaged();
+        const row = stream.u16(data);
+        const column = stream.u16(data + 2);
+        if (column > LAST_COLUMN) throw damaged();
+        const xf = stream.u16(data + 4);
+        if (!styles.setsAnything(xf)) break;
+        countCell();
+        if (keep) push(row, column, { kind: 'empty' }, xf);
+        break;
+      }
+      case RECORD.MULBLANK: {
+        // The row, the first column, one format a column, and the last column.
+        if (length < 8 || (length - 6) % 2 !== 0) throw damaged();
+        const row = stream.u16(data);
+        const first = stream.u16(data + 2);
+        const last = stream.u16(end - 2);
+        const entries = (length - 6) / 2;
+        if (last < first || last - first + 1 !== entries || last > LAST_COLUMN) throw damaged();
+        for (let k = 0; k < entries; k++) {
+          const xf = stream.u16(data + 4 + 2 * k);
+          if (!styles.setsAnything(xf)) continue;
+          countCell();
+          if (keep) push(row, first + k, { kind: 'empty' }, xf);
+        }
+        break;
+      }
+      case RECORD.MERGEDCELLS: {
+        if (length < 2) throw damaged();
+        merge = { remaining: stream.u16(data), at: data + 2, end };
+        readMerges();
+        break;
+      }
+      case RECORD.FILEPASS: {
+        throw new ReadRefusal(MESSAGES.passwordProtectedXls);
+      }
+      default:
+        // A row's height, a column's width, a drawing, a note, a shared formula's range and every
+        // other record are skipped by their length.
+        break;
+    }
+  };
+
+  for (let at = 0; at + 4 <= stream.length;) {
+    const id = stream.u16(at);
+    const length = stream.u16(at + 2);
+    // A record that runs past the end of the stream is a damaged file.
+    if (at + 4 + length > stream.length) throw damaged();
+    const data = at + 4;
+    const end = data + length;
+    const continues = id === RECORD.CONTINUE && depth === 1;
+    if (!continues) {
+      closeStrings();
+      closeMerge();
+    }
+    // A formula whose result is text is followed by the SHRFMLA record of a shared formula, when it
+    // has one, and then by its STRING record, and by nothing else (the real template
+    // `Basic_Expense_Template_2011.xls` writes FORMULA, SHRFMLA, STRING for three of its cells).
+    // Once the STRING record has been read, the CONTINUE records that follow hold the rest of its
+    // text, and the record after them closes it.
+    const resultOpen = strings !== null && strings.kind === 'result';
+    if (pending !== null && !resultOpen && (depth !== 1 || sheet === null || (id !== RECORD.STRING && id !== RECORD.SHRFMLA))) throw damaged();
+
+    if (id === RECORD.BOF) {
+      depth++;
+      // The first BOF opens the globals (checked before the walk); a BOF at depth 1 after it opens
+      // a sheet, and one deeper opens something inside a sheet, which is never read.
+      if (depth === 1 && at === 0) {
+        globals = true;
+      } else if (depth === 1) {
+        const found = byPosition.get(at);
+        if (found !== undefined && !found.read) {
+          found.read = true;
+          visited++;
+          sheetIndex = sheets.indexOf(found);
+          sheet = found.kind === 0 && length >= 4 && stream.u16(data + 2) === SUBSTREAM.WORKSHEET ? found : null;
+          if (sheet !== null) {
+            sheetCount = 0;
+            kept = [];
+            merged = [];
+            sharedFormulas = keep ? collectSharedFormulas(stream, at) : new Map();
+          }
+        } else {
+          sheet = null;
+        }
+      }
+    } else if (id === RECORD.EOF) {
+      if (depth === 0) throw damaged();
+      depth--;
+      if (depth === 0) {
+        if (globals) globals = false;
+        if (sheet !== null) {
+          finishSheet();
+          sheet = null;
+        }
+        // Every sheet the workbook names has been read: whatever follows (the zeros a stream is
+        // padded with) is not part of it.
+        if (visited === sheets.length) {
+          return {
+            sheets: sheets.map(({ name, kind }) => ({ name, kind })),
+            dateSystem, styles, shared, sharedCount, fileCells, sheetCells, cells, merges,
+          };
+        }
+      }
+    } else if (depth === 1) {
+      if (continues) {
+        if (strings !== null) strings.segments.push({ at: data, length });
+        else if (merge !== null) {
+          merge.at = data;
+          merge.end = end;
+          readMerges();
+        }
+      } else if (globals) {
+        globalsRecord(id, data, length);
+      } else if (sheet !== null) {
+        sheetRecord(id, data, length);
+      }
+    }
+    at = end;
+  }
+  // The stream ended before the workbook did: a sheet the workbook names is not in it.
+  throw damaged();
+}

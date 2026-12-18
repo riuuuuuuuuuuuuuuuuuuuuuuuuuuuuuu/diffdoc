@@ -40,7 +40,7 @@ export const NO_STYLES: StyleTable = {
  * The number formats every spreadsheet program knows by number (ECMA-376, 18.8.30). A file names
  * one of these by id and writes no code of its own; 0 is "General" and is not written.
  */
-const BUILT_IN_NUMBER_FORMATS: Readonly<Record<number, string>> = {
+export const BUILT_IN_NUMBER_FORMATS: Readonly<Record<number, string>> = {
   1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00',
   5: '($#,##0_);($#,##0)', 6: '($#,##0_);[Red]($#,##0)', 7: '($#,##0.00_);($#,##0.00)', 8: '($#,##0.00_);[Red]($#,##0.00)',
   9: '0%', 10: '0.00%', 11: '0.00E+00', 12: '# ?/?', 13: '# ??/??',
