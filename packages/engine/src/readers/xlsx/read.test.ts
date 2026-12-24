@@ -921,3 +921,119 @@ test('a cell whose fill changes from none to a theme colour has two different lo
   assert.equal(lookOfCell(after, 0).fill, '#4F81BD');
   assert.ok(!sameLook(lookOfCell(before, 0), lookOfCell(after, 0)));
 });
+
+// ---------------------------------------------------------------------------
+// The apply flags of a cell style (Stage 14 Part E round 6, the reviewer's bug): a cell style's own
+// number format, font, fill, border and alignment always count, whatever its apply flags say, as
+// LibreOffice 26.2 shows them (review-shots/s14-e-round6.md); LibreOffice writes applyFont="false"
+// on the first cell style of every XLSX it saves.
+
+const RED_ARIAL_14 = '<font><b/><sz val="14"/><color rgb="FFFF0000"/><name val="Arial"/></font>';
+const GREEN_CALIBRI_11 = '<font><sz val="11"/><color rgb="FF00B050"/><name val="Calibri"/></font>';
+const FLAG_FILLS = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>',
+  '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill>',
+  '<fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/><bgColor indexed="64"/></patternFill></fill>'];
+const FLAG_BORDERS = ['<border><left/><right/><top/><bottom/><diagonal/></border>',
+  '<border><left style="thin"><color rgb="FFFF0000"/></left><right style="thin"><color rgb="FFFF0000"/></right>'
+  + '<top style="thin"><color rgb="FFFF0000"/></top><bottom style="thin"><color rgb="FFFF0000"/></bottom><diagonal/></border>'];
+const RED_THIN = 'left:thin#FF0000 right:thin#FF0000 top:thin#FF0000 bottom:thin#FF0000';
+const FLAG_GROUPS = ['Font', 'Fill', 'Border', 'NumberFormat', 'Alignment'] as const;
+
+/** A style part of the round 6 flag proof, with the two named styles LibreOffice's proof file has. */
+function flagStyles(xfs: readonly string[]): string {
+  return '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.000"/></numFmts>'
+    + `<fonts count="3">${CALIBRI_11}${RED_ARIAL_14}${GREEN_CALIBRI_11}</fonts>`
+    + `<fills count="4">${FLAG_FILLS.join('')}</fills><borders count="2">${FLAG_BORDERS.join('')}</borders>`
+    + '<cellStyleXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>'
+    + '<xf numFmtId="164" fontId="1" fillId="2" borderId="1"><alignment horizontal="center"/></xf></cellStyleXfs>'
+    + `<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>`
+    + '<cellStyles count="2"><cellStyle name="Normal" xfId="0" builtinId="0"/><cellStyle name="Loud" xfId="1"/></cellStyles>';
+}
+/** One cell a cell style, in row 1 from A, each holding the number 45000.25. */
+const flagBook = (xfs: readonly string[], name: string) =>
+  workbookOf(flagStyles(xfs), xfs.map((_, k) => `<c r="${String.fromCharCode(65 + k)}1" s="${k}"><v>45000.25</v></c>`).join(''), name);
+const every = (value: string) => FLAG_GROUPS.map((group) => ` apply${group}="${value}"`).join('');
+
+test('a cell style\'s own font, fill, border, number format and alignment count when its apply flags say "0" or "false", as LibreOffice shows them (round 6)', () => {
+  const loud = 'numFmtId="164" fontId="1" fillId="2" borderId="1"';
+  const xfs = [
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"${every('false')}/>`,
+    // Every group at "0": on the named style "Normal" (its own values differ from it) and on "Loud" (the same).
+    `<xf ${loud} xfId="0"${every('0')}><alignment horizontal="center"/></xf>`,
+    `<xf ${loud} xfId="1"${every('0')}><alignment horizontal="center"/></xf>`,
+    // Its own values are the default's, its named style's are Loud's: LibreOffice shows the default.
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="1"${every('0')}/>`,
+    // The reviewer's second shape: a green font on a green fill, every flag "false".
+    `<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0"${every('false')}/>`,
+  ];
+  for (const value of ['0', 'false']) {
+    xfs.push(`<xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="${value}"/>`,
+      `<xf numFmtId="0" fontId="0" fillId="2" borderId="0" applyFill="${value}"/>`,
+      `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="${value}"/>`,
+      `<xf numFmtId="164" fontId="0" fillId="0" borderId="0" applyNumberFormat="${value}"/>`,
+      `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="${value}"><alignment horizontal="center"/></xf>`);
+  }
+  const model = flagBook(xfs, 'flags.xlsx');
+  const formatOf = (k: number) => cellOf(model, 0, 1, k + 1)!.format;
+  const font = { bold: true, font: 'Arial', size: 14, colour: '#FF0000' };
+  assert.deepEqual(model.workbook.defaultFormat, { font: 'Calibri', size: 11 });
+  assert.equal(formatOf(0), undefined);
+  assert.deepEqual(formatOf(1), { numberFormat: '0.000', ...font, fill: '#FFFF00', border: RED_THIN, alignment: 'centre' });
+  assert.deepEqual(formatOf(2), formatOf(1));
+  assert.equal(formatOf(3), undefined);
+  assert.deepEqual(formatOf(4), { colour: '#00B050', fill: '#00FF00' });
+  for (const at of [5, 10]) {
+    assert.deepEqual(formatOf(at), font);
+    assert.deepEqual(formatOf(at + 1), { fill: '#FFFF00' });
+    assert.deepEqual(formatOf(at + 2), { border: RED_THIN });
+    assert.deepEqual(formatOf(at + 3), { numberFormat: '0.000' });
+    assert.deepEqual(formatOf(at + 4), { alignment: 'centre' });
+  }
+  // The same cells with every flag at "1" give the same formats.
+  const on = flagBook(xfs.map((xf) => xf.replace(/apply(\w+)="(?:0|false)"/g, 'apply$1="1"')), 'on.xlsx');
+  assert.deepEqual(on.workbook.sheets, model.workbook.sheets);
+  assert.deepEqual(on.workbook.defaultFormat, model.workbook.defaultFormat);
+});
+
+test('a workbook shaped as LibreOffice saves one (applyFont="false" on the first cell style) has its default font (round 6)', () => {
+  const lo = ' applyFont="false" applyBorder="false" applyAlignment="false" applyProtection="false"';
+  const align = '<alignment horizontal="general" vertical="bottom" textRotation="0" wrapText="false" indent="0" shrinkToFit="false"/><protection locked="true" hidden="false"/>';
+  const styles = '<numFmts count="1"><numFmt numFmtId="164" formatCode="General"/></numFmts>'
+    + '<fonts count="2"><font><sz val="10"/><name val="Arial"/><family val="2"/></font><font><b val="true"/><sz val="10"/><name val="Arial"/><family val="2"/></font></fonts>'
+    + `<fills count="2">${FLAG_FILLS[0]}${FLAG_FILLS[1]}</fills><borders count="1">${FLAG_BORDERS[0]}</borders>`
+    + `<cellStyleXfs count="1"><xf numFmtId="164" fontId="0" fillId="0" borderId="0" applyFont="true" applyBorder="true" applyAlignment="true" applyProtection="true">${align}</xf></cellStyleXfs>`
+    + `<cellXfs count="2"><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0"${lo}>${align}</xf>`
+    + `<xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0"${lo.replace('applyFont="false"', 'applyFont="true"')}>${align}</xf></cellXfs>`;
+  const model = workbookOf(styles, '<c r="A1" s="0"><v>1</v></c><c r="B1" s="1"><v>2</v></c><c r="C1" s="0"/>', 'lo.xlsx');
+  assert.deepEqual(model.workbook.defaultFormat, { font: 'Arial', size: 10 });
+  assert.equal(cellOf(model, 0, 1, 1)!.format, undefined);
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format, { bold: true });
+  // The empty cell on the default style is not a cell.
+  assert.equal(model.workbook.sheets[0]!.cells.length, 2);
+  assert.deepEqual(lookAt(model, 2), { bold: true, font: 'Arial', size: 10 });
+});
+
+test('a number on a date format is a date when the cell style says applyNumberFormat="0" or "false" (round 6)', () => {
+  const xfs = [PLAIN_XF, '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" applyNumberFormat="0"/>',
+    '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" applyNumberFormat="false"/>'];
+  const model = workbookOf(styleSheet({ fonts: [CALIBRI_11], xfs }), '<c r="A1" s="1"><v>45000.25</v></c><c r="B1" s="2"><v>45000.25</v></c><c r="C1"><v>45000.25</v></c>', 'date.xlsx');
+  for (const column of [1, 2]) {
+    assert.deepEqual(cellOf(model, 0, 1, column)!.value, { kind: 'date', stored: '45000.25' });
+    assert.deepEqual(cellOf(model, 0, 1, column)!.format, { numberFormat: 'mm-dd-yy' });
+  }
+  assert.deepEqual(cellOf(model, 0, 1, 3)!.value, { kind: 'number', number: 45000.25 });
+});
+
+test('the horizontal alignment "general" is no alignment (round 6)', () => {
+  const general = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment horizontal="general"/></xf>';
+  const centre = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment horizontal="center"/></xf>';
+  // A cell on "general" is a cell with no alignment, and an empty one is not a cell.
+  const model = workbookOf(styleSheet({ fonts: [CALIBRI_11], xfs: [PLAIN_XF, general] }), '<c r="A1" s="1"><v>1</v></c><c r="B1" s="1"/>', 'general.xlsx');
+  assert.equal(cellOf(model, 0, 1, 1)!.format, undefined);
+  assert.equal(model.workbook.sheets[0]!.cells.length, 1);
+  // A default on "general" sets no alignment, so a centred cell differs from it by the alignment only.
+  const lo = workbookOf(styleSheet({ fonts: [CALIBRI_11], xfs: [general, centre, PLAIN_XF] }), '<c r="A1"><v>1</v></c><c r="B1" s="1"><v>1</v></c><c r="C1" s="2"><v>1</v></c>', 'lo.xlsx');
+  assert.deepEqual(lo.workbook.defaultFormat, { font: 'Calibri', size: 11 });
+  assert.deepEqual(cellOf(lo, 0, 1, 2)!.format, { alignment: 'centre' });
+  assert.equal(cellOf(lo, 0, 1, 3)!.format, undefined);
+});

@@ -74,7 +74,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.57 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19 and 2026-12-24 (section 1a); no question is open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.61 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19 and 2026-12-24 (section 1a); no question is open.**
 
 ---
 
@@ -108,6 +108,10 @@ Word for word, as the owner gave them:
 - 14.55 When an XLS sheet names the same cell twice, the model holds one cell at that place: the last value written (with its formula) and the last format written. An empty record never removes a value.
 - 14.56 Each workbook keeps its own default look beside its cells, and a cell says also what it turns off in that default, so Part G compares what two cells really look like and not only how each differs from its own file's default. "General" is the same as no number format, and "not bold" and "not italic" are the same as not set, unless the default is bold or italic. How a changed default is shown is decided in Part G.
 - 14.57 In an XLSX, a theme colour and an indexed colour are read as the real colour, "#RRGGBB", with the tint applied. For this the reader also opens the workbook's theme part, for its colours only.
+- 14.58 "Automatic" (no colour written) and black (#000000) are the same colour for a text and for a border, because they look the same. A fill is not changed by this: no fill is not black.
+- 14.59 14.55 holds for an XLSX too: one cell at one place, the last value written (with its formula) and the last format written, and an empty record never removes a value.
+- 14.60 An ODS cell style is resolved as LibreOffice shows it: a style that names no parent, or one that is not there, stands on "Default", and the family's default style gives only its font name and its size.
+- 14.61 The extra theme colours of an XLS (the XFEXT records) are not read, as LibreOffice does not read them; a Known limits line will say so (Part I). A format that only a row or a column of an XLS or an XLSX names, on an empty cell the file does not write, is not shown either (14.45), and a Known limits line will say so too (Part I).
 
 Each answer as section 12 recommends it, copied and not reworded:
 

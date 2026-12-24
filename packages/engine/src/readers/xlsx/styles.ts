@@ -30,11 +30,17 @@
 // sets and the cell's style does not, among the number format, the font, the size, the colour, the
 // fill, the border and the alignment. Bold and italic are compared as on or off, so "not bold" is
 // the same as not set unless the default is bold, and a cell that is not bold where the default is
-// bold says `bold: false`. A group of properties a style does not apply (`applyFont="0"` and the
-// others) is read as the default's, so it is neither a difference nor turned off: such a style takes
-// that group from its cell style, which this reader does not read, and which is the default in the
-// files measured (no real file of the plan writes an apply flag of 0). This rule is shared by the
-// three spreadsheet readers (`formatDifference` and `defaultLook`).
+// bold says `bold: false`. This rule is shared by the three spreadsheet readers (`formatDifference`
+// and `defaultLook`).
+//
+// A cell style's own number format, font, fill, border and alignment always count, whatever its
+// apply flags say (`applyFont="0"`, `applyFill="false"` and the others), and whether a cell shows a
+// date does not depend on them either: LibreOffice shows a cell style's own values with every flag at
+// "0" or "false", whether its named style (`xfId`) holds the same values or other ones, and it writes
+// `applyFont="false"` on the first cell style of every XLSX it saves (measured in round 6 with
+// LibreOffice 26.2, review-shots/s14-e-round6.md). A font, a fill or a border the file does not hold
+// is the default's. The horizontal alignment "general" is the alignment nobody set, so it is no
+// alignment (LibreOffice writes it on every cell style).
 //
 // A colour is read as the real colour, "#RRGGBB" (the owner's answer of 2026-12-24, 14.57), and the
 // colours of the fonts, the fills (foreground and background) and the borders all go through one
@@ -219,7 +225,7 @@ function id(value: string | undefined): number {
   return Number.isInteger(n) && n >= 0 ? n : 0;
 }
 
-/** An `applyX` flag: a style applies unless the file says "0" or "false". */
+/** A font's `<b>` or `<i>`: on unless the file says "0" or "false". */
 const applies = (value: string | undefined) => value !== '0' && value !== 'false';
 
 type MutableFormat = { -readonly [K in keyof CellFormat]: CellFormat[K] };
@@ -309,11 +315,6 @@ interface CellStyle {
   fontId: number;
   fillId: number;
   borderId: number;
-  applyNumberFormat: boolean;
-  applyFont: boolean;
-  applyFill: boolean;
-  applyBorder: boolean;
-  applyAlignment: boolean;
   alignment?: string;
 }
 
@@ -383,19 +384,18 @@ export function readStyles(pkg: Package, part: string, theme?: ThemeColours): St
       // The file's own indexed colours (14.57), in index order from 0.
       if (local === 'rgbColor' && parent === 'indexedColors') { ownIndexed.push(rgb(attr(tag, 'rgb'))); return; }
       if (local === 'xf' && parent === 'cellXfs') {
+        // The apply flags are not read: a cell style's own values always count (round 6).
         style = {
           numFmtId: id(attr(tag, 'numFmtId')), fontId: id(attr(tag, 'fontId')),
           fillId: id(attr(tag, 'fillId')), borderId: id(attr(tag, 'borderId')),
-          applyNumberFormat: applies(attr(tag, 'applyNumberFormat')), applyFont: applies(attr(tag, 'applyFont')),
-          applyFill: applies(attr(tag, 'applyFill')), applyBorder: applies(attr(tag, 'applyBorder')),
-          applyAlignment: applies(attr(tag, 'applyAlignment')),
         };
         return;
       }
       if (style && local === 'alignment' && parent === 'xf') {
         const horizontal = attr(tag, 'horizontal');
-        // The shared language writes the middle alignment "centre"; every other value is the file's own.
-        if (horizontal !== undefined) style.alignment = horizontal === 'center' ? 'centre' : horizontal;
+        // "general" is the alignment nobody set. The shared language writes the middle alignment
+        // "centre"; every other value is the file's own.
+        if (horizontal !== undefined && horizontal !== 'general') style.alignment = horizontal === 'center' ? 'centre' : horizontal;
       }
     },
     close(tag, depth) {
@@ -435,20 +435,18 @@ export function readStyles(pkg: Package, part: string, theme?: ThemeColours): St
 
   const codeOf = (numFmtId: number) => custom.get(numFmtId) ?? BUILT_IN_NUMBER_FORMATS[numFmtId];
   /**
-   * Every property a cell style resolves to, as the file writes it. A group the style does not
-   * apply, or applies from a font, a fill or a border the file does not hold, is taken from `under`
-   * (the default's), so it is neither a difference nor turned off.
+   * Every property a cell style resolves to, as the file writes it: its own number format, font,
+   * fill, border and alignment, whatever its apply flags say. A font, a fill or a border the file
+   * does not hold is taken from `under` (the default's), so it is neither a difference nor turned off.
    */
   const lookOf = (s: CellStyle, under: CellFormat | undefined): CellFormat => {
     const format: MutableFormat = {};
-    if (!s.applyNumberFormat) {
-      if (under?.numberFormat !== undefined) format.numberFormat = under.numberFormat;
-    } else if (s.numFmtId !== 0) {
+    if (s.numFmtId !== 0) {
       const code = codeOf(s.numFmtId);
       if (code !== undefined) format.numberFormat = code;
     }
     // A font record and a format name the font's five properties alike.
-    const font: Font | CellFormat | undefined = s.applyFont && s.fontId < fonts.length ? fonts[s.fontId] : under;
+    const font: Font | CellFormat | undefined = s.fontId < fonts.length ? fonts[s.fontId] : under;
     if (font) {
       if (font.bold !== undefined) format.bold = font.bold;
       if (font.italic !== undefined) format.italic = font.italic;
@@ -456,12 +454,11 @@ export function readStyles(pkg: Package, part: string, theme?: ThemeColours): St
       if (font.size !== undefined) format.size = font.size;
       if (font.colour !== undefined) format.colour = font.colour;
     }
-    const fill = s.applyFill && s.fillId < fills.length ? fills[s.fillId] : under?.fill;
+    const fill = s.fillId < fills.length ? fills[s.fillId] : under?.fill;
     if (fill !== undefined) format.fill = fill;
-    const border = s.applyBorder && s.borderId < borders.length ? borders[s.borderId] : under?.border;
+    const border = s.borderId < borders.length ? borders[s.borderId] : under?.border;
     if (border !== undefined) format.border = border;
-    const alignment = s.applyAlignment ? s.alignment : under?.alignment;
-    if (alignment !== undefined) format.alignment = alignment;
+    if (s.alignment !== undefined) format.alignment = s.alignment;
     return format;
   };
   // 14.52 and 14.56: the workbook's own default is what the first cell style resolves to, and a
@@ -470,7 +467,6 @@ export function readStyles(pkg: Package, part: string, theme?: ThemeColours): St
   const base = styles.length > 0 ? lookOf(styles[0]!, undefined) : undefined;
   const formats = styles.map((s, index) => formatDifference(index === 0 ? base! : lookOf(s, base), base));
   const dates = styles.map((s) => {
-    if (!s.applyNumberFormat) return false;
     const code = codeOf(s.numFmtId);
     return code !== undefined && looksLikeDate(code);
   });
