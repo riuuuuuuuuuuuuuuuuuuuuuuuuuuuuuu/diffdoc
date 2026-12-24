@@ -16,18 +16,22 @@
 // Three things are read the way the file itself says they work (ODF 1.2):
 // - A property a style sets to nothing (a border of "none", a background of "transparent") is
 //   remembered as "set to nothing", so it overrides the parent and then counts as absent.
-// - `style:default-style` is the default style of the family: it sits under every cell style that
-//   names no parent (ODF 1.2, 16.2), and with the named style "Default" over it, it is the
-//   workbook's own default, the look of a cell that nothing styles (the owner's answer of
-//   2026-12-18, 14.52). A property is written only when it differs from that default, so two cells
-//   that look the same give the same format whatever style they name. A property the default does
-//   not set is compared with "not set", so any value a style has for it is a difference. The
-//   workbook keeps that default look beside its cells (the owner's answer of 2026-12-24, 14.56;
-//   `defaultFormat`), and a cell's format says also what it turns off in it (`unset`): a property
-//   the default sets and the style (with its parents) does not set, or sets to nothing. Bold and
-//   italic are compared as on or off, so a style that says "not bold" outright is the default's
-//   look unless the default is bold. The rule is the XLSX reader's own (`formatDifference`), so the
-//   three readers agree.
+// - A cell style is resolved as LibreOffice shows it (the owner's answer of 2026-12-24, 14.60): "a
+//   style that names no parent, or one that is not there, stands on "Default", and the family's
+//   default style gives only its font name and its size." So `style:default-style` gives its font
+//   name and its size and nothing else; the named style "Default" stands on them, and a style that
+//   names no parent, or a parent the file does not hold, stands on "Default" (on the font name and
+//   the size alone when the file has no "Default"). That is the workbook's own default, the look of
+//   a cell that nothing styles (the owner's answer of 2026-12-18, 14.52); measured with
+//   LibreOffice 26.2 (review-shots/s14-e-round6.md). A property is written only when it differs
+//   from that default, so two cells that look the same give the same format whatever style they
+//   name. A property the default does not set is compared with "not set", so any value a style
+//   has for it is a difference. The workbook keeps that default look beside its cells (the
+//   owner's answer of 2026-12-24, 14.56; `defaultFormat`), and a cell's format says also what it
+//   turns off in it (`unset`): a property the default sets and the style (with its parents) does
+//   not set, or sets to nothing. Bold and italic are compared as on or off, so a style that says
+//   "not bold" outright is the default's look unless the default is bold. The rule is the XLSX
+//   reader's own (`formatDifference`), so the three readers agree.
 // - The number format is the data style the cell's style names, written out as the format code it
 //   stands for ("0.00", "m/d/yy", "$#,##0.00"). An ODS stores a data style as a tree of elements
 //   rather than a code, so the reader writes that tree out in the code's own words, in document
@@ -423,18 +427,23 @@ export class StyleSet implements StyleTable {
     };
   }
 
-  /** The default style of the family, or a style that sets nothing when the file declares none. */
+  /**
+   * What the default style of the family gives: its font name and its size, and nothing else
+   * (14.60); a style that sets nothing when the file declares none.
+   */
   private elementOf(): Merged {
     const known = this.element;
     if (known !== undefined && known.generation === this.generation) return known.merged;
-    const merged = this.defaultStyle === undefined ? NOTHING : this.ownOf(this.defaultStyle);
+    const family = this.defaultStyle === undefined ? NOTHING : this.ownOf(this.defaultStyle);
+    const merged = { ...NOTHING, font: family.font, size: family.size };
     this.element = { generation: this.generation, merged };
     return merged;
   }
 
   /**
-   * The workbook's own default, the look of a cell that nothing styles (14.52): the default style
-   * of the family with the named style "Default" over it, as LibreOffice applies them.
+   * The workbook's own default, the look of a cell that nothing styles (14.52): the named style
+   * "Default" standing on what the default style of the family gives, or that alone when the file
+   * has no "Default" (14.60).
    */
   private defaultOf(): Merged {
     const known = this.base;
@@ -446,20 +455,22 @@ export class StyleSet implements StyleTable {
   }
 
   /**
-   * A cell style with the properties of its parents under its own, and the default style of the
-   * family under a style that names no parent or one the file does not hold (ODF 1.2, 16.2);
-   * undefined when the file holds no such style.
+   * A cell style with the properties of its parents under its own; undefined when the file holds no
+   * such style. A style that names no parent, or a parent the file does not hold, stands on
+   * "Default" (14.60). "Default" itself stands on what the default style of the family gives, and
+   * on no parent even when it names one, as LibreOffice shows it (review-shots/s14-e-round6.md).
    */
   private mergedOf(name: string, seen: Set<string>): Merged | undefined {
     const raw = this.cells.get(name);
     if (raw === undefined || seen.has(name) || seen.size >= MAX_PARENTS) return undefined;
     seen.add(name);
     const own = this.ownOf(raw);
-    if (raw.parent === undefined) return under(own, this.elementOf());
+    if (name === 'Default') return under(own, this.elementOf());
+    if (raw.parent === undefined) return under(own, this.defaultOf());
     const base = this.mergedOf(raw.parent, seen);
-    // A parent already followed (two styles that name each other) or a chain too deep leaves the
-    // default style of the family under the style.
-    return under(own, base ?? this.elementOf());
+    // A parent the file does not hold, one already followed (two styles that name each other) or a
+    // chain too deep leaves the style standing on "Default".
+    return under(own, base ?? this.defaultOf());
   }
 
   /** The format code a data style stands for, or undefined when the file holds no such style or it says nothing. */

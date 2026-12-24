@@ -10,6 +10,15 @@
 // has a format that sets something. An empty cell with no format is not a cell (the shared
 // language's rule, model/sheet.ts), so a sheet that only grew at the bottom holds nothing there.
 //
+// A sheet may name the same place more than once: two `<c>` with the same address, the same row
+// written twice, or a cell with no address after the sheet went back. The model holds one cell at
+// a place, as for an XLS (the owner's answer of 2026-12-24, 14.59): the last value written, with
+// its formula, and the last format written, and a cell with no value never removes a value. A `<c>`
+// with no `s` names no style, so it writes no format and the place keeps the one it had; that is
+// what LibreOffice shows (measured with LibreOffice 26.2, review-shots/s14-e-round6.md). The two
+// readers share that code (readers/places.ts). The count is of the `<c>` elements that make a cell,
+// so it is never lower than the cells the model holds.
+//
 // The formula is kept as the file stores it: the text of `<f>`, with no leading "=" added and
 // nothing calculated. A shared formula's follower stores no text of its own (only the index of the
 // formula it shares), so its formula is the empty string: the cell is still a cell, and the
@@ -22,6 +31,7 @@ import type { CellValue, SheetCell } from '../../model/sheet.ts';
 import { LIMITS } from '../../model/limits.ts';
 import type { Package } from '../docx/package.ts';
 import { parsePart } from '../docx/xml.ts';
+import { SheetPlaces, type PlaceStyles } from '../places.ts';
 import { damaged, unsafe } from '../refusal.ts';
 import type { Tag } from '../xml.ts';
 import type { StyleTable } from './styles.ts';
@@ -35,8 +45,6 @@ export interface SheetWalk {
   /** Merged ranges as flat quadruples (first row, first column, last row, last column). Empty when the walk only counts. */
   readonly merges: number[];
 }
-
-type MutableCell = { -readonly [K in keyof SheetCell]: SheetCell[K] };
 
 /**
  * An attribute of a row or a cell by its own name. The address (`r`), the type (`t`), the style
@@ -108,6 +116,22 @@ function valueOf(
   }
 }
 
+/**
+ * What the places need from the style table (14.59). A number is a date or not by the style it is
+ * shown with; a date the file stored as a serial is a number again on a style that shows none. A
+ * date written as text (`t="d"`) stays a date.
+ */
+function placeStylesOf(styles: StyleTable): PlaceStyles {
+  return {
+    formatOf: (style) => styles.formatOf(style),
+    retype: (value, style) => {
+      if (value.kind === 'number') return styles.isDate(style) ? { kind: 'date', stored: String(value.number) } : value;
+      if (value.kind === 'date' && !styles.isDate(style) && NUMBER.test(value.stored.trim())) return { kind: 'number', number: Number(value.stored) };
+      return value;
+    },
+  };
+}
+
 /** A merged range ("A1:C3") as four numbers. A range the file cannot have is damaged. */
 function addMerge(merges: number[], ref: string): void {
   // The work a merge range can cost is bounded by the cell limit, and so is the memory that holds
@@ -158,7 +182,7 @@ export function dropCovered(cells: readonly SheetCell[], merges: readonly number
 
 /** Walk one sheet part. `shared` is the shared-string table, or undefined when the walk only counts. */
 export function walkSheet(pkg: Package, part: string, styles: StyleTable, shared: readonly string[] | undefined, keep: boolean): SheetWalk {
-  const cells: SheetCell[] = [];
+  const places = keep ? new SheetPlaces(placeStylesOf(styles)) : null;
   const merges: number[] = [];
   let count = 0;
   let rowNumber = 0;
@@ -183,15 +207,13 @@ export function walkSheet(pkg: Package, part: string, styles: StyleTable, shared
   let phonetic = 0;
 
   const finish = (): void => {
-    const format = styles.formatOf(style);
     const holds = hasFormula || hasValue || hasInline;
-    if (!holds && !format) return;
-    count++;
-    if (!keep) return;
-    const kept: MutableCell = { row, column, value: holds ? valueOf(type, value, hasValue, hasInline, inline, style, styles, shared) : { kind: 'empty' } };
-    if (hasFormula) kept.formula = formula;
-    if (format) kept.format = format;
-    cells.push(kept);
+    // A cell with no value whose style sets nothing is not counted; it still writes its style over
+    // a cell already at its place (14.59).
+    if (holds || styles.formatOf(style) !== undefined) count++;
+    if (places === null) return;
+    if (holds) places.value(row, column, valueOf(type, value, hasValue, hasInline, inline, style, styles, shared), hasFormula ? formula : undefined, style);
+    else places.empty(row, column, style);
   };
 
   parsePart(pkg, part, {
@@ -252,5 +274,5 @@ export function walkSheet(pkg: Package, part: string, styles: StyleTable, shared
       if (tag.local === 'row') inRow = false;
     },
   });
-  return { cells, count, merges };
+  return { cells: places === null ? [] : places.cells(), count, merges };
 }

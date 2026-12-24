@@ -11,6 +11,9 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readXlsx } from './read.ts';
 import { buildXlsx, rows } from './fixture.ts';
+import { walkSheet } from './cells.ts';
+import { BUILT_IN_NUMBER_FORMATS, NO_STYLES } from './styles.ts';
+import { openPackage } from '../docx/package.ts';
 import { buildZip } from '../docx/fixture.ts';
 import { buildContainer } from '../doc/containerFixture.ts';
 import { ReadRefusal } from '../refusal.ts';
@@ -1036,4 +1039,84 @@ test('the horizontal alignment "general" is no alignment (round 6)', () => {
   assert.deepEqual(lo.workbook.defaultFormat, { font: 'Calibri', size: 11 });
   assert.deepEqual(cellOf(lo, 0, 1, 2)!.format, { alignment: 'centre' });
   assert.equal(cellOf(lo, 0, 1, 3)!.format, undefined);
+});
+
+// ---------------------------------------------------------------------------
+// One cell at one place (the owner's answer of 2026-12-24, 14.59): "14.55 holds for an XLSX too:
+// one cell at one place, the last value written (with its formula) and the last format written,
+// and an empty record never removes a value." Every expected cell is what LibreOffice 26.2 shows
+// for the same sheet (review-shots/s14-e-round6.md); a `<c>` with no `s` writes no format.
+
+/** The text, number or date of a cell, for short assertions. */
+const shown = (cell: SheetCell) => {
+  const v = cell.value;
+  return v.kind === 'text' ? v.text : v.kind === 'number' ? v.number : v.kind === 'date' ? `date ${v.stored}` : v.kind;
+};
+const placesOf = (model: SheetModel) => model.workbook.sheets[0]!.cells.map((cell) => [cell.row, cell.column, shown(cell), cell.formula, cell.format]);
+/** The sheet part's own count beside the cells kept: the walk that counts and the walk that keeps. */
+function countsOf(sheetData: string): { counted: number; kept: number } {
+  const bytes = buildXlsx({ sheets: [{ name: 'S', xml: sheetData }] });
+  const counted = walkSheet(openPackage(bytes), 'xl/worksheets/sheet1.xml', NO_STYLES, undefined, false).count;
+  const walk = walkSheet(openPackage(bytes), 'xl/worksheets/sheet1.xml', NO_STYLES, [], true);
+  assert.equal(walk.count, counted);
+  return { counted, kept: walk.cells.length };
+}
+/** Style 1 is a yellow fill and style 2 a date (numFmt 14) on a green fill, as in LibreOffice's proof files. */
+const PLACE_STYLES = styleSheet({
+  fonts: [CALIBRI_11],
+  fills: FLAG_FILLS,
+  xfs: [PLAIN_XF, '<xf numFmtId="0" fontId="0" fillId="2" borderId="0" applyFill="1"/>',
+    '<xf numFmtId="14" fontId="0" fillId="3" borderId="0" applyFill="1" applyNumberFormat="1"/>'],
+});
+const YELLOW = { fill: '#FFFF00' };
+const GREEN_DATE = { numberFormat: BUILT_IN_NUMBER_FORMATS[14], fill: '#00FF00' };
+
+test('a sheet that names a place twice holds one cell there, the last value written: the three shapes of round 5 (14.59)', () => {
+  const twoC = '<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="A1"><v>2</v></c></row></sheetData>';
+  const rowTwice = '<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="1"><c r="A1" t="inlineStr"><is><t>second</t></is></c></row></sheetData>';
+  // A cell with no address takes the column after the one before it: B1 again.
+  const noAddress = '<sheetData><row r="1"><c r="B1"><v>1</v></c><c r="A1"><v>2</v></c><c><v>3</v></c></row></sheetData>';
+  const read = (xml: string) => readXlsx(buildXlsx({ sheets: [{ name: 'S', xml }] }), 'twice.xlsx');
+  assert.deepEqual(placesOf(read(twoC)), [[1, 1, 2, undefined, undefined]]);
+  assert.deepEqual(placesOf(read(rowTwice)), [[1, 1, 'second', undefined, undefined]]);
+  // The cells keep the order their first record came in.
+  assert.deepEqual(placesOf(read(noAddress)), [[1, 2, 3, undefined, undefined], [1, 1, 2, undefined, undefined]]);
+  // The limits count every `<c>` that makes a cell, so the count is never lower than the cells kept.
+  assert.deepEqual(countsOf(twoC), { counted: 2, kept: 1 });
+  assert.deepEqual(countsOf(rowTwice), { counted: 2, kept: 1 });
+  assert.deepEqual(countsOf(noAddress), { counted: 3, kept: 2 });
+});
+
+test('a cell with no value never removes a value or its formula, and writes its format; a number is a date or not by the format it is now shown with (14.59)', () => {
+  const model = workbookOf(PLACE_STYLES, '<c r="A1"><v>7</v></c><c r="A1" s="1"/>'
+    + '<c r="B1" s="1" t="inlineStr"><is><t>t</t></is></c><c r="B1"/>'
+    + '<c r="C1"><v>45000.25</v></c><c r="C1" s="2"/>'
+    + '<c r="D1" s="2"><v>45000.25</v></c><c r="D1" s="1"/>'
+    + '<c r="E1"><f>1+1</f><v>2</v></c><c r="E1" s="1"/>', 'value-then-empty.xlsx');
+  assert.deepEqual(placesOf(model), [
+    [1, 1, 7, undefined, YELLOW],
+    // A `<c>` with no `s` writes no format: B1 keeps its yellow.
+    [1, 2, 't', undefined, YELLOW],
+    [1, 3, 'date 45000.25', undefined, GREEN_DATE],
+    [1, 4, 45000.25, undefined, YELLOW],
+    [1, 5, 2, '1+1', YELLOW],
+  ]);
+});
+
+test('an empty cell written first takes the value written after it, and keeps its format when the value names no style (14.59)', () => {
+  const before = workbookOf(PLACE_STYLES, '<c r="A1" s="1"/><c r="A1"><v>5</v></c>'
+    + '<c r="B1" s="1"/><c r="B1"/><c r="C1"/><c r="C1" s="1"/>', 'empty-then-value.xlsx');
+  assert.deepEqual(placesOf(before), [[1, 1, 5, undefined, YELLOW], [1, 2, 'empty', undefined, YELLOW], [1, 3, 'empty', undefined, YELLOW]]);
+  // `s="0"` names the first cell style, which sets nothing: it writes that, and an empty cell left with no format is no cell.
+  const explicit = workbookOf(PLACE_STYLES, '<c r="A1" s="1"/><c r="A1" s="0"><v>5</v></c>'
+    + '<c r="B1" s="1"><v>6</v></c><c r="B1" s="0"/>'
+    + '<c r="C1" s="2"><v>45000.25</v></c><c r="C1" s="0"/>'
+    + '<c r="D1" s="1"><v>8</v></c><c r="D1"><v>9</v></c>'
+    + '<c r="E1" s="1"/><c r="E1" s="0"/>', 'explicit-s0.xlsx');
+  assert.deepEqual(placesOf(explicit), [
+    [1, 1, 5, undefined, undefined],
+    [1, 2, 6, undefined, undefined],
+    [1, 3, 45000.25, undefined, undefined],
+    [1, 4, 9, undefined, YELLOW],
+  ]);
 });

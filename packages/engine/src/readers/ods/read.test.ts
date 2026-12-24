@@ -1101,10 +1101,12 @@ test("a style is compared with the workbook's own default: B1 on a style identic
 });
 
 test("a style that really differs from the workbook's own default shows exactly what differs (14.52)", () => {
-  // The default is the default style of the family (Liberation Sans 10 pt on a yellow fill with a
-  // border) with the named style "Default" over it (black). Every other style changes one thing.
-  // The styles that name no parent sit on the default style of the family alone, so they do not
-  // have the black of "Default", and each says so (14.56: what it turns off in the default).
+  // The default is the named style "Default" (black) standing on what the default style of the
+  // family gives: its font name and its size, Liberation Sans 10 pt, and not its yellow fill or its
+  // border (14.60). Every other style changes one thing. The styles that name no parent stand on
+  // "Default" (14.60), so they have its black and turn nothing off. (Changed in round 6: until
+  // 14.60 the styles that name no parent stood on the default style of the family alone, and the
+  // fill and the border of that style were part of the default.)
   const namedStyles = '<number:number-style style:name="N2"><number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>'
     + '<style:default-style style:family="table-cell">'
     + '<style:table-cell-properties fo:background-color="#ffff00" fo:border="0.5pt solid #000000"/>'
@@ -1124,14 +1126,17 @@ test("a style that really differs from the workbook's own default shows exactly 
   const cells = names.map((name, k) => cell(`${name === undefined ? '' : `table:style-name="${name}" `}office:value-type="float" office:value="${k + 1}"`)).join('');
   const model = readOds(buildOds({ namedStyles, tables: [{ name: 'S', rows: row(cells) }] }), 'differs.ods');
   const formatOf = (column: number) => cellOf(model, 0, 1, column)!.format;
+  assert.deepEqual(model.workbook.defaultFormat, { font: 'Liberation Sans', size: 10, colour: '#000000' });
   assert.equal(formatOf(1), undefined, 'a cell with no style looks like the default');
   assert.equal(formatOf(2), undefined, 'the default itself is no format');
-  assert.equal(formatOf(3), undefined, 'a style that says again what the default says adds nothing');
-  assert.deepEqual(formatOf(4), { bold: true, unset: ['colour'] });
-  assert.deepEqual(formatOf(5), { fill: '#00FF00', unset: ['colour'] });
-  assert.deepEqual(formatOf(6), { numberFormat: '0.00', unset: ['colour'] });
-  assert.deepEqual(formatOf(7), { size: 12, unset: ['colour'] });
-  assert.deepEqual(formatOf(8), { alignment: 'right', unset: ['colour'] });
+  // "Again" says again the default's font, size and colour, and the fill and the border of the
+  // default style of the family, which are not part of the default (14.60).
+  assert.deepEqual(formatOf(3), { fill: '#FFFF00', border: '0.5pt solid #000000' });
+  assert.deepEqual(formatOf(4), { bold: true });
+  assert.deepEqual(formatOf(5), { fill: '#00FF00' });
+  assert.deepEqual(formatOf(6), { numberFormat: '0.00' });
+  assert.deepEqual(formatOf(7), { size: 12 });
+  assert.deepEqual(formatOf(8), { alignment: 'right' });
 });
 
 test("a column default that is bold still makes its value cells bold, and shows only what differs from the workbook's default (14.45, 14.52)", () => {
@@ -1237,4 +1242,59 @@ test('the looks are right when neither default sets anything (14.56)', () => {
   assert.deepEqual(odsLook(one, 2), { bold: true });
   assert.ok(!sameLook(odsLook(one, 1), odsLook(two, 1)));
   assert.ok(sameLook(odsLook(one, 2), odsLook(two, 2)));
+});
+
+// ---------------------------------------------------------------------------
+// The chain of a cell style (the owner's answer of 2026-12-24, 14.60): "An ODS cell style is
+// resolved as LibreOffice shows it: a style that names no parent, or one that is not there, stands
+// on "Default", and the family's default style gives only its font name and its size." The files
+// are LibreOffice's proof files (review-shots/s14-e/r6-c2-make-ods-chain.py), and every expected
+// look is what LibreOffice 26.2 shows for them.
+
+/** The family default style of the proof: DejaVu Serif 14 pt, italic, blue, bold, a yellow fill, a border, right-aligned and "0.00". */
+const LOUD_FAMILY = '<number:number-style style:name="N1"><number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>'
+  + '<style:default-style style:family="table-cell" style:data-style-name="N1">'
+  + '<style:table-cell-properties fo:background-color="#FFFF00" fo:border="0.74pt solid #000000"/>'
+  + '<style:paragraph-properties fo:text-align="end"/>'
+  + '<style:text-properties style:font-name="DejaVu Serif" fo:font-size="14pt" fo:font-style="italic" fo:color="#0000FF" fo:font-weight="bold"/>'
+  + '</style:default-style>';
+const RED_DEFAULT = '<style:style style:name="Default" style:family="table-cell"><style:text-properties fo:color="#FF0000"/></style:style>';
+/** No parent; no parent with a green fill; a parent that is not there; under "Default"; under a style with no parent; under "Default" with 9 pt. */
+const CHAIN = '<style:style style:name="NP" style:family="table-cell"/>'
+  + '<style:style style:name="NP2" style:family="table-cell"><style:table-cell-properties fo:background-color="#00FF00"/></style:style>'
+  + '<style:style style:name="MP" style:family="table-cell" style:parent-style-name="Nope"/>'
+  + '<style:style style:name="KID" style:family="table-cell" style:parent-style-name="Default"/>'
+  + '<style:style style:name="GRAND" style:family="table-cell" style:parent-style-name="NP"/>'
+  + '<style:style style:name="DEFKID" style:family="table-cell" style:parent-style-name="Default"><style:text-properties fo:font-size="9pt"/></style:style>';
+const CHAIN_CELLS = [undefined, 'Default', 'NP', 'NP2', 'MP', 'KID', 'GRAND', 'DEFKID'].map((name) => value(5, name)).join('');
+
+test('a style with no parent and one whose parent is not there stand on "Default", and the default style of the family gives only its font name and its size (14.60)', () => {
+  const model = odsOf(LOUD_FAMILY + RED_DEFAULT + CHAIN, CHAIN_CELLS, 'chain.ods');
+  const red = { font: 'DejaVu Serif', size: 14, colour: '#FF0000' };
+  assert.deepEqual(model.workbook.defaultFormat, red);
+  // What LibreOffice shows: A1 to H1.
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((column) => odsLook(model, column)),
+    [red, red, red, { ...red, fill: '#00FF00' }, red, red, red, { ...red, size: 9 }]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((column) => cellOf(model, 0, 1, column)!.format),
+    [undefined, undefined, undefined, { fill: '#00FF00' }, undefined, undefined, undefined, { size: 9 }]);
+});
+
+test('a file with no "Default" stands every style on the font name and the size of the default style of the family (14.60)', () => {
+  const model = odsOf(LOUD_FAMILY + CHAIN, CHAIN_CELLS, 'nodefault.ods');
+  const plain = { font: 'DejaVu Serif', size: 14 };
+  assert.deepEqual(model.workbook.defaultFormat, plain);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((column) => odsLook(model, column)),
+    [plain, plain, plain, { ...plain, fill: '#00FF00' }, plain, plain, plain, { ...plain, size: 9 }]);
+});
+
+test('"Default" stands on no parent even when it names one, and two styles that name each other stand on "Default" (14.60)', () => {
+  const loop = '<style:style style:name="Default" style:family="table-cell" style:parent-style-name="Base"><style:text-properties fo:color="#FF0000"/></style:style>'
+    + '<style:style style:name="Base" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>'
+    + '<style:style style:name="A" style:family="table-cell" style:parent-style-name="B"/>'
+    + '<style:style style:name="B" style:family="table-cell" style:parent-style-name="A"/>';
+  const model = odsOf(LOUD_FAMILY + loop, value(5) + value(5, 'A') + value(5, 'Base'), 'loop.ods');
+  const red = { font: 'DejaVu Serif', size: 14, colour: '#FF0000' };
+  assert.deepEqual(model.workbook.defaultFormat, red);
+  // What LibreOffice shows: A1 and B1 red, C1 red and bold.
+  assert.deepEqual([1, 2, 3].map((column) => odsLook(model, column)), [red, red, { ...red, bold: true }]);
 });

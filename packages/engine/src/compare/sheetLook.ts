@@ -9,6 +9,11 @@
 // (`Workbook.defaultFormat`), with what it turns off in `unset`. This is the one place that puts the
 // two together, and the one place that says whether two looks are the same; the comparer of Part G
 // calls them for two cells, each with its own file's default. Nothing calls them yet.
+//
+// "Automatic" and black are one colour (the owner's answer of 2026-12-24, 14.58): ""Automatic" (no
+// colour written) and black (#000000) are the same colour for a text and for a border, because they
+// look the same. A fill is not changed by this: no fill is not black." Only `sameLook` reads them as
+// one; the look itself keeps what the file says.
 
 import type { CellFormat, UnsetProperty } from '../model/sheet.ts';
 
@@ -51,16 +56,49 @@ export function cellLook(defaultFormat: CellFormat | undefined, format: CellForm
   return look;
 }
 
+/** Black, in any letter case, as a whole colour and at the end of a side. */
+const BLACK = /^#000000$/i;
+const BLACK_END = /#000000$/i;
+
+/** A text colour with black written as no colour (14.58). */
+const textColour = (colour: string | undefined): string | undefined =>
+  (colour !== undefined && BLACK.test(colour) ? undefined : colour);
+
+/** One side of an XLSX or XLS border as the readers write it: "left:thin", or "left:thin#FF0000" with its colour. */
+const SHEET_SIDE = /^[a-z]+:[A-Za-z0-9]+(#[0-9A-Fa-f]{6})?$/;
+/** An ODS border whose four sides differ, as the ODS reader writes it. */
+const ODS_SIDES = /^left=(.*) right=(.*) top=(.*) bottom=(.*)$/;
+
+/** One side of an ODS border ("0.74pt solid #000000") with a black colour at its end taken off. */
+const odsSide = (side: string): string => side.replace(/\s+#000000$/i, '');
+
+/**
+ * A border with the black of every side written as no colour (14.58), so a side with no colour and
+ * the same side in black read alike. An XLSX or XLS border is its sides ("left:thin#000000
+ * right:thin"); an ODS border is one value for the four sides, or each side's own value.
+ */
+function borderOf(border: string | undefined): string | undefined {
+  if (border === undefined) return undefined;
+  const sides = border.split(' ');
+  if (sides.every((side) => SHEET_SIDE.test(side))) return sides.map((side) => side.replace(BLACK_END, '')).join(' ');
+  const four = ODS_SIDES.exec(border);
+  if (four === null) return odsSide(border);
+  const values = four.slice(1).map(odsSide);
+  // Four sides that are the same once black is taken off are written as one value, as the reader writes them.
+  return values.every((value) => value === values[0]) ? values[0]
+    : `left=${values[0]} right=${values[1]} top=${values[2]} bottom=${values[3]}`;
+}
 /**
  * Whether two looks are the same: the same number format ("General" and none alike), the same bold
- * and italic (off and absent alike), and the same font, size, colour, fill, border and alignment.
- * Each is a look `cellLook` gave; a format with no default under it is read the same way.
+ * and italic (off and absent alike), and the same font, size, colour, fill, border and alignment,
+ * with no colour and black alike for the text and for each side of the border (14.58). Each is a
+ * look `cellLook` gave; a format with no default under it is read the same way.
  */
 export function sameLook(a: CellFormat, b: CellFormat): boolean {
   const x = cellLook(undefined, a);
   const y = cellLook(undefined, b);
   return x.numberFormat === y.numberFormat
     && x.bold === y.bold && x.italic === y.italic
-    && x.font === y.font && x.size === y.size && x.colour === y.colour
-    && x.fill === y.fill && x.border === y.border && x.alignment === y.alignment;
+    && x.font === y.font && x.size === y.size && textColour(x.colour) === textColour(y.colour)
+    && x.fill === y.fill && borderOf(x.border) === borderOf(y.border) && x.alignment === y.alignment;
 }

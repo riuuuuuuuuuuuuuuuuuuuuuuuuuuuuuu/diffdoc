@@ -25,11 +25,13 @@
 // value its own format, and when its XF sets nothing the value is left with no format. This is what
 // LibreOffice shows for such a file. The cell stays where its first record put it in the list, so
 // the cells keep the order they had. The limits still count the records that make a cell, so the
-// count is never lower than the cells the model holds.
+// count is never lower than the cells the model holds. The XLSX reader follows the same rule
+// (14.59), so the two share the code that holds one cell at one place (readers/places.ts).
 
 import type { CellValue, DateSystem, SheetCell } from '../../model/sheet.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
+import { SheetPlaces, type PlaceStyles } from '../places.ts';
 import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
 import { notBiff8 } from './container.ts';
 import { BIFF8, LAST_COLUMN, RECORD, SUBSTREAM, Stream } from './records.ts';
@@ -62,57 +64,6 @@ export interface Walked {
   readonly cells: readonly (readonly SheetCell[])[];
   /** The merged ranges of each sheet, as the XLSX reader keeps them; empty when the walk only counts. */
   readonly merges: readonly (readonly number[])[];
-}
-
-type MutableCell = { -readonly [K in keyof SheetCell]: SheetCell[K] };
-
-/**
- * The slot of each place of a sheet whose cells do not come in order of place (14.55), in two typed
- * arrays (open addressing): a sheet of a million cells costs a few megabytes, where a Map of numbers
- * would cost many times that. A place is never negative, so -1 marks a free entry.
- */
-class PlaceIndex {
-  private places: Int32Array;
-  private slots: Int32Array;
-  private count = 0;
-
-  constructor(expected: number) {
-    let size = 1024;
-    while (size < expected * 2) size *= 2;
-    this.places = new Int32Array(size).fill(-1);
-    this.slots = new Int32Array(size);
-  }
-
-  private find(place: number): number {
-    const mask = this.places.length - 1;
-    let at = Math.imul(place, 0x9e3779b1) & mask;
-    while (this.places[at] !== -1 && this.places[at] !== place) at = (at + 1) & mask;
-    return at;
-  }
-
-  get(place: number): number | undefined {
-    const at = this.find(place);
-    return this.places[at] === place ? this.slots[at] : undefined;
-  }
-
-  set(place: number, slot: number): void {
-    if ((this.count + 1) * 2 > this.places.length) {
-      const places = this.places;
-      const slots = this.slots;
-      this.places = new Int32Array(places.length * 2).fill(-1);
-      this.slots = new Int32Array(places.length * 2);
-      for (let k = 0; k < places.length; k++) {
-        if (places[k] === -1) continue;
-        const at = this.find(places[k]!);
-        this.places[at] = places[k]!;
-        this.slots[at] = slots[k]!;
-      }
-    }
-    const at = this.find(place);
-    if (this.places[at] !== place) this.count++;
-    this.places[at] = place;
-    this.slots[at] = slot;
-  }
 }
 
 interface SheetEntry extends SheetRef {
@@ -310,16 +261,8 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
   let visited = 0;
   // The sheet being read.
   let sheetCount = 0;
-  // The cells of the sheet, in the order their first record came. An empty cell with no format in
-  // it is a place an empty record left with no cell (14.55); `holes` is how many there are, and they
-  // are taken out when the sheet ends.
-  let kept: SheetCell[] = [];
-  let holes = 0;
-  // The latest place of a kept cell. A sheet that writes its cells in order of place is searched by
-  // halves; only when a new cell comes before a place already kept is an index of the places made
-  // (`places`), and it is used from then on.
-  let lastPlace = -1;
-  let places: PlaceIndex | null = null;
+  // The cells of the sheet, one at each place (14.55), in the order their first record came.
+  let places = null as SheetPlaces | null;
   let merged: number[] = [];
   let sharedFormulas = new Map<number, SharedTokens>();
   // A string being read across CONTINUE records: the shared-string table, or a formula's result.
@@ -338,88 +281,14 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
     }
   };
 
-  /** One number for a place of the sheet (counted from 0): a BIFF8 sheet has 256 columns. */
-  const placeOf = (row: number, column: number): number => row * (LAST_COLUMN + 1) + column;
-
-  const placeOfCell = (cell: SheetCell): number => placeOf(cell.row - 1, cell.column - 1);
-
-  /** A place an empty record left with no cell: an empty cell with no format, taken out at the end. */
-  const isHole = (cell: SheetCell): boolean => cell.value.kind === 'empty' && cell.format === undefined;
-
-  /** Where in `kept` the cell at a place is, or undefined when the sheet has none there yet. */
-  const slotOf = (place: number): number | undefined => {
-    // Every kept cell is at a place no later than `lastPlace`, so a later place has none.
-    if (place > lastPlace) return undefined;
-    if (places !== null) return places.get(place);
-    let low = 0;
-    let high = kept.length;
-    while (low < high) {
-      const middle = (low + high) >>> 1;
-      if (placeOfCell(kept[middle]!) < place) low = middle + 1;
-      else high = middle;
-    }
-    return low < kept.length && placeOfCell(kept[low]!) === place ? low : undefined;
-  };
-
-  /** A new cell at a place the sheet has no cell at. */
-  const add = (place: number, cell: SheetCell): void => {
-    if (place <= lastPlace && places === null) {
-      // The cells are no longer in order of place: from now on they are found through an index.
-      places = new PlaceIndex(kept.length);
-      for (let k = 0; k < kept.length; k++) places.set(placeOfCell(kept[k]!), k);
-    }
-    if (places !== null) places.set(place, kept.length);
-    if (place > lastPlace) lastPlace = place;
-    kept.push(cell);
-  };
-
   /** A value record: it writes the value, the formula and the format, over any cell at its place (14.55). */
   const push = (row: number, column: number, value: CellValue, xf: number, formula?: string): void => {
-    const cell: MutableCell = { row: row + 1, column: column + 1, value };
-    if (formula !== undefined) cell.formula = formula;
-    const format = styles.formatOf(xf);
-    if (format !== undefined) cell.format = format;
-    const place = placeOf(row, column);
-    const slot = slotOf(place);
-    if (slot === undefined) { add(place, cell); return; }
-    if (isHole(kept[slot]!)) holes--;
-    kept[slot] = cell;
+    places!.value(row + 1, column + 1, value, formula, xf);
   };
 
-  /**
-   * An empty record (a BLANK, or one place of a MULBLANK). On a place with no cell it is a cell when
-   * its XF sets something. On an empty cell it is the last format written, so the place stays a
-   * cell only when the XF sets something. On a value it never removes the value or its formula: the
-   * value takes the empty record's format, or none when its XF sets nothing (14.55).
-   */
+  /** An empty record (a BLANK, or one place of a MULBLANK): it writes its format and never removes a value (14.55). */
   const pushEmpty = (row: number, column: number, xf: number): void => {
-    const place = placeOf(row, column);
-    const slot = slotOf(place);
-    const sets = styles.setsAnything(xf);
-    if (slot === undefined) {
-      if (sets) add(place, { row: row + 1, column: column + 1, value: { kind: 'empty' }, format: styles.formatOf(xf)! });
-      return;
-    }
-    const held = kept[slot]!;
-    if (held.value.kind === 'empty') {
-      const hole = isHole(held);
-      if (!sets) {
-        if (!hole) { kept[slot] = { row: row + 1, column: column + 1, value: { kind: 'empty' } }; holes++; }
-        return;
-      }
-      if (hole) holes--;
-      kept[slot] = { row: row + 1, column: column + 1, value: { kind: 'empty' }, format: styles.formatOf(xf)! };
-      return;
-    }
-    // A number is a date or not by the format it is shown with, which is now the empty record's.
-    const value = held.value.kind === 'number' ? numeric(held.value.number, xf)
-      : held.value.kind === 'date' ? numeric(Number(held.value.stored), xf)
-        : held.value;
-    const cell: MutableCell = { row: held.row, column: held.column, value };
-    if (held.formula !== undefined) cell.formula = held.formula;
-    const format = styles.formatOf(xf);
-    if (format !== undefined) cell.format = format;
-    kept[slot] = cell;
+    places!.empty(row + 1, column + 1, xf);
   };
 
   /**
@@ -443,6 +312,16 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
   /** A number is a date when the cell's format shows one: the serial is kept as the file stored it. */
   const numeric = (value: number, xf: number): CellValue =>
     styles.isDate(xf) ? { kind: 'date', stored: String(value) } : { kind: 'number', number: value };
+
+  /** What the places need from the XF table: every XLS record names an XF. */
+  const placeStyles: PlaceStyles = {
+    formatOf: (xf) => (xf === undefined ? undefined : styles.formatOf(xf)),
+    // A number is a date or not by the format it is shown with.
+    retype: (value, xf) => (xf === undefined ? value
+      : value.kind === 'number' ? numeric(value.number, xf)
+        : value.kind === 'date' ? numeric(Number(value.stored), xf)
+          : value),
+  };
 
   const closeStrings = (): void => {
     if (strings === null) return;
@@ -493,7 +372,7 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
     fileCells += sheetCount;
     if (sheetCount > sheetCells) sheetCells = sheetCount;
     if (keep) {
-      cells[sheetIndex] = holes > 0 ? kept.filter((cell) => !isHole(cell)) : kept;
+      cells[sheetIndex] = places!.cells();
       merges[sheetIndex] = merged;
     }
   };
@@ -787,10 +666,7 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
           sheet = found.kind === 0 && length >= 4 && stream.u16(data + 2) === SUBSTREAM.WORKSHEET ? found : null;
           if (sheet !== null) {
             sheetCount = 0;
-            kept = [];
-            holes = 0;
-            lastPlace = -1;
-            places = null;
+            places = new SheetPlaces(placeStyles);
             merged = [];
             sharedFormulas = keep ? collectSharedFormulas(stream, at) : new Map();
           }
