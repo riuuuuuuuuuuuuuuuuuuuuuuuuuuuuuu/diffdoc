@@ -41,6 +41,8 @@ export interface XlsxParts {
   readonly core?: string;
   /** The inside of `Properties` (`docProps/app.xml`), which the reader must never unpack. */
   readonly app?: string;
+  /** The whole theme part (`xl/theme/theme1.xml`), related to the workbook as its theme (14.57). */
+  readonly theme?: string;
 }
 
 const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -62,6 +64,7 @@ export function buildXlsx(parts: XlsxParts): Uint8Array {
   const rels = parts.rels ?? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
     + `<Relationships xmlns="${PACKAGE_RELS}">`
     + sheets.map((sheet) => `<Relationship Id="${sheet.id}" Type="${sheet.type}" Target="${sheet.part.slice(3)}"/>`).join('')
+    + (parts.theme !== undefined ? `<Relationship Id="rIdTheme" Type="${rel}/theme" Target="theme/theme1.xml"/>` : '')
     + '</Relationships>';
   const sheetXml = (sheet: (typeof sheets)[number], k: number) => (k === 0 && parts.rawSheet !== undefined
     ? parts.rawSheet
@@ -89,6 +92,7 @@ export function buildXlsx(parts: XlsxParts): Uint8Array {
       ? [{ name: 'xl/styles.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${main}">${parts.styles}</styleSheet>` }]
       : []),
     ...sheets.map((sheet, k) => ({ name: sheet.part, data: sheetXml(sheet, k) })),
+    ...(parts.theme !== undefined ? [{ name: 'xl/theme/theme1.xml', data: parts.theme }] : []),
     ...(parts.extra ?? []),
   ]);
 }

@@ -234,6 +234,8 @@ test('a macro part, an outside link, an embedded object, a control, a drawing an
     core: '<dc:title>Budget</dc:title><dc:creator>Ada</dc:creator>',
     // Related to the package as well, and never unpacked.
     app: '<Application>DiffDoc test</Application>',
+    // Related to the workbook as its theme, and unpacked for its colours only (14.57).
+    theme: '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>',
     extra: [
       { name: 'xl/vbaProject.bin', data: PAYLOAD, method: 0 },
       { name: 'xl/externalLinks/externalLink1.xml', data: `<externalLink><payload>${PAYLOAD}</payload></externalLink>` },
@@ -244,17 +246,17 @@ test('a macro part, an outside link, an embedded object, a control, a drawing an
       { name: 'xl/ctrlProps/ctrlProp1.xml', data: '<formControlPr/>' },
       { name: 'xl/drawings/drawing1.xml', data: '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>' },
       { name: 'xl/media/image1.png', data: PAYLOAD, method: 0 },
-      { name: 'xl/theme/theme1.xml', data: '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>' },
       { name: 'xl/calcChain.xml', data: '<calcChain xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>' },
     ],
   });
   const parts: string[] = [];
   const model = readXlsx(bytes, 'book.xlsx', (part) => parts.push(part));
-  // The six kinds of part the reader names (the document properties through the package's own
-  // relationships, `_rels/.rels`), and nothing else: `docProps/app.xml` is not among them.
+  // The seven kinds of part the reader names (the document properties through the package's own
+  // relationships, `_rels/.rels`, and the theme through the workbook's, 14.57), and nothing else:
+  // `docProps/app.xml` is not among them.
   assert.deepEqual([...parts].sort(), [
     '_rels/.rels', 'docProps/core.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml',
-    'xl/styles.xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml',
+    'xl/styles.xml', 'xl/theme/theme1.xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml',
   ]);
   assert.equal(parts.includes('docProps/app.xml'), false);
   assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'text', text: 'hello' });
@@ -772,4 +774,150 @@ test('the looks are right when neither default sets anything (14.56)', () => {
   const bare = readXlsx(buildXlsx({ sheets: [{ name: 'S', xml: rows([[1, '<c r="A1"><v>1</v></c>']]) }] }), 'bare.xlsx');
   assert.equal(Object.hasOwn(bare.workbook, 'defaultFormat'), false);
   assert.deepEqual(lookAt(bare, 1), {});
+});
+
+// ---------------------------------------------------------------------------
+// Theme and indexed colours (the owner's answer of 2026-12-24, 14.57): "In an XLSX, a theme colour
+// and an indexed colour are read as the real colour, "#RRGGBB", with the tint applied. For this the
+// reader also opens the workbook's theme part, for its colours only." Every colour below is the
+// one LibreOffice 26.2 shows for the same cell (the colour table of review-shots/s14-e-round5.md).
+
+/** The colour scheme of the Office theme of 2007 to 2010, the one SampleSS.xlsx carries. */
+const OFFICE_THEME = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  + '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office Theme"><a:themeElements>'
+  + '<a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>'
+  + '<a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="1F497D"/></a:dk2>'
+  + '<a:lt2><a:srgbClr val="EEECE1"/></a:lt2><a:accent1><a:srgbClr val="4F81BD"/></a:accent1>'
+  + '<a:accent2><a:srgbClr val="C0504D"/></a:accent2><a:accent3><a:srgbClr val="9BBB59"/></a:accent3>'
+  + '<a:accent4><a:srgbClr val="8064A2"/></a:accent4><a:accent5><a:srgbClr val="4BACC6"/></a:accent5>'
+  + '<a:accent6><a:srgbClr val="F79646"/></a:accent6><a:hlink><a:srgbClr val="0000FF"/></a:hlink>'
+  + '<a:folHlink><a:srgbClr val="800080"/></a:folHlink></a:clrScheme>'
+  + '<a:fontScheme name="Office"><a:majorFont><a:latin typeface="Cambria"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme>'
+  + '</a:themeElements><a:extraClrSchemeLst><a:extraClrScheme><a:clrScheme name="Other"><a:dk1><a:srgbClr val="123456"/></a:dk1>'
+  + '<a:lt1><a:srgbClr val="654321"/></a:lt1></a:clrScheme></a:extraClrScheme></a:extraClrSchemeLst></a:theme>';
+
+/** A style part whose first cell style is plain and whose other cell styles each use one fill, font or border. */
+function colourStyles(parts: { fills?: readonly string[]; fonts?: readonly string[]; borders?: readonly string[]; colors?: string }): string {
+  const fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>',
+    ...(parts.fills ?? []).map((colour) => `<fill><patternFill patternType="solid"><fgColor ${colour}/><bgColor indexed="64"/></patternFill></fill>`)];
+  const fonts = ['<font><sz val="11"/><color theme="1"/><name val="Calibri"/></font>',
+    ...(parts.fonts ?? []).map((colour) => `<font><sz val="11"/><color ${colour}/><name val="Calibri"/></font>`)];
+  const borders = ['<border><left/><right/><top/><bottom/></border>',
+    ...(parts.borders ?? []).map((colour) => `<border><left style="thick"><color ${colour}/></left><right/><top/><bottom/></border>`)];
+  const xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>',
+    ...(parts.fills ?? []).map((_, k) => `<xf numFmtId="0" fontId="0" fillId="${k + 2}" borderId="0" applyFill="1"/>`),
+    ...(parts.fonts ?? []).map((_, k) => `<xf numFmtId="0" fontId="${k + 1}" fillId="0" borderId="0" applyFont="1"/>`),
+    ...(parts.borders ?? []).map((_, k) => `<xf numFmtId="0" fontId="0" fillId="0" borderId="${k + 1}" applyBorder="1"/>`)];
+  return `<fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills>`
+    + `<borders count="${borders.length}">${borders.join('')}</borders><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>${parts.colors ?? ''}`;
+}
+/** A workbook of one row, cell k on cell style k (A1 on the plain style), with the theme given or none. */
+function colourBook(styles: string, theme: string | undefined, options: { strict?: boolean; extra?: readonly { name: string; data: string }[] } = {}): SheetModel {
+  const count = Number(/<cellXfs count="(\d+)"/.exec(styles)![1]);
+  const cells = Array.from({ length: count }, (_, k) => `<c r="${String.fromCharCode(65 + k)}1" s="${k}"><v>1</v></c>`).join('');
+  return readXlsx(buildXlsx({
+    styles, sheets: [{ name: 'S', xml: rows([[1, cells]]) }],
+    ...(theme !== undefined ? { theme } : {}), ...(options.strict ? { strict: true } : {}), ...(options.extra ? { extra: options.extra } : {}),
+  }), 'colours.xlsx');
+}
+/** The whole look of cell k of row 1 (column k + 1). */
+const lookOfCell = (model: SheetModel, k: number) => cellLook(model.workbook.defaultFormat, cellOf(model, 0, 1, k + 1)?.format);
+
+test('a fill of a theme colour is read as the colour of the workbook\'s theme, "#RRGGBB" (14.57)', () => {
+  for (const strict of [false, true]) {
+    const model = colourBook(colourStyles({ fills: ['theme="4"', 'theme="0"', 'theme="11"'] }), OFFICE_THEME, { strict });
+    assert.deepEqual(cellOf(model, 0, 1, 2)!.format, { fill: '#4F81BD' }, strict ? 'Strict' : 'Transitional');
+    assert.equal(lookOfCell(model, 2).fill, '#FFFFFF', 'lt1 is theme colour 0');
+    assert.equal(lookOfCell(model, 3).fill, '#800080', 'folHlink is theme colour 11');
+  }
+});
+
+test('a font colour of a theme colour is read as the theme\'s colour, a system colour by the value it had when the file was saved (14.57)', () => {
+  const model = colourBook(colourStyles({ fonts: ['theme="5"', 'theme="1"', 'theme="3"', 'theme="2"'] }), OFFICE_THEME);
+  // The default font is theme colour 1 (dk1, the system's window text, saved as black).
+  assert.deepEqual(model.workbook.defaultFormat, { font: 'Calibri', size: 11, colour: '#000000' });
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format, { colour: '#C0504D' });
+  assert.equal(cellOf(model, 0, 1, 3)!.format, undefined, 'theme colour 1 is the default font\'s own colour');
+  assert.equal(lookOfCell(model, 3).colour, '#1F497D', 'dk2 is theme colour 3');
+  assert.equal(lookOfCell(model, 4).colour, '#EEECE1', 'lt2 is theme colour 2');
+});
+
+test('a tint makes a colour lighter or darker in HLS, as ECMA-376 says and LibreOffice shows (14.57)', () => {
+  const model = colourBook(colourStyles({
+    fills: ['theme="4" tint="0.39997558519241921"', 'theme="4" tint="-0.25"', 'theme="5" tint="0.8"', 'theme="9" tint="-0.5"',
+      'theme="0" tint="-0.25"', 'rgb="FF4F81BD" tint="0.5"', 'theme="5" tint="2"', 'theme="5" tint="-1"', 'theme="4" tint="x"'],
+    fonts: ['theme="4" tint="0.6"', 'rgb="FF4F81BD" tint="-0.25"'],
+  }), OFFICE_THEME);
+  const fills = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => lookOfCell(model, k).fill);
+  assert.deepEqual(fills, ['#95B3D7', '#376092', '#F2DCDB', '#984807', '#BFBFBF', '#A7C0DE', '#FFFFFF', '#000000', '#4F81BD']);
+  assert.equal(lookOfCell(model, 10).colour, '#B9CDE5');
+  assert.equal(lookOfCell(model, 11).colour, '#376092');
+});
+
+test('an indexed colour is the standard palette\'s, or the file\'s own where the file\'s list reaches; 64, 65 and auto are system colours and give none (14.57)', () => {
+  const standard = colourBook(colourStyles({
+    fills: ['indexed="10"', 'indexed="63"', 'indexed="10" tint="-0.5"', 'indexed="64"', 'indexed="65"', 'auto="1"', 'indexed="80"'],
+    fonts: ['indexed="12"'],
+  }), OFFICE_THEME);
+  assert.deepEqual([1, 2, 3].map((k) => lookOfCell(standard, k).fill), ['#FF0000', '#333333', '#800000']);
+  for (const k of [4, 5, 6, 7]) assert.equal(lookOfCell(standard, k).fill, undefined, `fill ${k}`);
+  assert.equal(lookOfCell(standard, 8).colour, '#0000FF');
+  // The file's own list replaces the standard palette as far as it reaches.
+  const own = colourBook(colourStyles({
+    fills: ['indexed="0"', 'indexed="2"', 'indexed="3"', 'indexed="10"'],
+    fonts: ['indexed="1"'],
+    colors: '<colors><indexedColors><rgbColor rgb="00112233"/><rgbColor rgb="00445566"/><rgbColor rgb="00778899"/></indexedColors></colors>',
+  }), OFFICE_THEME);
+  assert.deepEqual([1, 2, 3, 4].map((k) => lookOfCell(own, k).fill), ['#112233', '#778899', '#00FF00', '#FF0000']);
+  assert.equal(lookOfCell(own, 5).colour, '#445566');
+});
+
+test('a colour that names more than one thing is read in LibreOffice\'s order: the theme, then the RGB value, then the index (14.57)', () => {
+  const model = colourBook(colourStyles({ fills: ['theme="4" rgb="FFFF0000"', 'rgb="FF00FF00" indexed="10"', 'indexed="10" auto="1"'] }), OFFICE_THEME);
+  assert.deepEqual([1, 2, 3].map((k) => lookOfCell(model, k).fill), ['#4F81BD', '#00FF00', '#FF0000']);
+});
+
+test('a border of a theme colour is read as the theme\'s colour (14.57)', () => {
+  const model = colourBook(colourStyles({ borders: ['theme="8"', 'theme="4" tint="-0.25"', 'indexed="10" tint="0.4"'] }), OFFICE_THEME);
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format, { border: 'left:thick#4BACC6' });
+  assert.equal(lookOfCell(model, 2).border, 'left:thick#376092');
+  assert.equal(lookOfCell(model, 3).border, 'left:thick#FF6666');
+});
+
+test('a theme colour the file cannot give is what LibreOffice shows: white in a fill, no colour in a font or a border (14.57)', () => {
+  const styles = colourStyles({ fills: ['theme="4"', 'theme="4" tint="0.4"'], fonts: ['theme="5"'], borders: ['theme="4"'] });
+  const look = (model: SheetModel) => [lookOfCell(model, 1).fill, lookOfCell(model, 2).fill, lookOfCell(model, 3).colour, lookOfCell(model, 4).border];
+  // A workbook with no theme part.
+  const none = colourBook(styles, undefined);
+  assert.deepEqual(look(none), ['#FFFFFF', '#FFFFFF', undefined, 'left:thick']);
+  assert.equal(none.workbook.defaultFormat?.colour, undefined, 'the default font\'s theme colour 1 is no colour');
+  // A theme part in the package that the workbook does not name is never unpacked, so it is no theme.
+  const parts: string[] = [];
+  readXlsx(buildXlsx({ styles, sheets: [{ name: 'S', xml: '<sheetData/>' }], extra: [{ name: 'xl/theme/theme1.xml', data: OFFICE_THEME }] }), 'u.xlsx', (part) => parts.push(part));
+  assert.equal(parts.includes('xl/theme/theme1.xml'), false);
+  const unrelated = colourBook(styles, undefined, { extra: [{ name: 'xl/theme/theme1.xml', data: OFFICE_THEME }] });
+  assert.deepEqual(look(unrelated), look(none));
+  // An index the theme does not hold, and one that is not a number.
+  const outside = colourBook(colourStyles({ fills: ['theme="12"', 'theme="-1"'], fonts: ['theme="99"'], borders: ['theme="12"'] }), OFFICE_THEME);
+  assert.deepEqual([lookOfCell(outside, 1).fill, lookOfCell(outside, 2).fill, lookOfCell(outside, 3).colour, lookOfCell(outside, 4).border],
+    ['#FFFFFF', '#FFFFFF', undefined, 'left:thick']);
+});
+
+test('a damaged theme part refuses the file as damaged, and a theme part with a DOCTYPE as unsafe, as any other part (14.57)', () => {
+  const styles = colourStyles({ fills: ['theme="4"'] });
+  const book = (theme: string) => buildXlsx({ styles, sheets: [{ name: 'S', xml: rows([[1, '<c r="A1"><v>1</v></c><c r="B1" s="1"><v>1</v></c>']]) }], theme });
+  assert.equal(outcome(() => readXlsx(book('<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements>'), 'd.xlsx')), DAMAGED);
+  assert.equal(outcome(() => readXlsx(book('<?xml version="1.0"?><!DOCTYPE a [<!ENTITY e "x">]><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>'), 'u.xlsx')), UNSAFE);
+  // A theme part that is well-formed and holds no colour scheme is a theme with no colours.
+  const empty = readXlsx(book('<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"/>'), 'e.xlsx');
+  assert.equal(lookOfCell(empty, 1).fill, '#FFFFFF');
+});
+
+test('a cell whose fill changes from none to a theme colour has two different looks (14.57)', () => {
+  const styles = colourStyles({ fills: ['theme="4"'] });
+  const before = readXlsx(buildXlsx({ styles, theme: OFFICE_THEME, sheets: [{ name: 'S', xml: rows([[1, '<c r="A1" s="0"><v>1</v></c>']]) }] }), 'before.xlsx');
+  const after = readXlsx(buildXlsx({ styles, theme: OFFICE_THEME, sheets: [{ name: 'S', xml: rows([[1, '<c r="A1" s="1"><v>1</v></c>']]) }] }), 'after.xlsx');
+  assert.equal(lookOfCell(before, 0).fill, undefined);
+  assert.equal(lookOfCell(after, 0).fill, '#4F81BD');
+  assert.ok(!sameLook(lookOfCell(before, 0), lookOfCell(after, 0)));
 });

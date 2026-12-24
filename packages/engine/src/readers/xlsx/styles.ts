@@ -35,11 +35,27 @@
 // that group from its cell style, which this reader does not read, and which is the default in the
 // files measured (no real file of the plan writes an apply flag of 0). This rule is shared by the
 // three spreadsheet readers (`formatDifference` and `defaultLook`).
+//
+// A colour is read as the real colour, "#RRGGBB" (the owner's answer of 2026-12-24, 14.57), and the
+// colours of the fonts, the fills (foreground and background) and the borders all go through one
+// function (`colourOf`), whatever they name. A colour names what LibreOffice reads first (measured
+// in round 5 with LibreOffice 26.2, review-shots/s14-e-round5.md): a theme colour (`theme`), else an RGB
+// value (`rgb`), else an indexed colour (`indexed`); `auto` and a colour that names none of them
+// give no colour. A theme colour is the colour of the workbook's theme part at that index
+// (theme.ts); an indexed colour is the file's own `<colors><indexedColors>` at that index when the
+// file's list reaches it, else the standard palette (ECMA-376 18.8.27), which is the XLS reader's
+// own table (xls/palette.ts); 64, 65 and up are system colours and give no colour. The tint
+// (ECMA-376 18.8.19), clamped to -1 and 1, moves the colour's lightness in HLS towards black or
+// white, for a theme, an RGB and an indexed colour alike, as LibreOffice applies it. A theme colour
+// the file cannot give (no theme part, or an index the theme does not hold) is what LibreOffice
+// shows for it: white in a fill, and no colour (automatic) in a font or a border.
 
 import type { CellFormat, UnsetProperty } from '../../model/sheet.ts';
 import type { Package } from '../docx/package.ts';
-import { parsePart } from '../docx/xml.ts';
+import { parsePart, type Tag } from '../docx/xml.ts';
+import { BASIC_COLOURS, DEFAULT_PALETTE } from '../xls/palette.ts';
 import { attr, path } from './names.ts';
+import type { ThemeColours } from './theme.ts';
 
 /** What a reader needs from the style tables. */
 export interface StyleTable {
@@ -96,12 +112,105 @@ export function looksLikeDate(code: string): boolean {
   return false;
 }
 
-/** "#RRGGBB" from a colour the file writes as ARGB or RGB, or undefined for a theme or indexed colour. */
+/** "#RRGGBB" from a colour the file writes as ARGB or RGB (the alpha is not read), or undefined for anything else. */
 function rgb(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   if (/^[0-9A-Fa-f]{8}$/.test(value)) return `#${value.slice(2).toUpperCase()}`;
   if (/^[0-9A-Fa-f]{6}$/.test(value)) return `#${value.toUpperCase()}`;
   return undefined;
+}
+
+/** A colour as the style part names it (`<color>`, `<fgColor>`, `<bgColor>`), with its tint. */
+interface ColourRef {
+  /** A theme index; -1 for one that is not a whole number of 0 or more. */
+  readonly theme?: number;
+  readonly rgb?: string;
+  /** A palette index; -1 for one that is not a whole number of 0 or more. */
+  readonly indexed?: number;
+  /** From -1 (black) to 1 (white); 0 is the colour itself. */
+  readonly tint: number;
+}
+
+/** The standard palette of indexed colours 0 to 63 (ECMA-376 18.8.27): the XLS reader's own tables. */
+const STANDARD_INDEXED: readonly string[] = [...BASIC_COLOURS, ...DEFAULT_PALETTE];
+
+/** What a theme colour the file cannot give reads as in a fill: white, as LibreOffice shows it (14.57). */
+const FILL_WITHOUT_THEME = '#FFFFFF';
+
+/** A whole number of 0 or more, or -1 for anything else. */
+const wholeIndex = (value: string): number => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : -1;
+};
+
+/** The colour an element names, or undefined when it names none (`auto`, or no attribute LibreOffice reads). */
+function colourRef(tag: Tag): ColourRef | undefined {
+  const tintText = attr(tag, 'tint');
+  const t = tintText === undefined ? 0 : Number(tintText);
+  const tint = Number.isFinite(t) ? Math.min(1, Math.max(-1, t)) : 0;
+  const theme = attr(tag, 'theme');
+  if (theme !== undefined) return { theme: wholeIndex(theme), tint };
+  const value = attr(tag, 'rgb');
+  if (value !== undefined) return { rgb: value, tint };
+  const indexed = attr(tag, 'indexed');
+  if (indexed !== undefined) return { indexed: wholeIndex(indexed), tint };
+  return undefined;
+}
+
+/**
+ * A colour with a tint applied (ECMA-376 Part 1, 18.8.19): the colour's lightness in HLS moves
+ * towards black (`L * (1 + tint)`) or towards white (`L * (1 - tint) + tint`), and the hue and the
+ * saturation stay. Each channel is rounded to the nearest whole value at the end.
+ */
+export function tinted(colour: string, tint: number): string {
+  const r = parseInt(colour.slice(1, 3), 16) / 255;
+  const g = parseInt(colour.slice(3, 5), 16) / 255;
+  const b = parseInt(colour.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  let hue = 0;
+  let saturation = 0;
+  if (max !== min) {
+    const d = max - min;
+    saturation = lightness > 0.5 ? d / (2 - max - min) : d / (max + min);
+    hue = (max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4) / 6;
+  }
+  const l = tint < 0 ? lightness * (1 + tint) : lightness * (1 - tint) + tint;
+  let channels: [number, number, number];
+  if (saturation === 0) channels = [l, l, l];
+  else {
+    const q = l < 0.5 ? l * (1 + saturation) : l + saturation - l * saturation;
+    const p = 2 * l - q;
+    const of = (at: number): number => {
+      const h = at < 0 ? at + 1 : at > 1 ? at - 1 : at;
+      if (h < 1 / 6) return p + (q - p) * 6 * h;
+      if (h < 1 / 2) return q;
+      if (h < 2 / 3) return p + (q - p) * (2 / 3 - h) * 6;
+      return p;
+    };
+    channels = [of(hue + 1 / 3), of(hue), of(hue - 1 / 3)];
+  }
+  const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0').toUpperCase();
+  return `#${byte(channels[0])}${byte(channels[1])}${byte(channels[2])}`;
+}
+
+/**
+ * The real colour a colour of the style part names (14.57), or undefined for none. `withoutTheme`
+ * is what a theme colour the file cannot give reads as: white in a fill, nothing elsewhere.
+ */
+function colourOf(
+  ref: ColourRef | undefined, theme: ThemeColours | undefined, palette: readonly (string | undefined)[], withoutTheme: string | undefined,
+): string | undefined {
+  if (ref === undefined) return undefined;
+  let base: string | undefined;
+  if (ref.theme !== undefined) {
+    base = ref.theme >= 0 ? theme?.[ref.theme] : undefined;
+    if (base === undefined) return withoutTheme;
+  } else if (ref.rgb !== undefined) base = rgb(ref.rgb);
+  else if (ref.indexed !== undefined && ref.indexed >= 0) base = palette[ref.indexed];
+  if (base === undefined) return undefined;
+  return ref.tint === 0 ? base : tinted(base, ref.tint);
 }
 
 /** A non-negative whole number, or 0 for anything else (the default of every table). */
@@ -179,6 +288,22 @@ interface Font {
   colour?: string;
 }
 
+/** A font as the style part writes it, its colour not yet resolved (the indexed colours come after the fonts). */
+interface RawFont {
+  bold?: boolean;
+  italic?: boolean;
+  font?: string;
+  size?: number;
+  colour?: ColourRef;
+}
+
+/** A side of a border as the style part writes it, its colour not yet resolved. */
+interface RawSide {
+  readonly name: string;
+  readonly style: string;
+  colour?: ColourRef;
+}
+
 interface CellStyle {
   numFmtId: number;
   fontId: number;
@@ -194,19 +319,23 @@ interface CellStyle {
 
 const BORDER_SIDES = ['left', 'right', 'top', 'bottom'] as const;
 
-/** Read `xl/styles.xml` and resolve every cell style once. */
-export function readStyles(pkg: Package, part: string): StyleTable {
+/**
+ * Read `xl/styles.xml` and resolve every cell style once. `theme` is the colours of the workbook's
+ * theme part (theme.ts), or undefined when the workbook has none.
+ */
+export function readStyles(pkg: Package, part: string, theme?: ThemeColours): StyleTable {
   const custom = new Map<number, string>();
-  const fonts: Font[] = [];
-  const fills: (string | undefined)[] = [];
-  const borders: (string | undefined)[] = [];
+  const rawFonts: RawFont[] = [];
+  const rawFills: { pattern?: string; fg?: ColourRef; bg?: ColourRef }[] = [];
+  const rawBorders: RawSide[][] = [];
+  const ownIndexed: (string | undefined)[] = [];
   const styles: CellStyle[] = [];
   const track = path();
 
-  let font: Font | undefined;
-  let fill: { pattern?: string; fg?: string; bg?: string } | undefined;
-  let border: string[] | undefined;
-  let side: { name: string; style: string } | undefined;
+  let font: RawFont | undefined;
+  let fill: { pattern?: string; fg?: ColourRef; bg?: ColourRef } | undefined;
+  let border: RawSide[] | undefined;
+  let side: RawSide | undefined;
   let style: CellStyle | undefined;
 
   parsePart(pkg, part, {
@@ -225,7 +354,7 @@ export function readStyles(pkg: Package, part: string): StyleTable {
         if (local === 'b') font.bold = applies(value);
         else if (local === 'i') font.italic = applies(value);
         else if (local === 'sz') { const size = Number(value); if (value !== undefined && Number.isFinite(size)) font.size = size; }
-        else if (local === 'color') { const colour = rgb(attr(tag, 'rgb')); if (colour) font.colour = colour; }
+        else if (local === 'color') { const colour = colourRef(tag); if (colour) font.colour = colour; }
         else if (local === 'name' && value !== undefined) font.font = value;
         return;
       }
@@ -236,21 +365,23 @@ export function readStyles(pkg: Package, part: string): StyleTable {
         return;
       }
       if (fill && (local === 'fgColor' || local === 'bgColor') && parent === 'patternFill') {
-        const colour = rgb(attr(tag, 'rgb'));
+        const colour = colourRef(tag);
         if (colour) { if (local === 'fgColor') fill.fg = colour; else fill.bg = colour; }
         return;
       }
       if (local === 'border' && parent === 'borders') { border = []; return; }
       if (border && (BORDER_SIDES as readonly string[]).includes(local) && parent === 'border') {
         const styleName = attr(tag, 'style');
-        if (styleName !== undefined) { side = { name: local, style: styleName }; border.push(`${local}:${styleName}`); }
+        if (styleName !== undefined) { side = { name: local, style: styleName }; border.push(side); }
         return;
       }
       if (side && local === 'color' && parent === side.name) {
-        const colour = rgb(attr(tag, 'rgb'));
-        if (colour) border![border!.length - 1] = `${side.name}:${side.style}${colour}`;
+        const colour = colourRef(tag);
+        if (colour) side.colour = colour;
         return;
       }
+      // The file's own indexed colours (14.57), in index order from 0.
+      if (local === 'rgbColor' && parent === 'indexedColors') { ownIndexed.push(rgb(attr(tag, 'rgb'))); return; }
       if (local === 'xf' && parent === 'cellXfs') {
         style = {
           numFmtId: id(attr(tag, 'numFmtId')), fontId: id(attr(tag, 'fontId')),
@@ -271,13 +402,36 @@ export function readStyles(pkg: Package, part: string): StyleTable {
       track.close(tag, depth);
       const parent = track.parentOf(depth);
       const local = tag.local;
-      if (local === 'font' && parent === 'fonts') { fonts.push(font!); font = undefined; return; }
-      if (local === 'fill' && parent === 'fills') { fills.push(fillOf(fill!)); fill = undefined; return; }
+      if (local === 'font' && parent === 'fonts') { rawFonts.push(font!); font = undefined; return; }
+      if (local === 'fill' && parent === 'fills') { rawFills.push(fill!); fill = undefined; return; }
       if (side && local === side.name) { side = undefined; return; }
-      if (local === 'border' && parent === 'borders') { borders.push(border!.length > 0 ? border!.join(' ') : undefined); border = undefined; return; }
+      if (local === 'border' && parent === 'borders') { rawBorders.push(border!); border = undefined; return; }
       if (local === 'xf' && parent === 'cellXfs') { styles.push(style!); style = undefined; }
     },
   });
+
+  // 14.57: the colours are resolved once the whole part is read, for the file's own indexed colours
+  // come after the fonts, the fills and the borders. The file's list replaces the standard palette as
+  // far as it reaches, as LibreOffice reads it; 64 and up are system colours and give no colour.
+  const palette = STANDARD_INDEXED.map((standard, at) => (at < ownIndexed.length ? ownIndexed[at] : standard));
+  const fonts: Font[] = rawFonts.map((raw) => {
+    const out: Font = {};
+    if (raw.bold !== undefined) out.bold = raw.bold;
+    if (raw.italic !== undefined) out.italic = raw.italic;
+    if (raw.font !== undefined) out.font = raw.font;
+    if (raw.size !== undefined) out.size = raw.size;
+    const colour = colourOf(raw.colour, theme, palette, undefined);
+    if (colour !== undefined) out.colour = colour;
+    return out;
+  });
+  const fills = rawFills.map((raw) => fillOf(
+    raw.pattern,
+    colourOf(raw.fg, theme, palette, FILL_WITHOUT_THEME),
+    colourOf(raw.bg, theme, palette, FILL_WITHOUT_THEME),
+  ));
+  const borders = rawBorders.map((sides) => (sides.length > 0
+    ? sides.map((s) => `${s.name}:${s.style}${colourOf(s.colour, theme, palette, undefined) ?? ''}`).join(' ')
+    : undefined));
 
   const codeOf = (numFmtId: number) => custom.get(numFmtId) ?? BUILT_IN_NUMBER_FORMATS[numFmtId];
   /**
@@ -335,8 +489,8 @@ export function readStyles(pkg: Package, part: string): StyleTable {
  * the pattern with the colours it draws ("darkGrid #FF0000 #FFFFFF"). A fill with no pattern is
  * none.
  */
-function fillOf(fill: { pattern?: string; fg?: string; bg?: string }): string | undefined {
-  if (fill.pattern === undefined || fill.pattern === 'none') return undefined;
-  if (fill.pattern === 'solid') return fill.fg ?? fill.bg;
-  return [fill.pattern, fill.fg, fill.bg].filter((part) => part !== undefined).join(' ');
+function fillOf(pattern: string | undefined, fg: string | undefined, bg: string | undefined): string | undefined {
+  if (pattern === undefined || pattern === 'none') return undefined;
+  if (pattern === 'solid') return fg ?? bg;
+  return [pattern, fg, bg].filter((part) => part !== undefined).join(' ');
 }

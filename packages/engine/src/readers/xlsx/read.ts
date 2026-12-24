@@ -7,13 +7,14 @@
 // when not well-formed), its Open Packaging relationships and its document properties. No new
 // dependency (14.16).
 //
-// The parts it asks for are six kinds and no other: the workbook, the workbook's relationships,
-// the shared-string table, the styles, the sheet parts those relationships name, and the
-// workbook's document properties (`docProps/core.xml`, found through the package's own
-// relationships, never by a guessed path; 14.42). A macro (`xl/vbaProject.bin`), an outside link
-// (`xl/externalLinks/*`), an embedded object (`xl/embeddings/*`), a control (`xl/activeX/*`,
-// `xl/ctrlProps/*`), a drawing, a picture, a theme, the calculation chain and `docProps/app.xml`
-// are never unpacked, so nothing in them can ever run or be read. A formula is kept as the text
+// The parts it asks for are seven kinds and no other: the workbook, the workbook's relationships,
+// the shared-string table, the styles, the sheet parts those relationships name, the workbook's
+// document properties (`docProps/core.xml`, found through the package's own relationships, never
+// by a guessed path; 14.42), and the theme part the workbook's relationships name, for its colour
+// scheme only (theme.ts; the owner's answer of 2026-12-24, 14.57). A macro (`xl/vbaProject.bin`),
+// an outside link (`xl/externalLinks/*`), an embedded object (`xl/embeddings/*`), a control
+// (`xl/activeX/*`, `xl/ctrlProps/*`), a drawing, a picture, the calculation chain and
+// `docProps/app.xml` are never unpacked, so nothing in them can ever run or be read. A formula is kept as the text
 // the file stores (14.5) and is never calculated.
 //
 // The bounds (14.17, 14.18, 14.36 and 14.41):
@@ -44,11 +45,12 @@ import { parsePart } from '../docx/xml.ts';
 import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
 import { dropCovered, walkSheet } from './cells.ts';
 import {
-  SHARED_STRINGS, SHEETS_WITHOUT_CELLS, STYLES, WORKBOOK, WORKSHEET_TYPES, attr, path, relationshipId,
+  SHARED_STRINGS, SHEETS_WITHOUT_CELLS, STYLES, THEME_TYPES, WORKBOOK, WORKSHEET_TYPES, attr, path, relationshipId,
 } from './names.ts';
 import { countElementStarts } from './scan.ts';
 import { countSharedStrings, readSharedStrings } from './strings.ts';
 import { NO_STYLES, readStyles, type StyleTable } from './styles.ts';
+import { readTheme } from './theme.ts';
 
 /** The workbook's own relationships, which name the part of every sheet. */
 const WORKBOOK_RELS = 'xl/_rels/workbook.xml.rels';
@@ -107,7 +109,10 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
   if (core !== undefined && pkg.has(core)) part(core);
   const properties = readCoreProperties(pkg, packageRels);
 
-  const styles = pkg.has(STYLES) ? readStyles(pkg, part(STYLES)) : NO_STYLES;
+  // 14.57: the theme part the workbook's relationships name, for its colours only. A theme that is
+  // not related to the workbook, or whose part the package does not hold, is no theme.
+  const theme = workbook.theme !== undefined ? readTheme(pkg, part(workbook.theme)) : undefined;
+  const styles = pkg.has(STYLES) ? readStyles(pkg, part(STYLES), theme) : NO_STYLES;
 
   // The cheap bound: every <c> and <si> element that starts in the parts the reader will keep.
   // The Word reader's package counts every byte it unpacks against LIMITS.zipUnpackedBytes, and
@@ -186,7 +191,7 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
 }
 
 /** The sheets of the workbook, in file order, each through its own relationship. */
-function readSheets(pkg: Package, part: (wanted: string) => string): { sheets: SheetRef[]; dateSystem: DateSystem } {
+function readSheets(pkg: Package, part: (wanted: string) => string): { sheets: SheetRef[]; dateSystem: DateSystem; theme?: string } {
   if (!pkg.has(WORKBOOK)) throw damaged();
   // The engine's own Open Packaging code reads the relationships OF the part it is given, so it is
   // given the workbook; the hook is told the relationships file itself.
@@ -232,7 +237,10 @@ function readSheets(pkg: Package, part: (wanted: string) => string): { sheets: S
       if (tag.local === 'sheets') inSheets = false;
     },
   });
-  return { sheets, dateSystem };
+  // The workbook's theme part (14.57): the first relationship of the theme type that points to a
+  // part the package holds; a link outside the file is never followed.
+  const theme = rels.find((rel) => THEME_TYPES.includes(rel.type) && rel.external === undefined && rel.part !== undefined && pkg.has(rel.part))?.part;
+  return theme === undefined ? { sheets, dateSystem } : { sheets, dateSystem, theme };
 }
 
 /** The file's own count of cells, made without keeping any of them (the entries of the shared-string table are not cells, 14.41). */

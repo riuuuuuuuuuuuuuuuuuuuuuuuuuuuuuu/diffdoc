@@ -26,8 +26,9 @@
 //   not hold (font 4, or an index past the table), or the file holds no cell XF, the default font
 //   is font 0, as before 14.54. The reader writes no underline (the shared language has none);
 // - a colour is an index into the palette (the file's own PALETTE record, or the default palette
-//   when it has none); an index that names no palette colour (64 and up: the system colours and
-//   "automatic") gives no colour, as an indexed or themed colour gives none in the XLSX reader;
+//   when it has none; the two tables are in palette.ts, which the XLSX reader imports for its
+//   indexed colours, 14.57); an index that names no palette colour (64 and up: the system colours
+//   and "automatic") gives no colour, as the system colours give none in the XLSX reader;
 // - the fill is the pattern and the colours the XF names, written as the XLSX reader writes them;
 // - the border is read per side, as the XLSX reader reads it; the diagonal is not;
 // - the alignment is the horizontal one, in the shared language's word ("centre" for the middle).
@@ -56,6 +57,7 @@
 
 import type { CellFormat } from '../../model/sheet.ts';
 import { BUILT_IN_NUMBER_FORMATS, defaultLook, formatDifference, looksLikeDate } from '../xlsx/styles.ts';
+import { BASIC_COLOURS, DEFAULT_PALETTE } from './palette.ts';
 import { Stream } from './records.ts';
 import { decode } from './strings.ts';
 
@@ -73,22 +75,6 @@ const PALETTE_SIZE = 56;
 
 /** The sides of a border, in the order the XLSX reader writes them. */
 const BORDER_SIDES = ['left', 'right', 'top', 'bottom'] as const;
-
-/** The eight colours a colour index names without the palette ([MS-XLS] 2.5.84, 0x00 to 0x07). */
-const BASIC_COLOURS: readonly string[] = [
-  '#000000', '#FFFFFF', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF',
-];
-
-/** The default palette (colour indices 8 to 63), used when the file has no PALETTE record. */
-const DEFAULT_PALETTE: readonly string[] = [
-  '#000000', '#FFFFFF', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF',
-  '#800000', '#008000', '#000080', '#808000', '#800080', '#008080', '#C0C0C0', '#808080',
-  '#9999FF', '#993366', '#FFFFCC', '#CCFFFF', '#660066', '#FF8080', '#0066CC', '#CCCCFF',
-  '#000080', '#FF00FF', '#FFFF00', '#00FFFF', '#800080', '#800000', '#008080', '#0000FF',
-  '#00CCFF', '#CCFFFF', '#CCFFCC', '#FFFF99', '#99CCFF', '#FF99CC', '#CC99FF', '#FFCC99',
-  '#3366FF', '#33CCCC', '#99CC00', '#FFCC00', '#FF9900', '#FF6600', '#666699', '#969696',
-  '#003366', '#339966', '#003300', '#333300', '#993300', '#993366', '#333399', '#333333',
-];
 
 /** The fill patterns an XF can name ([MS-XLS] 2.4.353, fls), in the specification's own words. */
 const FILL_PATTERNS: readonly string[] = [

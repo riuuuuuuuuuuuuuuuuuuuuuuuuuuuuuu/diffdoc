@@ -1,14 +1,16 @@
 // The names an XLSX reader needs (Stage 14 Part C, the plan's Part C and section 6.1).
 //
-// The reader asks the package for five kinds of part and nothing else: the workbook, the workbook's
-// own relationships, the shared-string table, the styles, and the sheet parts the relationships
-// name. Every other part (a macro, an outside link, an embedded object, a control, a drawing, a
-// theme, the calculation chain, the document properties) is never unpacked.
+// The reader asks the package for the kinds of part read.ts names and nothing else: the workbook,
+// the workbook's own relationships, the shared-string table, the styles, the sheet parts the
+// relationships name, the document properties (through the package's own relationships) and the
+// theme part the workbook's relationships name, for its colours only (the owner's answer of
+// 2026-12-24, 14.57). Every other part (a macro, an outside link, an embedded object, a control, a
+// drawing, the calculation chain, `docProps/app.xml`) is never unpacked.
 //
 // Elements are matched by their local name, never by their namespace, so a Strict Open XML file
 // (which uses the `purl.oclc.org/ooxml` namespaces) is read like a Transitional one. The two places
-// where the namespace matters are the ones below: the relationship type of a sheet part and the
-// `r:id` that ties a sheet to its relationship.
+// where the namespace matters are the ones below: the relationship type of a sheet part (and of
+// the theme part) and the `r:id` that ties a sheet to its relationship.
 
 import type { Tag } from '../xml.ts';
 
@@ -24,6 +26,9 @@ const RELATIONSHIP_NAMESPACES = [
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
   'http://purl.oclc.org/ooxml/officeDocument/relationships',
 ] as const;
+
+/** The relationship types that name the workbook's theme part, in both namespaces (14.57). */
+export const THEME_TYPES: readonly string[] = RELATIONSHIP_NAMESPACES.map((ns) => `${ns}/theme`);
 
 /** The relationship types that name a sheet part with cells, in both namespaces. */
 export const WORKSHEET_TYPES: readonly string[] = RELATIONSHIP_NAMESPACES.map((ns) => `${ns}/worksheet`);
