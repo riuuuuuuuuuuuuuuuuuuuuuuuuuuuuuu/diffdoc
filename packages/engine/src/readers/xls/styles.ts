@@ -14,13 +14,17 @@
 // What an XLS file says, and how it is read here:
 // - the number format is the code of the FORMAT record with the XF's index, or the built-in code
 //   of that index (the same table the XLSX reader uses); index 0 is "General" and is not written;
-// - the font is the FONT record the XF names; font 0 is the workbook's default font, the one every
-//   cell has, so a cell that uses it has no font of its own, as in the XLSX reader. There is no
-//   font 4: an index above 4 names the record before it. A font is compared by what it is and not
-//   by its number (the owner's answer of 2026-12-18, 14.49): each property (bold, italic, the name,
-//   the size, the colour) is written only when it differs from font 0's, so a font that is the
-//   default font under another number adds nothing, and bold false and italic false are absent
-//   unless font 0 is bold or italic. The reader writes no underline (the shared language has none);
+// - the font is the FONT record the XF names. There is no font 4: an index above 4 names the record
+//   before it. A font is compared by what it is and not by its number (the owner's answer of
+//   2026-12-18, 14.49), and the font it is compared with is the workbook's default font: the font
+//   the default cell XF names (the owner's answer of 2026-12-19, 14.54; the default cell XF is the
+//   one 14.52 names, below), which is font 0 in most files and font 5 in FormulaEvalTestData.xls.
+//   Each property (bold, italic, the name, the size, the colour) is written only when it differs
+//   from the default font's, so a cell on the default font has no font of its own, a font that is
+//   the default font under another number adds nothing, and bold false and italic false are absent
+//   unless the default font is bold or italic. When the default cell XF names a font the file does
+//   not hold (font 4, or an index past the table), or the file holds no cell XF, the default font
+//   is font 0, as before 14.54. The reader writes no underline (the shared language has none);
 // - a colour is an index into the palette (the file's own PALETTE record, or the default palette
 //   when it has none); an index that names no palette colour (64 and up: the system colours and
 //   "automatic") gives no colour, as an indexed or themed colour gives none in the XLSX reader;
@@ -28,13 +32,15 @@
 // - the border is read per side, as the XLSX reader reads it; the diagonal is not;
 // - the alignment is the horizontal one, in the shared language's word ("centre" for the middle).
 //
-// The number format, the fill, the border and the alignment are compared with the workbook's own
-// default, the look of a cell that nothing styles (the owner's answer of 2026-12-18, 14.52): the
-// first XF that is a cell XF (fStyle = 0), which is the default cell XF. A property is written
-// only when it differs from that default's, so two cells that look the same give the same format
-// whatever XF they name. A property the default does not set is compared with "not set", so any
-// value an XF has for it is a difference; a property the XF does not set is never written, for the
-// shared language has no word for "not set". (The font keeps 14.49's default, font 0.)
+// Every property is compared with the workbook's own default, the look of a cell that nothing
+// styles (the owner's answer of 2026-12-18, 14.52): the first XF that is a cell XF (fStyle = 0),
+// which is the default cell XF. The number format, the fill, the border and the alignment are
+// compared with that XF's, and the font's properties with those of the font it names (14.54), so
+// XLS and XLSX use the same default. A property is written only when it differs from the
+// default's, so two cells that look the same give the same format whatever XF they name. A
+// property the default does not set is compared with "not set", so any value an XF has for it is
+// a difference; a property the XF does not set is never written, for the shared language has no
+// word for "not set".
 //
 // The "apply" bits of an XF (fAtrNum, fAtrFnt, fAtrAlc, fAtrBdr, fAtrPat) are not read. Real files
 // do not keep them: `ex45698-22488.xls` gives 44 of its 46 cell formats fAtrFnt = 0 and
@@ -123,7 +129,7 @@ interface FontRecord {
   readonly colour?: string;
 }
 
-/** What a cell's font adds to the workbook's default font: only the properties that differ (14.49). */
+/** What a cell's font adds to the workbook's default font: only the properties that differ (14.49, 14.54). */
 type Font = { readonly [K in keyof FontRecord]?: FontRecord[K] };
 
 const le16 = (bytes: Uint8Array, at: number) => bytes[at]! | (bytes[at + 1]! << 8);
@@ -226,7 +232,7 @@ export class StyleTables {
     return this.palette[index - 8];
   }
 
-  /** The FONT record at place `at` of the table (place 0 is the workbook's default font). */
+  /** The FONT record at place `at` of the table (place 0 is font 0). */
   private record(at: number): FontRecord | undefined {
     if (at >= this.fontEnds.length) return undefined;
     const start = at === 0 ? 0 : this.fontEnds[at - 1]!;
@@ -249,19 +255,24 @@ export class StyleTables {
     return font;
   }
 
+  /** The FONT record a font index names, or undefined when the file holds no such font. */
+  private fontAt(index: number): FontRecord | undefined {
+    // There is no font 4: the fifth FONT record is font 5.
+    if (index === 4) return undefined;
+    return this.record(index > 4 ? index - 1 : index);
+  }
+
   /**
-   * The font an XF names, as the properties that differ from the workbook's default font (font 0),
-   * or undefined when the XF names font 0, an index the file does not hold, or a font that is the
-   * default font under another number (14.49).
+   * The font an XF names, as the properties that differ from the workbook's default font, or
+   * undefined when the XF names an index the file does not hold, the default font, or a font that
+   * is the default font under another number (14.49). The default font is the one the default cell
+   * XF names (14.54), or font 0 when the file holds no such font.
    */
   private font(index: number): Font | undefined {
-    if (index === 0) return undefined;
-    // There is no font 4: the fifth FONT record is font 5.
-    const at = index > 4 ? index - 1 : index;
-    if (index === 4) return undefined;
-    const own = this.record(at);
-    const base = this.record(0);
-    if (own === undefined || base === undefined) return undefined;
+    const own = this.fontAt(index);
+    if (own === undefined) return undefined;
+    const base = this.fontAt(this.baseLook().fontIndex) ?? this.record(0);
+    if (base === undefined) return undefined;
     const font: { -readonly [K in keyof Font]: Font[K] } = {};
     if (own.bold !== base.bold) font.bold = own.bold;
     if (own.italic !== base.italic) font.italic = own.italic;
@@ -345,7 +356,7 @@ export class StyleTables {
     const format: MutableFormat = {};
     // 14.52: a property is written only when it differs from the default cell XF's.
     if (own.numberFormat !== undefined && own.numberFormat !== base.numberFormat) format.numberFormat = own.numberFormat;
-    // 14.49: the font's properties are written when they differ from font 0's.
+    // 14.49 and 14.54: the font's properties are written when they differ from the default font's.
     const font = this.font(own.fontIndex);
     if (font !== undefined) {
       if (font.bold !== undefined) format.bold = font.bold;

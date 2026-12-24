@@ -332,15 +332,21 @@ test('a font is compared by what it is, not by its number: a property equal to f
   assert.deepEqual(byFive.workbook.sheets, byZero.workbook.sheets);
   assert.equal(cellOf(byZero, 0, 1, 1)!.format, undefined);
   assert.equal(cellOf(byZero, 0, 1, 2), undefined, 'an empty cell whose format sets nothing is not a cell');
-  // A font that differs from font 0 in one property writes that property and nothing else.
-  const differing = (fifth: Uint8Array) => cellOf(read([font({}), font({}), font({}), font({}), fifth], 5), 0, 1, 1)!.format;
+  // A font that differs from font 0 in one property writes that property and nothing else. The
+  // font a cell is compared with is the one the default cell XF names (14.54), so here the default
+  // cell XF (XF 0) names font 0 and the cell names XF 1, on font 5.
+  const onFive = (fonts: Uint8Array[]) => cellOf(readXls(buildXls({
+    after: [...fonts, xf({ font: 0 }), xf({ font: 5 })],
+    sheets: [{ name: 'S', records: [number(0, 0, 1, 1)] }],
+  }), 'fonts.xls'), 0, 1, 1)!.format;
+  const differing = (fifth: Uint8Array) => onFive([font({}), font({}), font({}), font({}), fifth]);
   assert.deepEqual(differing(font({ weight: 0x02bc })), { bold: true });
   assert.deepEqual(differing(font({ italic: true })), { italic: true });
   assert.deepEqual(differing(font({ name: 'Verdana' })), { font: 'Verdana' });
   assert.deepEqual(differing(font({ height: 240 })), { size: 12 });
   assert.deepEqual(differing(font({ colour: 10 })), { colour: '#FF0000' });
   // The other way round: font 0 is bold and the font the cell names is not.
-  const baseBold = cellOf(read([font({ weight: 0x02bc }), font({}), font({}), font({}), font({})], 5), 0, 1, 1)!.format;
+  const baseBold = onFive([font({ weight: 0x02bc }), font({}), font({}), font({}), font({})]);
   assert.deepEqual(baseBold, { bold: false });
 });
 
@@ -1078,4 +1084,107 @@ test('the number format, the fill, the border and the alignment are compared wit
   // An empty cell whose XF adds nothing to the default is not a cell, and does not count (14.53).
   assert.equal(cellOf(model, 0, 14, 1), undefined);
   assert.equal(model.workbook.sheets[0]!.cells.length, 13);
+});
+
+// ---------------------------------------------------------------------------
+// The workbook's default font (the owner's answer of 2026-12-19, 14.54)
+
+test('the font a cell is compared with is the font of the default cell XF, not font 0 (14.54)', () => {
+  // The shape of FormulaEvalTestData.xls: the style XFs come first, and the default cell XF (the
+  // first cell XF, here XF 2) names font 5, not font 0. Font 0 is Arial 10, plain, with no colour
+  // ("automatic"); font 5 is a bold red Calibri 11; font 6 says what font 5 says under another
+  // number; font 7 is font 5 in italic. There is no font 4.
+  const calibri = { name: 'Calibri', height: 220, weight: 0x02bc, colour: 10 } as const;
+  const fonts = [font({}), font({}), font({}), font({}), font(calibri), font(calibri), font({ ...calibri, italic: true })];
+  const xfs = [
+    xf({ style: true }),          // 0: a style XF on font 0
+    xf({ style: true, font: 5 }), // 1: a style XF on font 5
+    xf({ font: 5 }),              // 2: the default cell XF
+    xf({ font: 0 }),              // 3: font 0
+    xf({ font: 6 }),              // 4: the default font under another number
+    xf({ font: 7 }),              // 5: the default font in italic
+  ];
+  const model = readXls(buildXls({
+    after: [...fonts, ...xfs],
+    sheets: [{
+      name: 'S',
+      records: [
+        number(0, 0, 2, 1), number(1, 0, 3, 2), number(2, 0, 4, 3), number(3, 0, 5, 4),
+        blank(4, 0, 2), blank(5, 0, 3), blank(6, 0, 4),
+      ],
+    }],
+  }), 'default-font.xls');
+  const formatOf = (row: number) => cellOf(model, 0, row, 1)!.format;
+  // A cell on the default font, or on the same font under another number, has no font of its own.
+  assert.equal(formatOf(1), undefined, 'a cell on font 5, the default cell XF\'s font');
+  assert.equal(formatOf(3), undefined, 'a cell on font 6, which says what font 5 says');
+  // A cell on font 0 shows exactly what font 0 has that differs from font 5: not bold, Arial,
+  // 10 pt. Italic is the same in both, and font 0 sets no colour, so neither is written.
+  assert.deepEqual(formatOf(2), { bold: false, font: 'Arial', size: 10 });
+  // A font that differs from the default font in one property shows that property and nothing else.
+  assert.deepEqual(formatOf(4), { italic: true });
+  // An empty cell on the default font, or on the same font under another number, is not a cell
+  // (14.53); an empty cell on font 0 is one, for its format sets something.
+  assert.equal(cellOf(model, 0, 5, 1), undefined);
+  assert.deepEqual(cellOf(model, 0, 6, 1), { row: 6, column: 1, value: { kind: 'empty' }, format: { bold: false, font: 'Arial', size: 10 } });
+  assert.equal(cellOf(model, 0, 7, 1), undefined);
+  assert.equal(model.workbook.sheets[0]!.cells.length, 5);
+});
+
+test('two workbooks that keep the same default font under different numbers give the same cells (14.49, 14.54)', () => {
+  // One workbook keeps its default font in font 0, as most files do; the other keeps it in font 5,
+  // as FormulaEvalTestData.xls does, and holds another font in font 0. In both, the cells name the
+  // default cell XF (XF 0), a bold font and an italic font, and one empty cell names the default.
+  const plain = font({ name: 'Arial', height: 200 });
+  const bold = font({ name: 'Arial', height: 200, weight: 0x02bc });
+  const italic = font({ name: 'Arial', height: 200, italic: true });
+  const other = font({ name: 'Times New Roman', height: 240, colour: 12 });
+  const records = [number(0, 0, 0, 1), number(0, 1, 1, 2), number(0, 2, 2, 3), blank(0, 3, 0)];
+  const byZero = readXls(buildXls({
+    after: [plain, bold, italic, xf({ font: 0 }), xf({ font: 1 }), xf({ font: 2 })],
+    sheets: [{ name: 'S', records }],
+  }), 'zero.xls');
+  // Fonts 0 and 3 are another font, 1 is bold, 2 is italic and 5 is the default font.
+  const byFive = readXls(buildXls({
+    after: [other, bold, italic, other, plain, xf({ font: 5 }), xf({ font: 1 }), xf({ font: 2 })],
+    sheets: [{ name: 'S', records }],
+  }), 'five.xls');
+  assert.deepEqual(byFive.workbook.sheets, byZero.workbook.sheets);
+  assert.equal(cellOf(byFive, 0, 1, 1)!.format, undefined);
+  assert.deepEqual(cellOf(byFive, 0, 1, 2)!.format, { bold: true });
+  assert.deepEqual(cellOf(byFive, 0, 1, 3)!.format, { italic: true });
+  assert.equal(cellOf(byFive, 0, 1, 4), undefined, 'an empty cell on the default font is not a cell');
+  assert.equal(byFive.workbook.sheets[0]!.cells.length, 3);
+});
+
+test('a workbook whose default cell XF names font 0 gives what it gave before 14.54, and so does one whose default cell XF names a font the file does not hold', () => {
+  // The shape of Simple.xls and of most real files: fifteen style XFs, then the default cell XF
+  // (XF 15). Font 0 is Arial 10 and so are fonts 1, 2, 3 and 5; font 6 is a bold italic red
+  // Verdana 12 and font 7 a Calibri 11 (the test's FONTS).
+  const styleXfs = Array.from({ length: 15 }, () => xf({ style: true }));
+  const read = (defaultFont: number) => readXls(buildXls({
+    after: [...FONTS, ...FORMATS, ...styleXfs, xf({ font: defaultFont }), xf({ font: 6 }), xf({ font: 7, format: 2 }), xf({ font: 5 }), xf({ font: 0 })],
+    sheets: [{
+      name: 'S',
+      records: [
+        number(0, 0, 15, 1), number(1, 0, 16, 2), number(2, 0, 17, 3), number(3, 0, 18, 4), number(4, 0, 19, 5),
+        blank(5, 0, 15), blank(6, 0, 18), blank(7, 0, 16),
+      ],
+    }],
+  }), 'zero.xls');
+  const onZero = read(0);
+  const formatOf = (row: number) => cellOf(onZero, 0, row, 1)?.format;
+  // What the reader gave before 14.54, when the default font was font 0 in every file.
+  assert.equal(formatOf(1), undefined);
+  assert.deepEqual(formatOf(2), { bold: true, italic: true, font: 'Verdana', size: 12, colour: '#FF0000' });
+  assert.deepEqual(formatOf(3), { numberFormat: '0.00', font: 'Calibri', size: 11 });
+  assert.equal(formatOf(4), undefined, 'font 5 says what font 0 says');
+  assert.equal(formatOf(5), undefined);
+  assert.equal(cellOf(onZero, 0, 6, 1), undefined);
+  assert.equal(cellOf(onZero, 0, 7, 1), undefined);
+  assert.deepEqual(cellOf(onZero, 0, 8, 1)!.format, { bold: true, italic: true, font: 'Verdana', size: 12, colour: '#FF0000' });
+  assert.equal(onZero.workbook.sheets[0]!.cells.length, 6);
+  // A default cell XF that names a font the file does not hold (there is no font 4, and the file
+  // holds no font 99): the cells are compared with font 0, as before 14.54.
+  for (const missing of [4, 99]) assert.deepEqual(read(missing).workbook.sheets, onZero.workbook.sheets, `the default cell XF names font ${missing}`);
 });

@@ -1,6 +1,6 @@
 # Stage 14 plan: Spreadsheets (XLSX, XLS, ODS, CSV, TSV)
 
-**State (2026-12-18): Parts A to D are done and merged (master a13c60f); Part E is built on claude/s14-e and under review; Part F (the CSV and TSV reader) is next.** The plan itself was written on branch
+**State (2026-12-24): Parts A to D are done and merged (master a13c60f); Part E is built on claude/s14-e and under review; Part F (the CSV and TSV reader) is next.** The plan itself was written on branch
 `claude/s14-plan` from `origin/claude/s13-k` (`85fc348`); what each part built is in that part's
 report. Every probe was run in `/tmp`
 (`/tmp/s14-probe`, outside the repository, with its own `node_modules`); the raw output is in
@@ -74,7 +74,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.53 on 2026-12-16, 2026-12-17 and 2026-12-18 (section 1a); no question is open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.54 on 2026-12-16, 2026-12-17, 2026-12-18 and 2026-12-19 (section 1a); no question is open.**
 
 ---
 
@@ -104,6 +104,7 @@ Word for word, as the owner gave them:
 - 14.51 A workbook saved by Excel 95 or older (a BIFF5 or older BOF, or a stream named Book) is refused with: "This XLS file was saved by Excel 95 or older, which DiffDoc doesn't read. Save it again as a newer XLS or XLSX and try again."
 - 14.52 14.49's rule holds for all three readers alike: in XLSX, XLS and ODS a format property is written only when it differs from the workbook's own default (the look of a cell that nothing styles), so two cells that look the same give the same format, whatever style or font record they name. 14.45 stays: a row or column default that differs from the workbook's default is still shown on the cells that hold a value.
 - 14.53 An empty cell whose format sets nothing after 14.49 and 14.52 is not a cell, as everywhere else (so FormulaEvalTestData.xls keeps 4,694 cells).
+- 14.54 In XLS, the font a cell is compared with is the font of the default cell XF (the first XF that is a cell XF), as 14.52 says, and not font 0; 14.49's "font 0" means that font. XLS and XLSX use the same default.
 
 Each answer as section 12 recommends it, copied and not reworded:
 
