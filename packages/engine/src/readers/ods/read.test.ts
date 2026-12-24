@@ -17,6 +17,7 @@ import { ReadRefusal } from '../refusal.ts';
 import { MESSAGES } from '../../model/messages.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { checkFiles } from '../../intake/intake.ts';
+import { cellLook, sameLook } from '../../compare/sheetLook.ts';
 import type { CellFormat, SheetCell, SheetModel } from '../../model/sheet.ts';
 
 /** The message a reader refuses with, or "read" when it reads. */
@@ -237,9 +238,10 @@ test("the cell's style is resolved through its parents, once: every cell of a st
   });
   const model = readOds(bytes, 's.ods');
   // The child overrides the base's bold; the automatic style overrides the colour; the rest is
-  // the base's. The number format comes from the data style the child names.
+  // the base's. The number format comes from the data style the child names. "Not bold" is the
+  // same as not set, for the default is not bold (14.56), so the child's bold is not written.
   const expected: CellFormat = {
-    numberFormat: '0.00', bold: false, italic: true, font: 'Arial', size: 12, colour: '#00FF00',
+    numberFormat: '0.00', italic: true, font: 'Arial', size: 12, colour: '#00FF00',
     fill: '#FFFF00', border: '0.5pt solid #000000', alignment: 'centre',
   };
   assert.deepEqual(cellOf(model, 0, 1, 1)!.format, expected);
@@ -1101,6 +1103,8 @@ test("a style is compared with the workbook's own default: B1 on a style identic
 test("a style that really differs from the workbook's own default shows exactly what differs (14.52)", () => {
   // The default is the default style of the family (Liberation Sans 10 pt on a yellow fill with a
   // border) with the named style "Default" over it (black). Every other style changes one thing.
+  // The styles that name no parent sit on the default style of the family alone, so they do not
+  // have the black of "Default", and each says so (14.56: what it turns off in the default).
   const namedStyles = '<number:number-style style:name="N2"><number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>'
     + '<style:default-style style:family="table-cell">'
     + '<style:table-cell-properties fo:background-color="#ffff00" fo:border="0.5pt solid #000000"/>'
@@ -1123,11 +1127,11 @@ test("a style that really differs from the workbook's own default shows exactly 
   assert.equal(formatOf(1), undefined, 'a cell with no style looks like the default');
   assert.equal(formatOf(2), undefined, 'the default itself is no format');
   assert.equal(formatOf(3), undefined, 'a style that says again what the default says adds nothing');
-  assert.deepEqual(formatOf(4), { bold: true });
-  assert.deepEqual(formatOf(5), { fill: '#00FF00' });
-  assert.deepEqual(formatOf(6), { numberFormat: '0.00' });
-  assert.deepEqual(formatOf(7), { size: 12 });
-  assert.deepEqual(formatOf(8), { alignment: 'right' });
+  assert.deepEqual(formatOf(4), { bold: true, unset: ['colour'] });
+  assert.deepEqual(formatOf(5), { fill: '#00FF00', unset: ['colour'] });
+  assert.deepEqual(formatOf(6), { numberFormat: '0.00', unset: ['colour'] });
+  assert.deepEqual(formatOf(7), { size: 12, unset: ['colour'] });
+  assert.deepEqual(formatOf(8), { alignment: 'right', unset: ['colour'] });
 });
 
 test("a column default that is bold still makes its value cells bold, and shows only what differs from the workbook's default (14.45, 14.52)", () => {
@@ -1152,4 +1156,85 @@ test("a column default that is bold still makes its value cells bold, and shows 
   // An empty cell is never made a cell by a default (14.45).
   assert.equal(cellOf(model, 0, 2, 1), undefined);
   assert.equal(cellOf(model, 0, 2, 3), undefined);
+});
+
+// ---------------------------------------------------------------------------
+// The real look (the owner's answer of 2026-12-24, 14.56): each workbook keeps its own default look
+// beside its cells (the default style of the family with the named style "Default" over it), and
+// a cell says also what it turns off in that default, so two cells are compared by what they
+// really look like (compare/sheetLook.ts).
+//
+// Gap (iv) of the round cannot happen in an ODS: a number format is a tree of elements, and the
+// reader writes a text in it in quotes ('"General"'), so the code "General" is never read.
+
+/** A workbook of one sheet whose row 1 holds the cells given. */
+const odsOf = (namedStyles: string, cells: string, name: string) =>
+  readOds(buildOds({ namedStyles, tables: [{ name: 'S', rows: row(cells) }] }), name);
+/** The look a cell really has, from its workbook's default and its own format. */
+const odsLook = (model: SheetModel, column: number) =>
+  cellLook(model.workbook.defaultFormat, cellOf(model, 0, 1, column)?.format);
+/** The default style of the family with the text properties given. */
+const familyDefault = (text: string) =>
+  `<style:default-style style:family="table-cell"><style:text-properties ${text}/></style:default-style>`;
+const value = (k: number, style?: string) =>
+  cell(`${style === undefined ? '' : `table:style-name="${style}" `}office:value-type="float" office:value="${k}"`);
+
+test('(i) the default font changes from Calibri 11 to Arial 10: an unstyled cell has two different looks (14.56)', () => {
+  const before = odsOf(familyDefault('style:font-name="Calibri" fo:font-size="11pt"'), value(1), 'before.ods');
+  const after = odsOf(familyDefault('style:font-name="Arial" fo:font-size="10pt"'), value(1), 'after.ods');
+  assert.deepEqual(before.workbook.defaultFormat, { font: 'Calibri', size: 11 });
+  assert.deepEqual(after.workbook.defaultFormat, { font: 'Arial', size: 10 });
+  assert.equal(cellOf(before, 0, 1, 1)!.format, undefined);
+  assert.equal(cellOf(after, 0, 1, 1)!.format, undefined);
+  assert.ok(!sameLook(odsLook(before, 1), odsLook(after, 1)));
+});
+
+test('(ii) a cell that is Arial 10 in both files has the same look when the default changes from Calibri to Arial (14.56)', () => {
+  const arial = '<style:style style:name="Arial10" style:family="table-cell" style:parent-style-name="Default">'
+    + '<style:text-properties style:font-name="Arial" fo:font-size="10pt"/></style:style>';
+  const before = odsOf(familyDefault('style:font-name="Calibri" fo:font-size="11pt"') + arial, value(1, 'Arial10'), 'before.ods');
+  const after = odsOf(familyDefault('style:font-name="Arial" fo:font-size="10pt"'), value(1), 'after.ods');
+  assert.deepEqual(cellOf(before, 0, 1, 1)!.format, { font: 'Arial', size: 10 });
+  assert.deepEqual(odsLook(before, 1), { font: 'Arial', size: 10 });
+  assert.ok(sameLook(odsLook(before, 1), odsLook(after, 1)));
+});
+
+test('(iii) the default is bold on yellow and one cell is made plain: the plain cell turns the fill off and the looks differ (14.56)', () => {
+  const loud = '<style:style style:name="Default" style:family="table-cell">'
+    + '<style:table-cell-properties fo:background-color="#ffff00"/><style:text-properties fo:font-weight="bold"/></style:style>';
+  const plain = '<style:style style:name="Plain" style:family="table-cell" style:parent-style-name="Default">'
+    + '<style:table-cell-properties fo:background-color="transparent"/><style:text-properties fo:font-weight="normal"/></style:style>';
+  const before = odsOf(loud + plain, value(1) + value(2), 'before.ods');
+  // B1 is an empty cell made plain, inside the data area (14.48), for C1 holds a value.
+  const after = odsOf(loud + plain, value(1, 'Plain') + cell('table:style-name="Plain"') + value(2), 'after.ods');
+  assert.deepEqual(after.workbook.defaultFormat, { bold: true, fill: '#FFFF00' });
+  assert.deepEqual(cellOf(after, 0, 1, 1)!.format, { bold: false, unset: ['fill'] });
+  assert.deepEqual(odsLook(after, 1), {});
+  assert.ok(!sameLook(odsLook(before, 1), odsLook(after, 1)), 'the cell made plain');
+  assert.ok(sameLook(odsLook(before, 2), odsLook(after, 3)), 'the cell left alone');
+  // An empty cell that turns something off in the default is a cell (14.53, 14.56).
+  assert.deepEqual(cellOf(after, 0, 1, 2), { row: 1, column: 2, value: { kind: 'empty' }, format: { bold: false, unset: ['fill'] } });
+});
+
+test('(v) a style that says "not bold" and "not italic" outright has the same look as one that says nothing (14.56)', () => {
+  // The shape of SampleSS.ods: a style that writes the normal weight and slant out.
+  const normal = '<style:style style:name="Normal" style:family="table-cell" style:parent-style-name="Default">'
+    + '<style:text-properties fo:font-weight="normal" fo:font-style="normal"/></style:style>';
+  const model = odsOf(familyDefault('style:font-name="Liberation Sans" fo:font-size="10pt"') + normal,
+    value(1) + value(2, 'Normal') + cell('table:style-name="Normal"') + value(3), 'normal.ods');
+  assert.equal(cellOf(model, 0, 1, 2)!.format, undefined);
+  assert.ok(sameLook(odsLook(model, 1), odsLook(model, 2)));
+  // An empty cell on that style sets nothing, so it is not a cell (14.53).
+  assert.equal(cellOf(model, 0, 1, 3), undefined);
+});
+
+test('the looks are right when neither default sets anything (14.56)', () => {
+  const bold = '<style:style style:name="Bold" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>';
+  const one = odsOf(bold, value(1) + value(2, 'Bold'), 'one.ods');
+  const two = odsOf(bold, value(1, 'Bold') + value(2, 'Bold'), 'two.ods');
+  assert.equal(Object.hasOwn(one.workbook, 'defaultFormat'), false, 'the field is absent');
+  assert.deepEqual(cellOf(one, 0, 1, 2)!.format, { bold: true });
+  assert.deepEqual(odsLook(one, 2), { bold: true });
+  assert.ok(!sameLook(odsLook(one, 1), odsLook(two, 1)));
+  assert.ok(sameLook(odsLook(one, 2), odsLook(two, 2)));
 });

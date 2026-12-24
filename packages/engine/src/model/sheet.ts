@@ -29,9 +29,21 @@ export type CellValue =
   | { readonly kind: 'empty' };
 
 /**
+ * A property of a cell's format that a cell can turn off in its workbook's default look (the
+ * owner's answer of 2026-12-24, 14.56). Bold and italic are not among them: a cell that is not bold
+ * where the default is bold says `bold: false`.
+ */
+export type UnsetProperty = 'numberFormat' | 'font' | 'size' | 'colour' | 'fill' | 'border' | 'alignment';
+
+/**
  * A cell's format, each property read from the file's own style tables (the plan's section 3.1):
  * the number format, bold, italic, font, size, colour, fill, border and alignment. A property the
  * file does not set is absent.
+ *
+ * A cell's format is its difference from its own workbook's default look (14.52, and
+ * `Workbook.defaultFormat`), and it says also what it turns off in that default (14.56): so the
+ * look a cell really has is the default, less what `unset` names, with the cell's own properties
+ * over it (compare/sheetLook.ts).
  */
 export interface CellFormat {
   /** The file's own number format, as text ("0.00", "yyyy-mm-dd"). */
@@ -50,6 +62,12 @@ export interface CellFormat {
   readonly border?: string;
   /** The horizontal alignment ("left", "centre", "right"). */
   readonly alignment?: string;
+  /**
+   * The properties the workbook's default look sets and this cell does not (14.56), in the one
+   * order the type lists them: number format, font, size, colour, fill, border, alignment. Absent
+   * when the cell turns nothing off.
+   */
+  readonly unset?: readonly UnsetProperty[];
 }
 
 /** One cell of a sheet (the plan's section 3.1). */
@@ -97,6 +115,14 @@ export interface Workbook {
    * whose dates are not counted from a day (a CSV, a TSV, an ODS, whose dates are written out).
    */
   readonly dateSystem?: DateSystem;
+  /**
+   * The workbook's own default look, the look of a cell that nothing styles (14.52, 14.56): in an
+   * XLSX the first cell style, in an XLS the default cell XF with its font, in an ODS the default
+   * style of the family with the named style "Default" over it. Every property it sets is written,
+   * bold and italic only when they are on. Absent when it sets nothing. Each cell's format is its
+   * difference from this default.
+   */
+  readonly defaultFormat?: CellFormat;
   readonly sheets: readonly Sheet[];
 }
 

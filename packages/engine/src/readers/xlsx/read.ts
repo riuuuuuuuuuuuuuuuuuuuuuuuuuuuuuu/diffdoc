@@ -178,6 +178,8 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
       details,
       properties,
       dateSystem: workbook.dateSystem,
+      // 14.56: the workbook's own default look, beside the cells whose formats are differences from it.
+      ...(styles.defaultFormat !== undefined ? { defaultFormat: styles.defaultFormat } : {}),
       sheets: read,
     },
   };

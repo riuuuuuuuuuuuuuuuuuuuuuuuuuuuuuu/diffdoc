@@ -136,6 +136,11 @@ export function readOds(bytes: Uint8Array, name: string, onPart?: (part: string)
   return {
     kind: 'sheet',
     format: 'ods',
-    workbook: { details, properties, sheets: walk.sheets },
+    workbook: {
+      details, properties,
+      // 14.56: the workbook's own default look, beside the cells whose formats are differences from it.
+      ...(styles.defaultFormat !== undefined ? { defaultFormat: styles.defaultFormat } : {}),
+      sheets: walk.sheets,
+    },
   };
 }

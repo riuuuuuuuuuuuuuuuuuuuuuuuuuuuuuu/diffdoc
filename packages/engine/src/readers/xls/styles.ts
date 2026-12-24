@@ -37,10 +37,13 @@
 // which is the default cell XF. The number format, the fill, the border and the alignment are
 // compared with that XF's, and the font's properties with those of the font it names (14.54), so
 // XLS and XLSX use the same default. A property is written only when it differs from the
-// default's, so two cells that look the same give the same format whatever XF they name. A
-// property the default does not set is compared with "not set", so any value an XF has for it is
-// a difference; a property the XF does not set is never written, for the shared language has no
-// word for "not set".
+// default's, so two cells that look the same give the same format whatever XF they name. The
+// workbook keeps that default look beside its cells (the owner's answer of 2026-12-24, 14.56;
+// `defaultFormat`), and a cell's format says also what it turns off in it (`unset`): the number
+// format, the font's name, its size or its colour, the fill, the border or the alignment the
+// default sets and the XF does not. "General", in any letter case, is no number format. The rule is
+// the XLSX reader's own (`formatDifference`), so the three readers agree. An XF that names a font
+// the file does not hold is read with the default font.
 //
 // The "apply" bits of an XF (fAtrNum, fAtrFnt, fAtrAlc, fAtrBdr, fAtrPat) are not read. Real files
 // do not keep them: `ex45698-22488.xls` gives 44 of its 46 cell formats fAtrFnt = 0 and
@@ -52,7 +55,7 @@
 // really names.
 
 import type { CellFormat } from '../../model/sheet.ts';
-import { BUILT_IN_NUMBER_FORMATS, looksLikeDate } from '../xlsx/styles.ts';
+import { BUILT_IN_NUMBER_FORMATS, defaultLook, formatDifference, looksLikeDate } from '../xlsx/styles.ts';
 import { Stream } from './records.ts';
 import { decode } from './strings.ts';
 
@@ -129,9 +132,6 @@ interface FontRecord {
   readonly colour?: string;
 }
 
-/** What a cell's font adds to the workbook's default font: only the properties that differ (14.49, 14.54). */
-type Font = { readonly [K in keyof FontRecord]?: FontRecord[K] };
-
 const le16 = (bytes: Uint8Array, at: number) => bytes[at]! | (bytes[at + 1]! << 8);
 const le32 = (bytes: Uint8Array, at: number) =>
   (bytes[at]! | (bytes[at + 1]! << 8) | (bytes[at + 2]! << 16) | (bytes[at + 3]! << 24)) >>> 0;
@@ -153,6 +153,8 @@ export class StyleTables {
   private palette: readonly string[] = DEFAULT_PALETTE;
   /** The look of the default cell XF (14.52), worked out when the first cell's format is asked for. */
   private base: Look | undefined;
+  /** The default cell XF's whole look, its font's properties included (14.56); null before it is worked out. */
+  private wholeBase: CellFormat | null = null;
   /** The resolved format of every XF a cell has named; null is an XF that sets nothing. */
   private readonly resolved = new Map<number, CellFormat | null>();
   private readonly dates = new Map<number, boolean>();
@@ -199,6 +201,11 @@ export class StyleTables {
   /** The format of an XF index, or undefined when the index is out of range or the XF adds nothing to the workbook's default. */
   formatOf(index: number): CellFormat | undefined {
     return this.resolve(index) ?? undefined;
+  }
+
+  /** The workbook's own default look (14.56): the default cell XF with its font, or undefined when it sets nothing. */
+  defaultFormat(): CellFormat | undefined {
+    return defaultLook(this.baseWhole());
   }
 
   /** Whether an XF index adds anything to the workbook's default: the test that decides whether an empty cell is a cell. */
@@ -262,24 +269,35 @@ export class StyleTables {
     return this.record(index > 4 ? index - 1 : index);
   }
 
+  /** The workbook's default font: the one the default cell XF names (14.54), or font 0 when the file holds no such font. */
+  private defaultFont(): FontRecord | undefined {
+    return this.fontAt(this.baseLook().fontIndex) ?? this.record(0);
+  }
+
   /**
-   * The font an XF names, as the properties that differ from the workbook's default font, or
-   * undefined when the XF names an index the file does not hold, the default font, or a font that
-   * is the default font under another number (14.49). The default font is the one the default cell
-   * XF names (14.54), or font 0 when the file holds no such font.
+   * The whole look of an XF: what it names, with the properties of its font. An XF that names a
+   * font the file does not hold (font 4, or an index past the table) is read with the default font.
    */
-  private font(index: number): Font | undefined {
-    const own = this.fontAt(index);
-    if (own === undefined) return undefined;
-    const base = this.fontAt(this.baseLook().fontIndex) ?? this.record(0);
-    if (base === undefined) return undefined;
-    const font: { -readonly [K in keyof Font]: Font[K] } = {};
-    if (own.bold !== base.bold) font.bold = own.bold;
-    if (own.italic !== base.italic) font.italic = own.italic;
-    if (own.name !== undefined && own.name !== base.name) font.name = own.name;
-    if (own.size !== undefined && own.size !== base.size) font.size = own.size;
-    if (own.colour !== undefined && own.colour !== base.colour) font.colour = own.colour;
-    return Object.keys(font).length > 0 ? font : undefined;
+  private whole(look: Look, font: FontRecord | undefined): CellFormat {
+    const format: MutableFormat = {};
+    if (look.numberFormat !== undefined) format.numberFormat = look.numberFormat;
+    if (font !== undefined) {
+      format.bold = font.bold;
+      format.italic = font.italic;
+      if (font.name !== undefined) format.font = font.name;
+      if (font.size !== undefined) format.size = font.size;
+      if (font.colour !== undefined) format.colour = font.colour;
+    }
+    if (look.fill !== undefined) format.fill = look.fill;
+    if (look.border !== undefined) format.border = look.border;
+    if (look.alignment !== undefined) format.alignment = look.alignment;
+    return format;
+  }
+
+  /** The default cell XF's whole look, worked out once. */
+  private baseWhole(): CellFormat {
+    if (this.wholeBase === null) this.wholeBase = this.whole(this.baseLook(), this.defaultFont());
+    return this.wholeBase;
   }
 
   private resolve(index: number): CellFormat | null {
@@ -352,23 +370,9 @@ export class StyleTables {
   private build(index: number): CellFormat | null {
     if (index >= this.xfCount) return null;
     const own = this.lookOf(index);
-    const base = this.baseLook();
-    const format: MutableFormat = {};
-    // 14.52: a property is written only when it differs from the default cell XF's.
-    if (own.numberFormat !== undefined && own.numberFormat !== base.numberFormat) format.numberFormat = own.numberFormat;
-    // 14.49 and 14.54: the font's properties are written when they differ from the default font's.
-    const font = this.font(own.fontIndex);
-    if (font !== undefined) {
-      if (font.bold !== undefined) format.bold = font.bold;
-      if (font.italic !== undefined) format.italic = font.italic;
-      if (font.name !== undefined) format.font = font.name;
-      if (font.size !== undefined) format.size = font.size;
-      if (font.colour !== undefined) format.colour = font.colour;
-    }
-    if (own.fill !== undefined && own.fill !== base.fill) format.fill = own.fill;
-    if (own.border !== undefined && own.border !== base.border) format.border = own.border;
-    if (own.alignment !== undefined && own.alignment !== base.alignment) format.alignment = own.alignment;
-
-    return Object.keys(format).length > 0 ? format : null;
+    // 14.49, 14.52, 14.54 and 14.56: the XF's whole look against the default cell XF's, its font
+    // against the default font, with what it turns off.
+    const look = this.whole(own, this.fontAt(own.fontIndex) ?? this.defaultFont());
+    return formatDifference(look, this.baseWhole()) ?? null;
   }
 }

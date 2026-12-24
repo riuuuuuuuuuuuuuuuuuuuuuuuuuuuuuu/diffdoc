@@ -21,8 +21,13 @@
 //   workbook's own default, the look of a cell that nothing styles (the owner's answer of
 //   2026-12-18, 14.52). A property is written only when it differs from that default, so two cells
 //   that look the same give the same format whatever style they name. A property the default does
-//   not set is compared with "not set", so any value a style has for it is a difference; a
-//   property the style (with its parents) does not set, or sets to nothing, is never written.
+//   not set is compared with "not set", so any value a style has for it is a difference. The
+//   workbook keeps that default look beside its cells (the owner's answer of 2026-12-24, 14.56;
+//   `defaultFormat`), and a cell's format says also what it turns off in it (`unset`): a property
+//   the default sets and the style (with its parents) does not set, or sets to nothing. Bold and
+//   italic are compared as on or off, so a style that says "not bold" outright is the default's
+//   look unless the default is bold. The rule is the XLSX reader's own (`formatDifference`), so the
+//   three readers agree.
 // - The number format is the data style the cell's style names, written out as the format code it
 //   stands for ("0.00", "m/d/yy", "$#,##0.00"). An ODS stores a data style as a tree of elements
 //   rather than a code, so the reader writes that tree out in the code's own words, in document
@@ -40,6 +45,7 @@
 import type { CellFormat } from '../../model/sheet.ts';
 import type { Tag, XmlHandlers } from '../docx/xml.ts';
 import { lengthPoints } from '../odt/names.ts';
+import { defaultLook, formatDifference } from '../xlsx/styles.ts';
 import { FO, NUMBER, OFFICE, STYLE, XMLNS, attribute } from './names.ts';
 
 /** What a reader needs from the style tables. */
@@ -53,6 +59,8 @@ export interface StyleTable {
    * no such style, or when the style (with its parents) adds nothing to the workbook's default.
    */
   formatOf(name: string | undefined): CellFormat | undefined;
+  /** The workbook's own default look (14.56), or undefined when it sets nothing. */
+  readonly defaultFormat: CellFormat | undefined;
 }
 
 /** A property a style sets to nothing, which overrides a parent's and then counts as absent. */
@@ -203,24 +211,19 @@ function under(own: Merged, base: Merged): Merged {
   };
 }
 
-/**
- * The properties of a merged style that differ from the workbook's default, or undefined when none
- * does (14.52). A property the default does not set is compared with "not set", so any value the
- * style has for it is a difference; a property the style does not set, or sets to nothing, is
- * never written.
- */
-function differenceOf(own: Merged, base: Merged): CellFormat | undefined {
-  const format: { -readonly [K in keyof CellFormat]: CellFormat[K] } = {};
-  if (own.numberFormat !== undefined && own.numberFormat !== null && own.numberFormat !== base.numberFormat) format.numberFormat = own.numberFormat;
-  if (own.bold !== undefined && own.bold !== null && own.bold !== base.bold) format.bold = own.bold;
-  if (own.italic !== undefined && own.italic !== null && own.italic !== base.italic) format.italic = own.italic;
-  if (own.font !== undefined && own.font !== null && own.font !== base.font) format.font = own.font;
-  if (own.size !== undefined && own.size !== null && own.size !== base.size) format.size = own.size;
-  if (own.colour !== undefined && own.colour !== null && own.colour !== base.colour) format.colour = own.colour;
-  if (own.fill !== undefined && own.fill !== null && own.fill !== base.fill) format.fill = own.fill;
-  if (own.border !== undefined && own.border !== null && own.border !== base.border) format.border = own.border;
-  if (own.alignment !== undefined && own.alignment !== null && own.alignment !== base.alignment) format.alignment = own.alignment;
-  return Object.keys(format).length > 0 ? format : undefined;
+/** A merged style's whole look: every property it sets; one it does not set, or sets to nothing, is absent. */
+function lookOf(merged: Merged): CellFormat {
+  const look: { -readonly [K in keyof CellFormat]: CellFormat[K] } = {};
+  if (merged.numberFormat !== undefined && merged.numberFormat !== null) look.numberFormat = merged.numberFormat;
+  if (merged.bold !== undefined && merged.bold !== null) look.bold = merged.bold;
+  if (merged.italic !== undefined && merged.italic !== null) look.italic = merged.italic;
+  if (merged.font !== undefined && merged.font !== null) look.font = merged.font;
+  if (merged.size !== undefined && merged.size !== null) look.size = merged.size;
+  if (merged.colour !== undefined && merged.colour !== null) look.colour = merged.colour;
+  if (merged.fill !== undefined && merged.fill !== null) look.fill = merged.fill;
+  if (merged.border !== undefined && merged.border !== null) look.border = merged.border;
+  if (merged.alignment !== undefined && merged.alignment !== null) look.alignment = merged.alignment;
+  return look;
 }
 
 /** The style tables of one file: fed with the events of styles.xml and of content.xml, asked afterwards. */
@@ -254,6 +257,8 @@ export class StyleSet implements StyleTable {
 
   get dataStyles(): number { return this.data.size; }
 
+  get defaultFormat(): CellFormat | undefined { return defaultLook(lookOf(this.defaultOf())); }
+
   formatOf(name: string | undefined): CellFormat | undefined {
     if (name === undefined) return undefined;
     const known = this.formats.get(name);
@@ -262,7 +267,7 @@ export class StyleSet implements StyleTable {
     if (known !== undefined && known.generation === this.generation) return known.format;
     const merged = this.mergedOf(name, new Set());
     // A style the file does not hold leaves the cell looking like the workbook's default.
-    const format = merged === undefined ? undefined : differenceOf(merged, this.defaultOf());
+    const format = merged === undefined ? undefined : formatDifference(lookOf(merged), lookOf(this.defaultOf()));
     this.formats.set(name, { generation: this.generation, format });
     return format;
   }

@@ -18,6 +18,7 @@ import { MESSAGES } from '../../model/messages.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { checkFiles } from '../../intake/intake.ts';
 import { sameMoment } from '../../compare/sheetDates.ts';
+import { cellLook, sameLook } from '../../compare/sheetLook.ts';
 import type { CellFormat, SheetCell, SheetModel } from '../../model/sheet.ts';
 
 /** The message a reader refuses with, or "read" when it reads. */
@@ -668,4 +669,107 @@ test('a style that really differs from the default shows exactly what differs: b
   assert.deepEqual(formatOf(5), { size: 12 });
   assert.deepEqual(formatOf(6), { font: 'Verdana' });
   assert.deepEqual(formatOf(7), { alignment: 'right' });
+});
+
+// ---------------------------------------------------------------------------
+// The real look (the owner's answer of 2026-12-24, 14.56): each workbook keeps its own default look
+// beside its cells, and a cell says also what it turns off in that default, so two cells are
+// compared by what they really look like (compare/sheetLook.ts).
+
+/** A style part: the fonts, the fills, the borders, the cell styles and the file's own number formats. */
+function styleSheet(parts: { fonts: readonly string[]; fills?: readonly string[]; borders?: readonly string[]; xfs: readonly string[]; numFmts?: string }): string {
+  const fills = parts.fills ?? ['<fill><patternFill patternType="none"/></fill>'];
+  const borders = parts.borders ?? ['<border><left/><right/><top/><bottom/></border>'];
+  return (parts.numFmts ?? '')
+    + `<fonts count="${parts.fonts.length}">${parts.fonts.join('')}</fonts>`
+    + `<fills count="${fills.length}">${fills.join('')}</fills>`
+    + `<borders count="${borders.length}">${borders.join('')}</borders>`
+    + `<cellXfs count="${parts.xfs.length}">${parts.xfs.join('')}</cellXfs>`;
+}
+/** A workbook of one sheet whose cells are given as the inside of row 1. */
+const workbookOf = (styles: string, cells: string, name: string) =>
+  readXlsx(buildXlsx({ styles, sheets: [{ name: 'S', xml: rows([[1, cells]]) }] }), name);
+/** The look a cell really has, from its workbook's default and its own format. */
+const lookAt = (model: SheetModel, column: number) => cellLook(model.workbook.defaultFormat, cellOf(model, 0, 1, column)?.format);
+
+const CALIBRI_11 = '<font><sz val="11"/><name val="Calibri"/></font>';
+const ARIAL_10 = '<font><sz val="10"/><name val="Arial"/></font>';
+const PLAIN_XF = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>';
+
+test('(i) the default font changes from Calibri 11 to Arial 10: an unstyled cell has two different looks (14.56)', () => {
+  const before = workbookOf(styleSheet({ fonts: [CALIBRI_11], xfs: [PLAIN_XF] }), '<c r="A1"><v>1</v></c>', 'before.xlsx');
+  const after = workbookOf(styleSheet({ fonts: [ARIAL_10], xfs: [PLAIN_XF] }), '<c r="A1"><v>1</v></c>', 'after.xlsx');
+  assert.deepEqual(before.workbook.defaultFormat, { font: 'Calibri', size: 11 });
+  assert.deepEqual(after.workbook.defaultFormat, { font: 'Arial', size: 10 });
+  // Each cell is its own workbook's default look, so it has no format of its own.
+  assert.equal(cellOf(before, 0, 1, 1)!.format, undefined);
+  assert.equal(cellOf(after, 0, 1, 1)!.format, undefined);
+  assert.ok(!sameLook(lookAt(before, 1), lookAt(after, 1)));
+});
+
+test('(ii) a cell that is Arial 10 in both files has the same look when the default changes from Calibri to Arial (14.56)', () => {
+  const before = workbookOf(
+    styleSheet({ fonts: [CALIBRI_11, ARIAL_10], xfs: [PLAIN_XF, '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1"/>'] }),
+    '<c r="A1" s="1"><v>1</v></c>', 'before.xlsx');
+  const after = workbookOf(styleSheet({ fonts: [ARIAL_10], xfs: [PLAIN_XF] }), '<c r="A1"><v>1</v></c>', 'after.xlsx');
+  assert.deepEqual(cellOf(before, 0, 1, 1)!.format, { font: 'Arial', size: 10 });
+  assert.equal(cellOf(after, 0, 1, 1)!.format, undefined);
+  assert.deepEqual(lookAt(before, 1), { font: 'Arial', size: 10 });
+  assert.ok(sameLook(lookAt(before, 1), lookAt(after, 1)));
+});
+
+test('(iii) the default is bold on yellow and one cell is made plain: the plain cell turns the fill off and the looks differ (14.56)', () => {
+  const fonts = ['<font><b/><sz val="11"/><name val="Calibri"/></font>', CALIBRI_11];
+  const fills = ['<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill>', '<fill><patternFill patternType="none"/></fill>'];
+  const xfs = [PLAIN_XF, '<xf numFmtId="0" fontId="1" fillId="1" borderId="0" applyFont="1" applyFill="1"/>'];
+  const before = workbookOf(styleSheet({ fonts, fills, xfs }), '<c r="A1"><v>1</v></c><c r="B1"><v>2</v></c>', 'before.xlsx');
+  const after = workbookOf(styleSheet({ fonts, fills, xfs }), '<c r="A1" s="1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1" s="1"/>', 'after.xlsx');
+  assert.deepEqual(after.workbook.defaultFormat, { bold: true, font: 'Calibri', size: 11, fill: '#FFFF00' });
+  assert.deepEqual(cellOf(after, 0, 1, 1)!.format, { bold: false, unset: ['fill'] });
+  assert.deepEqual(lookAt(after, 1), { font: 'Calibri', size: 11 });
+  assert.ok(!sameLook(lookAt(before, 1), lookAt(after, 1)), 'the cell made plain');
+  assert.ok(sameLook(lookAt(before, 2), lookAt(after, 2)), 'the cell left alone');
+  // An empty cell that turns something off in the default is a cell (14.53, 14.56).
+  assert.deepEqual(cellOf(after, 0, 1, 3), { row: 1, column: 3, value: { kind: 'empty' }, format: { bold: false, unset: ['fill'] } });
+});
+
+test('(iv) a number format of the file\'s own whose code is "General", in any letter case, is no number format (14.56)', () => {
+  const numFmts = '<numFmts count="2"><numFmt numFmtId="164" formatCode="General"/><numFmt numFmtId="165" formatCode="GENERAL"/></numFmts>';
+  const xfs = [PLAIN_XF, '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/>', '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/>'];
+  const model = workbookOf(styleSheet({ numFmts, fonts: [CALIBRI_11], xfs }), '<c r="A1"><v>1</v></c><c r="B1" s="1"><v>1</v></c><c r="C1" s="2"><v>1</v></c>', 'general.xlsx');
+  assert.equal(cellOf(model, 0, 1, 2)!.format, undefined);
+  assert.equal(cellOf(model, 0, 1, 3)!.format, undefined);
+  assert.ok(sameLook(lookAt(model, 1), lookAt(model, 2)));
+  assert.ok(sameLook(lookAt(model, 1), lookAt(model, 3)));
+  // A default whose number format is "General" is a default with no number format.
+  const generalDefault = workbookOf(styleSheet({ numFmts, fonts: [CALIBRI_11], xfs: [xfs[1]!, PLAIN_XF] }), '<c r="A1"><v>1</v></c><c r="B1" s="1"><v>1</v></c>', 'general-default.xlsx');
+  assert.deepEqual(generalDefault.workbook.defaultFormat, { font: 'Calibri', size: 11 });
+  assert.equal(cellOf(generalDefault, 0, 1, 2)!.format, undefined);
+});
+
+test('(v) a font that says "not bold" and "not italic" outright has the same look as one that says nothing (14.56)', () => {
+  const fonts = [CALIBRI_11, '<font><b val="0"/><i val="0"/><sz val="11"/><name val="Calibri"/></font>'];
+  const model = workbookOf(styleSheet({ fonts, xfs: [PLAIN_XF, '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1"/>'] }),
+    '<c r="A1"><v>1</v></c><c r="B1" s="1"><v>1</v></c><c r="C1" s="1"/>', 'not-bold.xlsx');
+  assert.equal(cellOf(model, 0, 1, 2)!.format, undefined);
+  assert.ok(sameLook(lookAt(model, 1), lookAt(model, 2)));
+  // An empty cell on that font sets nothing, so it is not a cell (14.53).
+  assert.equal(cellOf(model, 0, 1, 3), undefined);
+});
+
+test('the looks are right when neither default sets anything (14.56)', () => {
+  const fonts = ['<font/>', '<font><b/></font>'];
+  const xfs = [PLAIN_XF, '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1"/>'];
+  const one = workbookOf(styleSheet({ fonts, xfs }), '<c r="A1"><v>1</v></c><c r="B1" s="1"><v>1</v></c>', 'one.xlsx');
+  const two = workbookOf(styleSheet({ fonts, xfs }), '<c r="A1" s="1"><v>1</v></c><c r="B1" s="1"><v>1</v></c>', 'two.xlsx');
+  assert.equal(one.workbook.defaultFormat, undefined);
+  assert.equal(Object.hasOwn(one.workbook, 'defaultFormat'), false, 'the field is absent');
+  assert.deepEqual(cellOf(one, 0, 1, 2)!.format, { bold: true });
+  assert.deepEqual(lookAt(one, 2), { bold: true });
+  assert.ok(!sameLook(lookAt(one, 1), lookAt(two, 1)));
+  assert.ok(sameLook(lookAt(one, 2), lookAt(two, 2)));
+  // A workbook with no style part has no default and no format.
+  const bare = readXlsx(buildXlsx({ sheets: [{ name: 'S', xml: rows([[1, '<c r="A1"><v>1</v></c>']]) }] }), 'bare.xlsx');
+  assert.equal(Object.hasOwn(bare.workbook, 'defaultFormat'), false);
+  assert.deepEqual(lookAt(bare, 1), {});
 });

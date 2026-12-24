@@ -97,9 +97,15 @@ export function readXls(bytes: Uint8Array, name: string, hooks?: ContainerHooks)
   const properties = readSummaryInformation(opened.summary).properties;
 
   const details: FileDetails = { name, sizeBytes: bytes.length, format: 'xls' };
+  const defaultFormat = kept.styles.defaultFormat();
   return {
     kind: 'sheet',
     format: 'xls',
-    workbook: { details, properties, dateSystem: kept.dateSystem, sheets },
+    workbook: {
+      details, properties, dateSystem: kept.dateSystem,
+      // 14.56: the workbook's own default look, beside the cells whose formats are differences from it.
+      ...(defaultFormat !== undefined ? { defaultFormat } : {}),
+      sheets,
+    },
   };
 }
