@@ -74,7 +74,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.54 on 2026-12-16, 2026-12-17, 2026-12-18 and 2026-12-19 (section 1a); no question is open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.57 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19 and 2026-12-24 (section 1a); no question is open.**
 
 ---
 
@@ -105,6 +105,9 @@ Word for word, as the owner gave them:
 - 14.52 14.49's rule holds for all three readers alike: in XLSX, XLS and ODS a format property is written only when it differs from the workbook's own default (the look of a cell that nothing styles), so two cells that look the same give the same format, whatever style or font record they name. 14.45 stays: a row or column default that differs from the workbook's default is still shown on the cells that hold a value.
 - 14.53 An empty cell whose format sets nothing after 14.49 and 14.52 is not a cell, as everywhere else (so FormulaEvalTestData.xls keeps 4,694 cells).
 - 14.54 In XLS, the font a cell is compared with is the font of the default cell XF (the first XF that is a cell XF), as 14.52 says, and not font 0; 14.49's "font 0" means that font. XLS and XLSX use the same default.
+- 14.55 When an XLS sheet names the same cell twice, the model holds one cell at that place: the last value written (with its formula) and the last format written. An empty record never removes a value.
+- 14.56 Each workbook keeps its own default look beside its cells, and a cell says also what it turns off in that default, so Part G compares what two cells really look like and not only how each differs from its own file's default. "General" is the same as no number format, and "not bold" and "not italic" are the same as not set, unless the default is bold or italic. How a changed default is shown is decided in Part G.
+- 14.57 In an XLSX, a theme colour and an indexed colour are read as the real colour, "#RRGGBB", with the tint applied. For this the reader also opens the workbook's theme part, for its colours only.
 
 Each answer as section 12 recommends it, copied and not reworded:
 

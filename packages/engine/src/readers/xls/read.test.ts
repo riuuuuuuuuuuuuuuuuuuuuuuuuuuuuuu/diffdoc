@@ -1188,3 +1188,138 @@ test('a workbook whose default cell XF names font 0 gives what it gave before 14
   // holds no font 99): the cells are compared with font 0, as before 14.54.
   for (const missing of [4, 99]) assert.deepEqual(read(missing).workbook.sheets, onZero.workbook.sheets, `the default cell XF names font ${missing}`);
 });
+
+// ---------------------------------------------------------------------------
+// One cell at one place (the owner's answer of 2026-12-24, 14.55)
+//
+// The test's XFs (XFS above): 0 is the default cell XF and sets nothing, 1 is FULL, 2 a date, 3 the
+// number format "0.00" on Calibri 11, 6 a pattern, 8 the left alignment.
+
+const LEFT: CellFormat = { alignment: 'left' };
+const CALIBRI: CellFormat = { numberFormat: '0.00', font: 'Calibri', size: 11 };
+
+/** The cells of a one-sheet workbook of the test's styles. */
+const cellsOf = (records: readonly Uint8Array[], after: readonly Uint8Array[] = STYLES): readonly SheetCell[] =>
+  readXls(buildXls({ after, sheets: [{ name: 'S', records }] }), 'twice.xls').workbook.sheets[0]!.cells;
+
+test('a BLANK and then a text at the same place are one cell: the text, with the text\'s format (14.55)', () => {
+  // The shape of ex45698-22488.xls: a BLANK, then a LABELSST at the same place.
+  const cells = cellsOf(
+    [blank(0, 0, 1), labelSst(0, 0, 8, 0), blank(1, 0, 1), labelSst(1, 0, 0, 1), number(2, 0, 0, 7)],
+    [...STYLES, ...sst([{ pieces: ['Observations'] }, { pieces: ['Code Insee'] }])],
+  );
+  assert.deepEqual(cells, [
+    { row: 1, column: 1, value: { kind: 'text', text: 'Observations' }, format: LEFT },
+    // The text's XF sets nothing, so the text has no format: the BLANK's format is not the last one.
+    { row: 2, column: 1, value: { kind: 'text', text: 'Code Insee' } },
+    { row: 3, column: 1, value: { kind: 'number', number: 7 } },
+  ]);
+});
+
+test('a MULBLANK and then texts at the same places are one cell a place (14.55)', () => {
+  const cells = cellsOf([mulBlank(0, 0, [1, 8, 0]), label(0, 0, 0, 'a'), label(0, 1, 3, 'b'), label(0, 2, 8, 'c')]);
+  assert.deepEqual(cells, [
+    { row: 1, column: 1, value: { kind: 'text', text: 'a' } },
+    { row: 1, column: 2, value: { kind: 'text', text: 'b' }, format: CALIBRI },
+    // The MULBLANK's third place names the XF that sets nothing, so it made no cell; the text is a
+    // new cell.
+    { row: 1, column: 3, value: { kind: 'text', text: 'c' }, format: LEFT },
+  ]);
+});
+
+test('two values at the same place are one cell: the last value, with its own formula and its own format (14.55)', () => {
+  const tokens = [0x1e, 0x05, 0x00];
+  const cells = cellsOf([
+    label(0, 0, 1, 'first'), label(0, 0, 8, 'second'),
+    // A number shown as a date, then a text: the text, with the text's format.
+    number(1, 0, 2, 46000), label(1, 0, 0, 'text'),
+    // A formula, then a number: the number, with no formula.
+    formula(2, 0, 0, { kind: 'number', value: 5 }, tokens), number(2, 0, 8, 6),
+    // A number, then a formula: the formula and its result.
+    number(3, 0, 1, 1), formula(3, 0, 0, { kind: 'boolean', value: true }, tokens),
+  ]);
+  assert.deepEqual(cells, [
+    { row: 1, column: 1, value: { kind: 'text', text: 'second' }, format: LEFT },
+    { row: 2, column: 1, value: { kind: 'text', text: 'text' } },
+    { row: 3, column: 1, value: { kind: 'number', number: 6 }, format: LEFT },
+    { row: 4, column: 1, value: { kind: 'boolean', boolean: true }, formula: '1e0500' },
+  ]);
+});
+
+test('a text and then a BLANK at the same place keep the text, with the BLANK\'s format; a BLANK that sets nothing leaves the text with no format (14.55)', () => {
+  const cells = cellsOf([
+    label(0, 0, 8, 'kept'), blank(0, 0, 1),
+    label(1, 0, 1, 'plain'), blank(1, 0, 0),
+    label(2, 0, 8, 'pattern'), mulBlank(2, 0, [6]),
+    // A number takes the BLANK's format, so the BLANK's date format makes it a date, and a plain
+    // format after a date makes it a number again: the serial is the one the file stored.
+    number(3, 0, 0, 46000), blank(3, 0, 2),
+    number(4, 0, 2, 46001.5), blank(4, 0, 8),
+  ]);
+  assert.deepEqual(cells, [
+    { row: 1, column: 1, value: { kind: 'text', text: 'kept' }, format: FULL },
+    { row: 2, column: 1, value: { kind: 'text', text: 'plain' } },
+    { row: 3, column: 1, value: { kind: 'text', text: 'pattern' }, format: { fill: 'fine dots #FF0000 #FFFFFF' } },
+    { row: 4, column: 1, value: { kind: 'date', stored: '46000' }, format: { numberFormat: 'yyyy-mm-dd' } },
+    { row: 5, column: 1, value: { kind: 'number', number: 46001.5 }, format: LEFT },
+  ]);
+});
+
+test('a formula and then a BLANK at the same place keep the value and the formula, with the BLANK\'s format (14.55)', () => {
+  const tokens = [0x1e, 0x03, 0x00];
+  const cells = cellsOf([
+    formula(0, 0, 8, { kind: 'number', value: 3 }, tokens), blank(0, 0, 1),
+    formula(1, 0, 0, { kind: 'string' }, tokens), ...stringRecords(['the cached text']), blank(1, 0, 8),
+    formula(2, 0, 1, { kind: 'error', code: 0x1d }, tokens), mulBlank(2, 0, [0]),
+  ]);
+  assert.deepEqual(cells, [
+    { row: 1, column: 1, value: { kind: 'number', number: 3 }, formula: '1e0300', format: FULL },
+    { row: 2, column: 1, value: { kind: 'text', text: 'the cached text' }, formula: '1e0300', format: LEFT },
+    { row: 3, column: 1, value: { kind: 'error', error: '#NAME?' }, formula: '1e0300' },
+  ]);
+});
+
+test('two empty records at one place: the last format decides whether the place is a cell (14.55)', () => {
+  const cells = cellsOf([
+    blank(0, 0, 1), blank(0, 0, 8),
+    blank(1, 0, 1), blank(1, 0, 0),
+    blank(2, 0, 0), mulBlank(2, 0, [8]),
+    // A place the BLANKs left with no cell, then a text: one cell, where the first BLANK put it.
+    blank(3, 0, 1), blank(3, 0, 0), number(4, 0, 0, 1), label(3, 0, 0, 'back'),
+  ]);
+  assert.deepEqual(cells, [
+    { row: 1, column: 1, value: { kind: 'empty' }, format: LEFT },
+    { row: 3, column: 1, value: { kind: 'empty' }, format: LEFT },
+    { row: 4, column: 1, value: { kind: 'text', text: 'back' } },
+    { row: 5, column: 1, value: { kind: 'number', number: 1 } },
+  ]);
+});
+
+test('a sheet that names no place twice is read as before: every cell, in the order the file writes it', () => {
+  // Written out of order, as ex45698-22488.xls writes its sheets (a row after a later one), so the
+  // reader looks its places up in its index; nothing is lost and nothing moves.
+  const records: Uint8Array[] = [];
+  for (let row = 2999; row >= 0; row--) records.push(number(row, row % 7, row % 2 === 0 ? 0 : 8, row));
+  records.push(blank(5000, 0, 1), mulBlank(5001, 0, [0, 8]));
+  const cells = cellsOf(records);
+  const expected: SheetCell[] = [];
+  for (let row = 2999; row >= 0; row--) {
+    expected.push({ row: row + 1, column: (row % 7) + 1, value: { kind: 'number', number: row }, ...(row % 2 === 0 ? {} : { format: LEFT }) });
+  }
+  expected.push({ row: 5001, column: 1, value: { kind: 'empty' }, format: FULL }, { row: 5002, column: 2, value: { kind: 'empty' }, format: LEFT });
+  assert.deepEqual(cells, expected);
+});
+
+test('a cell named again keeps the place in the list of its first record, in a sheet of thousands of cells written out of order (14.55)', () => {
+  // Three thousand cells written from the last row up, then each written again as a text: the
+  // index of the places grows past its first size, and every cell is found again.
+  const records: Uint8Array[] = [];
+  for (let row = 2999; row >= 0; row--) records.push(blank(row, 0, 1));
+  for (let row = 0; row < 3000; row++) records.push(label(row, 0, 8, `row ${row + 1}`));
+  const cells = cellsOf(records);
+  assert.equal(cells.length, 3000);
+  cells.forEach((cell, index) => {
+    const row = 3000 - index;
+    assert.deepEqual(cell, { row, column: 1, value: { kind: 'text', text: `row ${row}` }, format: LEFT });
+  });
+});
