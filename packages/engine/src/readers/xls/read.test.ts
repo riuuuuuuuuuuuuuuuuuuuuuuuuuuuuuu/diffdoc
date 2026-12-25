@@ -1397,3 +1397,80 @@ test('(iv) a number format of the file\'s own whose code is "General", in any le
   assert.deepEqual(generalDefault.workbook.defaultFormat, { font: 'Calibri', size: 11 });
   assert.equal(cellOf(generalDefault, 0, 1, 1)!.format, undefined);
 });
+
+// ---------------------------------------------------------------------------
+// The border of a merged range (the owner's answer of 2026-12-24, 14.65): its left and top sides
+// from its top-left cell, its right side from its top-right cell and its bottom side from its
+// bottom-left cell, as LibreOffice shows it. The file is the XLS proof of the round
+// (review-shots/s14-e/r7-c2-make-xls.mjs), and every expected border is what LibreOffice 26.2 shows.
+
+/** An A1 address as the record's row and column, each counted from 0. */
+function zeroBased(address: string): [number, number] {
+  const found = /^([A-Z]+)(\d+)$/.exec(address)!;
+  let column = 0;
+  for (const letter of found[1]!) column = column * 26 + letter.charCodeAt(0) - 64;
+  return [Number(found[2]) - 1, column - 1];
+}
+/** A merged range ("B2:D4") as the record writes it: first row, last row, first column, last column. */
+function rangeOf(ref: string): [number, number, number, number] {
+  const [from, to = from] = ref.split(':');
+  const [r0, c0] = zeroBased(from!);
+  const [r1, c1] = zeroBased(to!);
+  return [r0, r1, c0, c1];
+}
+// The palette indices of the colours: 8 black, 10 red, 12 blue, 11 green, 14 magenta.
+const MERGE_XFS = [
+  xf({ style: true }),
+  xf({}),
+  xf({ borders: [1, 0, 1, 0], borderColours: [8, 0, 8, 0] }),
+  xf({ borders: [0, 1, 0, 0], borderColours: [0, 10, 0, 0] }),
+  xf({ borders: [0, 0, 0, 1], borderColours: [0, 0, 0, 12] }),
+  xf({ borders: [0, 1, 0, 1], borderColours: [0, 11, 0, 11] }),
+  xf({ borders: [1, 1, 1, 1], borderColours: [8, 8, 8, 8] }),
+  xf({ borders: [2, 0, 0, 0], borderColours: [14, 0, 0, 0] }),
+];
+function mergedXls(cells: readonly (readonly [string, number, number?])[], merges: readonly string[]): SheetModel {
+  const records = cells.map(([address, xfIndex, value]) => (value === undefined
+    ? blank(...zeroBased(address), xfIndex) : number(...zeroBased(address), xfIndex, value)));
+  return readXls(buildXls({
+    after: [font({}), font({}), font({}), font({}), font({}), ...MERGE_XFS],
+    sheets: [{ name: 'S', records: [...records, mergedCells(merges.map(rangeOf))] }],
+  }), 'merged.xls');
+}
+const xlsBorderAt = (model: SheetModel, address: string): string | null | 'no cell' => {
+  const [row, column] = zeroBased(address);
+  const cell = cellOf(model, 0, row + 1, column + 1);
+  return cell === undefined ? 'no cell' : (cellLook(model.workbook.defaultFormat, cell.format).border ?? null);
+};
+
+test('14.65: a merged range of an XLS has its top-left cell\'s left and top, its top-right cell\'s right and its bottom-left cell\'s bottom, as LibreOffice shows it', () => {
+  const model = mergedXls([
+    ['B2', 2, 1], ['D2', 3], ['B4', 4],
+    ['B10', 5, 2],
+    ['B6', 1, 3], ['D7', 3],
+    ['C14', 3],
+    ['B16', 6, 5],
+    ['B20', 6, 6], ['C20', 3],
+    ['E2', 6, 7],
+    ['H3', 4],
+    ['K2', 7, 9], ['L3', 5],
+    ['O2', 3, 10],
+  ], ['B2:D4', 'B10:D12', 'B6:D8', 'B14:C14', 'B16:B18', 'B20:C21', 'E2:F2', 'H2:I3', 'K2:L3', 'N2:O2']);
+  const black = '#000000', red = '#FF0000', blue = '#0000FF';
+  assert.deepEqual(['B2', 'B10', 'B6', 'B14', 'B16', 'B20', 'E2', 'H2', 'K2', 'N2'].map((address) => [address, xlsBorderAt(model, address)]), [
+    ['B2', `left:thin${black} right:thin${red} top:thin${black} bottom:thin${blue}`],
+    ['B10', null],
+    ['B6', null],
+    ['B14', `right:thin${red}`],
+    ['B16', `left:thin${black} right:thin${black} top:thin${black}`],
+    ['B20', `left:thin${black} right:thin${red} top:thin${black}`],
+    ['E2', `left:thin${black} top:thin${black} bottom:thin${black}`],
+    ['H2', `bottom:thin${blue}`],
+    ['K2', 'left:medium#FF00FF'],
+    ['N2', `right:thin${red}`],
+  ]);
+  assert.deepEqual(['D2', 'B4', 'D7', 'C14', 'C20', 'H3', 'L3', 'O2'].map((address) => xlsBorderAt(model, address)), Array(8).fill('no cell'));
+  // An empty top-left cell whose look then sets nothing is not a cell (14.53).
+  const empty = mergedXls([['B10', 5]], ['B10:D12']);
+  assert.equal(empty.workbook.sheets[0]!.cells.length, 0);
+});

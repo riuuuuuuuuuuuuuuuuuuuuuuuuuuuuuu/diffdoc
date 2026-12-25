@@ -23,7 +23,9 @@
 //   names no parent, or a parent the file does not hold, stands on "Default" (on the font name and
 //   the size alone when the file has no "Default"). That is the workbook's own default, the look of
 //   a cell that nothing styles (the owner's answer of 2026-12-18, 14.52); measured with
-//   LibreOffice 26.2 (review-shots/s14-e-round6.md). A property is written only when it differs
+//   LibreOffice 26.2 (review-shots/s14-e-round6.md). A cell whose styles name no font size is
+//   10 pt, as LibreOffice shows it, also when the file declares no family default at all (the
+//   owner's answer of 2026-12-24, 14.66; review-shots/s14-e-round7.md). A property is written only when it differs
 //   from that default, so two cells that look the same give the same format whatever style they
 //   name. A property the default does not set is compared with "not set", so any value a style
 //   has for it is a difference. The workbook keeps that default look beside its cells (the
@@ -118,6 +120,13 @@ const DATA_STYLES: ReadonlySet<string> = new Set([
 
 /** How many styles a cell style may inherit from; deeper is a broken file, read as no parent. */
 const MAX_PARENTS = 64;
+
+/**
+ * The font size of a cell whose styles name none, in points: LibreOffice's own (the owner's answer
+ * of 2026-12-24, 14.66, measured with LibreOffice 26.2 on files with no family default at all and
+ * with one that names no size; review-shots/s14-e-round7.md).
+ */
+const DEFAULT_SIZE = 10;
 /** How many conditions deep a data style's map is followed; deeper is written as the name it names. */
 const MAX_MAPS = 8;
 /** How many digits one part of a format code may stand for; a bigger count is written down instead. */
@@ -429,13 +438,14 @@ export class StyleSet implements StyleTable {
 
   /**
    * What the default style of the family gives: its font name and its size, and nothing else
-   * (14.60); a style that sets nothing when the file declares none.
+   * (14.60). A size it does not name, or a family default the file does not declare, is 10 pt, as
+   * LibreOffice shows it (14.66).
    */
   private elementOf(): Merged {
     const known = this.element;
     if (known !== undefined && known.generation === this.generation) return known.merged;
     const family = this.defaultStyle === undefined ? NOTHING : this.ownOf(this.defaultStyle);
-    const merged = { ...NOTHING, font: family.font, size: family.size };
+    const merged = { ...NOTHING, font: family.font, size: family.size === undefined ? DEFAULT_SIZE : family.size };
     this.element = { generation: this.generation, merged };
     return merged;
   }

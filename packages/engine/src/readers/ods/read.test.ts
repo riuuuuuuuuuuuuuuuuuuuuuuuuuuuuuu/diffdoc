@@ -1212,9 +1212,10 @@ test('(iii) the default is bold on yellow and one cell is made plain: the plain 
   const before = odsOf(loud + plain, value(1) + value(2), 'before.ods');
   // B1 is an empty cell made plain, inside the data area (14.48), for C1 holds a value.
   const after = odsOf(loud + plain, value(1, 'Plain') + cell('table:style-name="Plain"') + value(2), 'after.ods');
-  assert.deepEqual(after.workbook.defaultFormat, { bold: true, fill: '#FFFF00' });
+  // The file names no font size anywhere, so the default is 10 pt, as LibreOffice shows it (14.66).
+  assert.deepEqual(after.workbook.defaultFormat, { bold: true, size: 10, fill: '#FFFF00' });
   assert.deepEqual(cellOf(after, 0, 1, 1)!.format, { bold: false, unset: ['fill'] });
-  assert.deepEqual(odsLook(after, 1), {});
+  assert.deepEqual(odsLook(after, 1), { size: 10 });
   assert.ok(!sameLook(odsLook(before, 1), odsLook(after, 1)), 'the cell made plain');
   assert.ok(sameLook(odsLook(before, 2), odsLook(after, 3)), 'the cell left alone');
   // An empty cell that turns something off in the default is a cell (14.53, 14.56).
@@ -1233,13 +1234,14 @@ test('(v) a style that says "not bold" and "not italic" outright has the same lo
   assert.equal(cellOf(model, 0, 1, 3), undefined);
 });
 
-test('the looks are right when neither default sets anything (14.56)', () => {
+test('the looks are right when neither default sets anything but the size LibreOffice gives, 10 pt (14.56, 14.66)', () => {
   const bold = '<style:style style:name="Bold" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>';
   const one = odsOf(bold, value(1) + value(2, 'Bold'), 'one.ods');
   const two = odsOf(bold, value(1, 'Bold') + value(2, 'Bold'), 'two.ods');
-  assert.equal(Object.hasOwn(one.workbook, 'defaultFormat'), false, 'the field is absent');
+  // The file declares no default style of the family and no "Default": the size is 10 pt (14.66).
+  assert.deepEqual(one.workbook.defaultFormat, { size: 10 });
   assert.deepEqual(cellOf(one, 0, 1, 2)!.format, { bold: true });
-  assert.deepEqual(odsLook(one, 2), { bold: true });
+  assert.deepEqual(odsLook(one, 2), { bold: true, size: 10 });
   assert.ok(!sameLook(odsLook(one, 1), odsLook(two, 1)));
   assert.ok(sameLook(odsLook(one, 2), odsLook(two, 2)));
 });
@@ -1297,4 +1299,125 @@ test('"Default" stands on no parent even when it names one, and two styles that 
   assert.deepEqual(model.workbook.defaultFormat, red);
   // What LibreOffice shows: A1 and B1 red, C1 red and bold.
   assert.deepEqual([1, 2, 3].map((column) => odsLook(model, column)), [red, red, { ...red, bold: true }]);
+});
+
+// ---------------------------------------------------------------------------
+// The border of a merged range in an ODS (the owner's answer of 2026-12-24, 14.65, and the brief of
+// round 7: "prove whether LibreOffice takes the sides from the top-left cell's own style or from the
+// covered cells"). LibreOffice 26.2 shows the four sides of the cell that spans the range, from its
+// own style, and draws none of the covered cells' (review-shots/s14-e/r7-c2-make-probes.py,
+// m-ods.ods, also drawn to a PDF). So the reader keeps the spanning cell's own format and drops the
+// covered cells, as it did.
+
+test('14.65: a merged range of an ODS has the four sides of its spanning cell\'s own style, and the covered cells\' styles do not count, as LibreOffice shows it', () => {
+  const line = (colour: string) => `0.06pt solid ${colour}`;
+  const contentStyles = [
+    ['lt', `fo:border-left="${line('#000000')}" fo:border-top="${line('#000000')}" fo:border-right="none" fo:border-bottom="none"`],
+    ['r', `fo:border-right="${line('#ff0000')}" fo:border-left="none" fo:border-top="none" fo:border-bottom="none"`],
+    ['b', `fo:border-bottom="${line('#0000ff')}" fo:border-left="none" fo:border-top="none" fo:border-right="none"`],
+    ['rb', `fo:border-right="${line('#00ff00')}" fo:border-bottom="${line('#00ff00')}" fo:border-left="none" fo:border-top="none"`],
+  ].map(([name, sides]) => `<style:style style:name="${name}" style:family="table-cell" style:parent-style-name="Default"><style:table-cell-properties ${sides}/></style:style>`).join('');
+  const spans = (style: string, k: number, columns: number, rows: number) => cell(
+    `${style === '' ? '' : `table:style-name="${style}" `}table:number-columns-spanned="${columns}" table:number-rows-spanned="${rows}" office:value-type="float" office:value="${k}"`);
+  const rows = row(cell())
+    + row(cell() + spans('lt', 1, 3, 3) + covered() + covered('table:style-name="r"'))
+    + row(cell() + covered() + covered() + covered())
+    + row(cell() + covered('table:style-name="b"') + covered() + covered())
+    + row(cell())
+    + row(cell() + spans('rb', 2, 3, 3) + covered() + covered())
+    + row(cell() + covered() + covered() + covered())
+    + row(cell() + covered() + covered() + covered())
+    + row(cell())
+    + row(cell() + cell('table:number-columns-spanned="2" table:number-rows-spanned="1"') + covered('table:style-name="r"'));
+  const model = readOds(buildOds({ contentStyles, tables: [{ name: 'S', rows }] }), 'merged.ods');
+  const borderOf = (row: number, column: number) => {
+    const found = cellOf(model, 0, row, column);
+    return found === undefined ? 'no cell' : (cellLook(model.workbook.defaultFormat, found.format).border ?? null);
+  };
+  assert.equal(borderOf(2, 2), 'left=0.06pt solid #000000 right=none top=0.06pt solid #000000 bottom=none');
+  // Its own right and bottom count in an ODS, unlike an XLSX or an XLS.
+  assert.equal(borderOf(6, 2), 'left=none right=0.06pt solid #00ff00 top=none bottom=0.06pt solid #00ff00');
+  // A spanning cell with no style and no value is not a cell, whatever its covered cells name.
+  assert.equal(borderOf(10, 2), 'no cell');
+  assert.deepEqual(model.workbook.sheets[0]!.cells.map((found) => [found.row, found.column]), [[2, 2], [6, 2]]);
+});
+
+// ---------------------------------------------------------------------------
+// The answer of 2026-12-24, 14.66: "An ODS cell whose styles name no font size is 10 pt, as
+// LibreOffice shows it. An ODS value cell with no style of its own, whose row and column both name a
+// default cell style, takes the two together, as LibreOffice shows them." Every expected look is what
+// LibreOffice 26.2 shows for the same file (review-shots/s14-e/r7-c2-make-probes.py).
+
+test('14.66: a cell whose styles name no font size is 10 pt, also when the file declares no default style of the family at all', () => {
+  const bold = '<style:style style:name="bold" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>';
+  const cells = row(value(1)) + row(value(2, 'bold'));
+  // d1-no-default.ods: no default style of the family and no "Default".
+  const none = readOds(buildOds({ contentStyles: bold, tables: [{ name: 'S', rows: cells }] }), 'd1.ods');
+  assert.deepEqual(none.workbook.defaultFormat, { size: 10 });
+  assert.deepEqual(cellLook(none.workbook.defaultFormat, cellOf(none, 0, 1, 1)?.format), { size: 10 });
+  assert.deepEqual(cellLook(none.workbook.defaultFormat, cellOf(none, 0, 2, 1)?.format), { bold: true, size: 10 });
+  // d2-default-no-size.ods: a default style of the family with a font name and no size.
+  const noSize = readOds(buildOds({
+    namedStyles: familyDefault('style:font-name="Liberation Sans"') + '<style:style style:name="Default" style:family="table-cell"/>',
+    contentStyles: bold, tables: [{ name: 'S', rows: cells }],
+  }), 'd2.ods');
+  assert.deepEqual(noSize.workbook.defaultFormat, { font: 'Liberation Sans', size: 10 });
+  assert.equal(cellOf(noSize, 0, 1, 1)!.format, undefined);
+  // A size a style names is that size, and a cell of 10 pt in a file that names none looks the same as one of 10 pt named.
+  const named = readOds(buildOds({ namedStyles: familyDefault('style:font-name="Liberation Sans" fo:font-size="10pt"'), tables: [{ name: 'S', rows: row(value(1)) }] }), 'named.ods');
+  assert.ok(sameLook(cellLook(noSize.workbook.defaultFormat, cellOf(noSize, 0, 1, 1)?.format), cellLook(named.workbook.defaultFormat, cellOf(named, 0, 1, 1)?.format)));
+});
+
+test('14.66: a value cell whose row and column both name a default cell style has the row\'s style whole, with its parents, as LibreOffice shows the two', () => {
+  // r-rowcol-trail.ods: twelve cases, case k at row 2k and column k; each value cell is followed by
+  // an empty cell in its own row. LibreOffice 26.2 shows the row's style whole in all twelve, the
+  // same property named by both, each style on a parent of its own, and a named style on either side.
+  const namedStyles = familyDefault('style:font-name="Liberation Sans" fo:font-size="10pt"')
+    + '<style:style style:name="Default" style:family="table-cell"/>'
+    + '<style:style style:name="P1" style:family="table-cell" style:parent-style-name="Default"><style:text-properties fo:font-size="14pt"/></style:style>'
+    + '<style:style style:name="Q1" style:family="table-cell" style:parent-style-name="Default"><style:text-properties fo:font-style="italic"/></style:style>'
+    + '<style:style style:name="P2" style:family="table-cell" style:parent-style-name="Default"><style:text-properties fo:font-weight="normal"/></style:style>'
+    + '<number:date-style style:name="Ndate"><number:day number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:year/></number:date-style>'
+    // The proof file's data styles also say number:min-decimal-places, which is round 7's third commit (14.64).
+    + '<number:number-style style:name="N2"><number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>'
+    + '<number:number-style style:name="N3"><number:number number:decimal-places="3" number:min-integer-digits="1"/></number:number-style>';
+  const auto = ([
+    ['fy', 'Default', '', '<style:table-cell-properties fo:background-color="#ffff00"/>'],
+    ['fr', 'Default', '', '<style:table-cell-properties fo:background-color="#ff0000"/>'],
+    ['bo', 'Default', '', '<style:text-properties fo:font-weight="bold"/>'],
+    ['fyP1', 'P1', '', '<style:table-cell-properties fo:background-color="#ffff00"/>'],
+    ['boQ1', 'Q1', '', '<style:text-properties fo:font-weight="bold"/>'],
+    ['date', 'Default', ' style:data-style-name="Ndate"', ''],
+    ['none', 'Default', '', ''],
+    ['onP2', 'P2', '', '<style:table-cell-properties fo:background-color="#00ff00"/>'],
+    ['s12', 'Default', '', '<style:text-properties fo:font-size="12pt"/>'],
+    ['s16', 'Default', '', '<style:text-properties fo:font-size="16pt"/>'],
+    ['n2', 'Default', ' style:data-style-name="N2"', ''],
+    ['n3', 'Default', ' style:data-style-name="N3"', ''],
+  ] as const).map(([name, parent, data, inside]) => `<style:style style:name="${name}" style:family="table-cell" style:parent-style-name="${parent}"${data}>${inside}</style:style>`).join('');
+  const cases = [
+    ['fy', 'bo'], ['fy', 'fr'], ['fyP1', 'boQ1'], ['P1', 'Q1'], ['fy', 'date'], ['none', 'bo'],
+    ['onP2', 'bo'], ['fy', 'Q1'], ['P1', 'bo'], ['s12', 's16'], ['n2', 'date'], ['fy', 'n3'],
+  ] as const;
+  const columns = cases.map(([, column]) => `<table:table-column table:default-cell-style-name="${column}"/>`).join('');
+  const rows = cases.map(([rowStyle], k) => row(cell())
+    + `<table:table-row table:default-cell-style-name="${rowStyle}">${cell().repeat(k)}${k === 4
+      ? cell('office:value-type="date" office:date-value="2026-12-03"') : cell('office:value-type="float" office:value="1.5"')}${cell()}</table:table-row>`).join('');
+  const model = readOds(buildOds({ namedStyles, contentStyles: auto, tables: [{ name: 'S', rows: columns + rows }] }), 'rowcol.ods');
+  const looks = cases.map((_, k) => cellLook(model.workbook.defaultFormat, cellOf(model, 0, 2 * (k + 1), k + 1)?.format));
+  const base = { font: 'Liberation Sans', size: 10 };
+  assert.deepEqual(looks, [
+    { ...base, fill: '#FFFF00' },
+    { ...base, fill: '#FFFF00' },
+    { ...base, size: 14, fill: '#FFFF00' },
+    { ...base, size: 14 },
+    { ...base, fill: '#FFFF00' },
+    base,
+    { ...base, fill: '#00FF00' },
+    { ...base, fill: '#FFFF00' },
+    { ...base, size: 14 },
+    { ...base, size: 12 },
+    { ...base, numberFormat: '0.00' },
+    { ...base, fill: '#FFFF00' },
+  ]);
 });

@@ -37,7 +37,7 @@
 // Whether two such cells are the same moment, to the millisecond, is `compare/sheetDates.ts`, which
 // the comparer of Part G uses; a number that is not shown as a date is never shifted.
 
-import type { DateSystem, Sheet, SheetModel } from '../../model/sheet.ts';
+import type { CellFormat, DateSystem, Sheet, SheetModel } from '../../model/sheet.ts';
 import type { FileDetails } from '../../model/file.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
@@ -165,6 +165,8 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
   let total = 0;
   // 14.62: the characters the file's shared formulas write out, for the whole file (sharedFormula.ts).
   const budget = { characters: 0 };
+  // 14.65: the looks the file's merged ranges are given, one object for each look.
+  const looks = new Map<string, CellFormat>();
 
   const read: Sheet[] = [];
   sheets.forEach((sheet, index) => {
@@ -177,7 +179,7 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
     total += walk.count;
     if (walk.count > LIMITS.sheetCells) throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(total, LIMITS.sheetCells));
     if (total > LIMITS.fileCells) throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(total, LIMITS.fileCells));
-    const cells = dropCovered(walk.cells, walk.merges);
+    const cells = dropCovered(walk.cells, walk.merges, styles.defaultFormat, looks);
     const range = usedRange(cells);
     read.push({ name: sheet.name, position: index + 1, cells, ...(range ? { range } : {}) });
   });

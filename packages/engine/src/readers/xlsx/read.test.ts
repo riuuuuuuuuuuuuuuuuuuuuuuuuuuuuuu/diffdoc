@@ -1414,3 +1414,127 @@ test('an empty cell written first takes the value written after it, and keeps it
     [1, 4, 9, undefined, YELLOW],
   ]);
 });
+
+// ---------------------------------------------------------------------------
+// The border of a merged range (the owner's answer of 2026-12-24, 14.65): "The border of a merged
+// range is read as LibreOffice shows it: its left and top sides from its top-left cell, its right
+// side from its top-right cell and its bottom side from its bottom-left cell." Every expected border
+// is what LibreOffice 26.2 shows for the same file (review-shots/s14-e/r7-c2-make-probes.py, m-xlsx.xlsx).
+
+/** A border of the sides given, each a style and an ARGB colour. */
+function sides(given: { left?: string; right?: string; top?: string; bottom?: string }): string {
+  const one = (name: 'left' | 'right' | 'top' | 'bottom') => {
+    const value = given[name];
+    if (value === undefined) return `<${name}/>`;
+    const [style, rgb] = value.split(' ');
+    return `<${name} style="${style}"><color rgb="${rgb}"/></${name}>`;
+  };
+  return `<border>${one('left')}${one('right')}${one('top')}${one('bottom')}<diagonal/></border>`;
+}
+const BLACK = 'thin FF000000', RED = 'thin FFFF0000', BLUE = 'thin FF0000FF', GREEN = 'thin FF00FF00';
+/** The cell styles of the proof: 0 nothing, 1 left+top, 2 right red, 3 bottom blue, 4 right+bottom green, 5 all four, 6 left medium purple. */
+const MERGE_STYLES = styleSheet({
+  fonts: [CALIBRI_11],
+  borders: [sides({}), sides({ left: BLACK, top: BLACK }), sides({ right: RED }), sides({ bottom: BLUE }),
+    sides({ right: GREEN, bottom: GREEN }), sides({ left: BLACK, right: BLACK, top: BLACK, bottom: BLACK }), sides({ left: 'medium FF800080' })],
+  xfs: [0, 1, 2, 3, 4, 5, 6].map((k) => `<xf numFmtId="0" fontId="0" fillId="0" borderId="${k}"/>`),
+});
+/** A sheet of the cells given (address, style, value or none) and the merged ranges given. */
+function mergedBook(styles: string, cells: readonly (readonly [string, number, number?])[], merges: readonly string[]): SheetModel {
+  const byRow = new Map<number, string[]>();
+  for (const [address, style, value] of [...cells].sort((a, b) => placeOf(a[0])[0] - placeOf(b[0])[0] || placeOf(a[0])[1] - placeOf(b[0])[1])) {
+    const row = placeOf(address)[0];
+    const xml = value === undefined ? `<c r="${address}" s="${style}"/>` : `<c r="${address}" s="${style}"><v>${value}</v></c>`;
+    byRow.set(row, [...(byRow.get(row) ?? []), xml]);
+  }
+  const merge = `<mergeCells count="${merges.length}">${merges.map((ref) => `<mergeCell ref="${ref}"/>`).join('')}</mergeCells>`;
+  return readXlsx(buildXlsx({ styles, sheets: [{ name: 'S', xml: rows([...byRow].map(([row, list]) => [row, list.join('')])) + merge }] }), 'merged.xlsx');
+}
+/** The border a cell really has, or "no cell". */
+const borderAt = (model: SheetModel, address: string): string | null | 'no cell' => {
+  const [row, column] = placeOf(address);
+  const cell = cellOf(model, 0, row, column);
+  return cell === undefined ? 'no cell' : (cellLook(model.workbook.defaultFormat, cell.format).border ?? null);
+};
+const B = '#000000', R = '#FF0000', U = '#0000FF';
+
+test('14.65: a merged range has its top-left cell\'s left and top, its top-right cell\'s right and its bottom-left cell\'s bottom, as LibreOffice shows it', () => {
+  const model = mergedBook(MERGE_STYLES, [
+    ['B2', 1, 1], ['D2', 2], ['B4', 3],
+    ['B10', 4, 2],
+    ['B6', 0, 3], ['D7', 2],
+    ['C14', 2],
+    ['B16', 5, 5],
+    ['B20', 5, 6], ['C20', 2],
+    ['E2', 5, 7],
+    ['H3', 3],
+    ['K2', 6, 9], ['L3', 4],
+    ['O2', 2, 10],
+  ], ['B2:D4', 'B10:D12', 'B6:D8', 'B14:C14', 'B16:B18', 'B20:C21', 'E2:F2', 'H2:I3', 'K2:L3', 'N2:O2']);
+  assert.deepEqual(['B2', 'B10', 'B6', 'B14', 'B16', 'B20', 'E2', 'H2', 'K2', 'N2'].map((address) => [address, borderAt(model, address)]), [
+    // The four facts of the brief: all four sides; no right and no bottom; a right only D7 has is not shown; a right on C14 with nothing at B14.
+    ['B2', `left:thin${B} right:thin${R} top:thin${B} bottom:thin${U}`],
+    ['B10', null],
+    ['B6', null],
+    ['B14', `right:thin${R}`],
+    // One column: the top-right cell is the top-left one. One row: the bottom-left cell is.
+    ['B16', `left:thin${B} right:thin${B} top:thin${B}`],
+    ['B20', `left:thin${B} right:thin${R} top:thin${B}`],
+    ['E2', `left:thin${B} top:thin${B} bottom:thin${B}`],
+    // No cell at the top-left: the range becomes one empty cell with the border found.
+    ['H2', `bottom:thin${U}`],
+    // The bottom-right cell gives nothing.
+    ['K2', 'left:medium#800080'],
+    ['N2', `right:thin${R}`],
+  ]);
+  assert.deepEqual(cellOf(model, 0, 2, 8)!.value, { kind: 'empty' });
+  // The covered cells are not cells, the value of O2 with them.
+  assert.deepEqual(['D2', 'B4', 'D7', 'C14', 'C20', 'H3', 'L3', 'O2'].map((address) => borderAt(model, address)), Array(8).fill('no cell'));
+});
+
+test('14.65: an empty top-left cell whose look then sets nothing is not a cell, and the number of cells never goes up', () => {
+  // B10 is empty with a right and a bottom of its own, and nothing stands at D10 and B12.
+  const empty = mergedBook(MERGE_STYLES, [['B10', 4], ['A1', 0, 1]], ['B10:D12']);
+  assert.equal(borderAt(empty, 'B10'), 'no cell');
+  assert.equal(empty.workbook.sheets[0]!.cells.length, 1);
+  // A thousand ranges with nothing at their top-left and a right side on their top-right cell: as many cells after as before.
+  const cells: [string, number][] = [];
+  const merges: string[] = [];
+  for (let k = 1; k <= 1000; k++) {
+    cells.push([`C${k}`, 2]);
+    merges.push(`B${k}:C${k}`);
+  }
+  const many = mergedBook(MERGE_STYLES, cells, merges);
+  assert.equal(many.workbook.sheets[0]!.cells.length, 1000);
+  assert.ok(many.workbook.sheets[0]!.cells.every((cell) => cell.column === 2 && cellLook(many.workbook.defaultFormat, cell.format).border === `right:thin${R}`));
+  // The whole sheet as one range, found by its corners only.
+  const whole = mergedBook(MERGE_STYLES, [['XFD1', 2], ['A1048576', 3]], ['A1:XFD1048576']);
+  assert.deepEqual(whole.workbook.sheets[0]!.cells.map((cell) => [cell.row, cell.column, cellLook(whole.workbook.defaultFormat, cell.format).border]),
+    [[1, 1, `right:thin${R} bottom:thin${U}`]]);
+});
+
+test('14.65: the border is compared with the workbook\'s default look, and one look is one object', () => {
+  // The default (the first cell style) has all four sides; a style with no border turns them off.
+  const boxed = styleSheet({
+    fonts: [CALIBRI_11],
+    borders: [sides({ left: BLACK, right: BLACK, top: BLACK, bottom: BLACK }), sides({}), sides({ left: BLACK, top: BLACK, bottom: BLACK })],
+    xfs: [0, 1, 2].map((k) => `<xf numFmtId="0" fontId="0" fillId="0" borderId="${k}"/>`),
+  });
+  const model = mergedBook(boxed, [['B2', 0, 1], ['E2', 0, 2], ['F2', 1], ['H2', 2, 3]], ['B2:C3', 'E2:F3']);
+  // Nothing at C2 and B3: their sides are the default's, so B2 still looks like the default.
+  assert.equal(cellOf(model, 0, 2, 2)!.format, undefined);
+  // F2 has no right side, so E2:F3 has none; E3 is not there, so the bottom is the default's.
+  assert.equal(borderAt(model, 'E2'), `left:thin${B} top:thin${B} bottom:thin${B}`);
+  // That is the look of H2's own style, and it is the same object.
+  assert.equal(cellOf(model, 0, 2, 5)!.format, cellOf(model, 0, 2, 8)!.format);
+  // Two ranges given one new look share it.
+  const two = mergedBook(MERGE_STYLES, [['B2', 1, 1], ['C2', 2], ['B5', 1, 2], ['C5', 2]], ['B2:C3', 'B5:C6']);
+  assert.equal(borderAt(two, 'B2'), `left:thin${B} right:thin${R} top:thin${B}`);
+  assert.equal(cellOf(two, 0, 2, 2)!.format, cellOf(two, 0, 5, 2)!.format);
+});
+
+test('14.65: ranges that overlap, repeat or name one cell never throw and never add cells', () => {
+  const model = mergedBook(MERGE_STYLES, [['B2', 1, 1], ['C2', 2], ['C3', 2], ['D4', 3]], ['B2:C3', 'B2:C3', 'C3:D4', 'D4', 'D4:D4']);
+  assert.ok(model.workbook.sheets[0]!.cells.length <= 4);
+  assert.equal(borderAt(model, 'B2'), `left:thin${B} right:thin${R} top:thin${B}`);
+});

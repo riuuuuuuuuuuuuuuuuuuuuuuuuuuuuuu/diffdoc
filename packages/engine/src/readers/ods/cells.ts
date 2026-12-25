@@ -10,10 +10,13 @@
 // sets something. An empty cell with no format is not a cell (the shared language's rule,
 // model/sheet.ts), so a sheet that only grew at the bottom holds nothing there.
 //
-// THE DEFAULT CELL STYLES (the owner's answer of 2026-12-17, 14.45). A cell that holds a value and
-// names no style of its own takes the default cell style its row names
-// (`table:default-cell-style-name`), else the one its column names; the row's wins when both name
-// one (ODF 1.2, 19.615, and the way LibreOffice reads it). An empty cell is never made a cell this
+// THE DEFAULT CELL STYLES (the owner's answers of 2026-12-17 and 2026-12-24, 14.45 and 14.66). A
+// cell that holds a value and names no style of its own takes the default cell style its row names
+// (`table:default-cell-style-name`), else the one its column names. When both name one, the cell
+// has the row's style whole, with its parents, and nothing of the column's: that is how LibreOffice
+// shows the two (14.66), measured with LibreOffice 26.2 on twelve pairs of styles, among them two
+// that name the same property and two that each stand on a parent of their own
+// (review-shots/s14-e-round7.md). An empty cell is never made a cell this
 // way, so a formatted column does not turn a million empty cells into cells and no count moves. A
 // cell that names a style keeps it, even a style that sets nothing. The columns are counted through
 // their repeats and never expanded: a run of columns that names one default is one entry, however

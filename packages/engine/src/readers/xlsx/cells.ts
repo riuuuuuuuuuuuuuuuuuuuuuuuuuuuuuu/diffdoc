@@ -31,15 +31,16 @@
 // The walk is written for a sheet of a million cells: one state object is reused from cell to
 // cell, nothing is allocated per element, and the element's own attributes are read by name.
 
-import type { CellValue, SheetCell } from '../../model/sheet.ts';
+import type { CellFormat, CellValue, SheetCell } from '../../model/sheet.ts';
 import { LIMITS } from '../../model/limits.ts';
+import { cellLook } from '../../compare/sheetLook.ts';
 import type { Package } from '../docx/package.ts';
 import { parsePart } from '../docx/xml.ts';
 import { SheetPlaces, type PlaceStyles } from '../places.ts';
 import { damaged, unsafe } from '../refusal.ts';
 import type { Tag } from '../xml.ts';
 import { SharedFormulas, type FormulaBudget } from './sharedFormula.ts';
-import type { StyleTable } from './styles.ts';
+import { formatDifference, type StyleTable } from './styles.ts';
 
 /** What one walk of a sheet part found. */
 export interface SheetWalk {
@@ -147,13 +148,180 @@ function addMerge(merges: number[], ref: string): void {
   merges.push(Math.min(a.row, b.row), Math.min(a.column, b.column), Math.max(a.row, b.row), Math.max(a.column, b.column));
 }
 
+/** One place of a sheet as one number: rows and columns are bounded by the A1 address (seven digits, three letters). */
+const placeKey = (row: number, column: number) => row * 32768 + column;
+
+const SIDES = ['left', 'right', 'top', 'bottom'] as const;
+type Side = (typeof SIDES)[number];
+type Sides = Readonly<Record<Side, readonly string[]>>;
+const NO_SIDES: Sides = { left: [], right: [], top: [], bottom: [] };
+
+/** The tokens of each side in a border the XLSX and XLS readers write ("left:thin#000000 right:thin"), in file order. */
+function sidesOf(border: string): Sides {
+  const out: Record<Side, string[]> = { left: [], right: [], top: [], bottom: [] };
+  for (const token of border.split(' ')) {
+    const side = token.slice(0, token.indexOf(':'));
+    if (side === 'left' || side === 'right' || side === 'top' || side === 'bottom') out[side].push(token);
+  }
+  return out;
+}
+
+const sameTokens = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((token, k) => token === b[k]);
+
+/** A look as one text, so that two equal looks are found to be one (`unset` is written in one order by every reader). */
+const lookKey = (f: CellFormat) => JSON.stringify([
+  f.numberFormat, f.bold, f.italic, f.font, f.size, f.colour, f.fill, f.border, f.alignment, f.unset,
+]);
+
+/**
+ * The border of each merged range as LibreOffice shows it (the owner's answer of 2026-12-24, 14.65):
+ * "its left and top sides from its top-left cell, its right side from its top-right cell and its
+ * bottom side from its bottom-left cell". A side the named cell does not have is no side, so the
+ * top-left cell's own right and bottom do not count when the range has more than one column or row
+ * (for one column the top-right cell is the top-left one, and for one row the bottom-left cell is).
+ * Measured with LibreOffice 26.2 on XLSX and XLS files made by hand (review-shots/s14-e-round7.md).
+ *
+ * A cell's border is its own, else the workbook's default one unless the cell turns it off, and a
+ * place no cell stands on has the default's (14.52). The range's new look is put back as a
+ * difference from the default (formatDifference), and equal looks are one object: `looks` holds
+ * them for the whole file, found again from the cells' own formats. When no cell stands at the
+ * top-left and a side is found, the range becomes one empty cell there with that border, written
+ * where the first corner cell that gave it stood; that corner cell is covered, so the number of
+ * cells never goes up. An empty top-left cell whose look then sets nothing is not a cell (14.53).
+ *
+ * Two corners are found by their place for each range, in one pass over the cells: the ranges are
+ * never walked for them.
+ */
+function mergedBorders(
+  cells: readonly SheetCell[],
+  merges: readonly number[],
+  defaultFormat: CellFormat | undefined,
+  looks: Map<string, CellFormat>,
+): SheetCell[] {
+  // The corners every range needs, then one pass over the cells to find them.
+  const wanted = new Map<number, number>();
+  for (let at = 0; at < merges.length; at += 4) {
+    const firstRow = merges[at]!, firstColumn = merges[at + 1]!, lastRow = merges[at + 2]!, lastColumn = merges[at + 3]!;
+    if (firstRow === lastRow && firstColumn === lastColumn) continue;
+    wanted.set(placeKey(firstRow, firstColumn), -1);
+    wanted.set(placeKey(firstRow, lastColumn), -1);
+    wanted.set(placeKey(lastRow, firstColumn), -1);
+  }
+  if (wanted.size === 0) return cells as SheetCell[];
+  for (let index = 0; index < cells.length; index++) {
+    const cell = cells[index]!;
+    const key = placeKey(cell.row, cell.column);
+    if (wanted.get(key) === -1) wanted.set(key, index);
+  }
+  const indexAt = (row: number, column: number): number => wanted.get(placeKey(row, column)) ?? -1;
+  // A file has few borders, so each is split into its sides once.
+  const parsed = new Map<string, Sides>();
+  const sidesAt = (index: number): Sides => {
+    const format = index < 0 ? undefined : cells[index]!.format;
+    const border = format?.border ?? (format?.unset?.includes('border') ? undefined : defaultFormat?.border);
+    if (border === undefined) return NO_SIDES;
+    let sides = parsed.get(border);
+    if (sides === undefined) { sides = sidesOf(border); parsed.set(border, sides); }
+    return sides;
+  };
+
+  let seeded = false;
+  const intern = (format: CellFormat | undefined): CellFormat | undefined => {
+    if (format === undefined) return undefined;
+    if (!seeded) {
+      seeded = true;
+      const seen = new Set<CellFormat>();
+      for (const cell of cells) {
+        const own = cell.format;
+        if (own === undefined || seen.has(own)) continue;
+        seen.add(own);
+        const key = lookKey(own);
+        if (!looks.has(key)) looks.set(key, own);
+      }
+    }
+    const key = lookKey(format);
+    const known = looks.get(key);
+    if (known !== undefined) return known;
+    looks.set(key, format);
+    return format;
+  };
+  // A file's ranges give few new looks: each is worked out once for a top-left format and the sides
+  // of the two other corners, found by the objects themselves (one Sides object for each border).
+  const results = new Map<CellFormat | undefined, Map<Sides, Map<Sides, { format: CellFormat | undefined }>>>();
+  const newFormat = (topLeft: CellFormat | undefined, own: Sides, right: Sides, bottom: Sides): CellFormat | undefined => {
+    let byRight = results.get(topLeft);
+    if (byRight === undefined) { byRight = new Map(); results.set(topLeft, byRight); }
+    let byBottom = byRight.get(right);
+    if (byBottom === undefined) { byBottom = new Map(); byRight.set(right, byBottom); }
+    const known = byBottom.get(bottom);
+    if (known !== undefined) return known.format;
+    const tokens = [...own.left, ...right.right, ...own.top, ...bottom.bottom];
+    const look: { -readonly [K in keyof CellFormat]: CellFormat[K] } = { ...cellLook(defaultFormat, topLeft) };
+    if (tokens.length > 0) look.border = tokens.join(' ');
+    else delete look.border;
+    const format = intern(formatDifference(look, defaultFormat));
+    byBottom.set(bottom, { format });
+    return format;
+  };
+
+  /** The cells with what changes: a top-left cell's new form, or null when it is no cell any more; and a new cell written before a corner's index. */
+  const out: (SheetCell | null)[] = cells.slice();
+  let changed = false;
+  const added = new Map<number, SheetCell>();
+  for (let at = 0; at < merges.length; at += 4) {
+    const firstRow = merges[at]!, firstColumn = merges[at + 1]!, lastRow = merges[at + 2]!, lastColumn = merges[at + 3]!;
+    if (firstRow === lastRow && firstColumn === lastColumn) continue;
+    const topLeft = indexAt(firstRow, firstColumn);
+    const topRight = indexAt(firstRow, lastColumn);
+    const bottomLeft = indexAt(lastRow, firstColumn);
+    const own = sidesAt(topLeft);
+    const right = sidesAt(topRight);
+    const bottom = sidesAt(bottomLeft);
+    // The same sides as the top-left cell already has: nothing changes, not even the order it writes them in.
+    if (sameTokens(right.right, own.right) && sameTokens(bottom.bottom, own.bottom)) continue;
+    const format = newFormat(topLeft < 0 ? undefined : cells[topLeft]!.format, own, right, bottom);
+    if (topLeft >= 0) {
+      const cell = cells[topLeft]!;
+      const empty = cell.value.kind === 'empty' && cell.formula === undefined;
+      const next: { -readonly [K in keyof SheetCell]: SheetCell[K] } = { row: cell.row, column: cell.column, value: cell.value };
+      if (cell.formula !== undefined) next.formula = cell.formula;
+      if (format !== undefined) next.format = format;
+      out[topLeft] = empty && format === undefined ? null : next;
+      changed = true;
+    } else if (format !== undefined) {
+      // The side came from a corner cell, so one stands: the new cell is written where the first of them stood.
+      const anchor = topRight < 0 ? bottomLeft : bottomLeft < 0 ? topRight : Math.min(topRight, bottomLeft);
+      if (anchor >= 0) { added.set(anchor, { row: firstRow, column: firstColumn, value: { kind: 'empty' }, format }); changed = true; }
+    }
+  }
+  if (!changed) return cells as SheetCell[];
+  const kept: SheetCell[] = [];
+  for (let index = 0; index < out.length; index++) {
+    if (added.size > 0) {
+      const before = added.get(index);
+      if (before !== undefined) kept.push(before);
+    }
+    const cell = out[index]!;
+    if (cell !== null) kept.push(cell);
+  }
+  return kept;
+}
+
 /**
  * The cells of a merged range, less the one in its top-left corner: a merged range is read as one
- * cell in that corner. The work is bounded by the cell limit; a file whose ranges would need more
- * is refused as unsafe.
+ * cell in that corner, with the border LibreOffice shows for the range (14.65, `mergedBorders`).
+ * The work is bounded by the cell limit; a file whose ranges would need more is refused as unsafe.
+ * `defaultFormat` is the workbook's default look (14.56), and `looks` the looks of the file's merged
+ * ranges, one object for each look, kept for the whole file.
  */
-export function dropCovered(cells: readonly SheetCell[], merges: readonly number[]): SheetCell[] {
-  if (merges.length === 0) return cells as SheetCell[];
+export function dropCovered(
+  given: readonly SheetCell[],
+  merges: readonly number[],
+  defaultFormat?: CellFormat,
+  looks: Map<string, CellFormat> = new Map(),
+): SheetCell[] {
+  if (merges.length === 0) return given as SheetCell[];
+  const cells = mergedBorders(given, merges, defaultFormat, looks);
   const rows = [...new Set(cells.map((cell) => cell.row))].sort((x, y) => x - y);
   const inRow = new Map<number, number[]>();
   cells.forEach((cell, index) => {

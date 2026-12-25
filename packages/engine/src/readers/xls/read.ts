@@ -34,7 +34,7 @@
 // The front desk does not send XLS files here yet: Part E builds the reader, and the part that
 // turns the format on at the front desk is the one that also has the comparer (Part G).
 
-import type { Sheet, SheetModel } from '../../model/sheet.ts';
+import type { CellFormat, Sheet, SheetModel } from '../../model/sheet.ts';
 import type { FileDetails } from '../../model/file.ts';
 import { LIMITS } from '../../model/limits.ts';
 import { MESSAGES } from '../../model/messages.ts';
@@ -86,9 +86,13 @@ export function readXls(bytes: Uint8Array, name: string, hooks?: ContainerHooks)
   // Keep the cells. The bounds were checked above; the checks inside the walk are the backstop
   // that keeps a file inside the limits whatever the count saw.
   const kept = walkWorkbook(source, true);
+  const defaultFormat = kept.styles.defaultFormat();
+  // 14.65: the looks the file's merged ranges are given, one object for each look.
+  const looks = new Map<string, CellFormat>();
   const sheets: Sheet[] = kept.sheets.map((ref, index) => {
-    // A merged range is read as one cell in its top-left corner, as the XLSX reader reads it.
-    const cells = dropCovered(kept.cells[index] ?? [], kept.merges[index] ?? []);
+    // A merged range is read as one cell in its top-left corner, with the border LibreOffice shows
+    // for it (14.65), as the XLSX reader reads it.
+    const cells = dropCovered(kept.cells[index] ?? [], kept.merges[index] ?? [], defaultFormat, looks);
     const range = usedRange(cells);
     return { name: ref.name, position: index + 1, cells, ...(range ? { range } : {}) };
   });
@@ -97,7 +101,6 @@ export function readXls(bytes: Uint8Array, name: string, hooks?: ContainerHooks)
   const properties = readSummaryInformation(opened.summary).properties;
 
   const details: FileDetails = { name, sizeBytes: bytes.length, format: 'xls' };
-  const defaultFormat = kept.styles.defaultFormat();
   return {
     kind: 'sheet',
     format: 'xls',
