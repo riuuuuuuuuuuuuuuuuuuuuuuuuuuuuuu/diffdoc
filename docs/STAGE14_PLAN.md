@@ -74,7 +74,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.67 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19 and 2026-12-24 (section 1a); no question is open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.71 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-24 and 2026-12-25 (section 1a); no question is open.**
 
 ---
 
@@ -118,6 +118,10 @@ Word for word, as the owner gave them:
 - 14.65 The border of a merged range is read as LibreOffice shows it: its left and top sides from its top-left cell, its right side from its top-right cell and its bottom side from its bottom-left cell.
 - 14.66 An ODS cell whose styles name no font size is 10 pt, as LibreOffice shows it. An ODS value cell with no style of its own, whose row and column both name a default cell style, takes the two together, as LibreOffice shows them.
 - 14.67 The number format an ODS formula borrows from the cells it uses, and the look a program gives to the output of a pivot table, are not read; a Known limits line will say so for each (Part I).
+- 14.68 14.39 is changed: the check that runs before a commit on the owner's computer runs the typecheck, the engine and script tests and the answer key, and no web test. GitHub's Check runs everything on every push, and nothing is merged until it is green.
+- 14.69 A formula that uses another workbook is read with that workbook's file name, as Excel shows it ("[Budget2026.xlsx]Sheet1!A1"), so a changed link is a change of the formula. The folder is not read, and a Known limits line will say so (Part I). The linked file is never opened.
+- 14.70 14.66's last sentence is corrected: when the row and the column both name a default cell style, LibreOffice shows the row's style alone, and so does DiffDoc.
+- 14.71 A date in an ODS that names no date format is read with no number format, although LibreOffice shows it in a format of its own; the date itself is compared as always. A Known limits line will say so (Part I).
 
 Each answer as section 12 recommends it, copied and not reworded:
 
@@ -1503,6 +1507,17 @@ a million cells is measured in the part's report.
 cell changes below it; the measured costs of section 4.3 are reproduced in the part's report; and
 no existing pair's answer changes.
 
+**Notes from Part E** (to settle there; no decision in them):
+
+- A formula must be compared by its place, so an inserted row does not make every formula below it
+  a change.
+- A number saved with 15 digits against 17.
+- An empty text against an empty cell.
+- How a changed default look is shown (14.56).
+- `sameLook` takes the two cells' values (14.64).
+- The cells of a sheet are not always in row order (a merged range's new top-left cell may come
+  after a cell of its row).
+
 ### Part H: the views, the exports and the home screen
 
 **Goal:** a spreadsheet result is drawn, exported and listed on the home screen.
@@ -1526,6 +1541,25 @@ site, word for word as the owner approved it.
 **Done when:** every limit message reads its number from `LIMITS`; the Known limits group is the
 owner's; the tests that say "no line is written twice" and "every number comes from LIMITS" still
 pass.
+
+**Notes from Part E** (no decision in them): every Known limits line promised so far, with its
+number.
+
+- 14.6: a stored value that differs between the two files is a change, also when the formula is the
+  same (the line of 14.26).
+- 14.7: the rows inside a gap the alignment cannot match are compared by their position.
+- 14.10: a CSV or TSV in another encoding with no byte order mark (the line that already covers
+  text files).
+- 14.14: the pictures in a sheet are not compared.
+- 14.26: what section 3.5 lists as not compared.
+- 14.48: a format on empty ODS cells outside the sheet's data area is not shown.
+- 14.61: the extra theme colours of an XLS (the XFEXT records) are not read.
+- 14.61: a format that only a row or a column of an XLS or an XLSX names, on an empty cell the file
+  does not write, is not shown.
+- 14.67: the number format an ODS formula borrows from the cells it uses is not read.
+- 14.67: the look a program gives to the output of a pivot table is not read.
+- 14.69: the folder of a linked workbook is not read.
+- 14.71: a date in an ODS that names no date format is read with no number format.
 
 ### Part J: the answer key
 
