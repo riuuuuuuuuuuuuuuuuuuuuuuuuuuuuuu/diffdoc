@@ -89,7 +89,7 @@ const SQUARE_CLOSE = 93; // ]
 const isDigit = (c: number): boolean => c >= 48 && c <= 57;
 const isLetter = (c: number): boolean => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
 /** A character a name, a function's name, a sheet's name or a reference may hold. */
-const isWordChar = (c: number): boolean =>
+export const isWordChar = (c: number): boolean =>
   isLetter(c) || isDigit(c) || c === 95 /* _ */ || c === 46 /* . */ || c === 92 /* \ */ || c === 63 /* ? */ || c === DOLLAR || c >= 128;
 /** A character a name, a sheet's name or a reference may start with. */
 const isWordStart = (c: number): boolean => isLetter(c) || c === 95 || c === 92 || c === DOLLAR || c >= 128;
@@ -102,7 +102,7 @@ function afterWord(text: string, at: number): number {
 }
 
 /** Where a string or a quoted name that opens at `at` ends: after its closing mark, or at the end of the text. A doubled mark is the mark itself. */
-function afterQuoted(text: string, at: number, mark: number): number {
+export function afterQuoted(text: string, at: number, mark: number): number {
   let i = at + 1;
   while (i < text.length) {
     if (text.charCodeAt(i) === mark) {
@@ -115,7 +115,7 @@ function afterQuoted(text: string, at: number, mark: number): number {
 }
 
 /** Where a bracket that opens at `at` ends, with the brackets inside it; "'" keeps the character after it (a table's column may be named "a]b"). */
-function afterBracket(text: string, at: number): number {
+export function afterBracket(text: string, at: number): number {
   let depth = 0;
   let i = at;
   while (i < text.length) {
@@ -263,7 +263,7 @@ function referenceAt(text: string, at: number): { ends: End[]; end: number } | n
 }
 
 /** Where the "!" after a sheet's name ("Sheet2!") or two ("Sheet1:Sheet2!") that start at `at` is, or -1. */
-function sheetsBang(text: string, at: number): number {
+export function sheetsBang(text: string, at: number): number {
   if (at >= text.length) return -1;
   if (text.charCodeAt(at) === BANG) return at;
   if (!isWordStart(text.charCodeAt(at))) return -1;

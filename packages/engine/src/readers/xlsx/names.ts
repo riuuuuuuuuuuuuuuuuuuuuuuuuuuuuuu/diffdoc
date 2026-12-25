@@ -2,10 +2,12 @@
 //
 // The reader asks the package for the kinds of part read.ts names and nothing else: the workbook,
 // the workbook's own relationships, the shared-string table, the styles, the sheet parts the
-// relationships name, the document properties (through the package's own relationships) and the
+// relationships name, the document properties (through the package's own relationships), the
 // theme part the workbook's relationships name, for its colours only (the owner's answer of
-// 2026-12-24, 14.57). Every other part (a macro, an outside link, an embedded object, a control, a
-// drawing, the calculation chain, `docProps/app.xml`) is never unpacked.
+// 2026-12-24, 14.57), and the relationships of each external link part the workbook lists, for the
+// linked file's name only (14.69, links.ts). Every other part (a macro, an outside link's own part,
+// an embedded object, a control, a drawing, the calculation chain, `docProps/app.xml`) is never
+// unpacked.
 //
 // Elements are matched by their local name, never by their namespace, so a Strict Open XML file
 // (which uses the `purl.oclc.org/ooxml` namespaces) is read like a Transitional one. The two places
@@ -32,6 +34,22 @@ export const THEME_TYPES: readonly string[] = RELATIONSHIP_NAMESPACES.map((ns) =
 
 /** The relationship types that name a sheet part with cells, in both namespaces. */
 export const WORKSHEET_TYPES: readonly string[] = RELATIONSHIP_NAMESPACES.map((ns) => `${ns}/worksheet`);
+
+/** The relationship types by which the workbook names an external link part, in both namespaces (14.69). */
+export const EXTERNAL_LINK_TYPES: readonly string[] = RELATIONSHIP_NAMESPACES.map((ns) => `${ns}/externalLink`);
+
+/**
+ * The relationship types by which an external link part names the workbook it links to (14.69): the
+ * standard one in both namespaces, and Microsoft's own for a path Excel could not find
+ * (xlPathMissing, as the real file MissingPathExternal.xlsx writes it), for a workbook in Excel's
+ * start-up folder (xlStartup, as XlStartupExternal.xlsx writes it) and for one in its library folder
+ * (xlLibrary, which LibreOffice 26.2 reads). A DDE link names no file, and an OLE link names an
+ * object (`oleObject`), so neither is a linked workbook.
+ */
+export const LINK_PATH_TYPES: readonly string[] = [
+  ...RELATIONSHIP_NAMESPACES.map((ns) => `${ns}/externalLinkPath`),
+  ...['xlPathMissing', 'xlStartup', 'xlLibrary'].map((kind) => `http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/${kind}`),
+];
 
 /**
  * The relationship types of a sheet that holds no cells (a chart sheet, a dialog sheet, a macro

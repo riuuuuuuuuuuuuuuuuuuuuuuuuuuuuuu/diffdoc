@@ -1605,3 +1605,195 @@ test('14.64: a file that writes its own code for the number 14 or 22 is read wit
   // A code of the file's own for 14 is not the built-in 14: dd/mm/yyyy shows 24/12/2026 where m/d/yyyy shows 12/24/2026.
   assert.ok(!sameLook(lookAt(model, 1), { numberFormat: BUILT_IN_NUMBER_FORMATS[14]! }));
 });
+
+// ---------------------------------------------------------------------------
+// Linked workbooks (the owner's answer of 2026-12-25, 14.69): a formula that uses another workbook
+// names it by its file name, read from the relationships of the link's part; the part itself (the
+// values it keeps of the linked file) is never unpacked, and the linked file is never opened.
+
+const MAIN_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const PACKAGE_RELS_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const LINK_PATH = `${REL_NS}/externalLinkPath`;
+const attrText = (text: string): string => xmlText(text).replace(/"/g, '&quot;');
+
+/** The relationships file of a link's part, with these relationships in it. */
+const linkRels = (...relationships: string[]): string =>
+  `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${PACKAGE_RELS_NS}">${relationships.join('')}</Relationships>`;
+/** The relationship by which a link names the workbook it links to. */
+const pathTo = (target: string, type = LINK_PATH, id = 'rId1'): string =>
+  `<Relationship Id="${id}" Type="${type}" Target="${attrText(target)}" TargetMode="External"/>`;
+/** A link's own part, as Excel writes it: the linked sheet's names and the values it last read there. */
+const LINK_PART = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><externalLink xmlns="${MAIN_NS}"><externalBook xmlns:r="${REL_NS}" r:id="rId1">`
+  + '<sheetNames><sheetName val="Sheet1"/></sheetNames><sheetDataSet><sheetData sheetId="0"><row r="1"><cell r="A1"><v>999</v></cell></row></sheetData></sheetDataSet>'
+  + '</externalBook></externalLink>';
+
+/** One `<externalReference>` of the workbook; a string is the Target of a link to a workbook, as Excel writes one. */
+interface LinkEntry {
+  /** The relationships file of the link's part; none when left out. */
+  readonly rels?: string;
+  /** The link's part; LINK_PART when left out, and no part in the package when null. */
+  readonly part?: string | null;
+  /** The workbook's relationship to the part, instead of the usual one. */
+  readonly relationship?: string;
+  /** The `<externalReference>` element, instead of the usual one. */
+  readonly reference?: string;
+}
+
+/** A workbook of one sheet that lists one `<externalReference>` for each entry, in order. */
+function linkedWorkbook(sheetXml: string, entries: readonly (LinkEntry | string)[], linkType = `${REL_NS}/externalLink`): Uint8Array {
+  const all = entries.map((entry): LinkEntry => (typeof entry === 'string' ? { rels: linkRels(pathTo(entry)) } : entry));
+  const references = all.map((entry, k) => entry.reference ?? `<externalReference r:id="rIdLink${k + 1}"/>`).join('');
+  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${MAIN_NS}" xmlns:r="${REL_NS}">`
+    + `<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets><externalReferences>${references}</externalReferences></workbook>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${PACKAGE_RELS_NS}">`
+    + `<Relationship Id="rId1" Type="${REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>`
+    + all.map((entry, k) => entry.relationship ?? `<Relationship Id="rIdLink${k + 1}" Type="${linkType}" Target="externalLinks/externalLink${k + 1}.xml"/>`).join('')
+    + '</Relationships>';
+  const extra = all.flatMap((entry, k) => [
+    ...(entry.part === null ? [] : [{ name: `xl/externalLinks/externalLink${k + 1}.xml`, data: entry.part ?? LINK_PART }]),
+    ...(entry.rels === undefined ? [] : [{ name: `xl/externalLinks/_rels/externalLink${k + 1}.xml.rels`, data: entry.rels }]),
+  ]);
+  return buildXlsx({ sheets: [{ name: 'Sheet1', xml: sheetXml }], workbook, rels, extra });
+}
+
+/** A sheet whose column A holds these formulas, from A1 down. */
+const formulaColumn = (formulas: readonly string[]): string => sheetOf(formulas.map((text, k) => `<c r="A${k + 1}"><f>${xmlText(text)}</f></c>`));
+/** The formulas of column A, from A1 down. */
+const columnFormulas = (model: SheetModel, count: number): (string | undefined)[] => Array.from({ length: count }, (_, k) => formulaAt(model, `A${k + 1}`));
+/** The formulas the reader gives for these, in a workbook that lists these links. */
+const linkedFormulas = (formulas: readonly string[], entries: readonly (LinkEntry | string)[], linkType?: string): (string | undefined)[] =>
+  columnFormulas(readXlsx(linkedWorkbook(formulaColumn(formulas), entries, linkType), 'l.xlsx'), formulas.length);
+
+test('14.69: a formula that uses another workbook names it by its file name, so Budget2025 against Budget2026 is another formula', () => {
+  const formulas = ['[1]Sheet1!A1*2', 'SUM([1]Sheet1!A1:B3)', "'[1]Sheet 1'!A1", '[1]!Total', '[1]Jan:Mar!A1', '[1]Sheet1!$A$1+Sheet1!A1'];
+  const old = linkedFormulas(formulas, ['../Budget2025.xlsx']);
+  const now = linkedFormulas(formulas, ['../Budget2026.xlsx']);
+  assert.deepEqual(old, ['[Budget2025.xlsx]Sheet1!A1*2', 'SUM([Budget2025.xlsx]Sheet1!A1:B3)', "'[Budget2025.xlsx]Sheet 1'!A1",
+    '[Budget2025.xlsx]!Total', '[Budget2025.xlsx]Jan:Mar!A1', '[Budget2025.xlsx]Sheet1!$A$1+Sheet1!A1']);
+  assert.deepEqual(now, ['[Budget2026.xlsx]Sheet1!A1*2', 'SUM([Budget2026.xlsx]Sheet1!A1:B3)', "'[Budget2026.xlsx]Sheet 1'!A1",
+    '[Budget2026.xlsx]!Total', '[Budget2026.xlsx]Jan:Mar!A1', '[Budget2026.xlsx]Sheet1!$A$1+Sheet1!A1']);
+  // Each formula is another formula, though the file stores the same text for it: "[1]".
+  old.forEach((formula, k) => assert.notEqual(formula, now[k]));
+});
+
+test('14.69: the folder is not read: the same file in another folder is the same formula, by every relationship type a link may use', () => {
+  for (const target of ['Budget2026.xlsx', '../Budget2026.xlsx', '../../Shared/Budget2026.xlsx', 'file:///C:/Users/a/Documents/Budget2026.xlsx',
+    '/home/b/reports/Budget2026.xlsx', 'Reports\\2026\\Budget2026.xlsx', 'file:///\\\\server\\share\\Budget2026.xlsx']) {
+    assert.deepEqual(linkedFormulas(['[1]Sheet1!A1'], [target]), ['[Budget2026.xlsx]Sheet1!A1'], target);
+  }
+  // A Strict Open XML workbook's relationship to the link, and each type a link may name its file by.
+  assert.deepEqual(linkedFormulas(['[1]Sheet1!A1'], ['../Budget2026.xlsx'], 'http://purl.oclc.org/ooxml/officeDocument/relationships/externalLink'), ['[Budget2026.xlsx]Sheet1!A1']);
+  for (const type of ['http://purl.oclc.org/ooxml/officeDocument/relationships/externalLinkPath',
+    'http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlPathMissing',
+    'http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlStartup',
+    'http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlLibrary']) {
+    assert.deepEqual(linkedFormulas(['[1]Sheet1!A1'], [{ rels: linkRels(pathTo('C:\\Old\\Budget2026.xlsx', type)) }]), ['[Budget2026.xlsx]Sheet1!A1'], type);
+  }
+});
+
+test('14.69: the file name is decoded, and the whole name takes quotes when it needs them, with an apostrophe doubled', () => {
+  const cases: readonly (readonly [string, string, string])[] = [
+    ['My%20Budget.xlsx', '[1]Sheet1!A1', "'[My Budget.xlsx]Sheet1'!A1"],
+    ['My%20Budget.xlsx', "'[1]Sheet 1'!A1", "'[My Budget.xlsx]Sheet 1'!A1"],
+    ['My%20Budget.xlsx', '[1]!Total', "'[My Budget.xlsx]'!Total"],
+    ['My%20Budget.xlsx', '[1]Jan:Mar!A1', "'[My Budget.xlsx]Jan:Mar'!A1"],
+    ["Bob's%20Budget.xlsx", '[1]Sheet1!A1', "'[Bob''s Budget.xlsx]Sheet1'!A1"],
+    ["Bob's.xlsx", "'[1]Sheet 1'!A1", "'[Bob''s.xlsx]Sheet 1'!A1"],
+    ['Budget-2026.xlsx', '[1]Sheet1!A1', "'[Budget-2026.xlsx]Sheet1'!A1"],
+    ['Caf%C3%A9.xlsx', '[1]Sheet1!A1', '[Café.xlsx]Sheet1!A1'],
+    // Kept as written: an escape that cannot be decoded, and one that decodes to a control character.
+    ['Budget%ZZ.xlsx', '[1]Sheet1!A1', "'[Budget%ZZ.xlsx]Sheet1'!A1"],
+    ['Line%0ABreak.xlsx', '[1]Sheet1!A1', "'[Line%0ABreak.xlsx]Sheet1'!A1"],
+  ];
+  for (const [target, formula, expected] of cases) assert.deepEqual(linkedFormulas([formula], [target]), [expected], `${target} ${formula}`);
+});
+
+test('14.69: kept as the formula writes it, and never damaged: [0], a number with no entry, a DDE link, an OLE link, a broken relationship and a table\'s column', () => {
+  const entries: (LinkEntry | string)[] = [
+    // 1: a DDE link names no file: its part has no relationships.
+    { part: `<externalLink xmlns="${MAIN_NS}"><ddeLink ddeService="Excel" ddeTopic="C:\\x.xls"/></externalLink>` },
+    // 2: an OLE link names an object, not a workbook.
+    { part: `<externalLink xmlns="${MAIN_NS}"><oleLink xmlns:r="${REL_NS}" r:id="rId1" progId="Word.Document.12"/></externalLink>`,
+      rels: linkRels(`<Relationship Id="rId1" Type="${REL_NS}/oleObject" Target="file:///C:/x.docx" TargetMode="External"/>`) },
+    // 3: an entry with no r:id.
+    { reference: '<externalReference/>', rels: linkRels(pathTo('Three.xlsx')) },
+    // 4: an r:id that names no relationship.
+    { reference: '<externalReference r:id="rIdNone"/>', rels: linkRels(pathTo('Four.xlsx')) },
+    // 5: an r:id that names the sheet's relationship.
+    { reference: '<externalReference r:id="rId1"/>' },
+    // 6: the workbook's relationship to the link points outside the file.
+    { relationship: `<Relationship Id="rIdLink6" Type="${REL_NS}/externalLink" Target="file:///C:/Six.xlsx" TargetMode="External"/>` },
+    // 7: the workbook's relationship is of another type.
+    { relationship: `<Relationship Id="rIdLink7" Type="${REL_NS}/worksheet" Target="externalLinks/externalLink7.xml"/>`, rels: linkRels(pathTo('Seven.xlsx')) },
+    // 8: the link's relationships file is not well-formed.
+    { rels: `<Relationships xmlns="${PACKAGE_RELS_NS}"><Relationship Id="rId1" Type="${LINK_PATH}" Target="Eight.xlsx" TargetMode="External"` },
+    // 9: two relationships of a path type.
+    { rels: linkRels(pathTo('NineA.xlsx'), pathTo('NineB.xlsx', LINK_PATH, 'rId2')) },
+    // 10: a relationship of a path type that points inside the file.
+    { rels: linkRels(`<Relationship Id="rId1" Type="${LINK_PATH}" Target="../Ten.xlsx"/>`) },
+    // 11: the link's part is not in the package.
+    { part: null, rels: linkRels(pathTo('Eleven.xlsx')) },
+    // 12: a Target that names a folder and no file.
+    { rels: linkRels(pathTo('../folder/')) },
+    // 13: a link to a workbook, so the formulas are read with the links.
+    'Good.xlsx',
+  ];
+  const kept = [
+    '[0]!Name', ...Array.from({ length: 12 }, (_, k) => `[${k + 1}]Sheet1!A1`), '[14]Sheet1!A1', '[013]Sheet1!A1',
+    'SUM(Table1[13])', 'Table1[[#This Row],[13]]', "'Sheet [13]'!A1", '[13]+1',
+  ];
+  const bytes = linkedWorkbook(formulaColumn([...kept, '"[13]Sheet1!A1"&[13]Sheet1!A1']), entries);
+  assert.equal(outcome(() => readXlsx(bytes, 'l.xlsx')), 'read');
+  const formulas = columnFormulas(readXlsx(bytes, 'l.xlsx'), kept.length + 1);
+  assert.deepEqual(formulas, [...kept, '"[13]Sheet1!A1"&[Good.xlsx]Sheet1!A1']);
+});
+
+test('14.69: the part of a link is never unpacked, so the values it keeps are never read; only its relationships are, and only when the workbook lists it', () => {
+  const sheet = formulaColumn(['[1]Sheet1!A1', '[2]Sheet1!A1']);
+  const parts: string[] = [];
+  const model = readXlsx(linkedWorkbook(sheet, [`../${'Budget2026.xlsx'}`, { part: `<externalLink xmlns="${MAIN_NS}"><ddeLink ddeService="x" ddeTopic="y"/></externalLink>` }]), 'l.xlsx', (part) => parts.push(part));
+  assert.deepEqual(columnFormulas(model, 2), ['[Budget2026.xlsx]Sheet1!A1', '[2]Sheet1!A1']);
+  assert.deepEqual(parts.sort(), ['_rels/.rels', 'xl/_rels/workbook.xml.rels', 'xl/externalLinks/_rels/externalLink1.xml.rels', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml']);
+  // The same package with a workbook that lists no link: no link's relationships are read, and "[1]" is kept as written.
+  const unlisted: string[] = [];
+  const bytes = buildXlsx({
+    sheets: [{ name: 'Sheet1', xml: sheet }],
+    extra: [{ name: 'xl/externalLinks/externalLink1.xml', data: LINK_PART }, { name: 'xl/externalLinks/_rels/externalLink1.xml.rels', data: linkRels(pathTo('../Budget2026.xlsx')) }],
+  });
+  assert.deepEqual(columnFormulas(readXlsx(bytes, 'l.xlsx', (part) => unlisted.push(part)), 2), ['[1]Sheet1!A1', '[2]Sheet1!A1']);
+  assert.deepEqual(unlisted.sort(), ['_rels/.rels', 'xl/_rels/workbook.xml.rels', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml']);
+  // Two entries that name one part read its relationships once.
+  const once: string[] = [];
+  const twice = linkedWorkbook(sheet, ['../Budget2026.xlsx', { reference: '<externalReference r:id="rIdLink1"/>' }]);
+  assert.deepEqual(columnFormulas(readXlsx(twice, 'l.xlsx', (part) => once.push(part)), 2), ['[Budget2026.xlsx]Sheet1!A1', '[Budget2026.xlsx]Sheet1!A1']);
+  assert.equal(once.filter((part) => part === 'xl/externalLinks/_rels/externalLink1.xml.rels').length, 1);
+});
+
+test('14.69: a formula shared by many cells names the linked workbook by its file name in every cell', () => {
+  const cells = [giving('B1', 0, '[1]Sheet1!A1*2', 'B1:B3'), sharing('B2', 0), sharing('B3', 0), giving('C1', 1, "'[1]Sheet 1'!A1+1", 'C1:C2'), sharing('C2', 1)];
+  const read = (target: string) => {
+    const model = readXlsx(linkedWorkbook(sheetOf(cells), [target]), 'l.xlsx');
+    return ['B1', 'B2', 'B3', 'C1', 'C2'].map((address) => formulaAt(model, address));
+  };
+  assert.deepEqual(read('../Budget2026.xlsx'), ['[Budget2026.xlsx]Sheet1!A1*2', '[Budget2026.xlsx]Sheet1!A2*2', '[Budget2026.xlsx]Sheet1!A3*2',
+    "'[Budget2026.xlsx]Sheet 1'!A1+1", "'[Budget2026.xlsx]Sheet 1'!A2+1"]);
+  assert.deepEqual(read('../My%20Budget.xlsx'), ["'[My Budget.xlsx]Sheet1'!A1*2", "'[My Budget.xlsx]Sheet1'!A2*2", "'[My Budget.xlsx]Sheet1'!A3*2",
+    "'[My Budget.xlsx]Sheet 1'!A1+1", "'[My Budget.xlsx]Sheet 1'!A2+1"]);
+});
+
+test('14.69: the characters a long file name writes out in many cells are counted before any is built, and a file over LIMITS.zipUnpackedBytes is unsafe', () => {
+  // A file name of 100,005 characters: each "[1]Sheet1!A1" writes out 100,016 characters.
+  const long = `${'x'.repeat(100_000)}.xlsx`;
+  const each = 1 + long.length + 1 + 'Sheet1!A1'.length;
+  const fits = Math.floor(LIMITS.zipUnpackedBytes / each);
+  const entry: LinkEntry = { rels: linkRels(pathTo(`../${long}`)) };
+  // Three cells are read, each with the whole name.
+  assert.deepEqual(linkedFormulas(['[1]Sheet1!A1', '[1]Sheet1!A2', '[1]Sheet1!A3'], [entry]), [`[${long}]Sheet1!A1`, `[${long}]Sheet1!A2`, `[${long}]Sheet1!A3`]);
+  // One cell more than the bound holds is unsafe: the cells are plain formulas,
+  const plain = Array.from({ length: fits + 1 }, (_, k) => `<c r="A${k + 1}"><f>[1]Sheet1!A1</f></c>`);
+  assert.equal(outcome(() => readXlsx(linkedWorkbook(sheetOf(plain), [entry]), 'l.xlsx')), UNSAFE);
+  // or one formula that the cells share.
+  const shared = [giving('A1', 0, '[1]Sheet1!A1', `A1:A${fits + 1}`), ...Array.from({ length: fits }, (_, k) => sharing(`A${k + 2}`, 0))];
+  assert.equal(outcome(() => readXlsx(linkedWorkbook(sheetOf(shared), [entry]), 'l.xlsx')), UNSAFE);
+});

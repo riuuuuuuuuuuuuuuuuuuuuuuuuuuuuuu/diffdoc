@@ -7,16 +7,20 @@
 // when not well-formed), its Open Packaging relationships and its document properties. No new
 // dependency (14.16).
 //
-// The parts it asks for are seven kinds and no other: the workbook, the workbook's relationships,
+// The parts it asks for are eight kinds and no other: the workbook, the workbook's relationships,
 // the shared-string table, the styles, the sheet parts those relationships name, the workbook's
 // document properties (`docProps/core.xml`, found through the package's own relationships, never
-// by a guessed path; 14.42), and the theme part the workbook's relationships name, for its colour
-// scheme only (theme.ts; the owner's answer of 2026-12-24, 14.57). A macro (`xl/vbaProject.bin`),
-// an outside link (`xl/externalLinks/*`), an embedded object (`xl/embeddings/*`), a control
-// (`xl/activeX/*`, `xl/ctrlProps/*`), a drawing, a picture, the calculation chain and
-// `docProps/app.xml` are never unpacked, so nothing in them can ever run or be read. A formula is kept as the text
-// the file stores (14.5) and is never calculated; a cell that shares its formula with another cell
-// keeps the shared text with its relative references moved to it (14.62, sharedFormula.ts).
+// by a guessed path; 14.42), the theme part the workbook's relationships name, for its colour
+// scheme only (theme.ts; the owner's answer of 2026-12-24, 14.57), and the relationships file of
+// each outside link the workbook lists, for the linked file's name only (links.ts; the owner's
+// answer of 2026-12-25, 14.69). A macro (`xl/vbaProject.bin`),
+// an outside link's own part (`xl/externalLinks/externalLink1.xml`), an embedded object
+// (`xl/embeddings/*`), a control (`xl/activeX/*`, `xl/ctrlProps/*`), a drawing, a picture, the
+// calculation chain and `docProps/app.xml` are never unpacked, so nothing in them can ever run or be
+// read. A formula is kept as the text the file stores (14.5) and is never calculated; a cell that
+// shares its formula with another cell keeps the shared text with its relative references moved to
+// it (14.62, sharedFormula.ts), and a formula that uses another workbook names it by its file name,
+// read from the relationships of the outside link's part and never from the part (14.69, links.ts).
 //
 // The bounds (14.17, 14.18, 14.36, 14.41 and 14.62):
 // - more than LIMITS.sheetCount sheets is refused before any sheet part is unpacked;
@@ -30,7 +34,9 @@
 //   refusal carries the file's own number and no cell and no string was ever held in memory;
 // - the characters the file's shared formulas write out are counted before they are built,
 //   against LIMITS.zipUnpackedBytes: one long text shared by many cells would build far more text
-//   than the file holds, so a file over it is refused with the unsafe message (14.62).
+//   than the file holds, so a file over it is refused with the unsafe message (14.62); the
+//   formulas a linked workbook's file name is written into are counted in the same budget, before
+//   any is built (14.69, links.ts).
 //
 // The date system (14.43, 14.44): the reader records whether the workbook counts its dates from
 // 1900 or from 1904 (`workbookPr date1904`), and a date cell keeps the serial the file stored.
@@ -48,6 +54,7 @@ import { readCoreProperties } from '../docx/properties.ts';
 import { parsePart } from '../docx/xml.ts';
 import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
 import { dropCovered, walkSheet } from './cells.ts';
+import { readLinks } from './links.ts';
 import {
   SHARED_STRINGS, SHEETS_WITHOUT_CELLS, STYLES, THEME_TYPES, WORKBOOK, WORKSHEET_TYPES, attr, path, relationshipId,
 } from './names.ts';
@@ -117,6 +124,9 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
   // not related to the workbook, or whose part the package does not hold, is no theme.
   const theme = workbook.theme !== undefined ? readTheme(pkg, part(workbook.theme)) : undefined;
   const styles = pkg.has(STYLES) ? readStyles(pkg, part(STYLES), theme) : NO_STYLES;
+  // 14.69: the file name of each workbook the formulas link to, from the relationships of each
+  // outside link's part; undefined for a workbook that lists none, whose formulas are never scanned.
+  const links = workbook.links.length > 0 ? readLinks(pkg, part, workbook.links, workbook.byId) : undefined;
 
   // The cheap bound: every <c> and <si> element that starts in the parts the reader will keep.
   // The Word reader's package counts every byte it unpacks against LIMITS.zipUnpackedBytes, and
@@ -175,7 +185,7 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
       return;
     }
     // The shared formulas are written out inside the walk, before the covered cells are dropped.
-    const walk = walkSheet(keeping, part(sheet.part), styles, shared, true, budget);
+    const walk = walkSheet(keeping, part(sheet.part), styles, shared, true, budget, links);
     total += walk.count;
     if (walk.count > LIMITS.sheetCells) throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(total, LIMITS.sheetCells));
     if (total > LIMITS.fileCells) throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(total, LIMITS.fileCells));
@@ -199,8 +209,19 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
   };
 }
 
+/** What the workbook part says: its sheets, its date system, its theme, and the outside links it lists (14.69). */
+interface WorkbookPart {
+  readonly sheets: SheetRef[];
+  readonly dateSystem: DateSystem;
+  readonly theme?: string;
+  /** The `r:id` of each `<externalReference>`, in order: the first is the workbook a formula calls [1]. */
+  readonly links: readonly (string | undefined)[];
+  /** The workbook's relationships, by their id. */
+  readonly byId: ReadonlyMap<string, Relationship>;
+}
+
 /** The sheets of the workbook, in file order, each through its own relationship. */
-function readSheets(pkg: Package, part: (wanted: string) => string): { sheets: SheetRef[]; dateSystem: DateSystem; theme?: string } {
+function readSheets(pkg: Package, part: (wanted: string) => string): WorkbookPart {
   if (!pkg.has(WORKBOOK)) throw damaged();
   // The engine's own Open Packaging code reads the relationships OF the part it is given, so it is
   // given the workbook; the hook is told the relationships file itself.
@@ -211,6 +232,7 @@ function readSheets(pkg: Package, part: (wanted: string) => string): { sheets: S
   }
   const byId = new Map(rels.map((rel) => [rel.id, rel]));
   const sheets: SheetRef[] = [];
+  const links: (string | undefined)[] = [];
   const track = path();
   let inSheets = false;
   // 14.43: the 1900 system is the file's default; `workbookPr date1904` says the 1904 one.
@@ -222,6 +244,11 @@ function readSheets(pkg: Package, part: (wanted: string) => string): { sheets: S
       if (local === 'workbookPr') {
         const date1904 = attr(tag, 'date1904');
         if (date1904 === '1' || date1904 === 'true') dateSystem = '1904';
+        return;
+      }
+      // 14.69: the outside links, in the order a formula numbers them.
+      if (local === 'externalReference' && track.parentOf(depth) === 'externalReferences') {
+        links.push(relationshipId(tag));
         return;
       }
       if (local === 'sheets') { inSheets = true; return; }
@@ -249,7 +276,7 @@ function readSheets(pkg: Package, part: (wanted: string) => string): { sheets: S
   // The workbook's theme part (14.57): the first relationship of the theme type that points to a
   // part the package holds; a link outside the file is never followed.
   const theme = rels.find((rel) => THEME_TYPES.includes(rel.type) && rel.external === undefined && rel.part !== undefined && pkg.has(rel.part))?.part;
-  return theme === undefined ? { sheets, dateSystem } : { sheets, dateSystem, theme };
+  return theme === undefined ? { sheets, dateSystem, links, byId } : { sheets, dateSystem, theme, links, byId };
 }
 
 /** The file's own count of cells, made without keeping any of them (the entries of the shared-string table are not cells, 14.41). */

@@ -39,6 +39,7 @@ import { parsePart } from '../docx/xml.ts';
 import { SheetPlaces, type PlaceStyles } from '../places.ts';
 import { damaged, unsafe } from '../refusal.ts';
 import type { Tag } from '../xml.ts';
+import { linkFormulas, type LinkNames } from './links.ts';
 import { SharedFormulas, type FormulaBudget } from './sharedFormula.ts';
 import { formatDifference, type StyleTable } from './styles.ts';
 
@@ -355,8 +356,10 @@ export function dropCovered(
 
 /**
  * Walk one sheet part. `shared` is the shared-string table, or undefined when the walk only counts.
- * `budget` counts the characters the file's shared formulas write out (sharedFormula.ts): one for
- * the whole file, so the bound is the file's.
+ * `budget` counts the characters the file's shared formulas and its links write out
+ * (sharedFormula.ts, links.ts): one for the whole file, so the bound is the file's. `links` is the
+ * file name of each workbook the formulas link to, or undefined when the workbook lists none, and
+ * then no formula is scanned for one (14.69).
  */
 export function walkSheet(
   pkg: Package,
@@ -365,6 +368,7 @@ export function walkSheet(
   shared: readonly string[] | undefined,
   keep: boolean,
   budget: FormulaBudget = { characters: 0 },
+  links?: LinkNames,
 ): SheetWalk {
   const places = keep ? new SheetPlaces(placeStylesOf(styles)) : null;
   const formulas = keep ? new SharedFormulas() : null;
@@ -475,5 +479,8 @@ export function walkSheet(
   const cells = places === null ? [] : places.cells();
   // The formulas of the cells that share one, written out now that every text of the sheet is known.
   formulas?.resolve(cells, budget);
+  // Then a linked workbook's number becomes its file name in every formula, the shared ones with
+  // the others (14.69).
+  if (links !== undefined) linkFormulas(cells, links, budget);
   return { cells, count, merges };
 }

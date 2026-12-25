@@ -81,7 +81,9 @@ export interface SheetCell {
    * The formula **as the file stores it**: text in an XLSX and an ODS, tokens in an XLS. Never
    * evaluated; the value beside it is the one the file stored (14.5, 14.6). A cell of an XLSX that
    * shares its formula with another cell keeps its own full formula: the shared text with its
-   * relative references moved to the cell, as Excel and LibreOffice show it (14.62).
+   * relative references moved to the cell, as Excel and LibreOffice show it (14.62). A formula of
+   * an XLSX that uses another workbook names it by its file name, as Excel shows it
+   * ("[Budget2026.xlsx]Sheet1!A1" where the file stores "[1]Sheet1!A1"; 14.69).
    */
   readonly formula?: string;
   readonly format?: CellFormat;
