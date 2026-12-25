@@ -131,7 +131,8 @@ test('a small workbook is read into the shared language', () => {
   assert.deepEqual(cellOf(model, 0, 2, 1)!.value, { kind: 'text', text: 'Ada' });
   assert.deepEqual(cellOf(model, 0, 2, 2)!.value, { kind: 'boolean', boolean: true });
   assert.deepEqual(cellOf(model, 0, 2, 3)!.value, { kind: 'error', error: '#DIV/0!' });
-  // The formula is kept as the tokens the file stores, and the value beside it is the one the file stored.
+  // A formula whose tokens cannot be read is kept as the tokens the file stores (14.63), and the
+  // value beside it is the one the file stored.
   assert.deepEqual(cellOf(model, 0, 3, 1)!.value, { kind: 'number', number: 1400 });
   assert.equal(cellOf(model, 0, 3, 1)!.formula, '1e401e0000');
   // A number shown as a date is the serial the file stored, never converted.
@@ -398,7 +399,7 @@ test('the colours are the palette\'s: the eight basic colours, the file\'s own p
   assert.deepEqual(cellOf(filled, 0, 1, 2)!.format, { border: 'left:thin#FF0000' });
 });
 
-test('a formula is kept as the tokens the file stores, and its cached result is the cell\'s value', () => {
+test('a formula whose tokens cannot be read is kept as the tokens the file stores (14.63), and its cached result is the cell\'s value', () => {
   const tokens = [0x2d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41, 0xff];
   const bytes = buildXls({
     after: STYLES,
@@ -445,7 +446,7 @@ test('a formula is kept as the tokens the file stores, and its cached result is 
   assert.equal(cellOf(model, 0, 4, 3)!.formula, expected);
 });
 
-test('a shared formula\'s tokens are kept with the cell: the cell\'s own PtgExp, then the shared tokens', () => {
+test('a shared formula whose tokens cannot be read is kept with the cell (14.63): the cell\'s own PtgExp, then the shared tokens', () => {
   // A1 holds the shared formula of A1:A3; its own tokens are one PtgExp, which names A1, and the
   // tokens themselves are in the SHRFMLA record that follows it. A2 and A3 hold the same PtgExp.
   const sharedTokens = [0x4c, 0x00, 0x00, 0xfa, 0xc0, 0x1e, 0x01, 0x00];
@@ -467,8 +468,9 @@ test('a shared formula\'s tokens are kept with the cell: the cell\'s own PtgExp,
   assert.equal(cellOf(model, 0, 3, 1)!.formula, expected);
   // One text for the cells that hold the same formula.
   assert.equal(cellOf(model, 0, 1, 1)!.formula, cellOf(model, 0, 2, 1)!.formula);
-  // A cell of its own, and a shared formula whose master has a text result (FORMULA, SHRFMLA, STRING).
-  assert.equal(cellOf(model, 0, 1, 2)!.formula, '1e0900');
+  // A cell of its own, read as text (14.63), and a shared formula whose master has a text result
+  // (FORMULA, SHRFMLA, STRING).
+  assert.equal(cellOf(model, 0, 1, 2)!.formula, '9');
   assert.equal(cellOf(model, 0, 1, 3)!.formula, expected);
   assert.deepEqual(cellOf(model, 0, 1, 3)!.value, { kind: 'text', text: 'text' });
   assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'number', number: 2 });
@@ -478,12 +480,12 @@ test('a shared formula\'s tokens are kept with the cell: the cell\'s own PtgExp,
   assert.notEqual(cellOf(changed, 0, 1, 1)!.formula, expected);
   assert.notEqual(cellOf(changed, 0, 2, 1)!.formula, expected);
   assert.equal(cellOf(changed, 0, 2, 1)!.formula, cellOf(changed, 0, 1, 1)!.formula);
-  // A cell that says it is shared but holds no PtgExp keeps its own tokens and nothing else.
+  // A cell that says it is shared but holds no PtgExp is read from its own tokens and nothing else (14.63: as text).
   const own = readXls(buildXls({
     after: STYLES,
     sheets: [{ name: 'S', records: [formula(0, 0, 0, { kind: 'number', value: 1 }, [0x1e, 0x01, 0x00], true), shrfmla(0, 0, 0, 0, sharedTokens)] }],
   }), 'own.xls');
-  assert.equal(cellOf(own, 0, 1, 1)!.formula, '1e0100');
+  assert.equal(cellOf(own, 0, 1, 1)!.formula, '1');
 });
 
 test('an RSTRING cell is read as a text cell: its string, and never its formatting runs', () => {
@@ -1249,7 +1251,7 @@ test('two values at the same place are one cell: the last value, with its own fo
     { row: 1, column: 1, value: { kind: 'text', text: 'second' }, format: LEFT },
     { row: 2, column: 1, value: { kind: 'text', text: 'text' } },
     { row: 3, column: 1, value: { kind: 'number', number: 6 }, format: LEFT },
-    { row: 4, column: 1, value: { kind: 'boolean', boolean: true }, formula: '1e0500' },
+    { row: 4, column: 1, value: { kind: 'boolean', boolean: true }, formula: '5' },
   ]);
 });
 
@@ -1280,9 +1282,9 @@ test('a formula and then a BLANK at the same place keep the value and the formul
     formula(2, 0, 1, { kind: 'error', code: 0x1d }, tokens), mulBlank(2, 0, [0]),
   ]);
   assert.deepEqual(cells, [
-    { row: 1, column: 1, value: { kind: 'number', number: 3 }, formula: '1e0300', format: FULL },
-    { row: 2, column: 1, value: { kind: 'text', text: 'the cached text' }, formula: '1e0300', format: LEFT },
-    { row: 3, column: 1, value: { kind: 'error', error: '#NAME?' }, formula: '1e0300' },
+    { row: 1, column: 1, value: { kind: 'number', number: 3 }, formula: '3', format: FULL },
+    { row: 2, column: 1, value: { kind: 'text', text: 'the cached text' }, formula: '3', format: LEFT },
+    { row: 3, column: 1, value: { kind: 'error', error: '#NAME?' }, formula: '3' },
   ]);
 });
 

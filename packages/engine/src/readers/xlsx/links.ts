@@ -123,8 +123,11 @@ export function fileName(target: string): string | undefined {
   return decoded;
 }
 
-/** Whether a file name makes the whole name it is part of take quotes: any character but a letter, a digit, "_" and ".". */
-function needsQuotes(name: string): boolean {
+/**
+ * Whether a file name makes the whole name it is part of take quotes: any character but a letter, a
+ * digit, "_" and ".". The XLS reader quotes a linked workbook's name by the same rule (xls/formula.ts).
+ */
+export function needsQuotes(name: string): boolean {
   for (let i = 0; i < name.length; i++) {
     const c = name.charCodeAt(i);
     const plain = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 46 || c >= 128;

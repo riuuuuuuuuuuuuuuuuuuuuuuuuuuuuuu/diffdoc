@@ -70,10 +70,10 @@ export interface ElementPropertyChange {
  * owner's answers of 2026-12-16 to 14.5, 14.6 and, in the evening, 14.35).
  *
  * The values themselves are the card's own `oldValue` and `newValue`: what the cell held and what
- * it holds, as the user sees it. `formula` is the formula **as the file stores it** (text in an
- * XLSX or an ODS, tokens in an XLS), never calculated, and it is there whenever either file's cell
- * has one: `old` equal to `new` says the formula is the same and only the stored value differs
- * (14.6). **"Cell changed" is for the value and the formula only** (14.35): a change of a cell's
+ * it holds, as the user sees it. `formula` is the formula **as text** (as the file stores it in an
+ * XLSX or an ODS, and as Excel shows it in an XLS, 14.63), never calculated, and it is there
+ * whenever either file's cell has one: `old` equal to `new` says the formula is the same and only
+ * the stored value differs (14.6). **"Cell changed" is for the value and the formula only** (14.35): a change of a cell's
  * formatting alone is a "Formatting changed" card at the cell's location, so this detail holds no
  * number format.
  */

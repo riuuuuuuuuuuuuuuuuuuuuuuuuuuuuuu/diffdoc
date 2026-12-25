@@ -3,8 +3,9 @@
 //
 // Every reader of the five spreadsheet formats turns its file into a SheetModel: a workbook, its
 // sheets in file order, and the cells of each sheet. It sits beside DocumentModel, ImageModel and
-// SvgModel, and nothing in it is ever calculated: a formula is kept as the file stores it and the
-// value beside it is the value the file stored.
+// SvgModel, and nothing in it is ever calculated: a formula is kept as its text (as the file stores
+// it, or for an XLS as Excel shows the tokens the file stores, 14.63) and the value beside it is the
+// value the file stored.
 //
 // A cell that is empty and has no format is not a cell: the used range is what the file really
 // holds, so a sheet that only grew at the bottom does not carry a million empty rows.
@@ -78,8 +79,10 @@ export interface SheetCell {
   readonly column: number;
   readonly value: CellValue;
   /**
-   * The formula **as the file stores it**: text in an XLSX and an ODS, tokens in an XLS. Never
-   * evaluated; the value beside it is the one the file stored (14.5, 14.6). A cell of an XLSX that
+   * The formula **as text**: as the file stores it in an XLSX and an ODS, and as Excel shows it in an
+   * XLS, whose tokens are read as text ("SUM(A1:A5)", with no "="; 14.63), and kept as its tokens
+   * in lowercase hexadecimal only when they cannot be read. Never evaluated; the value beside it is
+   * the one the file stored (14.5, 14.6). A cell of an XLSX that
    * shares its formula with another cell keeps its own full formula: the shared text with its
    * relative references moved to the cell, as Excel and LibreOffice show it (14.62). A formula of
    * an XLSX that uses another workbook names it by its file name, as Excel shows it

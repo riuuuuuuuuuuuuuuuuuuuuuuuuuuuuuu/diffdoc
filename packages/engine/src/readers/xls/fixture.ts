@@ -13,11 +13,11 @@ import { buildContainer, type ContainerOptions, type StreamSpec } from '../doc/c
 
 /** The record ids the builders write. */
 export const REC = {
-  FORMULA: 0x0006, EOF: 0x000a, EXTERNSHEET: 0x0017, DATEMODE: 0x0022, FILEPASS: 0x002f, FONT: 0x0031,
-  CONTINUE: 0x003c, BOUNDSHEET: 0x0085, PALETTE: 0x0092, MULRK: 0x00bd, MULBLANK: 0x00be, RSTRING: 0x00d6,
-  XF: 0x00e0, MERGEDCELLS: 0x00e5, SST: 0x00fc, LABELSST: 0x00fd, SUPBOOK: 0x01ae, BLANK: 0x0201,
-  NUMBER: 0x0203, LABEL: 0x0204, BOOLERR: 0x0205, STRING: 0x0207, RK: 0x027e, FORMAT: 0x041e,
-  SHRFMLA: 0x04bc, BOF: 0x0809,
+  FORMULA: 0x0006, EOF: 0x000a, EXTERNSHEET: 0x0017, NAME: 0x0018, DATEMODE: 0x0022, EXTERNNAME: 0x0023,
+  FILEPASS: 0x002f, FONT: 0x0031, CONTINUE: 0x003c, BOUNDSHEET: 0x0085, PALETTE: 0x0092, MULRK: 0x00bd,
+  MULBLANK: 0x00be, RSTRING: 0x00d6, XF: 0x00e0, MERGEDCELLS: 0x00e5, SST: 0x00fc, LABELSST: 0x00fd,
+  SUPBOOK: 0x01ae, BLANK: 0x0201, NUMBER: 0x0203, LABEL: 0x0204, BOOLERR: 0x0205, STRING: 0x0207,
+  ARRAY: 0x0221, TABLE: 0x0236, RK: 0x027e, FORMAT: 0x041e, SHRFMLA: 0x04bc, BOF: 0x0809,
 } as const;
 
 /** A growable little-endian byte writer. */
@@ -200,14 +200,169 @@ export function filepass(): Uint8Array {
   return record(REC.FILEPASS, new Writer().u16(1).u16(1).u32(0x00000001).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0).done());
 }
 
-/** A SUPBOOK record: a link to another workbook. Never read. */
+/**
+ * A SUPBOOK record whose fields name no link the reader follows (a count of 0x0401 sheets and a
+ * path of no characters). A formula that names it is kept as its tokens (14.63).
+ */
 export function supbook(): Uint8Array {
   return record(REC.SUPBOOK, new Writer().u16(0x0401).u16(0).raw(unicodeString('other.xls')).done());
 }
 
-/** An EXTERNSHEET record: the sheets of another workbook. Never read. */
+/** An EXTERNSHEET record of one XTI: the first SUPBOOK record, sheet 0 to sheet 0. */
 export function externsheet(): Uint8Array {
   return record(REC.EXTERNSHEET, new Writer().u16(1).u16(0).u16(0).u16(0).done());
+}
+
+// ---------------------------------------------------------------------------
+// What a formula names (14.63)
+
+/** A SUPBOOK record of this workbook's own sheets ([MS-XLS] 2.4.271): the number of sheets, then 0x0401. */
+export function selfBook(sheets: number): Uint8Array {
+  return record(REC.SUPBOOK, new Writer().u16(sheets).u16(0x0401).done());
+}
+
+/** A SUPBOOK record of an add-in's functions: one sheet, then 0x3A01. */
+export function addinBook(): Uint8Array {
+  return record(REC.SUPBOOK, new Writer().u16(1).u16(0x3a01).done());
+}
+
+/**
+ * A SUPBOOK record of another workbook: its virtual path ([MS-XLS] 2.5.277, where 0x01 starts a
+ * path and 0x03 is the folder's separator), as a count, a flag and the characters, then the names
+ * of its sheets, each an XLUnicodeString.
+ */
+export function otherBook(path: string, sheets: readonly string[]): Uint8Array {
+  const wide = needsWide(path);
+  const out = new Writer().u16(sheets.length).u16(path.length).u8(wide ? 1 : 0).raw(characters(path, wide));
+  for (const sheet of sheets) out.raw(unicodeString(sheet));
+  return record(REC.SUPBOOK, out.done());
+}
+
+/**
+ * An EXTERNNAME record ([MS-XLS] 2.4.105) of an add-in's function or of a name in another
+ * workbook: the flags, four bytes (the sheet the name is local to, and two reserved), the name as
+ * a count in one byte, a flag and the characters, then its formula.
+ */
+export function externName(name: string, options: { readonly flags?: number; readonly sheet?: number; readonly tokens?: readonly number[] } = {}): Uint8Array {
+  const wide = needsWide(name);
+  const tokens = options.tokens ?? [0x1c, 0x17];
+  return record(REC.EXTERNNAME, new Writer().u16(options.flags ?? 0).u16(options.sheet ?? 0).u16(0)
+    .u8(name.length).u8(wide ? 1 : 0).raw(characters(name, wide)).u16(tokens.length).raw(tokens).done());
+}
+
+/** An EXTERNSHEET record of the XTIs given, each a SUPBOOK record's index and its first and last sheet. */
+export function externSheetOf(xtis: readonly (readonly [number, number, number])[]): Uint8Array {
+  const out = new Writer().u16(xtis.length);
+  for (const [book, first, last] of xtis) out.u16(book).u16(first).u16(last);
+  return record(REC.EXTERNSHEET, out.done());
+}
+
+export interface NameOptions {
+  /** A built-in name ([MS-XLS] 2.4.150, fBuiltin): the name is written as the one character of its index. */
+  readonly builtIn?: number;
+  /** The sheet the name is local to: 1 for the first BOUNDSHEET record, 0 (the default) for the workbook. */
+  readonly sheet?: number;
+  readonly flags?: number;
+  /** The name's formula (a #REF! by default). */
+  readonly tokens?: readonly number[];
+}
+
+/**
+ * A NAME record ([MS-XLS] 2.4.150, Lbl): the flags, the shortcut key, the name's length, its
+ * formula's length, two reserved bytes, the sheet it is local to, four reserved bytes, the flag and
+ * the characters of the name, then its formula.
+ */
+export function nameRecord(name: string, options: NameOptions = {}): Uint8Array {
+  const text = options.builtIn !== undefined ? String.fromCharCode(options.builtIn) : name;
+  const wide = needsWide(text);
+  const tokens = options.tokens ?? [0x1c, 0x17];
+  return record(REC.NAME, new Writer()
+    .u16((options.flags ?? 0) | (options.builtIn !== undefined ? 0x0020 : 0)).u8(0).u8(text.length).u16(tokens.length).u16(0)
+    .u16(options.sheet ?? 0).u32(0).u8(wide ? 1 : 0).raw(characters(text, wide)).raw(tokens).done());
+}
+
+/**
+ * The tokens of a formula ([MS-XLS] 2.5.198), one helper a token. A reference token is of the
+ * reference class (0x2_) or the value class (0x4_) as Excel writes it; a column of a reference
+ * carries its two flags: the row is relative, the column is relative.
+ */
+const lo = (value: number): number[] => [value & 0xff, (value >>> 8) & 0xff];
+const lo32 = (value: number): number[] => [...lo(value & 0xffff), ...lo(value >>> 16)];
+const columnField = (column: number, rowRelative: boolean, columnRelative: boolean): number =>
+  (column & 0x3fff) | (columnRelative ? 0x4000 : 0) | (rowRelative ? 0x8000 : 0);
+const float = (value: number): number[] => {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value, true);
+  return [...new Uint8Array(view.buffer)];
+};
+
+/** Whether a reference's row and column are relative (no "$"): [row, column]. */
+export type Relative = readonly [boolean, boolean];
+
+export const ptg = {
+  int: (value: number): number[] => [0x1e, ...lo(value)],
+  num: (value: number): number[] => [0x1f, ...float(value)],
+  str: (text: string, wide = needsWide(text)): number[] => [0x17, text.length, wide ? 1 : 0, ...characters(text, wide)],
+  bool: (value: boolean): number[] => [0x1d, value ? 1 : 0],
+  err: (code: number): number[] => [0x1c, code],
+  missing: [0x16],
+  add: [0x03], sub: [0x04], mul: [0x05], div: [0x06], pow: [0x07], concat: [0x08],
+  lt: [0x09], le: [0x0a], eq: [0x0b], ge: [0x0c], gt: [0x0d], ne: [0x0e],
+  isect: [0x0f], union: [0x10], range: [0x11], uplus: [0x12], uminus: [0x13], percent: [0x14], paren: [0x15],
+  ref: (row: number, column: number, [r, c]: Relative = [true, true]): number[] =>
+    [0x44, ...lo(row), ...lo(columnField(column, r, c))],
+  area: (firstRow: number, lastRow: number, firstColumn: number, lastColumn: number,
+    first: Relative = [true, true], last: Relative = first): number[] =>
+    [0x25, ...lo(firstRow), ...lo(lastRow), ...lo(columnField(firstColumn, first[0], first[1])), ...lo(columnField(lastColumn, last[0], last[1]))],
+  /** A reference counted from the cell (RgceLocRel): the row as a signed 16-bit offset, the column as a signed 8-bit one. */
+  refN: (rowOffset: number, columnOffset: number, [r, c]: Relative = [true, true]): number[] =>
+    [0x4c, ...lo(rowOffset & 0xffff), ...lo((columnOffset & 0xff) | (c ? 0x4000 : 0) | (r ? 0x8000 : 0))],
+  areaN: (firstRow: number, lastRow: number, firstColumn: number, lastColumn: number): number[] =>
+    [0x2d, ...lo(firstRow & 0xffff), ...lo(lastRow & 0xffff), ...lo((firstColumn & 0xff) | 0xc000), ...lo((lastColumn & 0xff) | 0xc000)],
+  ref3d: (ixti: number, row: number, column: number, [r, c]: Relative = [false, false]): number[] =>
+    [0x5a, ...lo(ixti), ...lo(row), ...lo(columnField(column, r, c))],
+  area3d: (ixti: number, firstRow: number, lastRow: number, firstColumn: number, lastColumn: number): number[] =>
+    [0x3b, ...lo(ixti), ...lo(firstRow), ...lo(lastRow), ...lo(columnField(firstColumn, false, false)), ...lo(columnField(lastColumn, false, false))],
+  refErr: [0x4a, 0, 0, 0, 0],
+  areaErr: [0x2b, 0, 0, 0, 0, 0, 0, 0, 0],
+  refErr3d: (ixti: number): number[] => [0x5c, ...lo(ixti), 0, 0, 0, 0],
+  areaErr3d: (ixti: number): number[] => [0x3d, ...lo(ixti), 0, 0, 0, 0, 0, 0, 0, 0],
+  name: (index: number): number[] => [0x43, ...lo32(index)],
+  nameX: (ixti: number, index: number): number[] => [0x59, ...lo(ixti), ...lo32(index)],
+  func: (index: number): number[] => [0x41, ...lo(index)],
+  funcVar: (count: number, index: number): number[] => [0x42, count, ...lo(index)],
+  attrSum: [0x19, 0x10, 0, 0],
+  attrSemi: [0x19, 0x01, 0, 0],
+  attrIf: (skip: number): number[] => [0x19, 0x02, ...lo(skip)],
+  attrGoto: (skip: number): number[] => [0x19, 0x08, ...lo(skip)],
+  attrChoose: (offsets: readonly number[]): number[] => [0x19, 0x04, ...lo(offsets.length - 1), ...offsets.flatMap(lo)],
+  attrSpace: (kind: number, count: number): number[] => [0x19, 0x40, kind, count],
+  /** An array: seven unused bytes; its values are after the tokens (arrayValues). */
+  array: [0x60, 0, 0, 0, 0, 0, 0, 0],
+  /** A reference's place in memory (PtgMemFunc): the length of the tokens that follow and make it. */
+  memFunc: (length: number): number[] => [0x29, ...lo(length)],
+  exp: (row: number, column: number): number[] => ptgExp(row, column),
+  tbl: (row: number, column: number): number[] => [0x02, ...lo(row), ...lo(column)],
+};
+
+/** One value of an array: a number, a text, a boolean, or an error by its code. */
+export type ArrayValue = number | string | boolean | { readonly error: number };
+
+/**
+ * The values of an array, after a formula's tokens ([MS-XLS] 2.5.198.59, PtgExtraArray): the
+ * columns less one, the rows less one, then each value (SerAr, 2.5.198.112) row by row.
+ */
+export function arrayValues(rows: readonly (readonly ArrayValue[])[]): number[] {
+  const out = [rows[0]!.length - 1, ...lo(rows.length - 1)];
+  for (const row of rows) {
+    for (const value of row) {
+      if (typeof value === 'number') out.push(0x01, ...float(value));
+      else if (typeof value === 'string') out.push(0x02, ...unicodeString(value));
+      else if (typeof value === 'boolean') out.push(0x04, value ? 1 : 0, 0, 0, 0, 0, 0, 0, 0);
+      else out.push(0x10, value.error, 0, 0, 0, 0, 0, 0, 0);
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -411,10 +566,12 @@ export type FormulaResult =
 
 /**
  * A FORMULA record: the cell, its format, the cached result, the flags, a counter, the length of
- * the tokens and the tokens themselves. Nothing here is ever calculated: the tokens are bytes.
+ * the tokens, the tokens themselves, and what follows them (the values of its arrays, `extra`).
+ * Nothing here is ever calculated: the tokens are bytes.
  */
 export function formula(
   row: number, column: number, xfIndex: number, result: FormulaResult, tokens: ArrayLike<number>, shared = false,
+  extra: ArrayLike<number> = [],
 ): Uint8Array {
   const out = new Writer().u16(row).u16(column).u16(xfIndex);
   if (result.kind === 'number') {
@@ -425,7 +582,7 @@ export function formula(
     // Byte 0 says what the result is, byte 2 holds it, and the last two bytes are 0xFFFF.
     out.u8(kind).u8(0).u8(held).u8(0).u16(0).u16(0xffff);
   }
-  out.u16(shared ? 0x0008 : 0).u32(0).u16(tokens.length).raw(tokens);
+  out.u16(shared ? 0x0008 : 0).u32(0).u16(tokens.length).raw(tokens).raw(extra);
   return record(REC.FORMULA, out.done());
 }
 
@@ -434,10 +591,34 @@ export function ptgExp(row: number, column: number): number[] {
   return [0x01, row & 0xff, row >>> 8, column & 0xff, column >>> 8];
 }
 
-/** A SHRFMLA record: the cells of a shared formula and its tokens. */
-export function shrfmla(firstRow: number, lastRow: number, firstColumn: number, lastColumn: number, tokens: ArrayLike<number>): Uint8Array {
+/** A SHRFMLA record: the cells of a shared formula, its tokens, and what follows them. */
+export function shrfmla(
+  firstRow: number, lastRow: number, firstColumn: number, lastColumn: number, tokens: ArrayLike<number>, extra: ArrayLike<number> = [],
+): Uint8Array {
   return record(REC.SHRFMLA, new Writer()
-    .u16(firstRow).u16(lastRow).u8(firstColumn).u8(lastColumn).u16(0).u16(tokens.length).raw(tokens).done());
+    .u16(firstRow).u16(lastRow).u8(firstColumn).u8(lastColumn).u16(0).u16(tokens.length).raw(tokens).raw(extra).done());
+}
+
+/** An ARRAY record ([MS-XLS] 2.4.4): the cells of an array formula, the flags, four unused bytes, its tokens and what follows them. */
+export function arrayRecord(
+  firstRow: number, lastRow: number, firstColumn: number, lastColumn: number, tokens: ArrayLike<number>, extra: ArrayLike<number> = [],
+): Uint8Array {
+  return record(REC.ARRAY, new Writer()
+    .u16(firstRow).u16(lastRow).u8(firstColumn).u8(lastColumn).u16(0).u32(0).u16(tokens.length).raw(tokens).raw(extra).done());
+}
+
+/**
+ * A TABLE record ([MS-XLS] 2.4.319): the cells of a data table, the flags (0x04 a row input,
+ * 0x08 two inputs, 0x10 the first input deleted, 0x20 the second), a reserved byte, then the row
+ * and the column of the first input and of the second.
+ */
+export function tableRecord(
+  firstRow: number, lastRow: number, firstColumn: number, lastColumn: number, flags: number,
+  inputs: readonly [number, number, number, number],
+): Uint8Array {
+  const out = new Writer().u16(firstRow).u16(lastRow).u8(firstColumn).u8(lastColumn).u8(flags).u8(0);
+  for (const value of inputs) out.u16(value);
+  return record(REC.TABLE, out.done());
 }
 
 /** A BOOLERR record: a cell that holds true or false, or an error code. */

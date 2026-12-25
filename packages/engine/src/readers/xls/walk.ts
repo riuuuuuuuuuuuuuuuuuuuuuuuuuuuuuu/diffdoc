@@ -13,8 +13,12 @@
 //
 // A cell is a cell when it holds a value or a formula, or when it is empty but has a format that
 // sets something (a BLANK or MULBLANK cell). An empty cell with no format is not a cell (the
-// shared language's rule, model/sheet.ts). A formula is kept as the tokens the file stores and
-// its cached result is the cell's value; nothing is ever calculated. A text cell is a LABELSST, a
+// shared language's rule, model/sheet.ts). A formula is read as text, as Excel shows it (the
+// owner's answer of 2026-12-24, 14.63; formula.ts), and its cached result is the cell's value;
+// nothing is ever calculated. The records a formula's text needs are kept by where they are as the
+// walk passes them (the defined names, the links and the sheets' names in the globals, and each
+// sheet's SHRFMLA, ARRAY and TABLE records in a walk of the sheet's record headers when its BOF is
+// read), and only when the walk keeps the cells. A text cell is a LABELSST, a
 // LABEL or an RSTRING record; an RSTRING's formatting runs and phonetic data are never part of its
 // text.
 //
@@ -35,6 +39,7 @@ import { SheetPlaces, type PlaceStyles } from '../places.ts';
 import { ReadRefusal, damaged, unsafe } from '../refusal.ts';
 import { notBiff8 } from './container.ts';
 import { BIFF8, LAST_COLUMN, RECORD, SUBSTREAM, Stream } from './records.ts';
+import { FormulaLinks, FormulaReader, Joined, type Master, type Masters, type Range } from './formula.ts';
 import { decode, readFormatCode, readSharedStrings, readStringRecord, type Segment } from './strings.ts';
 import { StyleTables } from './styles.ts';
 
@@ -64,11 +69,15 @@ export interface Walked {
   readonly cells: readonly (readonly SheetCell[])[];
   /** The merged ranges of each sheet, as the XLSX reader keeps them; empty when the walk only counts. */
   readonly merges: readonly (readonly number[])[];
+  /** How many formulas were kept as their tokens because they could not be read as text (14.63); 0 when the walk only counts. */
+  readonly formulasKeptAsTokens: number;
 }
 
 interface SheetEntry extends SheetRef {
   /** Where the sheet's BOF record starts in the stream. */
   readonly position: number;
+  /** Which BOUNDSHEET record names the sheet, counted from 0 among all of them: the index a formula names a sheet by. */
+  readonly bound: number;
   /** Whether a BOF record has been read at `position`. */
   read: boolean;
 }
@@ -78,9 +87,8 @@ interface PendingResult {
   readonly row: number;
   readonly column: number;
   readonly xf: number;
-  readonly tokensAt: number;
-  readonly tokens: number;
-  readonly shared: boolean;
+  /** The formula's text; undefined when the walk only counts. */
+  readonly formula: string | undefined;
 }
 
 /** A MERGECELLS record being read, with the ranges that may go on into CONTINUE records. */
@@ -90,29 +98,17 @@ interface OpenMerge {
   end: number;
 }
 
-/** The bytes of a shared formula's tokens, in the stream. */
-interface SharedTokens {
-  readonly at: number;
-  readonly length: number;
-}
-
 /** The errors a cell can hold ([MS-XLS] 2.5.10, bErr), by the name the XLSX reader would read. */
 const ERROR_NAMES: Readonly<Record<number, string>> = {
   0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: '#VALUE!', 0x17: '#REF!',
   0x1d: '#NAME?', 0x24: '#NUM!', 0x2a: '#N/A', 0x2b: '#GETTING_DATA',
 };
 
-const HEX = Array.from({ length: 256 }, (_, value) => value.toString(16).padStart(2, '0'));
-
 /** The eight scratch bytes an RK value's double is put together in. */
 const scratch = new DataView(new ArrayBuffer(8));
 
-/** The tokens of a formula, as lowercase hexadecimal: two digits a byte, nothing between them. */
-function hex(bytes: Uint8Array, at: number, length: number): string {
-  let text = '';
-  for (let k = 0; k < length; k++) text += HEX[bytes[at + k]!];
-  return text;
-}
+/** A sheet with no SHRFMLA, ARRAY or TABLE record. */
+const NO_MASTERS: Masters = { follow: new Map(), tables: new Map() };
 
 /**
  * The number an RK value stands for ([MS-XLS] 2.5.122): the low two bits are flags, and the other
@@ -182,12 +178,36 @@ export function refuseEncrypted(stream: Stream): void {
 }
 
 /**
- * The shared formulas of one sheet: the SHRFMLA record that follows the FORMULA record of the
- * cell that holds the shared formula ([MS-XLS] 2.4.269), by that cell's row and column. Only the
- * record headers are walked, from the sheet's BOF to its EOF.
+ * The data of a record and of the CONTINUE records right after it ([MS-XLS] 2.4.58), as segments
+ * of the stream. Only the headers that follow are looked at; a record that runs past the end of
+ * the stream is left to the walk, which refuses it when it gets there.
  */
-function collectSharedFormulas(stream: Stream, start: number): Map<number, SharedTokens> {
-  const found = new Map<number, SharedTokens>();
+function segmentsFrom(stream: Stream, data: number, length: number): Segment[] {
+  const segments: Segment[] = [{ at: data, length }];
+  for (let at = data + length; at + 4 <= stream.length && stream.u16(at) === RECORD.CONTINUE;) {
+    const size = stream.u16(at + 2);
+    if (at + 4 + size > stream.length) break;
+    segments.push({ at: at + 4, length: size });
+    at += 4 + size;
+  }
+  return segments;
+}
+
+/** The cells a SHRFMLA, ARRAY or TABLE record names ([MS-XLS] 2.5.207, Ref): two rows, then two columns of one byte each. */
+const rangeAt = (stream: Stream, data: number): Range =>
+  [stream.u16(data), stream.u16(data + 2), stream.u8(data + 4), stream.u8(data + 5)];
+
+/**
+ * The masters of one sheet's formulas ([MS-XLS] 2.4.269 ShrFmla, 2.4.4 Array, 2.4.319 Table): a
+ * SHRFMLA and an ARRAY record by the row and column of the FORMULA record they follow (the cell a
+ * PtgExp names), a TABLE record by its first cell (the cell a PtgTbl names). Only the record
+ * headers are walked, from the sheet's BOF to its EOF; a CONTINUE record belongs to the record
+ * before it. A SHRFMLA record too short for its tokens is a damaged file, as before 14.63; an ARRAY
+ * or a TABLE record that cannot be read leaves its cells' formulas as their tokens.
+ */
+function collectMasters(stream: Stream, start: number, ids: { next: number }): Masters {
+  const follow = new Map<number, Master>();
+  const tables = new Map<number, Master>();
   let depth = 0;
   let master: number | undefined;
   for (let at = start; at + 4 <= stream.length;) {
@@ -204,6 +224,8 @@ function collectSharedFormulas(stream: Stream, start: number): Map<number, Share
       master = undefined;
     } else if (depth !== 1) {
       master = undefined;
+    } else if (id === RECORD.CONTINUE) {
+      // The rest of the record before it.
     } else if (id === RECORD.FORMULA && length >= 6) {
       master = (stream.u16(data) << 16) | stream.u16(data + 2);
     } else {
@@ -211,13 +233,27 @@ function collectSharedFormulas(stream: Stream, start: number): Map<number, Share
         if (length < 10) throw damaged();
         const tokens = stream.u16(data + 8);
         if (length < 10 + tokens) throw damaged();
-        found.set(master, { at: data + 10, length: tokens });
+        follow.set(master, {
+          kind: 'shared', data: new Joined(stream, segmentsFrom(stream, data, length)), start: 10, end: 10 + tokens,
+          range: rangeAt(stream, data), id: ids.next++,
+        });
+      } else if (id === RECORD.ARRAY && master !== undefined && length >= 14 && 14 + stream.u16(data + 12) <= length) {
+        follow.set(master, {
+          kind: 'array', data: new Joined(stream, segmentsFrom(stream, data, length)), start: 14, end: 14 + stream.u16(data + 12),
+          range: rangeAt(stream, data), id: ids.next++,
+        });
+      } else if (id === RECORD.TABLE && length >= 16) {
+        tables.set((stream.u16(data) << 16) | stream.u8(data + 4), {
+          kind: 'table', flags: stream.u8(data + 6),
+          inputs: [stream.u16(data + 8), stream.u16(data + 10), stream.u16(data + 12), stream.u16(data + 14)],
+          range: rangeAt(stream, data), id: ids.next++,
+        });
       }
       master = undefined;
     }
     at += 4 + length;
   }
-  return found;
+  return { follow, tables };
 }
 
 /**
@@ -244,8 +280,11 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
   const byPosition = new Map<number, SheetEntry>();
   const cells: SheetCell[][] = [];
   const merges: number[][] = [];
-  /** One text for all the cells that hold the same formula. */
-  const formulas = new Map<string, string>();
+  // What the formulas' text is read from (14.63), only when the walk keeps the cells.
+  const links = keep ? new FormulaLinks(stream) : null;
+  const reader = links === null ? null : new FormulaReader(links);
+  const masterIds = { next: 0 };
+  let boundSheets = 0;
   let shared: string[] = [];
   let sharedCount = 0;
   let sharedRead = false;
@@ -264,7 +303,7 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
   // The cells of the sheet, one at each place (14.55), in the order their first record came.
   let places = null as SheetPlaces | null;
   let merged: number[] = [];
-  let sharedFormulas = new Map<number, SharedTokens>();
+  let masters = NO_MASTERS;
   // A string being read across CONTINUE records: the shared-string table, or a formula's result.
   // (The three are written as `null as ...` so that the type checker keeps their real type here,
   // although they are assigned inside the functions below.)
@@ -289,24 +328,6 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
   /** An empty record (a BLANK, or one place of a MULBLANK): it writes its format and never removes a value (14.55). */
   const pushEmpty = (row: number, column: number, xf: number): void => {
     places!.empty(row + 1, column + 1, xf);
-  };
-
-  /**
-   * The formula as the file stores it: the cell's own tokens in lowercase hexadecimal. The tokens
-   * of a shared formula are not in the cell: the cell holds one PtgExp, which names the cell whose
-   * FORMULA record the SHRFMLA record follows, so the shared tokens are written after a colon.
-   */
-  const formulaText = (at: number, length: number, shared: boolean): string => {
-    let text = hex(stream.bytes, at, length);
-    if (shared && length === 5 && stream.u8(at) === 0x01) {
-      const master = (stream.u16(at + 1) << 16) | stream.u16(at + 3);
-      const found = sharedFormulas.get(master);
-      if (found !== undefined) text += `:${hex(stream.bytes, found.at, found.length)}`;
-    }
-    const known = formulas.get(text);
-    if (known !== undefined) return known;
-    formulas.set(text, text);
-    return text;
   };
 
   /** A number is a date when the cell's format shows one: the serial is kept as the file stored it. */
@@ -336,7 +357,7 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
     const text = readStringRecord(stream, open.segments, keep);
     const result = pending!;
     pending = null;
-    if (keep) push(result.row, result.column, { kind: 'text', text: text! }, result.xf, formulaText(result.tokensAt, result.tokens, result.shared));
+    if (keep) push(result.row, result.column, { kind: 'text', text: text! }, result.xf, result.formula);
   };
 
   const readMerges = (): void => {
@@ -382,12 +403,18 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
       case RECORD.BOUNDSHEET: {
         if (length < 8) throw damaged();
         const kind = (stream.u16(data + 4) >>> 8) & 0x07;
+        // A formula names a sheet by its place among all the BOUNDSHEET records.
+        const bound = boundSheets++;
         // A Visual Basic module (6) is part of the macro project and not a sheet of the workbook;
-        // a kind the format does not define is not one either.
-        if (kind > 2) break;
+        // a kind the format does not define is not one either. A formula that names one is kept as its tokens.
+        if (kind > 2) {
+          links?.sheet(undefined);
+          break;
+        }
         const position = stream.u32(data);
         const name = readSheetName(stream, data + 6, data + length);
-        const entry: SheetEntry = { name, kind, position, read: false };
+        links?.sheet(name);
+        const entry: SheetEntry = { name, kind, position, bound, read: false };
         sheets.push(entry);
         if (!byPosition.has(position)) byPosition.set(position, entry);
         // The sheets are known before any sheet is read, so a file with too many sheets is refused
@@ -431,9 +458,26 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
       case RECORD.FILEPASS: {
         throw new ReadRefusal(MESSAGES.passwordProtectedXls);
       }
+      // What a formula's text names (14.63): kept by where they are, with their CONTINUE records,
+      // and read only when a formula needs them. They never refuse a file.
+      case RECORD.NAME: {
+        links?.name(segmentsFrom(stream, data, length));
+        break;
+      }
+      case RECORD.SUPBOOK: {
+        links?.book(segmentsFrom(stream, data, length));
+        break;
+      }
+      case RECORD.EXTERNNAME: {
+        links?.externName(segmentsFrom(stream, data, length));
+        break;
+      }
+      case RECORD.EXTERNSHEET: {
+        links?.externSheet(segmentsFrom(stream, data, length));
+        break;
+      }
       default:
-        // SUPBOOK and EXTERNSHEET (links to other workbooks) and every other record are skipped
-        // by their length.
+        // Every other record is skipped by its length.
         break;
     }
   };
@@ -560,10 +604,15 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
           if (!Number.isFinite(number)) throw damaged();
           value = numeric(number, xf);
         }
+        // The text of the formula (14.63), from the record and the CONTINUE records that hold the
+        // rest of its arrays, and from the masters collected when the sheet's BOF was read.
+        const formula = reader === null ? undefined
+          : reader.text({ row, column, sheet: sheet!.bound }, new Joined(stream, segmentsFrom(stream, data, length)),
+            tokens, (flags & 0x0008) !== 0, masters);
         if (value === undefined) {
-          pending = { row, column, xf, tokensAt: data + 22, tokens, shared: (flags & 0x0008) !== 0 };
+          pending = { row, column, xf, formula };
         } else if (keep) {
-          push(row, column, value, xf, formulaText(data + 22, tokens, (flags & 0x0008) !== 0));
+          push(row, column, value, xf, formula);
         }
         break;
       }
@@ -625,8 +674,9 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
         throw new ReadRefusal(MESSAGES.passwordProtectedXls);
       }
       default:
-        // A row's height, a column's width, a drawing, a note, a shared formula's range and every
-        // other record are skipped by their length.
+        // A row's height, a column's width, a drawing, a note, and every other record are skipped
+        // by their length; a formula's SHRFMLA, ARRAY and TABLE records were read when the sheet's
+        // BOF was (collectMasters).
         break;
     }
   };
@@ -643,13 +693,15 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
       closeStrings();
       closeMerge();
     }
-    // A formula whose result is text is followed by the SHRFMLA record of a shared formula, when it
-    // has one, and then by its STRING record, and by nothing else (the real template
-    // `Basic_Expense_Template_2011.xls` writes FORMULA, SHRFMLA, STRING for three of its cells).
-    // Once the STRING record has been read, the CONTINUE records that follow hold the rest of its
-    // text, and the record after them closes it.
+    // A formula whose result is text is followed by the SHRFMLA, ARRAY or TABLE record of its
+    // shared formula, array formula or data table, when it has one, and then by its STRING record,
+    // and by nothing else (the real template `Basic_Expense_Template_2011.xls` writes FORMULA,
+    // SHRFMLA, STRING for three of its cells); a CONTINUE record holds the rest of the record
+    // before it. Once the STRING record has been read, the CONTINUE records that follow hold the
+    // rest of its text, and the record after them closes it.
     const resultOpen = strings !== null && strings.kind === 'result';
-    if (pending !== null && !resultOpen && (depth !== 1 || sheet === null || (id !== RECORD.STRING && id !== RECORD.SHRFMLA))) throw damaged();
+    if (pending !== null && !resultOpen && (depth !== 1 || sheet === null || (id !== RECORD.STRING && id !== RECORD.SHRFMLA
+      && id !== RECORD.ARRAY && id !== RECORD.TABLE && id !== RECORD.CONTINUE))) throw damaged();
 
     if (id === RECORD.BOF) {
       depth++;
@@ -668,7 +720,7 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
             sheetCount = 0;
             places = new SheetPlaces(placeStyles);
             merged = [];
-            sharedFormulas = keep ? collectSharedFormulas(stream, at) : new Map();
+            masters = keep ? collectMasters(stream, at, masterIds) : NO_MASTERS;
           }
         } else {
           sheet = null;
@@ -689,6 +741,7 @@ export function walkWorkbook(source: Uint8Array, keep: boolean): Walked {
           return {
             sheets: sheets.map(({ name, kind }) => ({ name, kind })),
             dateSystem, styles, shared, sharedCount, fileCells, sheetCells, cells, merges,
+            formulasKeptAsTokens: reader?.kept ?? 0,
           };
         }
       }

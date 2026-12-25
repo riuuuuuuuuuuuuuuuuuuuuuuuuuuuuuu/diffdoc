@@ -4,13 +4,17 @@
 // A BIFF stream is a run of records: a 2-byte id, a 2-byte length, and that many bytes of data.
 // The reader walks the records of the `Workbook` stream and skips any record it does not know by
 // its length. The ids below are the ones the reader acts on; the rest (a row's height, a column's
-// width, a drawing, a note, a link to another workbook: SUPBOOK and EXTERNSHEET) are skipped.
+// width, a drawing, a note) are skipped. The defined names (NAME), the links to this workbook, to
+// an add-in and to other workbooks (SUPBOOK, EXTERNNAME, EXTERNSHEET), and the masters of a cell's
+// formula (SHRFMLA, ARRAY, TABLE) are read for the text of the formulas (14.63, formula.ts).
 
 export const RECORD = {
   FORMULA: 0x0006,
   EOF: 0x000a,
   EXTERNSHEET: 0x0017,
+  NAME: 0x0018,
   DATEMODE: 0x0022,
+  EXTERNNAME: 0x0023,
   FILEPASS: 0x002f,
   FONT: 0x0031,
   CONTINUE: 0x003c,
@@ -29,6 +33,8 @@ export const RECORD = {
   LABEL: 0x0204,
   BOOLERR: 0x0205,
   STRING: 0x0207,
+  ARRAY: 0x0221,
+  TABLE: 0x0236,
   RK: 0x027e,
   FORMAT: 0x041e,
   SHRFMLA: 0x04bc,

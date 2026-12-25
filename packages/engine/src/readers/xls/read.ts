@@ -9,7 +9,8 @@
 // stream the DOC reader takes out (14.50). A macro storage and its `Module1`, `_VBA_PROJECT`,
 // `dir` and `__SRP_*` streams, the `\005DocumentSummaryInformation` stream, `MsoDataStore`, `Ctls`
 // and `ObjectPool` are never taken out, so nothing in them can ever run or be read. A formula is
-// kept as the tokens the file stores (14.5) and is never calculated.
+// read as text, as Excel shows the tokens the file stores (14.63, formula.ts), and is never
+// calculated.
 //
 // The bounds (14.17, 14.18, 14.36 and 14.41):
 // - more than LIMITS.sheetCount sheets is refused as the BOUNDSHEET records are read, before a
