@@ -1488,3 +1488,34 @@ test('14.64: an attribute LibreOffice writes whose value is not what the code sa
     assert.ok(!sameLook(formatAt(a), formatAt(b)), `${formatAt(a).numberFormat} and ${formatAt(b).numberFormat} stay different`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// A fraction with no integer part (round 7, 14.64: "Any two codes that can show one value differently
+// stay different."). A number:fraction element that names no number:min-integer-digits shows the
+// whole value as a fraction: LibreOffice 26.2 shows 1.5 as "3/2" on such an element (the data style
+// it writes for the code "?/?") and as "1 1/2" on one that names number:min-integer-digits="0" (the
+// data style it writes for "# ?/?"), so the two are two number formats (measured,
+// review-shots/s14-e-round7.md).
+
+test('an ODS fraction that names no integer digits has no integer part, "?/?", as LibreOffice shows it, and it is not "# ?/?"', () => {
+  const styles = dataStyleOf('improper', '<number:fraction number:min-numerator-digits="1" number:min-denominator-digits="1"/>')
+    + dataStyleOf('mixed', '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1"/>')
+    + dataStyleOf('quarters', '<number:fraction number:min-numerator-digits="1" number:denominator-value="4"/>')
+    + dataStyleOf('mixedQuarters', '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:denominator-value="4"/>')
+    // A grouping with no integer part to group is written down, so nothing the file says is lost.
+    + dataStyleOf('grouped', '<number:fraction number:grouping="true" number:min-numerator-digits="1" number:min-denominator-digits="1"/>')
+    // The data style LibreOffice writes for "?/?" when it saves a file.
+    + dataStyleOf('saved', `<number:fraction xmlns:loext="${LOEXT}" number:min-numerator-digits="1" loext:max-numerator-digits="1" number:min-denominator-digits="1" number:max-denominator-value="9"/>`);
+  const model = onDataStyles(styles, ['improper', 'mixed', 'quarters', 'mixedQuarters', 'grouped', 'saved']);
+  const formatAt = (column: number) => cellOf(model, 0, 1, column)!.format!;
+  assert.equal(formatAt(1).numberFormat, '?/?');
+  assert.equal(formatAt(2).numberFormat, '# ?/?');
+  assert.equal(formatAt(3).numberFormat, '?/4');
+  assert.equal(formatAt(4).numberFormat, '# ?/4');
+  assert.equal(formatAt(5).numberFormat, '?/? {fraction.grouping="true"}');
+  assert.ok(!sameLook(formatAt(1), formatAt(2)), '"?/?" shows 1.5 as 3/2 and "# ?/?" as 1 1/2');
+  assert.ok(!sameLook(formatAt(3), formatAt(4)), '"?/4" shows 1.5 as 6/4 and "# ?/4" as 1 2/4');
+  assert.ok(!sameLook(formatAt(1), formatAt(5)), 'a grouping written down stays a part');
+  // The style LibreOffice saves for "?/?" is the same number format as the one it was.
+  assert.ok(sameLook(formatAt(1), formatAt(6)), `${formatAt(1).numberFormat} and ${formatAt(6).numberFormat}`);
+});

@@ -585,13 +585,21 @@ export class StyleSet implements StyleTable {
         return integer(digits, grouping) + fraction(count('decimal-places', 0)) + `E+${'0'.repeat(count('min-exponent-digits', 1))}`;
       }
       case 'fraction': {
+        // A fraction that names no integer digits has no integer part: LibreOffice 26.2 shows 1.5 as
+        // "3/2" when the element names none and as "1 1/2" when it names
+        // number:min-integer-digits="0" (measured, review-shots/s14-e-round7.md), so its code is
+        // "?/?" and not "# ?/?" (14.64: two codes that can show one value differently stay
+        // different). Its grouping has no integer part to group, so it is not read here and is
+        // written down with the other attributes the code does not use.
+        const whole = attrOf(node, NUMBER, 'min-integer-digits') !== undefined;
         const digits = count('min-integer-digits', 0);
-        const grouping = flag('grouping', false);
+        const grouping = whole && flag('grouping', false);
         const numerator = '?'.repeat(Math.max(1, count('min-numerator-digits', 1)));
         const fixed = attrOf(node, NUMBER, 'denominator-value');
         let denominator: string;
         if (fixed !== undefined && /^\d+$/.test(fixed)) { consumed.push('denominator-value'); denominator = fixed; }
         else denominator = '?'.repeat(Math.max(1, count('min-denominator-digits', 1)));
+        if (!whole) return `${numerator}/${denominator}`;
         return `${digits === 0 ? '#' : integer(digits, grouping)} ${numerator}/${denominator}`;
       }
       case 'text': case 'currency-symbol': return literal(node.text);
