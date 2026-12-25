@@ -15,9 +15,10 @@
 // an outside link (`xl/externalLinks/*`), an embedded object (`xl/embeddings/*`), a control
 // (`xl/activeX/*`, `xl/ctrlProps/*`), a drawing, a picture, the calculation chain and
 // `docProps/app.xml` are never unpacked, so nothing in them can ever run or be read. A formula is kept as the text
-// the file stores (14.5) and is never calculated.
+// the file stores (14.5) and is never calculated; a cell that shares its formula with another cell
+// keeps the shared text with its relative references moved to it (14.62, sharedFormula.ts).
 //
-// The bounds (14.17, 14.18, 14.36 and 14.41):
+// The bounds (14.17, 14.18, 14.36, 14.41 and 14.62):
 // - more than LIMITS.sheetCount sheets is refused before any sheet part is unpacked;
 // - the cells of the file are checked against LIMITS.fileCells, and one sheet's cells against
 //   LIMITS.sheetCells, BEFORE the cells are kept; the entries of the shared-string table do not
@@ -26,7 +27,10 @@
 //   BEFORE the table is kept; a file over it is refused with the unsafe message;
 // - a cheap bound counts the elements that start in the parts without parsing them; only when
 //   that bound is over a limit does the reader make the exact count, keeping nothing, so a
-//   refusal carries the file's own number and no cell and no string was ever held in memory.
+//   refusal carries the file's own number and no cell and no string was ever held in memory;
+// - the characters the file's shared formulas write out are counted before they are built,
+//   against LIMITS.zipUnpackedBytes: one long text shared by many cells would build far more text
+//   than the file holds, so a file over it is refused with the unsafe message (14.62).
 //
 // The date system (14.43, 14.44): the reader records whether the workbook counts its dates from
 // 1900 or from 1904 (`workbookPr date1904`), and a date cell keeps the serial the file stored.
@@ -159,6 +163,8 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
   const shared = keeping.has(SHARED_STRINGS) ? readSharedStrings(keeping, part(SHARED_STRINGS)) : [];
   if (shared.length > LIMITS.sharedStringEntries) throw unsafe();
   let total = 0;
+  // 14.62: the characters the file's shared formulas write out, for the whole file (sharedFormula.ts).
+  const budget = { characters: 0 };
 
   const read: Sheet[] = [];
   sheets.forEach((sheet, index) => {
@@ -166,7 +172,8 @@ export function readXlsx(bytes: Uint8Array, name: string, onPart?: (part: string
       read.push({ name: sheet.name, position: index + 1, cells: [] });
       return;
     }
-    const walk = walkSheet(keeping, part(sheet.part), styles, shared, true);
+    // The shared formulas are written out inside the walk, before the covered cells are dropped.
+    const walk = walkSheet(keeping, part(sheet.part), styles, shared, true, budget);
     total += walk.count;
     if (walk.count > LIMITS.sheetCells) throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(total, LIMITS.sheetCells));
     if (total > LIMITS.fileCells) throw new ReadRefusal(MESSAGES.spreadsheetTooManyCells(total, LIMITS.fileCells));

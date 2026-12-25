@@ -133,7 +133,64 @@ test('the shared-string table is read: rich text runs are joined and a phonetic 
   assert.deepEqual(cellOf(model, 0, 1, 3)!.value, { kind: 'text', text: 'café' });
 });
 
-test("a shared formula keeps the master's text, and a follower keeps a formula with no text of its own", () => {
+// ---------------------------------------------------------------------------
+// Shared formulas (the owner's answer of 2026-12-24, 14.62): what LibreOffice 26.2 shows for each
+// case was measured on hand-written files (review-shots/s14-e-round7.md).
+
+/** Text for an XML element's content. */
+const xmlText = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** A cell that gives the text of a shared formula; its range is the cell itself unless one is named. */
+const giving = (address: string, si: number | string, text: string, ref = address): string =>
+  `<c r="${address}"><f t="shared" ref="${ref}" si="${si}">${xmlText(text)}</f></c>`;
+/** A cell that shares a formula and writes no text of its own. */
+const sharing = (address: string, si: number | string): string => `<c r="${address}"><f t="shared" si="${si}"/></c>`;
+
+/** The row and the column of an address ("B7" is row 7, column 2). */
+function placeOf(address: string): [number, number] {
+  const found = /^([A-Z]+)(\d+)$/.exec(address)!;
+  let column = 0;
+  for (const letter of found[1]!) column = column * 26 + letter.charCodeAt(0) - 64;
+  return [Number(found[2]), column];
+}
+
+/** A sheet of cells, written row by row in the order of their places. */
+function sheetOf(cells: readonly string[]): string {
+  const byRow = new Map<number, { column: number; xml: string }[]>();
+  for (const xml of cells) {
+    const [row, column] = placeOf(/r="([A-Z]+\d+)"/.exec(xml)![1]!);
+    const list = byRow.get(row) ?? [];
+    list.push({ column, xml });
+    byRow.set(row, list);
+  }
+  return rows([...byRow.entries()].sort(([a], [b]) => a - b)
+    .map(([row, list]) => [row, list.sort((x, y) => x.column - y.column).map((cell) => cell.xml).join('')] as const));
+}
+
+const formulaAt = (model: SheetModel, address: string, sheet = 0): string | undefined => {
+  const [row, column] = placeOf(address);
+  return cellOf(model, sheet, row, column)?.formula;
+};
+
+/**
+ * Each shared text in a cell of its own with an index of its own, the cells that share it, and the
+ * formula each cell must have: the formulas the reader gives, beside the ones expected.
+ */
+function sharedCases(cases: readonly (readonly [string, string, readonly (readonly [string, string])[]])[]): { actual: string[][]; expected: string[][] } {
+  const cells: string[] = [];
+  const expected: string[][] = [];
+  cases.forEach(([address, text, followers], si) => {
+    cells.push(giving(address, si, text));
+    expected.push([address, text]);
+    for (const [follower, formula] of followers) {
+      cells.push(sharing(follower, si));
+      expected.push([follower, formula]);
+    }
+  });
+  const model = readXlsx(buildXlsx({ sheets: [{ name: 'Sheet1', xml: sheetOf(cells) }] }), 's.xlsx');
+  return { actual: expected.map(([address]) => [address!, formulaAt(model, address!) ?? '(no formula)']), expected };
+}
+
+test('14.62: a cell that shares a formula keeps its own full formula, the shared text with its relative references moved to it', () => {
   const bytes = buildXlsx({
     sheets: [{
       name: 'S',
@@ -147,10 +204,247 @@ test("a shared formula keeps the master's text, and a follower keeps a formula w
   const model = readXlsx(bytes, 's.xlsx');
   assert.equal(cellOf(model, 0, 2, 2)!.formula, 'WORKDAY(A2,5)');
   assert.equal(cellOf(model, 0, 3, 2)!.formula, 'WORKDAY(A3,5)');
-  // The file stores no text for the follower, only the index of the formula it shares: nothing is
-  // resolved and nothing is calculated, so the formula is the empty string and the cell is a cell.
-  assert.equal(cellOf(model, 0, 4, 2)!.formula, '');
+  // B4 stores only the index of the formula it shares: it has the shared text moved one row down.
+  // Nothing is calculated, and the value beside it is the one the file stored.
+  assert.equal(cellOf(model, 0, 4, 2)!.formula, 'WORKDAY(A4,5)');
   assert.deepEqual(cellOf(model, 0, 4, 2)!.value, { kind: 'number', number: 40584 });
+});
+
+test('14.62: the distance is counted from the cell that holds the shared text; a cell before it, or outside its range, still has the formula', () => {
+  const model = readXlsx(buildXlsx({
+    sheets: [{
+      name: 'S',
+      xml: sheetOf([
+        giving('C3', 0, 'A3*2', 'C3:C6'), sharing('C1', 0), sharing('C2', 0), sharing('C4', 0), sharing('C8', 0), sharing('E3', 0),
+        // The text in the middle of its range: D1 and D2 come before it in the file.
+        giving('D3', 1, 'A3+1', 'D1:D6'), sharing('D1', 1), sharing('D2', 1), sharing('D4', 1),
+        // B7 is in the same row, three columns to the left: A7 moved three columns left is off the sheet.
+        giving('E7', 2, 'A7-1', 'E7:E8'), sharing('B7', 2), sharing('E8', 2),
+      ]),
+    }],
+  }), 's.xlsx');
+  assert.deepEqual(
+    ['C1', 'C2', 'C3', 'C4', 'C8', 'E3', 'D1', 'D2', 'D3', 'D4', 'E7', 'B7', 'E8'].map((address) => formulaAt(model, address)),
+    ['A1*2', 'A2*2', 'A3*2', 'A4*2', 'A8*2', 'C3*2', 'A1+1', 'A2+1', 'A3+1', 'A4+1', 'A7-1', '#REF!-1', 'A8-1'],
+  );
+});
+
+test('14.62: a cell that shares a formula and writes a text of its own has the shared formula', () => {
+  const model = readXlsx(buildXlsx({
+    sheets: [{
+      name: 'S',
+      xml: sheetOf([
+        giving('B1', 0, 'A1*2', 'B1:B3'),
+        '<c r="B2"><f t="shared" si="0">A2+100</f></c>',
+        // A range and a text of its own, for an index B1 already gave: B1's text still wins.
+        '<c r="B3"><f t="shared" ref="B3:B3" si="0">A3+100</f></c>',
+      ]),
+    }],
+  }), 's.xlsx');
+  assert.deepEqual(['B1', 'B2', 'B3'].map((address) => formulaAt(model, address)), ['A1*2', 'A2*2', 'A3*2']);
+});
+
+test('14.62: when one sheet gives the same index twice the first text is used for all, and another sheet has its own', () => {
+  const model = readXlsx(buildXlsx({
+    sheets: [
+      {
+        name: 'Sheet1',
+        xml: sheetOf([
+          giving('B1', 0, 'A1*2', 'B1:B3'), sharing('B2', 0), sharing('B3', 0),
+          giving('B5', 0, 'A5+1000', 'B5:B7'), sharing('B6', 0), sharing('B7', 0),
+        ]),
+      },
+      { name: 'Sheet2', xml: sheetOf([giving('B1', 0, 'A1-1', 'B1:B2'), sharing('B2', 0)]) },
+    ],
+  }), 's.xlsx');
+  assert.deepEqual(['B1', 'B2', 'B3', 'B5', 'B6', 'B7'].map((address) => formulaAt(model, address)),
+    ['A1*2', 'A2*2', 'A3*2', 'A5*2', 'A6*2', 'A7*2']);
+  assert.deepEqual(['B1', 'B2'].map((address) => formulaAt(model, address, 1)), ['A1-1', 'A2-1']);
+});
+
+test('14.62: a cell that names an index no cell gives a text for, or that names none, keeps what it writes and is never damaged', () => {
+  const model = readXlsx(buildXlsx({
+    sheets: [{
+      name: 'S',
+      xml: sheetOf([
+        '<c r="B1"><f t="shared" si="7">A1*3</f></c>',
+        '<c r="B2"><f t="shared">A2*3</f></c>',
+        sharing('B3', 8),
+        '<c r="B4"><f t="shared"/></c>',
+        // A range that does not hold its own cell gives no text.
+        '<c r="B5"><f t="shared" ref="C1:C2" si="9">A5*3</f></c>', sharing('B6', 9),
+        '<c r="C6"><f t="shared" si="x">A6*3</f></c>',
+        '<c r="C7"><f t="shared" si="-1">A7*3</f></c>',
+        '<c r="C8"><f t="shared" ref="nonsense" si="5">A8*3</f></c>', sharing('C9', 5),
+      ]),
+    }],
+  }), 's.xlsx');
+  assert.deepEqual(['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'C6', 'C7', 'C8', 'C9'].map((address) => formulaAt(model, address)),
+    ['A1*3', 'A2*3', '', '', 'A5*3', '', 'A6*3', 'A7*3', 'A8*3', '']);
+});
+
+test('14.62: what an index and a range may be: "00" and "+0" name 0, a range may be one cell, its two ends the other way round, in small letters or with dollars', () => {
+  const model = readXlsx(buildXlsx({
+    sheets: [{
+      name: 'S',
+      xml: sheetOf([
+        giving('B1', 0, 'A1*2', 'B1:B2'), sharing('B2', '00'), '<c r="B8"><f t="shared" si="+0">A8*8</f></c>',
+        giving('B6', 6, 'A6*6', 'B6'), sharing('B7', 6),
+        giving('K2', 20, 'A2*3', 'K3:K1'), sharing('K3', 20),
+        giving('L2', 21, 'A2*4', 'l2:l3'), sharing('L3', 21),
+        giving('M2', 22, 'A2*5', '$M$2:$M$3'), sharing('M3', 22),
+      ]),
+    }],
+  }), 's.xlsx');
+  assert.deepEqual(['B2', 'B8', 'B7', 'K3', 'L3', 'M3'].map((address) => formulaAt(model, address)),
+    ['A2*2', 'A8*2', 'A7*6', 'A3*3', 'A3*4', 'A3*5']);
+});
+
+test('14.62: how a reference moves: the relative parts move, the absolute ones do not, a whole row moves by rows and a whole column by columns', () => {
+  const { actual, expected } = sharedCases([
+    ['B5', 'A5*2+$A5+A$5+$A$5', [['C5', 'B5*2+$A5+B$5+$A$5'], ['B6', 'A6*2+$A6+A$5+$A$5']]],
+    ['D5', 'SUM(5:5)', [['D6', 'SUM(6:6)'], ['E5', 'SUM(5:5)']]],
+    ['F5', 'SUM(A:A)', [['G5', 'SUM(B:B)'], ['F6', 'SUM(A:A)']]],
+    ['H5', 'SUM($5:6)', [['H6', 'SUM($5:7)'], ['I5', 'SUM($5:6)']]],
+    ['J5', 'SUM(A5:B$7)', [['J6', 'SUM(A6:B$7)'], ['K5', 'SUM(B5:C$7)']]],
+    ['L5', 'SUM($A:B)', [['M5', 'SUM($A:C)']]],
+    ['N5', 'Sheet2!A5+Sheet2!$A$5', [['O6', 'Sheet2!B6+Sheet2!$A$5']]],
+    // A part the move does not change is kept as the file writes it; a part it changes is in capitals.
+    ['P5', 'a5*2+$a$5', [['Q6', 'B6*2+$a$5']]],
+    ['R5', 'SUM(A1:A3 A2:B2)', [['S6', 'SUM(B2:B4 B3:C3)']]],
+    ['T5', 'SUM(Sheet2!A5:B6)', [['U6', 'SUM(Sheet2!B6:C7)']]],
+    ['V5', 'A5+A5+A5', [['W6', 'B6+B6+B6']]],
+    ['X5', 'SUM(Sheet1:Sheet2!A1)', [['Y6', 'SUM(Sheet1:Sheet2!B2)']]],
+    ['Z5', 'SUM(A1#)', [['AA6', 'SUM(B2#)']]],
+    ['AB5', 'SUM5+LOG10', [['AC6', 'SUN6+LOH11']]],
+    ['AD5', '$A$1:A2', [['AE6', '$A$1:B3']]],
+    ['AF5', 'A1:B2:C3', [['AG6', 'B2:C3:D4']]],
+  ]);
+  assert.deepEqual(actual, expected);
+  // The two ends of a range are never put in another order.
+  const crossing = sharedCases([
+    ['B5', 'SUM(A5:A$7)', [['B9', 'SUM(A9:A$7)']]],
+    ['E1', 'SUM($C1:D1)', [['C2', 'SUM($C2:B2)']]],
+    ['F5', 'SUM(A5:B$7)', [['G10', 'SUM(B10:C$7)']]],
+    ['H5', 'SUM(5:$7)', [['H9', 'SUM(9:$7)']]],
+    ['I1', 'SUM($C:D)', [['G2', 'SUM($C:B)']]],
+  ]);
+  assert.deepEqual(crossing.actual, crossing.expected);
+});
+
+test('14.62: a reference a move takes off the sheet is written "#REF!" whole, with the name of its sheet', () => {
+  const { actual, expected } = sharedCases([
+    ['B5', 'XFD5+1', [['C5', '#REF!+1']]],
+    ['B6', 'A6+1', [['A6', '#REF!+1']]],
+    ['B2', 'A1+1', [['B1', '#REF!+1']]],
+    ['C10', 'SUM(A10:XFD10)', [['D10', 'SUM(#REF!)']]],
+    ['C11', 'SUM(A11:B11)', [['B11', 'SUM(#REF!)']]],
+    ['C20', 'SUM(XFD:XFD)', [['D20', 'SUM(#REF!)']]],
+    ['C30', 'SUM(1048576:1048576)', [['C31', 'SUM(#REF!)']]],
+    ['C40', 'Sheet2!XFD1', [['D40', '#REF!']]],
+    ['C50', '$XFD$5+XFD$5', [['D50', '$XFD$5+#REF!']]],
+    ['C60', 'XFC5+1', [['D60', 'XFD5+1']]],
+    ['C70', 'A1048576+1', [['C71', '#REF!+1']]],
+    ['E5', "'A1 B2'!XFD5+1", [['F5', '#REF!+1']]],
+    ['E8', 'SUM(Sheet1:Sheet2!XFD1)', [['F8', 'SUM(#REF!)']]],
+    ['E9', 'SUM(XFC:XFD)', [['F9', 'SUM(#REF!)']]],
+    ['G10', 'SUM(A:B)', [['F10', 'SUM(#REF!)']]],
+    // A workbook outside the file: the same rule (LibreOffice spells these its own way: round 7's report).
+    ['E6', '[1]Sheet1!XFD1+1', [['F6', '#REF!+1']]],
+  ]);
+  assert.deepEqual(actual, expected);
+});
+
+test('14.62: what is never moved: a string, a sheet name in quotes, a function, a defined name, a number, an error and what stands in brackets', () => {
+  const texts: [string, string][] = [
+    ['"A1"&A1', '"A1"&B2'],
+    ['"say ""A1"" now"&A1', '"say ""A1"" now"&B2'],
+    ["'A1 B2'!A5+A1", "'A1 B2'!B6+B2"],
+    ["'it''s A1'!A5+A1", "'it''s A1'!B6+B2"],
+    ['LOG10(A1)+A1', 'LOG10(B2)+B2'],
+    ['ATAN2(A1,B1)', 'ATAN2(B2,C2)'],
+    ['BIN2DEC("101")+A1', 'BIN2DEC("101")+B2'],
+    ['rate_A1*A1', 'rate_A1*B2'],
+    ['_A1+A1', '_A1+B2'],
+    ['A1.x+A1', 'A1.x+B2'],
+    ['1E5+A1', '1E5+B2'],
+    ['#REF!+A1', '#REF!+B2'],
+    ['SUM(Table1[Val])+A1', 'SUM(Table1[Val])+B2'],
+    ['SUM(Table1[[#This Row],[Val]])+A1', 'SUM(Table1[[#This Row],[Val]])+B2'],
+    ['[1]Sheet1!A1+A1', '[1]Sheet1!B2+B2'],
+    ['TRUE+A1', 'TRUE+B2'],
+    ['IF(A1>0,"B2",C3)', 'IF(B2>0,"B2",D4)'],
+    // A column past XFD or a row past 1,048,576 is a name, not a reference.
+    ['XFE1+A1048577+A1', 'XFE1+A1048577+B2'],
+  ];
+  // Each text at B<n>, the cell that shares it one row down and one column right.
+  const { actual, expected } = sharedCases(texts.map(([text, moved], k) => [`B${10 + 2 * k}`, text, [[`C${11 + 2 * k}`, moved]]] as const));
+  assert.deepEqual(actual, expected);
+});
+
+test("14.62, the reviewer's case: typing over B1 of a formula shared by B1:B4 leaves B2, B3 and B4 with the same formulas", () => {
+  const before = readXlsx(buildXlsx({
+    sheets: [{ name: 'S', xml: sheetOf([giving('B1', 0, 'A1*2', 'B1:B4'), sharing('B2', 0), sharing('B3', 0), sharing('B4', 0)]) }],
+  }), 'before.xlsx');
+  // Excel writes the text again at B2 when B1 no longer holds it.
+  const after = readXlsx(buildXlsx({
+    sheets: [{ name: 'S', xml: sheetOf(['<c r="B1"><v>99</v></c>', giving('B2', 0, 'A2*2', 'B2:B4'), sharing('B3', 0), sharing('B4', 0)]) }],
+  }), 'after.xlsx');
+  const formulas = (model: SheetModel) => ['B2', 'B3', 'B4'].map((address) => formulaAt(model, address));
+  assert.deepEqual(formulas(before), ['A2*2', 'A3*2', 'A4*2']);
+  assert.deepEqual(formulas(after), formulas(before));
+  assert.equal(formulaAt(after, 'B1'), undefined);
+});
+
+test('14.62: a shared text in a cell a merged range covers still gives the text, because the formulas are written before the covered cells are dropped', () => {
+  const model = readXlsx(buildXlsx({
+    sheets: [{
+      name: 'S',
+      xml: sheetOf([giving('C1', 0, 'A1*2', 'C1:C3'), sharing('C2', 0), sharing('C3', 0)])
+        + '<mergeCells count="1"><mergeCell ref="B1:C1"/></mergeCells>',
+    }],
+  }), 's.xlsx');
+  assert.equal(formulaAt(model, 'C1'), undefined, 'C1 is covered by B1:C1 and is not a cell');
+  assert.deepEqual(['C2', 'C3'].map((address) => formulaAt(model, address)), ['A2*2', 'A3*2']);
+});
+
+test('14.62 with 14.59: a place written twice keeps the formula of the last value written there, shared or not', () => {
+  const model = readXlsx(buildXlsx({
+    sheets: [{
+      name: 'S',
+      xml: rows([
+        [2, giving('B2', 0, 'A2*2', 'B2:B5').replace('</c>', '<v>4</v></c>')],
+        [3, '<c r="B3"><f t="shared" si="0"/><v>6</v></c>'],
+        [4, '<c r="B4"><f t="shared" si="0"/><v>8</v></c>'],
+        [5, '<c r="B5"><v>9</v></c>'],
+        // Written again: B3 as a value with no formula, B4 as an empty cell, B5 as a cell that shares the formula.
+        [3, '<c r="B3"><v>7</v></c>'],
+        [4, '<c r="B4"/>'],
+        [5, '<c r="B5"><f t="shared" si="0"/><v>10</v></c>'],
+      ]),
+    }],
+  }), 's.xlsx');
+  assert.equal(formulaAt(model, 'B3'), undefined);
+  assert.deepEqual(cellOf(model, 0, 3, 2)!.value, { kind: 'number', number: 7 });
+  assert.equal(formulaAt(model, 'B4'), 'A4*2', 'an empty record never removes a formula');
+  assert.equal(formulaAt(model, 'B5'), 'A5*2');
+  assert.deepEqual(cellOf(model, 0, 5, 2)!.value, { kind: 'number', number: 10 });
+});
+
+test('14.62: the characters the shared formulas of one file write out are counted before they are built, and a file over LIMITS.zipUnpackedBytes is unsafe', () => {
+  // One long text that never moves, shared down a column: every cell writes it out again.
+  const text = `"${'x'.repeat(100_000)}"`;
+  const fits = Math.floor(LIMITS.zipUnpackedBytes / text.length);
+  const column = (cells: number) => sheetOf([giving('A1', 0, text, `A1:A${cells}`), ...Array.from({ length: cells - 1 }, (_, k) => sharing(`A${k + 2}`, 0))]);
+  const atBound = buildXlsx({ sheets: [{ name: 'S', xml: column(fits) }] });
+  assert.equal(outcome(() => readXlsx(atBound, 's.xlsx')), 'read');
+  const model = readXlsx(atBound, 's.xlsx');
+  assert.equal(formulaAt(model, `A${fits}`), text);
+  assert.equal(outcome(() => readXlsx(buildXlsx({ sheets: [{ name: 'S', xml: column(fits + 1) }] }), 's.xlsx')), UNSAFE);
+  // The bound is the file's: two sheets that each fit, but not together, are over it.
+  const half = Math.ceil((fits + 1) / 2);
+  assert.equal(outcome(() => readXlsx(buildXlsx({ sheets: [{ name: 'S', xml: column(half) }] }), 's.xlsx')), 'read');
+  assert.equal(outcome(() => readXlsx(buildXlsx({ sheets: [{ name: 'S', xml: column(half) }, { name: 'T', xml: column(half) }] }), 's.xlsx')), UNSAFE);
 });
 
 test('a formula with no stored value is a cell with no value; a cell of type "str" keeps the text the file stored', () => {

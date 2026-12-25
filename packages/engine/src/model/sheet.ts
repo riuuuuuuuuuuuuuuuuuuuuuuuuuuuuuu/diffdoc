@@ -79,7 +79,9 @@ export interface SheetCell {
   readonly value: CellValue;
   /**
    * The formula **as the file stores it**: text in an XLSX and an ODS, tokens in an XLS. Never
-   * evaluated and never rendered; the value beside it is the one the file stored (14.5, 14.6).
+   * evaluated; the value beside it is the one the file stored (14.5, 14.6). A cell of an XLSX that
+   * shares its formula with another cell keeps its own full formula: the shared text with its
+   * relative references moved to the cell, as Excel and LibreOffice show it (14.62).
    */
   readonly formula?: string;
   readonly format?: CellFormat;

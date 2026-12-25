@@ -20,9 +20,13 @@
 // so it is never lower than the cells the model holds.
 //
 // The formula is kept as the file stores it: the text of `<f>`, with no leading "=" added and
-// nothing calculated. A shared formula's follower stores no text of its own (only the index of the
-// formula it shares), so its formula is the empty string: the cell is still a cell, and the
-// comparer can tell that it holds a formula.
+// nothing calculated. A cell that shares its formula with another cell (`<f t="shared" si="0"/>`)
+// keeps its own full formula: the shared text with its relative references moved to the cell, as
+// Excel and LibreOffice show it (the owner's answer of 2026-12-24, 14.62; sharedFormula.ts). The
+// shared text may come after the cell, so the formulas are written out at the end of the sheet,
+// and before the cells a merged range covers are dropped (read.ts), because the shared text may
+// stand in a covered cell. 14.59 holds for them as for every formula: the cell at a place has the
+// formula of the last value written there.
 //
 // The walk is written for a sheet of a million cells: one state object is reused from cell to
 // cell, nothing is allocated per element, and the element's own attributes are read by name.
@@ -34,6 +38,7 @@ import { parsePart } from '../docx/xml.ts';
 import { SheetPlaces, type PlaceStyles } from '../places.ts';
 import { damaged, unsafe } from '../refusal.ts';
 import type { Tag } from '../xml.ts';
+import { SharedFormulas, type FormulaBudget } from './sharedFormula.ts';
 import type { StyleTable } from './styles.ts';
 
 /** What one walk of a sheet part found. */
@@ -180,9 +185,21 @@ export function dropCovered(cells: readonly SheetCell[], merges: readonly number
   return dropped.size === 0 ? cells as SheetCell[] : cells.filter((_, index) => !dropped.has(index));
 }
 
-/** Walk one sheet part. `shared` is the shared-string table, or undefined when the walk only counts. */
-export function walkSheet(pkg: Package, part: string, styles: StyleTable, shared: readonly string[] | undefined, keep: boolean): SheetWalk {
+/**
+ * Walk one sheet part. `shared` is the shared-string table, or undefined when the walk only counts.
+ * `budget` counts the characters the file's shared formulas write out (sharedFormula.ts): one for
+ * the whole file, so the bound is the file's.
+ */
+export function walkSheet(
+  pkg: Package,
+  part: string,
+  styles: StyleTable,
+  shared: readonly string[] | undefined,
+  keep: boolean,
+  budget: FormulaBudget = { characters: 0 },
+): SheetWalk {
   const places = keep ? new SheetPlaces(placeStylesOf(styles)) : null;
+  const formulas = keep ? new SharedFormulas() : null;
   const merges: number[] = [];
   let count = 0;
   let rowNumber = 0;
@@ -196,6 +213,10 @@ export function walkSheet(pkg: Package, part: string, styles: StyleTable, shared
   let type: string | undefined;
   let style: number | undefined;
   let hasFormula = false;
+  // The `<f>` says t="shared", with the index it names and its range (14.62).
+  let sharedFormula = false;
+  let sharedIndex: string | undefined;
+  let sharedRange: string | undefined;
   let hasValue = false;
   let hasInline = false;
   let formula = '';
@@ -212,15 +233,24 @@ export function walkSheet(pkg: Package, part: string, styles: StyleTable, shared
     // a cell already at its place (14.59).
     if (holds || styles.formatOf(style) !== undefined) count++;
     if (places === null) return;
-    if (holds) places.value(row, column, valueOf(type, value, hasValue, hasInline, inline, style, styles, shared), hasFormula ? formula : undefined, style);
-    else places.empty(row, column, style);
+    if (!holds) { places.empty(row, column, style); return; }
+    let written = hasFormula ? formula : undefined;
+    if (written !== undefined && sharedFormula && formulas !== null) written = formulas.note(row, column, sharedIndex, sharedRange, written);
+    places.value(row, column, valueOf(type, value, hasValue, hasInline, inline, style, styles, shared), written, style);
   };
 
   parsePart(pkg, part, {
     open(tag, elementDepth) {
       const local = tag.local;
       if (open) {
-        if (local === 'f') { hasFormula = true; formula = ''; inFormula++; }
+        if (local === 'f') {
+          hasFormula = true; formula = ''; inFormula++;
+          if (formulas !== null) {
+            sharedFormula = own(tag, 't') === 'shared';
+            sharedIndex = own(tag, 'si');
+            sharedRange = own(tag, 'ref');
+          }
+        }
         else if (local === 'v') { hasValue = true; value = ''; inValue++; }
         else if (local === 'is') { hasInline = true; inline = ''; }
         else if (local === 'rPh') phonetic++;
@@ -243,7 +273,7 @@ export function walkSheet(pkg: Package, part: string, styles: StyleTable, shared
         const s = own(tag, 's');
         if (s !== undefined && !WHOLE_NUMBER.test(s)) throw damaged();
         style = s === undefined ? undefined : Number(s);
-        hasFormula = false; hasValue = false; hasInline = false;
+        hasFormula = false; hasValue = false; hasInline = false; sharedFormula = false;
         formula = ''; value = ''; inline = '';
         inFormula = 0; inValue = 0; inText = 0; phonetic = 0;
         depth = elementDepth;
@@ -274,5 +304,8 @@ export function walkSheet(pkg: Package, part: string, styles: StyleTable, shared
       if (tag.local === 'row') inRow = false;
     },
   });
-  return { cells: places === null ? [] : places.cells(), count, merges };
+  const cells = places === null ? [] : places.cells();
+  // The formulas of the cells that share one, written out now that every text of the sheet is known.
+  formulas?.resolve(cells, budget);
+  return { cells, count, merges };
 }

@@ -1,6 +1,6 @@
 # Stage 14 plan: Spreadsheets (XLSX, XLS, ODS, CSV, TSV)
 
-**State (2026-12-24): Parts A to D are done and merged (master a13c60f); Part E is built on claude/s14-e and under review; Part F (the CSV and TSV reader) is next.** The plan itself was written on branch
+**State (2026-12-25): Parts A to D are done and merged (master a13c60f); Part E is built on claude/s14-e and under review; Part F (the CSV and TSV reader) is next.** The plan itself was written on branch
 `claude/s14-plan` from `origin/claude/s13-k` (`85fc348`); what each part built is in that part's
 report. Every probe was run in `/tmp`
 (`/tmp/s14-probe`, outside the repository, with its own `node_modules`); the raw output is in
@@ -74,7 +74,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.61 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19 and 2026-12-24 (section 1a); no question is open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.67 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19 and 2026-12-24 (section 1a); no question is open.**
 
 ---
 
@@ -112,6 +112,12 @@ Word for word, as the owner gave them:
 - 14.59 14.55 holds for an XLSX too: one cell at one place, the last value written (with its formula) and the last format written, and an empty record never removes a value.
 - 14.60 An ODS cell style is resolved as LibreOffice shows it: a style that names no parent, or one that is not there, stands on "Default", and the family's default style gives only its font name and its size.
 - 14.61 The extra theme colours of an XLS (the XFEXT records) are not read, as LibreOffice does not read them; a Known limits line will say so (Part I). A format that only a row or a column of an XLS or an XLSX names, on an empty cell the file does not write, is not shown either (14.45), and a Known limits line will say so too (Part I).
+- 14.62 In an XLSX, a cell that shares its formula with another cell keeps its own full formula: the shared text with its relative references moved to the cell, as Excel and LibreOffice show it. Nothing is calculated.
+- 14.63 An XLS formula is read as text, as Excel shows it ("SUM(A1:A5)"), with the names of its sheets and of its defined names and with the values of its arrays. This replaces the part of 14.5 that compares an XLS formula as its tokens. Nothing is calculated.
+- 14.64 Two number format codes that show every value the same way are the same number format. The built-in codes and a code with no locale tag are read in their English (United States) form, so the built-in formats 14 and 22 are "m/d/yyyy" and "m/d/yyyy h:mm", as Excel and LibreOffice show them. Any two codes that can show one value differently stay different.
+- 14.65 The border of a merged range is read as LibreOffice shows it: its left and top sides from its top-left cell, its right side from its top-right cell and its bottom side from its bottom-left cell.
+- 14.66 An ODS cell whose styles name no font size is 10 pt, as LibreOffice shows it. An ODS value cell with no style of its own, whose row and column both name a default cell style, takes the two together, as LibreOffice shows them.
+- 14.67 The number format an ODS formula borrows from the cells it uses, and the look a program gives to the output of a pivot table, are not read; a Known limits line will say so for each (Part I).
 
 Each answer as section 12 recommends it, copied and not reworded:
 
