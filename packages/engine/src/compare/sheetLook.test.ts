@@ -210,9 +210,9 @@ test('14.64: two codes that can show one value differently stay different', () =
   // Parts this does not make one.
   different('h:mm am/pm', 'h:mm AM/PM', 'AM/PM in another letter case');
   different('0.00e+00', '0.00E+00', 'the exponent in another letter case');
-  different('[$$-409]#,##0.00', '"$"#,##0.00', 'a currency with a tag and a text');
   different('0!', '0\\!', 'a character a code does not show as it is when plain');
-  different('m/d/yyyy', 'm\\/d\\/yyyy', 'a date\'s slash plain and after a backslash');
+  // (Round 8: "[$$-409]#,##0.00" and "\"$\"#,##0.00", and "m/d/yyyy" and "m\\/d\\/yyyy", are one
+  // number format now; see the round 8 tests below.)
   // A code that cannot be read as its parts is compared as it is written.
   same('"abc', '"abc', 'a quote left open');
   different('"abc', 'abc', 'a quote left open');
@@ -255,8 +255,86 @@ test('14.64: an ODS data style\'s attributes LibreOffice adds when it saves chan
   different('# ?/4', '# ?/4 {fraction.max-denominator-value="9"}', 'a fixed denominator');
   different('# ?/?', '# ?/? {fraction.max-numerator-digits="2"}', 'a numerator of two digits');
   different('0.00', '0.00 {number.decimal-replacement=""}', 'any other attribute');
-  different('0.00 {number-style.country="US" number-style.language="en"}', '0.00', 'a language, which this does not make one');
+  // Round 8 (the brief's section 4): the style's own language "en" and country "US" change nothing.
+  same('0.00 {number-style.country="US" number-style.language="en"}', '0.00', 'the style\'s own English (United States)');
   different('-$#,##0.00 {map("value()>=0"→$#,##0.00)}', '-$#,##0.00 {map("value()>=0"→$#,##0.0)}', 'a condition\'s own code');
   // The look itself keeps what the file says.
   assert.deepEqual(cellLook(undefined, { numberFormat: '0.00 {number.min-decimal-places="2"}' }), { numberFormat: '0.00 {number.min-decimal-places="2"}' });
+});
+
+// ---------------------------------------------------------------------------
+// What 14.64 still missed (the brief of round 8, section 4). Every pair below was shown by
+// LibreOffice 26.2 with the nine values in an XLSX and an XLS (review-shots/s14-e-round8.md).
+
+test('round 8: an empty quoted text and a tag left out keep the letters or digits on their two sides apart', () => {
+  // LibreOffice shows m""mm as "1212" where mmm shows "Dec", and yy[$-409]yy as "26[$-409]26".
+  different('m""mm', 'mmm', 'an empty quoted text between two date letters');
+  different('yy[$-409]yy', 'yyyy', 'a tag left out between two date letters');
+  different('0""0', '00', 'an empty quoted text between two digit places');
+  different('h[$-409]h', 'hh', 'a tag left out between two time letters');
+  // Beside a text, or at the start of a section, they change nothing.
+  same('m""-d', 'm-d', 'an empty quoted text beside a text');
+  same('0.00;[$-409]-0.00', '0.00;-0.00', 'a tag at the start of a section');
+  same('[$-409]m/d/yyyy', 'm/d/yyyy', 'a tag at the start of the code');
+});
+
+test('round 8: in a section that holds a date or time letter and no digit place, a slash is a text', () => {
+  // The real file ex45698-22488.xls writes dd\/mm\/yyyy.
+  same('dd\\/mm\\/yyyy', 'dd/mm/yyyy', 'after a backslash and plain');
+  same('dd"/"mm"/"yyyy', 'dd/mm/yyyy', 'in quotes and plain');
+  same('dd\\/mm\\/yyyy', 'dd"/"mm"/"yyyy', 'after a backslash and in quotes');
+  same('m/d/yyyy', 'm\\/d\\/yyyy', 'the round 7 pair, now one number format');
+  same('h/mm', 'h\\/mm', 'a time');
+  same('0.00;dd/mm', '0.00;dd\\/mm', 'read section by section');
+  // Everywhere else a slash stays a part.
+  different('# ?/?', '# ?\\/?', 'a fraction');
+  different('mm/dd/yyyy hh:mm:ss.000', 'mm\\/dd\\/yyyy hh:mm:ss.000', 'a section that also holds a digit place');
+  different('dd/mm;0/0', 'dd/mm;0\\/0', 'a section of numbers after a section of dates');
+  different('0/0', '0\\/0', 'no date letter');
+  // AM/PM is no date letter, and its own slash is part of it.
+  different('AM/PM', 'AM\\/PM', 'AM/PM alone');
+});
+
+test('round 8: [$$-409] and [$$] are the text "$", and [$X-409] and [$X] the text X', () => {
+  same('[$$-409]#,##0.00', '"$"#,##0.00', 'a currency in English (United States) and the sign as a text');
+  same('[$$]#,##0.00', '$#,##0.00', 'a currency with no locale and the sign plain');
+  same('[$$-409]#,##0.00', '[$$]#,##0.00', 'the two forms');
+  same('[$€-409]#,##0.00', '"€"#,##0.00', 'another sign in English (United States)');
+  same('[$€]#,##0.00', '"€"#,##0.00', 'another sign with no locale');
+  same('[$US$-409] 0', '"US$ "0', 'a sign of three characters, beside a text');
+  // Any other number after the dash stays a part.
+  different('[$$-0409]#,##0.00', '$#,##0.00', '409 written with a leading zero');
+  different('[$€-407]#,##0.00', '"€"#,##0.00', 'German (Germany)');
+  different('[$€-407]#,##0.00', '[$$-409]#,##0.00', 'another currency');
+  different('[$-]0', '0', 'no sign and no number');
+});
+
+test('round 8: an ODS data style in English (United States) is one that names no language or country', () => {
+  same('dd/mm/yyyy {date-style.country="US" date-style.language="en"}', 'dd/mm/yyyy', 'a date style');
+  same('0.00% {percentage-style.country="US" percentage-style.language="en" number.min-decimal-places="2"}', '0.00%', 'a percentage style');
+  same('BOOLEAN {boolean-style.country="US" boolean-style.language="en"}', 'BOOLEAN', 'a boolean style');
+  // Any other language or country, or one of the two alone, stays a part.
+  different('0.00 {number-style.country="GB" number-style.language="en"}', '0.00', 'English (United Kingdom)');
+  different('0.00 {number-style.country="DE" number-style.language="de"}', '0.00', 'German (Germany)');
+  different('0.00 {number-style.language="en"}', '0.00', 'the language alone');
+  different('0.00 {number-style.country="US"}', '0.00', 'the country alone');
+  different('0.00 {number-style.country="US" number-style.language="en" number-style.script="Latn"}', '0.00', 'with a script as well');
+  // The language of a currency symbol says whose currency it is, and stays.
+  different('$#,##0.00 {currency-symbol.country="US" currency-symbol.language="en"}', '$#,##0.00', 'a currency symbol\'s language');
+});
+
+test('round 8: an ODS boolean style ("BOOLEAN") is no code when both cells hold a boolean', () => {
+  const yes: CellValue = { kind: 'boolean', boolean: true };
+  const no: CellValue = { kind: 'boolean', boolean: false };
+  const one: CellValue = { kind: 'number', number: 1 };
+  assert.ok(sameLook({ numberFormat: 'BOOLEAN' }, {}, yes, yes));
+  assert.ok(sameLook({}, { numberFormat: 'BOOLEAN' }, no, yes));
+  assert.ok(sameLook({ numberFormat: 'BOOLEAN' }, { numberFormat: '"TRUE";"TRUE";"FALSE"' }, yes, no));
+  assert.ok(sameLook({ numberFormat: 'BOOLEAN {boolean-style.country="US" boolean-style.language="en"}' }, {}, yes, yes));
+  // On a number it shows TRUE where no code shows 1, and on one boolean only it stays a code.
+  assert.ok(!sameLook({ numberFormat: 'BOOLEAN' }, {}, one, one));
+  assert.ok(!sameLook({ numberFormat: 'BOOLEAN' }, {}, yes, one));
+  assert.ok(!sameLook({ numberFormat: 'BOOLEAN' }, {}));
+  // A German boolean style shows WAHR and FALSCH, and stays a code.
+  assert.ok(!sameLook({ numberFormat: 'BOOLEAN {boolean-style.country="DE" boolean-style.language="de"}' }, {}, yes, yes));
 });

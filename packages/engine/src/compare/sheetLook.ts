@@ -112,11 +112,20 @@ function borderOf(border: string | undefined): string | undefined {
 // - the locale tag "[$-409]", which is English (United States), is no tag ("[$-en-US]" is not: LibreOffice
 //   26.2 reads no number format at all from a code that holds it, so it shows 46380.75 where
 //   "m/d/yyyy" shows 12/24/2026, and it stays a part);
+// - a currency in English (United States) or with no locale is its text: "[$$-409]" and "[$$]" are
+//   the text "$", and "[$X-409]" and "[$X]" the text X (the brief of round 8, section 4);
+// - in a section that holds a date or time letter and no digit place (0, # or ?), a slash is a text,
+//   so "dd/mm/yyyy", "dd\/mm\/yyyy" and "dd"/"mm"/"yyyy" are one code (the real file
+//   ex45698-22488.xls writes the second); everywhere else a slash stays a part, so "# ?/?" stays a
+//   fraction (round 8, section 4);
 // - every other part as the code writes it. So another locale tag ("[$-407]", "[$-F800]"), another
-//   currency, "m" and "mm", "yy" and "yyyy", "0" and "0.00", a fraction's slash and a slash after a
-//   backslash, "E+" and "E\+", "AM/PM" and none, "_)" or "* " and a space, and another number of
-//   sections all stay different, and so do "am/pm" and "AM/PM", "e+" and "E+", "!" and "\!" and
-//   "[$-0409]", which this does not make one.
+//   currency ("[$€-407]", "[$$-0409]"), "m" and "mm", "yy" and "yyyy", "0" and "0.00", a fraction's
+//   slash and a slash after a backslash, "E+" and "E\+", "AM/PM" and none, "_)" or "* " and a space,
+//   and another number of sections all stay different, and so do "am/pm" and "AM/PM", "e+" and "E+",
+//   "!" and "\!" and "[$-0409]", which this does not make one.
+// An empty quoted text ("m""mm") and a tag left out ("yy[$-409]yy") still keep the letters or
+// digits on their two sides apart: LibreOffice shows "m""mm" as "1212" where "mmm" shows "Dec"
+// (round 8, section 4). A tag at the start of a section still changes nothing.
 // A code that cannot be read so (a quote or a bracket left open, a backslash, "_" or "*" at its end,
 // two quoted texts with nothing between them) is compared as it is written.
 
@@ -138,16 +147,73 @@ const TEXT = '\u0001';
 const NEXT = '\u0000';
 /** The start of a code compared as it is written, which no code read as its parts starts with. */
 const AS_WRITTEN = '\u0002';
+/** Between two letters or digits that an empty quoted text or a tag left out keeps apart. */
+const APART = '\u0004';
+/** A part that is one letter, one digit or one digit place: two of them side by side read as one run. */
+const RUN_PART = /^[A-Za-z0-9#?]$/;
+
+/**
+ * For each section of a code (split by ";" outside quotes, backslashes and brackets), whether it
+ * holds a date or time letter and no digit place (0, # or ?): a slash there is a text (round 8).
+ * AM/PM and A/P are not date letters, and nothing inside quotes or brackets is looked at.
+ */
+function dateSections(code: string): boolean[] {
+  const sections: boolean[] = [];
+  let letter = false;
+  let digit = false;
+  for (let at = 0; at < code.length; at++) {
+    const ch = code[at]!;
+    if (ch === '"' || ch === '[') {
+      const end = code.indexOf(ch === '"' ? '"' : ']', at + 1);
+      if (end < 0) break;
+      at = end;
+    } else if (ch === '\\' || ch === '_' || ch === '*') {
+      at++;
+    } else if (AM_PM.test(code.slice(at, at + 5))) {
+      at += (/^AM\/PM/i.test(code.slice(at, at + 5)) ? 5 : 3) - 1;
+    } else if (ch === ';') {
+      sections.push(letter && !digit);
+      letter = false;
+      digit = false;
+    } else if (DATE_LETTERS.has(ch.toLowerCase())) {
+      letter = true;
+    } else if (ch === '0' || ch === '#' || ch === '?') {
+      digit = true;
+    }
+  }
+  sections.push(letter && !digit);
+  return sections;
+}
+
+/**
+ * The text a currency in brackets shows when its locale is English (United States) or none:
+ * "[$$-409]" and "[$$]" show "$", "[$X-409]" and "[$X]" show X (round 8). Undefined for anything
+ * else, which stays a part: another number after the dash ("[$€-407]", "[$$-0409]"), or no text.
+ */
+function currencyText(inside: string): string | undefined {
+  if (inside[0] !== '$') return undefined;
+  const dash = inside.lastIndexOf('-');
+  const symbol = dash < 0 ? inside.slice(1) : inside.slice(1, dash);
+  if (symbol === '' || (dash >= 0 && inside.slice(dash + 1) !== '409')) return undefined;
+  return symbol;
+}
 
 /** A number format code as its parts (14.64), or as it is written when it cannot be read so. */
 function codeParts(code: string): string {
   const parts: string[] = [];
+  const dates = dateSections(code);
+  let section = 0;
   let text = '';
+  // An empty quoted text or a tag left out came after the last part (round 8).
+  let apart = false;
   const part = (value: string): void => {
     if (text !== '') {
       parts.push(TEXT + text);
       text = '';
+      apart = false;
     }
+    if (apart && RUN_PART.test(parts[parts.length - 1] ?? '') && RUN_PART.test(value)) parts.push(APART);
+    apart = false;
     parts.push(value);
   };
   let at = 0;
@@ -157,6 +223,7 @@ function codeParts(code: string): string {
       const end = code.indexOf('"', at + 1);
       // A quote left open, or two quoted texts with nothing between them, which a file may mean as one quote.
       if (end < 0 || code[end + 1] === '"') return AS_WRITTEN + code;
+      if (end === at + 1) apart = true;
       text += code.slice(at + 1, end);
       at = end + 1;
     } else if (ch === '\\') {
@@ -172,8 +239,14 @@ function codeParts(code: string): string {
       if (end < 0) return AS_WRITTEN + code;
       const inside = code.slice(at + 1, end);
       const lower = inside.toLowerCase();
-      if (!NO_TAG.test(inside)) part(COLOUR_NAMES.has(lower) || CASELESS_BRACKET.test(inside) ? `[${lower}]` : `[${inside}]`);
+      const currency = currencyText(inside);
+      if (NO_TAG.test(inside)) apart = true;
+      else if (currency !== undefined) text += currency;
+      else part(COLOUR_NAMES.has(lower) || CASELESS_BRACKET.test(inside) ? `[${lower}]` : `[${inside}]`);
       at = end + 1;
+    } else if (ch === '/' && dates[section] === true) {
+      text += ch;
+      at++;
     } else if ((ch === 'E' || ch === 'e') && (code[at + 1] === '+' || code[at + 1] === '-')) {
       part(code.slice(at, at + 2));
       at += 2;
@@ -185,6 +258,7 @@ function codeParts(code: string): string {
       text += ch;
       at++;
     } else {
+      if (ch === ';') section++;
       const lower = ch.toLowerCase();
       part(DATE_LETTERS.has(lower) ? lower : ch);
       at++;
@@ -199,6 +273,8 @@ function codeParts(code: string): string {
  * shows TRUE and FALSE as no code shows a boolean, and TRUE where no code shows the number 1.
  */
 const BOOLEAN_CODE = codeParts('"TRUE";"TRUE";"FALSE"');
+/** The code the ODS reader writes for an ODS boolean style: no code on two booleans too (round 8). */
+const ODS_BOOLEAN_CODE = codeParts('BOOLEAN');
 
 // An ODS data style, as the ODS reader writes it (readers/ods/styles.ts): its code, and after a space,
 // in braces, what the code has no word for, each part as `element.attribute="value"`, a condition as
@@ -218,6 +294,28 @@ const BOOLEAN_CODE = codeParts('"TRUE";"TRUE";"FALSE"');
 // - max-numerator-digits on a fraction (LibreOffice writes it as loext:max-numerator-digits), equal to
 //   the digits of its numerator ("1" for "?").
 // These are not read; every other part in braces is compared as it is written.
+//
+// A data style in English (United States), with the language "en" and the country "US" on the style
+// itself (`number-style.language="en"` and `number-style.country="US"`, both), is one that names
+// neither: a code with no locale is read in its English (United States) form (14.64; the brief of
+// round 8, section 4). Any other language or country, or one of the two alone, stays a part, and so
+// does the language of a currency symbol (`currency-symbol.language`), which says whose currency it is.
+
+/** The data style elements whose own attributes the ODS reader writes as `element.attribute`. */
+const ODS_STYLE_ELEMENTS: readonly string[] = [
+  'number-style', 'currency-style', 'percentage-style', 'date-style', 'time-style', 'boolean-style', 'text-style',
+];
+
+/** The parts in braces with a style's own English (United States) language and country taken out. */
+function withoutUsEnglish(extras: readonly string[]): readonly string[] {
+  let out = extras;
+  for (const element of ODS_STYLE_ELEMENTS) {
+    const language = `${element}.language="en"`;
+    const country = `${element}.country="US"`;
+    if (out.includes(language) && out.includes(country)) out = out.filter((extra) => extra !== language && extra !== country);
+  }
+  return out;
+}
 
 /** The parts of an ODS data style as the ODS reader writes them: the code, and what is in braces. */
 interface OdsStyle {
@@ -320,7 +418,7 @@ function changesNothing(code: string, extra: string): boolean {
 
 /** The parts of an ODS data style that `sameLook` compares: its code's parts and every part in braces it reads. */
 function odsKey(style: OdsStyle): string {
-  const kept = style.extras.flatMap((extra) => {
+  const kept = withoutUsEnglish(style.extras).flatMap((extra) => {
     if (changesNothing(style.code, extra)) return [];
     // A condition's own code is read the same way.
     const condition = /^map\(("(?:[^"\\]|\\.)*")→(.*)\)$/s.exec(extra);
@@ -333,13 +431,14 @@ function odsKey(style: OdsStyle): string {
 /**
  * The number format `sameLook` compares (14.64): undefined for no code, else the code's parts. A
  * code is one of an ODS data style when the ODS reader wrote it so. `booleans` says both cells hold
- * a boolean, on which the code LibreOffice writes for a boolean is no code.
+ * a boolean, on which the code LibreOffice writes for a boolean is no code, and so is the code the
+ * ODS reader writes for an ODS boolean style, "BOOLEAN" (round 8).
  */
 function formatKey(code: string | undefined, booleans: boolean): string | undefined {
   if (code === undefined) return undefined;
   const ods = odsStyle(code);
   const key = ods === undefined ? codeParts(code) : odsKey(ods);
-  return booleans && key === BOOLEAN_CODE ? undefined : key;
+  return booleans && (key === BOOLEAN_CODE || key === ODS_BOOLEAN_CODE) ? undefined : key;
 }
 
 /**
@@ -348,7 +447,8 @@ function formatKey(code: string | undefined, booleans: boolean): string | undefi
  * and the same font, size, colour, fill, border and alignment, with no colour and black alike for
  * the text and for each side of the border (14.58). Each is a look `cellLook` gave; a format with no
  * default under it is read the same way. The two cells' values are given for one rule only: the code
- * LibreOffice writes for a boolean is no code when both cells hold a boolean (14.64).
+ * LibreOffice writes for a boolean, and an ODS boolean style, is no code when both cells hold a
+ * boolean (14.64).
  */
 export function sameLook(a: CellFormat, b: CellFormat, valueA?: CellValue, valueB?: CellValue): boolean {
   const x = cellLook(undefined, a);
