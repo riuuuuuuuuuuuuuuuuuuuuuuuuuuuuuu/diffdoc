@@ -85,18 +85,27 @@ export const NO_STYLES: StyleTable = {
 
 /**
  * The number formats every spreadsheet program knows by number (ECMA-376, 18.8.30). A file names
- * one of these by id and writes no code of its own; 0 is "General" and is not written.
+ * one of these by id and writes no code of its own; 0 is "General" and is not written. A code the
+ * file writes of its own for one of these numbers comes first, as LibreOffice shows it.
+ *
+ * Each is in its English (United States) form, as Excel and LibreOffice show it (the owner's answer
+ * of 2026-12-24, 14.64: "The built-in codes and a code with no locale tag are read in their English
+ * (United States) form, so the built-in formats 14 and 22 are "m/d/yyyy" and "m/d/yyyy h:mm", as
+ * Excel and LibreOffice show them."). Measured with LibreOffice 26.2: given each code here as a
+ * code of the file's own, it shows 0, 1, -1, 0.5, 1234.5, -1234.567, 46380.75, 1E10 and a text the
+ * same way, with the same colour, as the built-in format of that number
+ * (review-shots/s14-e-round7.md). Whether a code shows a date is as it was: 14 to 22 and 45 to 47.
  */
 export const BUILT_IN_NUMBER_FORMATS: Readonly<Record<number, string>> = {
   1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00',
-  5: '($#,##0_);($#,##0)', 6: '($#,##0_);[Red]($#,##0)', 7: '($#,##0.00_);($#,##0.00)', 8: '($#,##0.00_);[Red]($#,##0.00)',
+  5: '$#,##0_);($#,##0)', 6: '$#,##0_);[Red]($#,##0)', 7: '$#,##0.00_);($#,##0.00)', 8: '$#,##0.00_);[Red]($#,##0.00)',
   9: '0%', 10: '0.00%', 11: '0.00E+00', 12: '# ?/?', 13: '# ??/??',
-  14: 'mm-dd-yy', 15: 'd-mmm-yy', 16: 'd-mmm', 17: 'mmm-yy', 18: 'h:mm AM/PM', 19: 'h:mm:ss AM/PM',
-  20: 'h:mm', 21: 'h:mm:ss', 22: 'm/d/yy h:mm',
-  37: '#,##0 ;(#,##0)', 38: '#,##0 ;[Red](#,##0)', 39: '#,##0.00;(#,##0.00)', 40: '#,##0.00;[Red](#,##0.00)',
+  14: 'm/d/yyyy', 15: 'd-mmm-yy', 16: 'd-mmm', 17: 'mmm-yy', 18: 'h:mm AM/PM', 19: 'h:mm:ss AM/PM',
+  20: 'h:mm', 21: 'h:mm:ss', 22: 'm/d/yyyy h:mm',
+  37: '#,##0_);(#,##0)', 38: '#,##0_);[Red](#,##0)', 39: '#,##0.00_);(#,##0.00)', 40: '#,##0.00_);[Red](#,##0.00)',
   41: '_(* #,##0_);_(* \\(#,##0\\);_(* "-"_);_(@_)', 42: '_("$"* #,##0_);_("$"* \\(#,##0\\);_("$"* "-"_);_(@_)',
   43: '_(* #,##0.00_);_(* \\(#,##0.00\\);_(* "-"??_);_(@_)', 44: '_("$"* #,##0.00_);_("$"* \\(#,##0.00\\);_("$"* "-"??_);_(@_)',
-  45: 'mm:ss', 46: '[h]:mm:ss', 47: 'mmss.0', 48: '##0.0E+0', 49: '@',
+  45: 'mm:ss', 46: '[h]:mm:ss', 47: 'mm:ss.0', 48: '##0.0E+0', 49: '@',
 };
 
 /**

@@ -1474,3 +1474,30 @@ test('14.65: a merged range of an XLS has its top-left cell\'s left and top, its
   const empty = mergedXls([['B10', 5]], ['B10:D12']);
   assert.equal(empty.workbook.sheets[0]!.cells.length, 0);
 });
+
+// ---------------------------------------------------------------------------
+// One number format written two ways (the owner's answer of 2026-12-24, 14.64): the built-in formats
+// 14 and 22 are "m/d/yyyy" and "m/d/yyyy h:mm", as Excel and LibreOffice show them. The XLS reader
+// reads the built-in formats from the XLSX reader's table; a FORMAT record of the file's own comes
+// first, as LibreOffice 26.2 shows it (review-shots/s14-e-round7.md).
+
+test('14.64: an XLS cell on the built-in format 14 or 22 is a date read as "m/d/yyyy" or "m/d/yyyy h:mm", and a FORMAT record of the file\'s own for the number is read with its own code', () => {
+  const builtIn = xlsOf([CALIBRI_11, xf({ font: 0 }), xf({ font: 0, format: 14 }), xf({ font: 0, format: 22 })],
+    [number(0, 0, 1, 46380.75), number(0, 1, 2, 46380.75)], 'built-in.xls');
+  assert.deepEqual(cellOf(builtIn, 0, 1, 1)!.value, { kind: 'date', stored: '46380.75' });
+  assert.deepEqual(cellOf(builtIn, 0, 1, 1)!.format, { numberFormat: 'm/d/yyyy' });
+  assert.deepEqual(cellOf(builtIn, 0, 1, 2)!.value, { kind: 'date', stored: '46380.75' });
+  assert.deepEqual(cellOf(builtIn, 0, 1, 2)!.format, { numberFormat: 'm/d/yyyy h:mm' });
+  // LibreOffice shows 46380.75 on these two FORMAT records as 24/12/2026 and as 46380.75.
+  const own = xlsOf([CALIBRI_11, format(14, 'dd/mm/yyyy'), format(22, '0.00'), xf({ font: 0 }), xf({ font: 0, format: 14 }), xf({ font: 0, format: 22 })],
+    [number(0, 0, 1, 46380.75), number(0, 1, 2, 46380.75)], 'own.xls');
+  assert.deepEqual(cellOf(own, 0, 1, 1)!.value, { kind: 'date', stored: '46380.75' });
+  assert.deepEqual(cellOf(own, 0, 1, 1)!.format, { numberFormat: 'dd/mm/yyyy' });
+  assert.deepEqual(cellOf(own, 0, 1, 2)!.value, { kind: 'number', number: 46380.75 });
+  assert.deepEqual(cellOf(own, 0, 1, 2)!.format, { numberFormat: '0.00' });
+  // An XLS file LibreOffice saves again gives such a cell a FORMAT record of its own, "[$-409]m/d/yyyy"
+  // (index 168 in Basic_Expense_Template_2011.xls saved again, for its 221 cells on format 14),
+  // which is the same number format.
+  const saved = xlsOf([CALIBRI_11, format(168, '[$-409]m/d/yyyy'), xf({ font: 0 }), xf({ font: 0, format: 168 })], [number(0, 0, 1, 46380.75)], 'saved.xls');
+  assert.ok(sameLook(xlsLook(builtIn, 1, 1), xlsLook(saved, 1, 1)));
+});

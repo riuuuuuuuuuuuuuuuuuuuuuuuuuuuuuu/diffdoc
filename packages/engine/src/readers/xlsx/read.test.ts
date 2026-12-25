@@ -12,7 +12,7 @@ import { existsSync } from 'node:fs';
 import { readXlsx } from './read.ts';
 import { buildXlsx, rows } from './fixture.ts';
 import { walkSheet } from './cells.ts';
-import { BUILT_IN_NUMBER_FORMATS, NO_STYLES } from './styles.ts';
+import { BUILT_IN_NUMBER_FORMATS, NO_STYLES, looksLikeDate } from './styles.ts';
 import { openPackage } from '../docx/package.ts';
 import { buildZip } from '../docx/fixture.ts';
 import { buildContainer } from '../doc/containerFixture.ts';
@@ -1316,7 +1316,7 @@ test('a number on a date format is a date when the cell style says applyNumberFo
   const model = workbookOf(styleSheet({ fonts: [CALIBRI_11], xfs }), '<c r="A1" s="1"><v>45000.25</v></c><c r="B1" s="2"><v>45000.25</v></c><c r="C1"><v>45000.25</v></c>', 'date.xlsx');
   for (const column of [1, 2]) {
     assert.deepEqual(cellOf(model, 0, 1, column)!.value, { kind: 'date', stored: '45000.25' });
-    assert.deepEqual(cellOf(model, 0, 1, column)!.format, { numberFormat: 'mm-dd-yy' });
+    assert.deepEqual(cellOf(model, 0, 1, column)!.format, { numberFormat: 'm/d/yyyy' });
   }
   assert.deepEqual(cellOf(model, 0, 1, 3)!.value, { kind: 'number', number: 45000.25 });
 });
@@ -1537,4 +1537,71 @@ test('14.65: ranges that overlap, repeat or name one cell never throw and never 
   const model = mergedBook(MERGE_STYLES, [['B2', 1, 1], ['C2', 2], ['C3', 2], ['D4', 3]], ['B2:C3', 'B2:C3', 'C3:D4', 'D4', 'D4:D4']);
   assert.ok(model.workbook.sheets[0]!.cells.length <= 4);
   assert.equal(borderAt(model, 'B2'), `left:thin${B} right:thin${R} top:thin${B}`);
+});
+
+// ---------------------------------------------------------------------------
+// One number format written two ways (the owner's answer of 2026-12-24, 14.64): "Two number format
+// codes that show every value the same way are the same number format. The built-in codes and a
+// code with no locale tag are read in their English (United States) form, so the built-in formats
+// 14 and 22 are "m/d/yyyy" and "m/d/yyyy h:mm", as Excel and LibreOffice show them. Any two codes
+// that can show one value differently stay different."
+
+/**
+ * The code LibreOffice 26.2 gives each built-in number format of an XLSX file that writes no code of
+ * its own for it (measured, review-shots/s14-e-round7.md). Given the reader's code as a code of the
+ * file's own, LibreOffice shows 0, 1, -1, 0.5, 1234.5, -1234.567, 46380.75, 1E10 and a text the same
+ * way, with the same colour, for every one of them.
+ */
+const LIBREOFFICE_BUILT_IN: Readonly<Record<number, string>> = {
+  1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00',
+  5: '$#,##0_);($#,##0)', 6: '$#,##0_);[RED]($#,##0)', 7: '$#,##0.00_);($#,##0.00)', 8: '$#,##0.00_);[RED]($#,##0.00)',
+  9: '0%', 10: '0.00%', 11: '0.00E+00', 12: '# ?/?', 13: '# ??/??',
+  14: 'M/D/YYYY', 15: 'D-MMM-YY', 16: 'D-MMM', 17: 'MMM-YY', 18: 'H:MM AM/PM', 19: 'H:MM:SS AM/PM',
+  20: 'H:MM', 21: 'H:MM:SS', 22: 'M/D/YYYY H:MM',
+  37: '#,##0_);(#,##0)', 38: '#,##0_);[RED](#,##0)', 39: '#,##0.00_);(#,##0.00)', 40: '#,##0.00_);[RED](#,##0.00)',
+  41: '_(* #,##0_);_(* (#,##0);_(* "-"_);_(@_)', 42: '_($* #,##0_);_($* (#,##0);_($* "-"_);_(@_)',
+  43: '_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)', 44: '_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)',
+  45: 'MM:SS', 46: '[H]:MM:SS', 47: 'MM:SS.0', 48: '##0.0E+0', 49: '@',
+};
+
+test('14.64: each built-in number format is read in its English (United States) form, one number format with the code LibreOffice shows', () => {
+  assert.deepEqual(Object.keys(BUILT_IN_NUMBER_FORMATS), Object.keys(LIBREOFFICE_BUILT_IN));
+  for (const [id, code] of Object.entries(LIBREOFFICE_BUILT_IN)) {
+    const ours = BUILT_IN_NUMBER_FORMATS[Number(id)]!;
+    assert.ok(sameLook({ numberFormat: ours }, { numberFormat: code }), `built-in format ${id}: ${ours} and LibreOffice's ${code}`);
+  }
+  assert.equal(BUILT_IN_NUMBER_FORMATS[14], 'm/d/yyyy');
+  assert.equal(BUILT_IN_NUMBER_FORMATS[22], 'm/d/yyyy h:mm');
+  // Whether a cell shows a date does not move: 14 to 22 and 45 to 47, as before.
+  const dates = Object.entries(BUILT_IN_NUMBER_FORMATS).filter(([, code]) => looksLikeDate(code)).map(([id]) => Number(id));
+  assert.deepEqual(dates, [14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
+});
+
+test('14.64: a cell on the built-in format 14 or 22 is a date, read as "m/d/yyyy" or "m/d/yyyy h:mm"', () => {
+  const xfs = [PLAIN_XF, '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/>',
+    '<xf numFmtId="22" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/>'];
+  const model = workbookOf(styleSheet({ fonts: [CALIBRI_11], xfs }), '<c r="A1" s="1"><v>46380.75</v></c><c r="B1" s="2"><v>46380.75</v></c>', 'built-in.xlsx');
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'date', stored: '46380.75' });
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.format, { numberFormat: 'm/d/yyyy' });
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.value, { kind: 'date', stored: '46380.75' });
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format, { numberFormat: 'm/d/yyyy h:mm' });
+  // The same cell in a file LibreOffice saved again, which writes the code "M/D/YYYY" of its own, has the same look.
+  const saved = workbookOf(styleSheet({ numFmts: '<numFmts count="1"><numFmt numFmtId="164" formatCode="M/D/YYYY"/></numFmts>', fonts: [CALIBRI_11], xfs: [PLAIN_XF, '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/>'] }),
+    '<c r="A1" s="1"><v>46380.75</v></c>', 'saved.xlsx');
+  assert.deepEqual(cellOf(saved, 0, 1, 1)!.value, { kind: 'date', stored: '46380.75' });
+  assert.ok(sameLook(lookAt(model, 1), lookAt(saved, 1)));
+});
+
+test('14.64: a file that writes its own code for the number 14 or 22 is read with that code, as LibreOffice shows it, and the cell is a date only when that code is one', () => {
+  const numFmts = '<numFmts count="2"><numFmt numFmtId="14" formatCode="dd/mm/yyyy"/><numFmt numFmtId="22" formatCode="0.00"/></numFmts>';
+  const xfs = [PLAIN_XF, '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/>',
+    '<xf numFmtId="22" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/>'];
+  const model = workbookOf(styleSheet({ numFmts, fonts: [CALIBRI_11], xfs }), '<c r="A1" s="1"><v>46380.75</v></c><c r="B1" s="2"><v>46380.75</v></c>', 'own.xlsx');
+  // LibreOffice shows 46380.75 as 24/12/2026 and as 46380.75 (review-shots/s14-e-round7.md).
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.value, { kind: 'date', stored: '46380.75' });
+  assert.deepEqual(cellOf(model, 0, 1, 1)!.format, { numberFormat: 'dd/mm/yyyy' });
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.value, { kind: 'number', number: 46380.75 });
+  assert.deepEqual(cellOf(model, 0, 1, 2)!.format, { numberFormat: '0.00' });
+  // A code of the file's own for 14 is not the built-in 14: dd/mm/yyyy shows 24/12/2026 where m/d/yyyy shows 12/24/2026.
+  assert.ok(!sameLook(lookAt(model, 1), { numberFormat: BUILT_IN_NUMBER_FORMATS[14]! }));
 });

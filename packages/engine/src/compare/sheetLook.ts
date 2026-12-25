@@ -14,8 +14,16 @@
 // colour written) and black (#000000) are the same colour for a text and for a border, because they
 // look the same. A fill is not changed by this: no fill is not black." Only `sameLook` reads them as
 // one; the look itself keeps what the file says.
+//
+// One number format written two ways (the owner's answer of 2026-12-24, 14.64): "Two number format
+// codes that show every value the same way are the same number format. The built-in codes and a
+// code with no locale tag are read in their English (United States) form, so the built-in formats
+// 14 and 22 are "m/d/yyyy" and "m/d/yyyy h:mm", as Excel and LibreOffice show them. Any two codes
+// that can show one value differently stay different." The readers give a built-in format its
+// English (United States) code (readers/xlsx/styles.ts); only `sameLook` reads two codes as one, by
+// the rules of `formatKey` below, and the look itself keeps what the file says.
 
-import type { CellFormat, UnsetProperty } from '../model/sheet.ts';
+import type { CellFormat, CellValue, UnsetProperty } from '../model/sheet.ts';
 
 type MutableLook = { -readonly [K in keyof CellFormat]: CellFormat[K] };
 
@@ -88,16 +96,265 @@ function borderOf(border: string | undefined): string | undefined {
   return values.every((value) => value === values[0]) ? values[0]
     : `left=${values[0]} right=${values[1]} top=${values[2]} bottom=${values[3]}`;
 }
+// ---------------------------------------------------------------------------
+// The number format codes of 14.64. Every rule was measured with LibreOffice 26.2, which showed
+// 0, 1, -1, 0.5, 1234.5, -1234.567, 46380.75, 1E10 and a text the same with both codes of each pair
+// it makes one, and the rules make nothing else one (review-shots/s14-e-round7.md).
+//
+// A code is read as its parts, in order, and two codes are one number format when their parts are
+// the same:
+// - a text the code shows as it is, however the code writes it: after a backslash ("\-"), in quotes
+//   ("\"-\""), or plain for the seven characters a code shows as they are ("$", "-", "+", "(", ")",
+//   ":" and the space), and split another way ("\"($\"" and "\\(\"$\"");
+// - a date or time letter (y, m, d, h, s) in either letter case, so "M/D/YYYY" is "m/d/yyyy";
+// - a colour name in brackets ("[Red]" and "[RED]"), a colour number ("[Color5]") and an elapsed
+//   time ("[H]" and "[h]"), in either letter case;
+// - the locale tag "[$-409]", which is English (United States), is no tag ("[$-en-US]" is not: LibreOffice
+//   26.2 reads no number format at all from a code that holds it, so it shows 46380.75 where
+//   "m/d/yyyy" shows 12/24/2026, and it stays a part);
+// - every other part as the code writes it. So another locale tag ("[$-407]", "[$-F800]"), another
+//   currency, "m" and "mm", "yy" and "yyyy", "0" and "0.00", a fraction's slash and a slash after a
+//   backslash, "E+" and "E\+", "AM/PM" and none, "_)" or "* " and a space, and another number of
+//   sections all stay different, and so do "am/pm" and "AM/PM", "e+" and "E+", "!" and "\!" and
+//   "[$-0409]", which this does not make one.
+// A code that cannot be read so (a quote or a bracket left open, a backslash, "_" or "*" at its end,
+// two quoted texts with nothing between them) is compared as it is written.
+
+/** The characters a code shows as they are when it writes them plain (measured, LibreOffice 26.2). */
+const PLAIN_TEXT: ReadonlySet<string> = new Set(['$', '-', '+', '(', ')', ':', ' ']);
+/** The date and time letters, which a code may write in either letter case. */
+const DATE_LETTERS: ReadonlySet<string> = new Set(['y', 'm', 'd', 'h', 's']);
+/** The colours a code may name in brackets (ECMA-376, 18.8.31), in either letter case. */
+const COLOUR_NAMES: ReadonlySet<string> = new Set(['black', 'blue', 'cyan', 'green', 'magenta', 'red', 'white', 'yellow']);
+/** A colour number or an elapsed time in brackets, in either letter case. */
+const CASELESS_BRACKET = /^(?:color\d+|h+|m+|s+)$/i;
+/** The locale tag that is English (United States): no tag (14.64). */
+const NO_TAG = /^\$-409$/;
+/** The two words a code writes for the time of day, AM/PM and A/P, in either letter case. */
+const AM_PM = /^(?:AM\/PM|A\/P)/i;
+/** The start of a text part, which no other part starts with. */
+const TEXT = '\u0001';
+/** Between two parts. */
+const NEXT = '\u0000';
+/** The start of a code compared as it is written, which no code read as its parts starts with. */
+const AS_WRITTEN = '\u0002';
+
+/** A number format code as its parts (14.64), or as it is written when it cannot be read so. */
+function codeParts(code: string): string {
+  const parts: string[] = [];
+  let text = '';
+  const part = (value: string): void => {
+    if (text !== '') {
+      parts.push(TEXT + text);
+      text = '';
+    }
+    parts.push(value);
+  };
+  let at = 0;
+  while (at < code.length) {
+    const ch = code[at]!;
+    if (ch === '"') {
+      const end = code.indexOf('"', at + 1);
+      // A quote left open, or two quoted texts with nothing between them, which a file may mean as one quote.
+      if (end < 0 || code[end + 1] === '"') return AS_WRITTEN + code;
+      text += code.slice(at + 1, end);
+      at = end + 1;
+    } else if (ch === '\\') {
+      if (at + 1 >= code.length) return AS_WRITTEN + code;
+      text += code[at + 1];
+      at += 2;
+    } else if (ch === '_' || ch === '*') {
+      if (at + 1 >= code.length) return AS_WRITTEN + code;
+      part(code.slice(at, at + 2));
+      at += 2;
+    } else if (ch === '[') {
+      const end = code.indexOf(']', at + 1);
+      if (end < 0) return AS_WRITTEN + code;
+      const inside = code.slice(at + 1, end);
+      const lower = inside.toLowerCase();
+      if (!NO_TAG.test(inside)) part(COLOUR_NAMES.has(lower) || CASELESS_BRACKET.test(inside) ? `[${lower}]` : `[${inside}]`);
+      at = end + 1;
+    } else if ((ch === 'E' || ch === 'e') && (code[at + 1] === '+' || code[at + 1] === '-')) {
+      part(code.slice(at, at + 2));
+      at += 2;
+    } else if (AM_PM.test(code.slice(at, at + 5))) {
+      const length = /^AM\/PM/i.test(code.slice(at, at + 5)) ? 5 : 3;
+      part(code.slice(at, at + length));
+      at += length;
+    } else if (PLAIN_TEXT.has(ch)) {
+      text += ch;
+      at++;
+    } else {
+      const lower = ch.toLowerCase();
+      part(DATE_LETTERS.has(lower) ? lower : ch);
+      at++;
+    }
+  }
+  if (text !== '') parts.push(TEXT + text);
+  return parts.join(NEXT);
+}
+
 /**
- * Whether two looks are the same: the same number format ("General" and none alike), the same bold
- * and italic (off and absent alike), and the same font, size, colour, fill, border and alignment,
- * with no colour and black alike for the text and for each side of the border (14.58). Each is a
- * look `cellLook` gave; a format with no default under it is read the same way.
+ * The code LibreOffice writes for a boolean when it saves an XLS or an XLSX file (measured). It
+ * shows TRUE and FALSE as no code shows a boolean, and TRUE where no code shows the number 1.
  */
-export function sameLook(a: CellFormat, b: CellFormat): boolean {
+const BOOLEAN_CODE = codeParts('"TRUE";"TRUE";"FALSE"');
+
+// An ODS data style, as the ODS reader writes it (readers/ods/styles.ts): its code, and after a space,
+// in braces, what the code has no word for, each part as `element.attribute="value"`, a condition as
+// `map("condition"→the code it applies)` or an element written down whole, the parts split by
+// spaces ("0.00 {number.min-decimal-places=\"2\"}"). LibreOffice 26.2 adds these attributes when it
+// saves a file, and each changes nothing shown when its value is the one the code already says
+// (measured on cachedValue.ods saved again, and on the styles LibreOffice writes for the same codes,
+// review-shots/s14-e-round7.md):
+// - number:min-decimal-places on a number or a scientific number, equal to the decimals the code shows
+//   ("0.00" shows two, always): fewer would leave out trailing zeros, as "0.0#" does;
+// - number:exponent-interval="1" on a scientific number: an exponent of any whole number, as "E+00"
+//   shows it ("3" is the engineering form "##0.0E+0");
+// - number:forced-exponent-sign="true" on a scientific number: the exponent's sign shown always, as
+//   "E+" shows it ("false" shows "1.50E00");
+// - number:max-denominator-value on a fraction whose denominator is digits it chooses, equal to the most
+//   those digits hold ("9" for "?", "99" for "??");
+// - max-numerator-digits on a fraction (LibreOffice writes it as loext:max-numerator-digits), equal to
+//   the digits of its numerator ("1" for "?").
+// These are not read; every other part in braces is compared as it is written.
+
+/** The parts of an ODS data style as the ODS reader writes them: the code, and what is in braces. */
+interface OdsStyle {
+  readonly code: string;
+  readonly extras: readonly string[];
+}
+
+/** Where a value in quotes that starts at `at` ends (after its closing quote), or -1 when it does not. */
+function quotedEnd(text: string, at: number, escapes: boolean): number {
+  for (let k = at + 1; k < text.length; k++) {
+    if (escapes && text[k] === '\\') k++;
+    else if (text[k] === '"') return k + 1;
+  }
+  return -1;
+}
+
+/** An ODS data style's code and the parts in its braces, or undefined when the text is not one. */
+function odsStyle(text: string): OdsStyle | undefined {
+  // The braces start at the first "{" outside a quoted text, at the start or after a space.
+  let open = -1;
+  for (let at = 0; at < text.length; at++) {
+    if (text[at] === '"') {
+      const end = quotedEnd(text, at, false);
+      if (end < 0) return undefined;
+      at = end - 1;
+    } else if (text[at] === '{') {
+      open = at;
+      break;
+    }
+  }
+  if (open < 0 || !text.endsWith('}') || (open > 0 && text[open - 1] !== ' ')) return undefined;
+  const extras: string[] = [];
+  let depth = 0;
+  let start = open + 1;
+  for (let at = open + 1; at < text.length - 1; at++) {
+    const ch = text[at]!;
+    if (ch === '"') {
+      const end = quotedEnd(text, at, true);
+      if (end < 0) return undefined;
+      at = end - 1;
+    } else if (ch === '(' || ch === '{') depth++;
+    else if (ch === ')' || ch === '}') {
+      if (--depth < 0) return undefined;
+    } else if (ch === ' ' && depth === 0) {
+      extras.push(text.slice(start, at));
+      start = at + 1;
+    }
+  }
+  if (depth !== 0) return undefined;
+  extras.push(text.slice(start, text.length - 1));
+  return { code: open > 0 ? text.slice(0, open - 1) : '', extras };
+}
+
+/** Every place a pattern is found in a code, outside its quoted texts. */
+function runsOf(code: string, pattern: RegExp): RegExpExecArray[] {
+  const plain = code.replace(/"[^"]*"/g, (quoted) => ' '.repeat(quoted.length));
+  return [...plain.matchAll(pattern)];
+}
+const FRACTION_RUN = /(?:(?:#|(?:#,##)?0+) )?(\?+)\/(\?+|\d+)/g;
+const SCIENTIFIC_RUN = /(?:#,##)?0+(?:\.(0*))?E\+0+/g;
+const NUMBER_RUN = /(?:#,##)?0+(?:\.(0*))?/g;
+
+/** One part in braces as `element.attribute="value"`, or undefined for any other part. */
+const ATTRIBUTE_PART = /^([A-Za-z][\w-]*)\.([A-Za-z][\w-]*)=("(?:[^"\\]|\\.)*")$/;
+
+/** Whether one part in braces is an attribute LibreOffice adds that changes nothing shown with this code. */
+function changesNothing(code: string, extra: string): boolean {
+  const found = ATTRIBUTE_PART.exec(extra);
+  if (found === null) return false;
+  const [, element, attribute, quoted] = found;
+  let value: unknown;
+  try {
+    value = JSON.parse(quoted!);
+  } catch {
+    return false;
+  }
+  const fractions = runsOf(code, FRACTION_RUN);
+  const scientific = runsOf(code, SCIENTIFIC_RUN);
+  const numbers = runsOf(code.replace(SCIENTIFIC_RUN, ' ').replace(FRACTION_RUN, ' '), NUMBER_RUN);
+  const decimals = (run: RegExpExecArray | undefined) => String(run?.[1]?.length ?? 0);
+  switch (`${element}.${attribute}`) {
+    case 'number.min-decimal-places':
+      return numbers.length === 1 && scientific.length === 0 && value === decimals(numbers[0]);
+    case 'scientific-number.min-decimal-places':
+      return scientific.length === 1 && value === decimals(scientific[0]);
+    case 'scientific-number.exponent-interval':
+      return scientific.length === 1 && value === '1';
+    case 'scientific-number.forced-exponent-sign':
+      return scientific.length === 1 && value === 'true';
+    case 'fraction.max-denominator-value': {
+      const denominator = fractions.length === 1 ? fractions[0]![2]! : '';
+      return /^\?+$/.test(denominator) && value === String(10 ** denominator.length - 1);
+    }
+    case 'fraction.max-numerator-digits':
+      return fractions.length === 1 && value === String(fractions[0]![1]!.length);
+    default:
+      return false;
+  }
+}
+
+/** The parts of an ODS data style that `sameLook` compares: its code's parts and every part in braces it reads. */
+function odsKey(style: OdsStyle): string {
+  const kept = style.extras.flatMap((extra) => {
+    if (changesNothing(style.code, extra)) return [];
+    // A condition's own code is read the same way.
+    const condition = /^map\(("(?:[^"\\]|\\.)*")→(.*)\)$/s.exec(extra);
+    return [condition === null ? extra : `map(${condition[1]}→${formatKey(condition[2]!, false) ?? ''})`];
+  });
+  // A style whose parts in braces all change nothing is its code alone.
+  return kept.length === 0 ? codeParts(style.code) : `${codeParts(style.code)}\u0003${kept.join(' ')}`;
+}
+
+/**
+ * The number format `sameLook` compares (14.64): undefined for no code, else the code's parts. A
+ * code is one of an ODS data style when the ODS reader wrote it so. `booleans` says both cells hold
+ * a boolean, on which the code LibreOffice writes for a boolean is no code.
+ */
+function formatKey(code: string | undefined, booleans: boolean): string | undefined {
+  if (code === undefined) return undefined;
+  const ods = odsStyle(code);
+  const key = ods === undefined ? codeParts(code) : odsKey(ods);
+  return booleans && key === BOOLEAN_CODE ? undefined : key;
+}
+
+/**
+ * Whether two looks are the same: the same number format ("General" and none alike, and two codes
+ * that show every value the same way alike, 14.64), the same bold and italic (off and absent alike),
+ * and the same font, size, colour, fill, border and alignment, with no colour and black alike for
+ * the text and for each side of the border (14.58). Each is a look `cellLook` gave; a format with no
+ * default under it is read the same way. The two cells' values are given for one rule only: the code
+ * LibreOffice writes for a boolean is no code when both cells hold a boolean (14.64).
+ */
+export function sameLook(a: CellFormat, b: CellFormat, valueA?: CellValue, valueB?: CellValue): boolean {
   const x = cellLook(undefined, a);
   const y = cellLook(undefined, b);
-  return x.numberFormat === y.numberFormat
+  const booleans = valueA?.kind === 'boolean' && valueB?.kind === 'boolean';
+  return formatKey(x.numberFormat, booleans) === formatKey(y.numberFormat, booleans)
     && x.bold === y.bold && x.italic === y.italic
     && x.font === y.font && x.size === y.size && textColour(x.colour) === textColour(y.colour)
     && x.fill === y.fill && borderOf(x.border) === borderOf(y.border) && x.alignment === y.alignment;

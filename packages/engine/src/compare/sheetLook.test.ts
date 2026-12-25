@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cellLook, sameLook } from './sheetLook.ts';
-import type { CellFormat } from '../model/sheet.ts';
+import type { CellFormat, CellValue } from '../model/sheet.ts';
 
 const DEFAULT: CellFormat = {
   numberFormat: '0.00', bold: true, font: 'Calibri', size: 11, colour: '#FF0000',
@@ -139,4 +139,124 @@ test('no fill is not a black fill (14.58)', () => {
   assert.ok(!sameLook({}, { fill: '#000000' }));
   assert.ok(!sameLook({ fill: '#000000' }, {}));
   assert.ok(sameLook({ fill: '#000000' }, { fill: '#000000' }));
+});
+
+// ---------------------------------------------------------------------------
+// One number format written two ways (the owner's answer of 2026-12-24, 14.64): "Two number format
+// codes that show every value the same way are the same number format. The built-in codes and a
+// code with no locale tag are read in their English (United States) form, so the built-in formats
+// 14 and 22 are "m/d/yyyy" and "m/d/yyyy h:mm", as Excel and LibreOffice show them. Any two codes
+// that can show one value differently stay different." Every pair below was shown by LibreOffice
+// 26.2 with the nine values 0, 1, -1, 0.5, 1234.5, -1234.567, 46380.75, 1E10 and "abc"
+// (review-shots/s14-e-round7.md).
+
+const same = (a: string, b: string, why: string) => {
+  assert.ok(sameLook({ numberFormat: a }, { numberFormat: b }), `${why}: ${a} and ${b} are one number format`);
+  assert.ok(sameLook({ numberFormat: b }, { numberFormat: a }), `${why}: ${b} and ${a} are one number format`);
+};
+const different = (a: string, b: string, why: string) => {
+  assert.ok(!sameLook({ numberFormat: a }, { numberFormat: b }), `${why}: ${a} and ${b} stay different`);
+  assert.ok(!sameLook({ numberFormat: b }, { numberFormat: a }), `${why}: ${b} and ${a} stay different`);
+};
+
+test('14.64: a text a code shows is one part however the code writes it, plain, after a backslash, in quotes or split another way', () => {
+  same('d-mmm-yy', 'd\\-mmm\\-yy', 'plain and after a backslash');
+  same('d-mmm-yy', 'd"-"mmm"-"yy', 'plain and in quotes');
+  same('"$"#,##0.00', '\\$#,##0.00', 'in quotes and after a backslash');
+  same('$#,##0.00', '"$"#,##0.00', 'plain and in quotes');
+  same('"$"#,##0.00_);[Red]\\("$"#,##0.00\\)', '\\$#,##0.00_);[RED]"($"#,##0.00\\)', 'split another way (round 6, kind H)');
+  same('0" kg"', '0\\ \\k\\g', 'split another way');
+  // The look itself keeps what the file says.
+  assert.deepEqual(cellLook(undefined, { numberFormat: 'd\\-mmm\\-yy' }), { numberFormat: 'd\\-mmm\\-yy' });
+});
+
+test('14.64: a colour name, a colour number, an elapsed time and the date and time letters are one in either letter case', () => {
+  same('0.00;[Red]-0.00', '0.00;[red]-0.00', 'a colour name');
+  same('0.00;[Red]-0.00', '0.00;[RED]-0.00', 'a colour name');
+  same('[Blue]0', '[BLUE]0', 'a colour name');
+  same('[Color5]0', '[COLOR5]0', 'a colour number');
+  same('m/d/yyyy', 'M/D/YYYY', 'the date letters');
+  same('h:mm:ss', 'H:MM:SS', 'the time letters');
+  same('[h]:mm', '[H]:MM', 'an elapsed time');
+});
+
+test('14.64: [$-409] is no locale tag, and every other tag stays a tag', () => {
+  same('[$-409]m/d/yyyy', 'm/d/yyyy', '[$-409]');
+  same('[$-409]d\\-mmm', 'd-mmm', 'a tag and a backslash (round 6, kind B)');
+  // LibreOffice reads no number format at all from a code that holds [$-en-US]: 46380.75 shows as
+  // 46380.75, where m/d/yyyy shows 12/24/2026.
+  different('[$-en-US]m/d/yyyy', 'm/d/yyyy', '[$-en-US], which LibreOffice does not read');
+  different('[$-407]mmm d, yyyy', 'mmm d, yyyy', 'another locale tag');
+  different('[$-F800]dddd, mmmm dd, yyyy', 'dddd, mmmm dd, yyyy', 'the system\'s long date');
+  different('[$-F400]h:mm:ss AM/PM', 'h:mm:ss AM/PM', 'the system\'s time');
+  different('[$-0409]m/d/yyyy', 'm/d/yyyy', 'the tag written another way, which this does not make one');
+  different('[$-en-us]m/d/yyyy', 'm/d/yyyy', '[$-en-us], which LibreOffice does not read either');
+});
+
+test('14.64: two codes that can show one value differently stay different', () => {
+  different('[$€-407]#,##0.00', '[$$-409]#,##0.00', 'another currency');
+  different('"€"#,##0.00', '"$"#,##0.00', 'another currency');
+  different('m/d/yyyy', 'mm/dd/yyyy', 'm and mm');
+  different('m/d/yy', 'm/d/yyyy', 'yy and yyyy');
+  different('0', '0.00', '0 and 0.00');
+  different('# ?/?', '# ?\\/?', 'a fraction and a slash after a backslash');
+  different('0E+0', '0E\\+0', 'an exponent and a sign after a backslash');
+  different('h:mm AM/PM', 'h:mm', 'AM/PM and none');
+  different('0_)', '0\\ ', '_x and a space');
+  different('* 0', '\\ 0', '*x and a space');
+  different('0;-0', '0', 'another number of sections');
+  different('mm-dd-yy', 'm/d/yyyy', 'the old reading of format 14 and 14.64\'s');
+  different('m/d/yy h:mm', 'm/d/yyyy h:mm', 'the old reading of format 22 and 14.64\'s');
+  // Parts this does not make one.
+  different('h:mm am/pm', 'h:mm AM/PM', 'AM/PM in another letter case');
+  different('0.00e+00', '0.00E+00', 'the exponent in another letter case');
+  different('[$$-409]#,##0.00', '"$"#,##0.00', 'a currency with a tag and a text');
+  different('0!', '0\\!', 'a character a code does not show as it is when plain');
+  different('m/d/yyyy', 'm\\/d\\/yyyy', 'a date\'s slash plain and after a backslash');
+  // A code that cannot be read as its parts is compared as it is written.
+  same('"abc', '"abc', 'a quote left open');
+  different('"abc', 'abc', 'a quote left open');
+  different('0\\', '0', 'a backslash at the end');
+  different('"a""b"', '"ab"', 'two quoted texts with nothing between them');
+});
+
+test('14.64: the code LibreOffice writes for a boolean is no code only when both cells hold a boolean', () => {
+  const code: CellFormat = { numberFormat: '"TRUE";"TRUE";"FALSE"' };
+  const yes: CellValue = { kind: 'boolean', boolean: true };
+  const one: CellValue = { kind: 'number', number: 1 };
+  assert.ok(sameLook(code, {}, yes, yes));
+  assert.ok(sameLook({}, code, { kind: 'boolean', boolean: false }, yes));
+  // On a number it shows TRUE where no code shows 1.
+  assert.ok(!sameLook(code, {}, one, one));
+  assert.ok(!sameLook(code, {}, yes, one));
+  assert.ok(!sameLook(code, {}));
+  // Any other code stays a code on a boolean.
+  assert.ok(!sameLook({ numberFormat: '"YES";"YES";"NO"' }, {}, yes, yes));
+  assert.ok(sameLook(code, { numberFormat: '\\T\\R\\U\\E;\\T\\R\\U\\E;\\F\\A\\L\\S\\E' }, one, one));
+});
+
+test('14.64: an ODS data style\'s attributes LibreOffice adds when it saves change nothing when their value is what the code says', () => {
+  // The six of cachedValue.ods (round 6, kind B), as the ODS reader writes them before and after LibreOffice saved the file.
+  same('0.00', '0.00 {number.min-decimal-places="2"}', 'min-decimal-places of a number');
+  same('0.00%', '0.00% {number.min-decimal-places="2"}', 'min-decimal-places of a percentage');
+  same('0%', '0% {number.min-decimal-places="0"}', 'min-decimal-places of a percentage with no decimals');
+  same('0.00E+000', '0.00E+000 {scientific-number.exponent-interval="1" scientific-number.forced-exponent-sign="true" scientific-number.min-decimal-places="2"}', 'a scientific number');
+  same('# ?/?', '# ?/? {fraction.max-denominator-value="9" fraction.max-numerator-digits="1"}', 'a fraction');
+  same('-$#,##0.00 {text-properties(color="#ff0000") currency-symbol.country="US" currency-symbol.language="en" map("value()>=0"→$#,##0.00 {currency-symbol.country="US" currency-symbol.language="en"})}',
+    '-$#,##0.00 {text-properties(color="#ff0000") currency-symbol.country="US" currency-symbol.language="en" number.min-decimal-places="2" map("value()>=0"→$#,##0.00 {currency-symbol.country="US" currency-symbol.language="en" number.min-decimal-places="2"})}',
+    'a currency with a condition');
+  same('?/?', '?/? {fraction.max-denominator-value="9" fraction.max-numerator-digits="1"}', 'a fraction with no integer part');
+  same('# ??/??', '# ??/?? {fraction.max-denominator-value="99" fraction.max-numerator-digits="2"}', 'a fraction of two digits');
+  // A value that is not what the code says changes what is shown, and stays.
+  different('0.00', '0.00 {number.min-decimal-places="1"}', 'fewer decimals always shown ("0.0#")');
+  different('0.00E+00', '0.00E+00 {scientific-number.exponent-interval="3"}', 'the engineering form');
+  different('0.00E+00', '0.00E+00 {scientific-number.forced-exponent-sign="false"}', 'an exponent with no sign');
+  different('# ?/?', '# ?/? {fraction.max-denominator-value="5"}', 'a denominator of at most 5');
+  different('# ?/4', '# ?/4 {fraction.max-denominator-value="9"}', 'a fixed denominator');
+  different('# ?/?', '# ?/? {fraction.max-numerator-digits="2"}', 'a numerator of two digits');
+  different('0.00', '0.00 {number.decimal-replacement=""}', 'any other attribute');
+  different('0.00 {number-style.country="US" number-style.language="en"}', '0.00', 'a language, which this does not make one');
+  different('-$#,##0.00 {map("value()>=0"→$#,##0.00)}', '-$#,##0.00 {map("value()>=0"→$#,##0.0)}', 'a condition\'s own code');
+  // The look itself keeps what the file says.
+  assert.deepEqual(cellLook(undefined, { numberFormat: '0.00 {number.min-decimal-places="2"}' }), { numberFormat: '0.00 {number.min-decimal-places="2"}' });
 });

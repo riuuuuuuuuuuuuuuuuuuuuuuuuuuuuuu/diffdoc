@@ -1421,3 +1421,70 @@ test('14.66: a value cell whose row and column both name a default cell style ha
     { ...base, fill: '#FFFF00' },
   ]);
 });
+
+// ---------------------------------------------------------------------------
+// One number format written two ways (the owner's answer of 2026-12-24, 14.64): "Two number format
+// codes that show every value the same way are the same number format." LibreOffice 26.2 adds
+// attributes to a data style when it saves a file, and each changes nothing shown when its value is
+// the one the code already says (measured on cachedValue.ods saved again, and on the data styles
+// LibreOffice writes for the same codes, review-shots/s14-e-round7.md).
+
+const LOEXT = 'urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0';
+/** A data style of the given root element. */
+const dataStyleOf = (name: string, inner: string, root = 'number:number-style') => `<${root} style:name="${name}">${inner}</${root}>`;
+/** A sheet whose row 1 holds the number 1 on each data style named, in order. */
+function onDataStyles(styles: string, names: readonly string[]): SheetModel {
+  return readOds(buildOds({
+    contentStyles: styles + names.map((name) => `<style:style style:name="c-${name}" style:family="table-cell" style:data-style-name="${name}"/>`).join(''),
+    tables: [{ name: 'S', rows: row(names.map((name) => cell(`table:style-name="c-${name}" office:value-type="float" office:value="1"`)).join('')) }],
+  }), 'saved.ods');
+}
+const CURRENCY = '<number:currency-symbol number:language="en" number:country="US">$</number:currency-symbol>';
+/** The currency data style of cachedValue.ods, red when negative, with the attribute LibreOffice adds or without it. */
+const currencyOf = (name: string, added: string) =>
+  dataStyleOf(`${name}P0`, `${CURRENCY}<number:number number:decimal-places="2"${added} number:min-integer-digits="1" number:grouping="true"/>`, 'number:currency-style')
+  + dataStyleOf(name, `<style:text-properties fo:color="#ff0000"/><number:text>-</number:text>${CURRENCY}<number:number number:decimal-places="2"${added} number:min-integer-digits="1" number:grouping="true"/><style:map style:condition="value()&gt;=0" style:apply-style-name="${name}P0"/>`, 'number:currency-style');
+
+test('14.64: an ODS data style LibreOffice saved again, with the attributes it adds, has the same look as the style it was', () => {
+  // The six data styles of cachedValue.ods, as the file has them (a) and as LibreOffice saved them (b).
+  const pairs: readonly (readonly [string, string])[] = [
+    [dataStyleOf('a0', '<number:number number:decimal-places="2" number:min-integer-digits="1"/>'),
+      dataStyleOf('b0', '<number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/>')],
+    [dataStyleOf('a1', '<number:number number:decimal-places="2" number:min-integer-digits="1"/><number:text>%</number:text>', 'number:percentage-style'),
+      dataStyleOf('b1', '<number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/><number:text>%</number:text>', 'number:percentage-style')],
+    [dataStyleOf('a2', '<number:number number:decimal-places="0" number:min-integer-digits="1"/><number:text>%</number:text>', 'number:percentage-style'),
+      dataStyleOf('b2', '<number:number number:decimal-places="0" number:min-decimal-places="0" number:min-integer-digits="1"/><number:text>%</number:text>', 'number:percentage-style')],
+    [dataStyleOf('a3', '<number:scientific-number number:decimal-places="2" number:min-integer-digits="1" number:min-exponent-digits="3"/>'),
+      dataStyleOf('b3', '<number:scientific-number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:min-exponent-digits="3" number:exponent-interval="1" number:forced-exponent-sign="true"/>')],
+    [dataStyleOf('a4', '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1"/>'),
+      dataStyleOf('b4', `<number:fraction xmlns:loext="${LOEXT}" number:min-integer-digits="0" number:min-numerator-digits="1" loext:max-numerator-digits="1" number:min-denominator-digits="1" number:max-denominator-value="9"/>`)],
+    [currencyOf('a5', ''), currencyOf('b5', ' number:min-decimal-places="2"')],
+  ];
+  const model = onDataStyles(pairs.flat().join(''), pairs.flatMap((_, k) => [`a${k}`, `b${k}`]));
+  pairs.forEach((_, k) => {
+    const a = cellOf(model, 0, 1, 2 * k + 1)!.format!;
+    const b = cellOf(model, 0, 1, 2 * k + 2)!.format!;
+    // The reader keeps what each file says, and the two are one number format.
+    assert.notEqual(a.numberFormat, b.numberFormat, `pair ${k}: the reader writes down the attributes LibreOffice adds`);
+    assert.ok(sameLook(a, b), `pair ${k}: ${a.numberFormat} and ${b.numberFormat} are one number format`);
+  });
+});
+
+test('14.64: an attribute LibreOffice writes whose value is not what the code says changes what is shown, and the two ODS data styles stay different', () => {
+  const styles = dataStyleOf('two', '<number:number number:decimal-places="2" number:min-integer-digits="1"/>')
+    // 0.0#: one decimal always, the second when it is not zero.
+    + dataStyleOf('one', '<number:number number:decimal-places="2" number:min-decimal-places="1" number:min-integer-digits="1"/>')
+    + dataStyleOf('science', '<number:scientific-number number:decimal-places="2" number:min-integer-digits="1" number:min-exponent-digits="2"/>')
+    // ##0.00E+00: the exponent a multiple of 3.
+    + dataStyleOf('engineering', '<number:scientific-number number:decimal-places="2" number:min-integer-digits="1" number:min-exponent-digits="2" number:exponent-interval="3"/>')
+    // 1.50E00: no sign on the exponent.
+    + dataStyleOf('unsigned', '<number:scientific-number number:decimal-places="2" number:min-integer-digits="1" number:min-exponent-digits="2" number:forced-exponent-sign="false"/>')
+    + dataStyleOf('halves', '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1"/>')
+    // A denominator of at most 5.
+    + dataStyleOf('fifths', '<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:max-denominator-value="5"/>');
+  const model = onDataStyles(styles, ['two', 'one', 'science', 'engineering', 'unsigned', 'halves', 'fifths']);
+  const formatAt = (column: number) => cellOf(model, 0, 1, column)!.format!;
+  for (const [a, b] of [[1, 2], [3, 4], [3, 5], [6, 7]] as const) {
+    assert.ok(!sameLook(formatAt(a), formatAt(b)), `${formatAt(a).numberFormat} and ${formatAt(b).numberFormat} stay different`);
+  }
+});
