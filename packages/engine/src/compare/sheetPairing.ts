@@ -1,0 +1,588 @@
+// Which sheet, row and column is which (Stage 14 Part G1).
+//
+// The pairing is plain data, so Part H can draw its views from it: each sheet of the old file with
+// its sheet of the new file, and in each pair of sheets each row with its row and each column with
+// its column, the moved ones too.
+//
+// The sheets: by name, and among sheets of one name by their place; a sheet left over is the same
+// sheet renamed when at least half of its cells hold the same at the same row and column, or half of
+// its rows are rows of the other, the best match first; the rest are added and removed. A sheet is
+// moved only when its place among the sheets of both files changed: the fewest sheets moved that
+// leave the others in the same order. A CSV or a TSV has one sheet, with no name, and the two are
+// always a pair.
+//
+// The columns are paired first, from their headers and their values (compare/sheetAlign.ts), and
+// the rows then on the paired columns only, so a column inserted does not make every row differ.
+// A line is a row or a column that holds a value or a formula; the lines between two such lines are
+// an empty run. Past the last such line of each side, the lines pair by their place, so a sheet
+// whose formats run on below its last value is not lined up there.
+//
+// The work grows with the cells, never with the rectangle they span: a sheet that holds A1 and
+// XFD1048576 is two cells, two lines and one empty run on each axis.
+
+import type { CompareOptions } from './options.ts';
+import type { Sheet, SheetCell, SheetModel } from '../model/sheet.ts';
+import { EMPTY_KEY, alignLines, heaviestInOrder, type Aligned, type Side } from './sheetAlign.ts';
+import { holdsNoValue, valueHash } from './sheetValues.ts';
+import { formulaShape, notationOf, parseFormula, type LineMap, type Notation, type ParsedFormula } from './sheetFormulas.ts';
+import { Mixer } from './sheetHash.ts';
+
+// ---------------------------------------------------------------------------
+// The pairing, as plain data.
+
+/** Lines (rows or columns) counted from 1: `length` lines from `old` are `length` lines from `new`. */
+export interface LineRun {
+  readonly old: number;
+  readonly new: number;
+  readonly length: number;
+  /** The lines stand at another place among the other paired lines (Row moved, Column moved). */
+  readonly moved: boolean;
+}
+
+/** Lines in a row: `length` lines from `start`. */
+export interface LineSpan {
+  readonly start: number;
+  readonly length: number;
+}
+
+/** How the lines of one axis of two sheets pair. */
+export interface LinePairing {
+  /** The paired lines, in the order of the new lines. */
+  readonly runs: readonly LineRun[];
+  /** The old lines in no pair, in order. */
+  readonly removed: readonly LineSpan[];
+  /** The new lines in no pair, in order. */
+  readonly added: readonly LineSpan[];
+  /**
+   * The last line each side lined up (its last line that holds a value or a formula, or 0): a line
+   * past it pairs by its place, old `last.old + k` with new `last.new + k`.
+   */
+  readonly last: { readonly old: number; readonly new: number };
+  /** How many lines were paired by their place, because the lines around them could not be compared (14.7). */
+  readonly byPlace: number;
+}
+
+/** One pair of sheets, or a sheet of one file alone. */
+export interface SheetPair {
+  /** The sheet's index in the old file's sheets, or undefined for a sheet added. */
+  readonly old?: number;
+  /** The sheet's index in the new file's sheets, or undefined for a sheet removed. */
+  readonly new?: number;
+  /** The two have different names (Sheet renamed). */
+  readonly renamed: boolean;
+  /** The sheet stands at another place among the paired sheets (Sheet moved). */
+  readonly moved: boolean;
+  /** Present for a pair. */
+  readonly rows?: LinePairing;
+  readonly columns?: LinePairing;
+}
+
+export interface WorkbookPairing {
+  /** The pairs and the sheets alone, in no order the views rely on. */
+  readonly sheets: readonly SheetPair[];
+}
+
+// ---------------------------------------------------------------------------
+// What the comparison reads of each cell.
+
+/**
+ * A sheet, read once for the comparison. A cell is named by its index in the sheet's cells, and what
+ * the comparison reads of it is kept in arrays by that index, so a sheet of a million cells makes no
+ * object for each cell.
+ */
+export interface SheetIndex {
+  readonly sheet: Sheet;
+  readonly cells: readonly SheetCell[];
+  /** Position among the sheets of its file that share its name, counted from 1. */
+  readonly ordinal: number;
+  readonly notation: Notation | undefined;
+  /** Each cell's value key (compare/sheetValues.ts, valueHash): 0 for no value. */
+  readonly key: Float64Array;
+  /** Each cell's formula's shape as the file writes it, as a key (compare/sheetFormulas.ts, formulaShape): 0 for none. */
+  readonly shape: Float64Array;
+  /** 1 for a cell that holds a value or a formula. */
+  readonly present: Uint8Array;
+  /** The formula of each cell that has one, read as pieces. */
+  readonly formula: ReadonlyMap<number, ParsedFormula>;
+  /** The cells of each row, by their column. */
+  readonly byRow: ReadonlyMap<number, readonly number[]>;
+  /** The rows that hold any cell, in order. */
+  readonly rows: readonly number[];
+  /** The cells of each column that hold a value or a formula, by their row. */
+  readonly presentByColumn: ReadonlyMap<number, readonly number[]>;
+  /** The columns that hold a value or a formula, in order. */
+  readonly presentColumns: readonly number[];
+  /** The rows that hold a value or a formula, in order. */
+  readonly presentRows: readonly number[];
+  readonly presentCount: number;
+}
+
+const mixer = new Mixer();
+
+export function indexSheet(sheet: Sheet, ordinal: number, model: SheetModel, options: CompareOptions, signal?: AbortSignal): SheetIndex {
+  const notation = notationOf(model.format);
+  const system = model.workbook.dateSystem;
+  const cells = sheet.cells;
+  const n = cells.length;
+  const key = new Float64Array(n);
+  const shape = new Float64Array(n);
+  const present = new Uint8Array(n);
+  const formula = new Map<number, ParsedFormula>();
+  const byRow = new Map<number, number[]>();
+  // The lists of the first columns are kept in an array as well, so most cells find theirs without a lookup.
+  const presentByColumn = new Map<number, number[]>();
+  const nearColumns: (number[] | undefined)[] = [];
+  let presentCount = 0;
+  let lastRow = -1;
+  let lastList: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if ((i & 8191) === 8191) signal?.throwIfAborted();
+    const cell = cells[i]!;
+    const text = cell.formula;
+    if (text !== undefined) {
+      const parsed = notation !== undefined ? parseFormula(text, notation) : { pieces: [text] };
+      formula.set(i, parsed);
+      shape[i] = mixer.reset().text(formulaShape(parsed, cell.row, cell.column)).value;
+      present[i] = 1;
+    } else if (!holdsNoValue(cell.value, false, options)) {
+      present[i] = 1;
+    }
+    key[i] = valueHash(cell.value, system, text !== undefined, options);
+    // The cells of one row usually come together, so the row's list is kept at hand.
+    if (cell.row !== lastRow) {
+      let list = byRow.get(cell.row);
+      if (list === undefined) byRow.set(cell.row, (list = []));
+      lastRow = cell.row;
+      lastList = list;
+    }
+    lastList.push(i);
+    if (present[i] === 1) {
+      presentCount++;
+      let column = cell.column < 4096 ? nearColumns[cell.column] : presentByColumn.get(cell.column);
+      if (column === undefined) {
+        presentByColumn.set(cell.column, (column = []));
+        if (cell.column < 4096) nearColumns[cell.column] = column;
+      }
+      column.push(i);
+    }
+  }
+  // The cells of a sheet are not always in row order (the note from Part E).
+  const byColumn = (x: number, y: number): number => cells[x]!.column - cells[y]!.column;
+  const byRowOrder = (x: number, y: number): number => cells[x]!.row - cells[y]!.row;
+  for (const list of byRow.values()) if (!isSorted(list, (i) => cells[i]!.column)) list.sort(byColumn);
+  for (const list of presentByColumn.values()) if (!isSorted(list, (i) => cells[i]!.row)) list.sort(byRowOrder);
+  const numbers = (keys: Iterable<number>): number[] => Array.from(keys).sort((x, y) => x - y);
+  const rows = numbers(byRow.keys());
+  const presentRows = rows.filter((row) => byRow.get(row)!.some((i) => present[i] === 1));
+  return {
+    sheet, cells, ordinal, notation, key, shape, present, formula, byRow, rows,
+    presentByColumn, presentColumns: numbers(presentByColumn.keys()), presentRows, presentCount,
+  };
+}
+
+function isSorted<T>(list: readonly T[], by: (item: T) => number): boolean {
+  for (let k = 1; k < list.length; k++) if (by(list[k - 1]!) > by(list[k]!)) return false;
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// The lines of one axis as tokens.
+
+interface Token {
+  readonly start: number;
+  readonly length: number;
+  /** The line (for a token of one line) that holds a value or a formula; undefined for an empty run. */
+  readonly line?: number;
+}
+
+/** The tokens of an axis: each line that holds a value or a formula, and each run of lines between them. */
+function tokensOf(lines: readonly number[]): Token[] {
+  const tokens: Token[] = [];
+  let next = 1;
+  for (const line of lines) {
+    if (line > next) tokens.push({ start: next, length: line - next });
+    tokens.push({ start: line, length: 1, line });
+    next = line + 1;
+  }
+  return tokens;
+}
+
+/** The pairing of an axis from the tokens' alignment. */
+function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], aligned: Aligned, oldLast: number, newLast: number): LinePairing {
+  const runs: LineRun[] = [];
+  const removed: LineSpan[] = [];
+  const added: LineSpan[] = [];
+  oldTokens.forEach((t, i) => {
+    const j = aligned.oldPartner[i]!;
+    if (j === -1) { removed.push({ start: t.start, length: t.length }); return; }
+    const u = newTokens[j]!;
+    const length = Math.min(t.length, u.length);
+    runs.push({ old: t.start, new: u.start, length, moved: aligned.moved[i] === 1 });
+    if (t.length > length) removed.push({ start: t.start + length, length: t.length - length });
+  });
+  newTokens.forEach((u, j) => {
+    const i = aligned.newPartner[j]!;
+    if (i === -1) { added.push({ start: u.start, length: u.length }); return; }
+    const t = oldTokens[i]!;
+    if (u.length > t.length) added.push({ start: u.start + t.length, length: u.length - t.length });
+  });
+  runs.sort((x, y) => x.new - y.new);
+  const merged: LineRun[] = [];
+  for (const run of runs) {
+    const last = merged[merged.length - 1];
+    if (last !== undefined && !last.moved && !run.moved && last.old + last.length === run.old && last.new + last.length === run.new) {
+      merged[merged.length - 1] = { ...last, length: last.length + run.length };
+    } else merged.push(run);
+  }
+  return { runs: merged, removed: mergeSpans(removed), added: mergeSpans(added), last: { old: oldLast, new: newLast }, byPlace: aligned.byPlace };
+}
+
+function mergeSpans(spans: LineSpan[]): LineSpan[] {
+  spans.sort((x, y) => x.start - y.start);
+  const out: LineSpan[] = [];
+  for (const span of spans) {
+    const last = out[out.length - 1];
+    if (last !== undefined && last.start + last.length === span.start) out[out.length - 1] = { start: last.start, length: last.length + span.length };
+    else out.push(span);
+  }
+  return out;
+}
+
+/** The side of an axis for the alignment: its tokens' keys, and their values asked when needed. */
+function sideOf(tokens: readonly Token[], key: (line: number) => number, features: (line: number) => readonly number[]): Side {
+  const keys = new Float64Array(tokens.length);
+  tokens.forEach((t, k) => { keys[k] = t.line === undefined ? EMPTY_KEY : key(t.line); });
+  return { keys, features: (k) => { const line = tokens[k]!.line; return line === undefined ? [] : features(line); } };
+}
+
+/** Values a column holds, at most about this many of them, for telling columns apart (step 4 of compare/sheetAlign.ts). */
+const COLUMN_VALUES = 2048;
+
+/**
+ * The columns of two sheets, paired from their headers and their values. A column's key is all its
+ * values and formulas in order, its rows left out (so an empty row inserted changes no column); its
+ * values for telling it apart are its header (the cell of the sheet's top row that holds a value)
+ * and its values, of a long column only the values whose key falls on one of every M keys, with the
+ * same M on both sides, so the same values are taken from both.
+ */
+function pairColumns(a: SheetIndex, b: SheetIndex, signal: AbortSignal | undefined): LinePairing {
+  let tallest = 0;
+  for (const index of [a, b]) for (const column of index.presentByColumn.values()) tallest = Math.max(tallest, column.length);
+  const every = Math.max(1, Math.ceil(tallest / COLUMN_VALUES));
+  const mix = new Mixer();
+  const sideFor = (index: SheetIndex): [Token[], Side] => {
+    const tokens = tokensOf(index.presentColumns);
+    const top = index.presentRows[0];
+    const side = sideOf(tokens,
+      (column) => {
+        mix.reset();
+        for (const i of index.presentByColumn.get(column)!) {
+          mix.num(index.key[i]!);
+          const shape = index.shape[i]!;
+          if (shape !== 0) mix.num(shape);
+        }
+        return mix.value;
+      },
+      (column) => {
+        const out: number[] = [];
+        for (const i of index.presentByColumn.get(column)!) {
+          const key = index.key[i]!;
+          const shape = index.shape[i]!;
+          if (index.cells[i]!.row === top) out.push(mix.reset().int(1).num(key).value);
+          if (key !== 0 && key % every === 0) out.push(mix.reset().int(2).num(key).value);
+          if (shape !== 0 && shape % every === 0) out.push(mix.reset().int(3).num(shape).value);
+        }
+        return out;
+      });
+    return [tokens, side];
+  };
+  const [oldTokens, oldSide] = sideFor(a);
+  const [newTokens, newSide] = sideFor(b);
+  const aligned = alignLines(oldSide, newSide, signal);
+  return linePairing(oldTokens, newTokens, aligned, a.presentColumns.at(-1) ?? 0, b.presentColumns.at(-1) ?? 0);
+}
+
+/** Whether every paired column stands at the same column on both sides. */
+function sameColumns(columns: LinePairing): boolean {
+  return columns.runs.every((run) => run.old === run.new && !run.moved) && columns.last.old === columns.last.new;
+}
+
+/**
+ * The rows of two sheets, paired on the paired columns only. A row's key is its values and formulas
+ * in the paired columns, each with its column on the new side; an old formula's shape has its
+ * columns put through the pairing of the columns, so a formula of a row after a column was inserted
+ * keeps its key.
+ */
+function pairRows(a: SheetIndex, b: SheetIndex, columns: LinePairing, signal: AbortSignal | undefined): LinePairing {
+  const toNew = lineMap(columns).one;
+  const identity = sameColumns(columns);
+  const newColumns = new Set<number>();
+  for (const run of columns.runs) for (let k = 0; k < run.length; k++) newColumns.add(run.new + k);
+  const NONE: readonly number[] = [];
+  const mix = new Mixer();
+  /** The column on the new side of a cell, or undefined for a column in no pair. */
+  const columnOf = (index: SheetIndex, i: number, old: boolean): number | undefined => {
+    const column = index.cells[i]!.column;
+    return old ? toNew(column) : newColumns.has(column) ? column : undefined;
+  };
+  /** The key of a cell's formula's shape, its columns on the new side. */
+  const shapeOf = (index: SheetIndex, i: number, old: boolean): number => {
+    if (!old || identity) return index.shape[i]!;
+    const formula = index.formula.get(i);
+    if (formula === undefined) return 0;
+    const cell = index.cells[i]!;
+    return mix.reset().text(formulaShape(formula, cell.row, cell.column, toNew)).value;
+  };
+  /** The cells of a row in the paired columns, each with its column on the new side, in that order. */
+  const cellsOf = (index: SheetIndex, row: number, old: boolean): [number, number][] => {
+    const out: [number, number][] = [];
+    for (const i of index.byRow.get(row) ?? NONE) {
+      if (index.present[i] !== 1) continue;
+      const column = columnOf(index, i, old);
+      if (column !== undefined) out.push([column, i]);
+    }
+    if (old && !isSorted(out, (x) => x[0])) out.sort((x, y) => x[0] - y[0]);
+    return out;
+  };
+  const sideFor = (index: SheetIndex, old: boolean): [Token[], Side, number] => {
+    const lines: number[] = [];
+    const keys: number[] = [];
+    const key = new Mixer();
+    for (const row of index.presentRows) {
+      key.reset();
+      let any = false;
+      let previous = 0;
+      let ordered = true;
+      for (const i of index.byRow.get(row) ?? NONE) {
+        if (index.present[i] !== 1) continue;
+        const column = columnOf(index, i, old);
+        if (column === undefined) continue;
+        if (column < previous) { ordered = false; break; }
+        previous = column;
+        any = true;
+        key.int(column).num(index.key[i]!).num(shapeOf(index, i, old));
+      }
+      if (!ordered) {
+        key.reset();
+        const sorted = cellsOf(index, row, old);
+        for (const [column, i] of sorted) key.int(column).num(index.key[i]!).num(shapeOf(index, i, old));
+        any = sorted.length > 0;
+      }
+      if (!any) continue;
+      lines.push(row);
+      keys.push(key.value);
+    }
+    const keyOf = new Map<number, number>();
+    lines.forEach((row, k) => keyOf.set(row, keys[k]!));
+    const tokens = tokensOf(lines);
+    const side = sideOf(tokens,
+      (row) => keyOf.get(row)!,
+      (row) => {
+        const out: number[] = [];
+        for (const [column, i] of cellsOf(index, row, old)) {
+          if (index.key[i] !== 0) out.push(mix.reset().int(column).int(1).num(index.key[i]!).value);
+          if (index.formula.has(i)) out.push(mix.reset().int(column).int(2).num(shapeOf(index, i, old)).value);
+        }
+        return out;
+      });
+    return [tokens, side, lines.at(-1) ?? 0];
+  };
+  const [oldTokens, oldSide, oldLast] = sideFor(a, true);
+  const [newTokens, newSide, newLast] = sideFor(b, false);
+  const aligned = alignLines(oldSide, newSide, signal);
+  return linePairing(oldTokens, newTokens, aligned, oldLast, newLast);
+}
+
+/** The rows and the columns of two sheets. */
+export function pairLines(a: SheetIndex, b: SheetIndex, signal?: AbortSignal): { rows: LinePairing; columns: LinePairing } {
+  const columns = pairColumns(a, b, signal);
+  const rows = pairRows(a, b, columns, signal);
+  return { rows, columns };
+}
+
+// ---------------------------------------------------------------------------
+// Where an old line went.
+
+/**
+ * The map of an axis's lines, old to new (compare/sheetFormulas.ts reads it for the formulas):
+ * a line follows its pair, a range's ends go to the first and the last paired line inside it
+ * (counted among the paired lines in order on each side), and a line past the lined-up lines goes
+ * by the difference of the two sides' last lines.
+ */
+export function lineMap(pairing: LinePairing): LineMap & { back(line: number): number | undefined } {
+  const byOld = [...pairing.runs].sort((x, y) => x.old - y.old);
+  const byNew = pairing.runs;
+  const oldCount: number[] = [];
+  const newCount: number[] = [];
+  let total = 0;
+  for (const run of byOld) { oldCount.push(total); total += run.length; }
+  total = 0;
+  for (const run of byNew) { newCount.push(total); total += run.length; }
+  const shift = pairing.last.new - pairing.last.old;
+  /** The last run that starts at or before `line`, by `at`. */
+  const runAt = (runs: readonly LineRun[], line: number, at: (run: LineRun) => number): number => {
+    let lo = 0;
+    let hi = runs.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (at(runs[mid]!) <= line) { found = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return found;
+  };
+  /** How many paired old lines are before `line` (or at it, with `atToo`). */
+  const pairedBefore = (line: number, atToo: boolean): number => {
+    const k = runAt(byOld, atToo ? line : line - 1, (r) => r.old);
+    if (k < 0) return 0;
+    const run = byOld[k]!;
+    return oldCount[k]! + Math.min(run.length, (atToo ? line : line - 1) - run.old + 1);
+  };
+  /** The new line of the paired lines' `rank`-th smallest new line (from 0). */
+  const nthNew = (rank: number): number | undefined => {
+    if (rank < 0 || rank >= total) return undefined;
+    let lo = 0;
+    let hi = byNew.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (newCount[mid]! <= rank) lo = mid; else hi = mid - 1;
+    }
+    return byNew[lo]!.new + (rank - newCount[lo]!);
+  };
+  return {
+    one(line) {
+      if (line > pairing.last.old) return line + shift;
+      const k = runAt(byOld, line, (r) => r.old);
+      if (k < 0) return undefined;
+      const run = byOld[k]!;
+      return line < run.old + run.length ? run.new + (line - run.old) : undefined;
+    },
+    first(line) {
+      if (line > pairing.last.old) return line + shift;
+      const found = nthNew(pairedBefore(line, false));
+      return found ?? pairing.last.new + 1;
+    },
+    last(line) {
+      if (line > pairing.last.old) return line + shift;
+      return nthNew(pairedBefore(line, true) - 1);
+    },
+    back(line) {
+      if (line > pairing.last.new) return line - shift;
+      const k = runAt(byNew, line, (r) => r.new);
+      if (k < 0) return undefined;
+      const run = byNew[k]!;
+      return line < run.new + run.length ? run.old + (line - run.new) : undefined;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The sheets.
+
+/** A sheet's ordinal among its file's sheets of the same name, for each sheet. */
+function ordinals(sheets: readonly Sheet[]): number[] {
+  const seen = new Map<string, number>();
+  return sheets.map((sheet) => {
+    const n = (seen.get(sheet.name) ?? 0) + 1;
+    seen.set(sheet.name, n);
+    return n;
+  });
+}
+
+/** The work the renamed sheets may cost, in cells looked at. */
+const RENAME_WORK = 20_000_000;
+
+/** How alike two sheets left over are: the larger of the share of cells the same at the same place and the share of rows the same. */
+function likeness(a: SheetIndex, b: SheetIndex): number {
+  const larger = Math.max(a.presentCount, b.presentCount);
+  if (larger === 0) return 0;
+  const cellKey = (index: SheetIndex, i: number): number => mixer.reset().num(index.key[i]!).num(index.shape[i]!).value;
+  const at = (index: SheetIndex, i: number): number => index.cells[i]!.row * 16_385 + index.cells[i]!.column;
+  const place = new Map<number, number>();
+  for (const column of b.presentByColumn.values()) for (const i of column) place.set(at(b, i), cellKey(b, i));
+  let same = 0;
+  for (const column of a.presentByColumn.values()) for (const i of column) if (place.get(at(a, i)) === cellKey(a, i)) same++;
+  const rowKeys = (index: SheetIndex): number[] => index.presentRows.map((row) => {
+    mixer.reset();
+    for (const i of index.byRow.get(row)!) {
+      if (index.present[i] === 1) mixer.int(index.cells[i]!.column).num(index.key[i]!).num(index.shape[i]!);
+    }
+    return mixer.value;
+  });
+  const newRows = new Map<number, number>();
+  for (const key of rowKeys(b)) newRows.set(key, (newRows.get(key) ?? 0) + 1);
+  let rows = 0;
+  for (const key of rowKeys(a)) {
+    const left = newRows.get(key) ?? 0;
+    if (left > 0) { rows++; newRows.set(key, left - 1); }
+  }
+  const rowShare = rows / Math.max(1, Math.max(a.presentRows.length, b.presentRows.length));
+  return Math.max(same / larger, rowShare);
+}
+
+/** The sheets of two workbooks, paired, with each sheet read once. */
+export function pairSheets(
+  oldModel: SheetModel, newModel: SheetModel, options: CompareOptions, signal?: AbortSignal,
+): { pairs: SheetPair[]; oldIndex: SheetIndex[]; newIndex: SheetIndex[] } {
+  const oldSheets = oldModel.workbook.sheets;
+  const newSheets = newModel.workbook.sheets;
+  const oldOrdinals = ordinals(oldSheets);
+  const newOrdinals = ordinals(newSheets);
+  const oldIndex = oldSheets.map((sheet, k) => indexSheet(sheet, oldOrdinals[k]!, oldModel, options, signal));
+  const newIndex = newSheets.map((sheet, k) => indexSheet(sheet, newOrdinals[k]!, newModel, options, signal));
+  const oldPartner = new Int32Array(oldSheets.length).fill(-1);
+  const newPartner = new Int32Array(newSheets.length).fill(-1);
+  const delimited = (model: SheetModel): boolean => model.format === 'csv' || model.format === 'tsv';
+  if ((delimited(oldModel) || delimited(newModel)) && oldSheets.length === 1 && newSheets.length === 1) {
+    oldPartner[0] = 0;
+    newPartner[0] = 0;
+  } else {
+    // By name, and among sheets of one name by their place.
+    const byName = new Map<string, number[]>();
+    newSheets.forEach((sheet, k) => { const list = byName.get(sheet.name); if (list) list.push(k); else byName.set(sheet.name, [k]); });
+    const used = new Map<string, number>();
+    oldSheets.forEach((sheet, k) => {
+      const list = byName.get(sheet.name);
+      const at = used.get(sheet.name) ?? 0;
+      if (list === undefined || at >= list.length) return;
+      used.set(sheet.name, at + 1);
+      oldPartner[k] = list[at]!;
+      newPartner[list[at]!] = k;
+    });
+    // The sheets left over: renamed when alike enough, the best match first.
+    const olds = oldSheets.map((_, k) => k).filter((k) => oldPartner[k] === -1);
+    const news = newSheets.map((_, k) => k).filter((k) => newPartner[k] === -1);
+    let work = 0;
+    for (const i of olds) for (const j of news) work += oldIndex[i]!.presentCount + newIndex[j]!.presentCount;
+    if (olds.length > 0 && news.length > 0 && work <= RENAME_WORK) {
+      const found: [number, number, number][] = [];
+      for (const i of olds) {
+        for (const j of news) {
+          signal?.throwIfAborted();
+          const score = likeness(oldIndex[i]!, newIndex[j]!);
+          if (score >= 0.5) found.push([i, j, score]);
+        }
+      }
+      found.sort((x, y) => y[2] - x[2] || x[0] - y[0] || x[1] - y[1]);
+      for (const [i, j] of found) {
+        if (oldPartner[i] !== -1 || newPartner[j] !== -1) continue;
+        oldPartner[i] = j;
+        newPartner[j] = i;
+      }
+    }
+  }
+  // Moved: the fewest sheets that leave the others in the same order.
+  const olds: number[] = [];
+  const news: number[] = [];
+  for (let i = 0; i < oldSheets.length; i++) if (oldPartner[i] !== -1) { olds.push(i); news.push(oldPartner[i]!); }
+  const inOrder = new Set(heaviestInOrder(olds, news, olds.map(() => 1), newSheets.length, true).map((k) => olds[k]!));
+  const pairs: SheetPair[] = [];
+  for (let i = 0; i < oldSheets.length; i++) {
+    const j = oldPartner[i]!;
+    if (j === -1) { pairs.push({ old: i, renamed: false, moved: false }); continue; }
+    signal?.throwIfAborted();
+    const lines = pairLines(oldIndex[i]!, newIndex[j]!, signal);
+    pairs.push({ old: i, new: j, renamed: oldSheets[i]!.name !== newSheets[j]!.name, moved: !inOrder.has(i), rows: lines.rows, columns: lines.columns });
+  }
+  for (let j = 0; j < newSheets.length; j++) if (newPartner[j] === -1) pairs.push({ new: j, renamed: false, moved: false });
+  return { pairs, oldIndex, newIndex };
+}

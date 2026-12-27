@@ -8,7 +8,8 @@
 // days lower in a 1904 file than in a 1900 one. This is the one place that says whether two such
 // cells are the same moment; the comparer of Part G calls it for two date cells, each with its own
 // file's date system. Nothing else is shifted: a number that is not shown as a date never comes
-// here.
+// here. The count of milliseconds itself is exported for the comparer's keys (compare/sheetValues.ts),
+// so the key of a date and `sameMoment` count a moment the same way.
 
 import type { DateSystem } from '../model/sheet.ts';
 
@@ -29,7 +30,7 @@ const SERIAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
  * milliseconds, so no float is added before the count. Every date a spreadsheet can hold
  * (up to 31 December 9999, serial 2,958,465) stays well inside the integers a double holds exactly.
  */
-function millisecondsSince1900(stored: string, system: DateSystem | undefined): number | undefined {
+export function millisecondsSince1900(stored: string, system: DateSystem | undefined): number | undefined {
   const text = stored.trim();
   if (!SERIAL.test(text)) return undefined;
   const serial = Number(text);
