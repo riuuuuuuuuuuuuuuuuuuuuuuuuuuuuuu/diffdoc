@@ -8,7 +8,8 @@
 // A cell's format (model/sheet.ts) is its difference from its own workbook's default look
 // (`Workbook.defaultFormat`), with what it turns off in `unset`. This is the one place that puts the
 // two together, and the one place that says whether two looks are the same; the comparer of Part G
-// calls them for two cells, each with its own file's default. Nothing calls them yet.
+// (compare/sheets.ts) calls them for two cells, each with its own file's default, and asks which
+// properties differ by `differingProperties`, by the same rules.
 //
 // "Automatic" and black are one colour (the owner's answer of 2026-12-24, 14.58): ""Automatic" (no
 // colour written) and black (#000000) are the same colour for a text and for a border, because they
@@ -23,6 +24,7 @@
 // English (United States) code (readers/xlsx/styles.ts); only `sameLook` reads two codes as one, by
 // the rules of `formatKey` below, and the look itself keeps what the file says.
 
+import type { FormattingProperty } from '../model/change.ts';
 import type { CellFormat, CellValue, UnsetProperty } from '../model/sheet.ts';
 
 type MutableLook = { -readonly [K in keyof CellFormat]: CellFormat[K] };
@@ -458,4 +460,78 @@ export function sameLook(a: CellFormat, b: CellFormat, valueA?: CellValue, value
     && x.bold === y.bold && x.italic === y.italic
     && x.font === y.font && x.size === y.size && textColour(x.colour) === textColour(y.colour)
     && x.fill === y.fill && borderOf(x.border) === borderOf(y.border) && x.alignment === y.alignment;
+}
+
+// ---------------------------------------------------------------------------
+// The properties one by one (Stage 14 Part G1): a Formatting changed card names one property
+// (14.35, 14.40, 14.83), so the comparer asks which properties of two looks differ, by the same
+// rules as `sameLook`.
+
+/** The properties of a cell's look a Formatting changed card names, in the one order the cards take them. */
+export const LOOK_PROPERTIES: readonly FormattingProperty[] = [
+  'number format', 'bold', 'italic', 'font', 'size', 'colour', 'fill colour', 'border', 'alignment',
+];
+
+/** What one property of a whole look is, as `sameLook` compares it. */
+function propertyKey(look: CellFormat, property: FormattingProperty, booleans: boolean): string | number | boolean | undefined {
+  switch (property) {
+    case 'number format': return formatKey(look.numberFormat, booleans);
+    case 'bold': return look.bold === true;
+    case 'italic': return look.italic === true;
+    case 'font': return look.font;
+    case 'size': return look.size;
+    case 'colour': return textColour(look.colour);
+    case 'fill colour': return look.fill;
+    case 'border': return borderOf(look.border);
+    case 'alignment': return look.alignment;
+    // A cell has no underline in the model.
+    case 'underline': return undefined;
+  }
+}
+
+/**
+ * The properties in which two looks differ, in the order of `LOOK_PROPERTIES`, by the rules of
+ * `sameLook`: none exactly when `sameLook` says the two are the same. Each is a look `cellLook`
+ * gave, or a format with no default under it.
+ */
+export function differingProperties(a: CellFormat, b: CellFormat, valueA?: CellValue, valueB?: CellValue): FormattingProperty[] {
+  const x = cellLook(undefined, a);
+  const y = cellLook(undefined, b);
+  const booleans = valueA?.kind === 'boolean' && valueB?.kind === 'boolean';
+  return LOOK_PROPERTIES.filter((property) => propertyKey(x, property, booleans) !== propertyKey(y, property, booleans));
+}
+
+/**
+ * What a card says one property of a look is, as Word's cards say it (compare/text.ts): the number
+ * format's code ("General" for none), "bold" or "not bold", "italic" or "not italic", the font's
+ * name ("default" for none), the size in points ("default"), the colour ("automatic"), the fill
+ * colour ("none"), the border as the file stores it ("none") and the alignment ("default").
+ */
+export function lookValue(look: CellFormat, property: FormattingProperty): string {
+  switch (property) {
+    case 'number format': return look.numberFormat ?? 'General';
+    case 'bold': return look.bold ? 'bold' : 'not bold';
+    case 'italic': return look.italic ? 'italic' : 'not italic';
+    case 'font': return look.font ?? 'default';
+    case 'size': return look.size === undefined ? 'default' : `${look.size} pt`;
+    case 'colour': return look.colour ?? 'automatic';
+    case 'fill colour': return look.fill ?? 'none';
+    case 'border': return look.border ?? 'none';
+    case 'alignment': return look.alignment ?? 'default';
+    case 'underline': return 'not underlined';
+  }
+}
+
+/** A whole look with one property taken from another whole look (for the replay of the tests). */
+export function withProperty(look: CellFormat, property: FormattingProperty, from: CellFormat): CellFormat {
+  const out: MutableLook = { ...look };
+  const field = ({
+    'number format': 'numberFormat', bold: 'bold', italic: 'italic', font: 'font', size: 'size',
+    colour: 'colour', 'fill colour': 'fill', border: 'border', alignment: 'alignment', underline: undefined,
+  } as const)[property];
+  if (field === undefined) return out;
+  const value = from[field];
+  if (value === undefined) delete out[field];
+  else (out as Record<string, unknown>)[field] = value;
+  return out;
 }

@@ -60,9 +60,11 @@ test('14.27: the switches hide a text cell\'s change only when neither side has 
 });
 
 test('a value against a cell with only a format is Cell added or Cell removed; an empty text against no cell is nothing', () => {
+  // The cell with a value has the same look, so only its value is compared (commit 4 adds the look's own cards).
   const formatted: CellSpec = { format: { bold: true } };
-  assert.deepEqual(lines(compareSheets(oneSheet(rows(formatted)), oneSheet(rows('second'))).cards), ['Cell added · Sheet "Sheet1", cell B3 · new "second"']);
-  assert.deepEqual(lines(compareSheets(oneSheet(rows('second')), oneSheet(rows(formatted))).cards), ['Cell removed · Sheet "Sheet1", cell B3 · old "second"']);
+  const valued: CellSpec = { v: 'second', format: { bold: true } };
+  assert.deepEqual(lines(compareSheets(oneSheet(rows(formatted)), oneSheet(rows(valued))).cards), ['Cell added · Sheet "Sheet1", cell B3 · new "second"']);
+  assert.deepEqual(lines(compareSheets(oneSheet(rows(valued)), oneSheet(rows(formatted))).cards), ['Cell removed · Sheet "Sheet1", cell B3 · old "second"']);
   assert.deepEqual(lines(compareSheets(oneSheet(rows('second')), oneSheet(rows(null))).cards), ['Cell removed · Sheet "Sheet1", cell B3 · old "second"']);
   assert.deepEqual(lines(compareSheets(oneSheet(rows('')), oneSheet(rows(null))).cards), []);
   assert.deepEqual(lines(compareSheets(oneSheet(rows(null)), oneSheet(rows(''))).cards), []);

@@ -491,7 +491,12 @@ function inGap(s: State, gap: Gap, oldSide: Side, newSide: Side): number {
     const found = alike(s, oldFull, newFull, oldSide, newSide);
     skipped = found.skipped;
     const c = found.candidates;
-    for (const k of heaviestInOrder(c.map((x) => x.i), c.map((x) => x.j), c.map((x) => x.score), s.b.length)) pair(s, c[k]!.i, c[k]!.j, true);
+    // Between two pairings of the same weight, the one whose tokens keep their places in the gap
+    // wins: a weight far below any real difference of score is added for being near the same place.
+    const oldRank = new Map<number, number>(oldFull.map((i, k) => [i, k]));
+    const newRank = new Map<number, number>(newFull.map((j, k) => [j, k]));
+    const weights = c.map((x) => x.score + 1e-9 / (1 + Math.abs(oldRank.get(x.i)! - newRank.get(x.j)!)));
+    for (const k of heaviestInOrder(c.map((x) => x.i), c.map((x) => x.j), weights, s.b.length)) pair(s, c[k]!.i, c[k]!.j, true);
   }
   for (const part of stretches(s, gap)) standing(s, part.olds, part.news);
   if (!skipped) return 0;
@@ -519,7 +524,8 @@ function likeMoves(s: State, oldSide: Side, newSide: Side): void {
   for (let j = 0; j < s.b.length; j++) if (s.pb[j] === -1 && s.b[j] !== EMPTY_KEY) news.push(j);
   if (olds.length === 0 || news.length === 0) return;
   const { candidates } = alike(s, olds, news, oldSide, newSide);
-  candidates.sort((x, y) => y.score - x.score || x.i - y.i || x.j - y.j);
+  // The most alike first; between two as alike, the one nearer its own place.
+  candidates.sort((x, y) => y.score - x.score || Math.abs(x.i - x.j) - Math.abs(y.i - y.j) || x.i - y.i || x.j - y.j);
   for (const c of candidates) {
     if (s.pa[c.i] !== -1 || s.pb[c.j] !== -1) continue;
     pair(s, c.i, c.j, false);

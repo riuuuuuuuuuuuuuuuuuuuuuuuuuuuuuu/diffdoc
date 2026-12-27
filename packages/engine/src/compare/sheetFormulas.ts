@@ -23,10 +23,11 @@
 //
 // The old formula is rewritten through the pairing of the rows, the columns and the sheets
 // (compare/sheetPairing.ts): a single reference follows its cell, wherever the cell went (a moved
-// row too); a range keeps the paired lines it covered (its first end goes to the first paired line
-// at or after it, its last end to the last paired line at or before it, each counted among the
-// paired lines in order), so a range that a row was inserted into grows and a range whose last row
-// was removed shrinks, as a spreadsheet program adjusts them; a reference to a removed cell, row,
+// row too); each end of a range goes where its own line went, a moved line too, and an end on a
+// removed line goes to the first paired line after it (the first end) or the last paired line
+// before it (the last end), in the old sheet's order, so a range that a row was inserted into
+// grows and a range whose last row was removed shrinks, as a spreadsheet program adjusts them;
+// a reference to a removed cell, row,
 // column or sheet is #REF!, which never equals anything; a line past the lines the comparison
 // paired moves by the difference of the two sheets' lengths. Two formulas are the same when the
 // rewritten old one equals the new one, piece by piece.
@@ -436,9 +437,9 @@ export function formulaShape(formula: ParsedFormula, row: number, column: number
 export interface LineMap {
   /** The new line of an old line, wherever it went, or undefined when it was removed. */
   one(line: number): number | undefined;
-  /** The new line a range's first end goes to: the first paired line at or after it. */
+  /** The new line a range's first end goes to: its own pair, else the first paired line after it in the old order. */
   first(line: number): number | undefined;
-  /** The new line a range's last end goes to: the last paired line at or before it. */
+  /** The new line a range's last end goes to: its own pair, else the last paired line before it in the old order. */
   last(line: number): number | undefined;
 }
 

@@ -207,25 +207,105 @@ function tokensOf(lines: readonly number[]): Token[] {
   return tokens;
 }
 
-/** The pairing of an axis from the tokens' alignment. */
+/** A stretch of lines between two neighbours: empty lines, or one line with a value. */
+interface Span { readonly start: number; readonly length: number; readonly empty: boolean }
+
+/**
+ * The pairing of an axis from the tokens' alignment. The lines that hold a value are paired as the
+ * alignment paired them. The empty lines are settled here, between each two neighbours the
+ * alignment kept in order (the lines paired and not moved), on the lines it left there:
+ * - when the old and the new side have as many lines there, and one side holds no value there, the
+ *   lines keep their places, one by one: a row emptied, or an empty row filled in, is the same row
+ *   (the brief's rule that one old and one new row standing alone between the same neighbours are
+ *   the same row, for an empty row too);
+ * - else the empty lines pair in order, and an empty line left over is added or removed (an empty
+ *   row inserted between two full rows is a Row added, 12.9);
+ * - after the last neighbour, past each side's last line, a side has as many empty lines as it
+ *   needs, so an empty line left over there pairs with one of them: empty rows at the bottom are
+ *   nothing, and an empty row above a row removed from the bottom stays.
+ */
 function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], aligned: Aligned, oldLast: number, newLast: number): LinePairing {
   const runs: LineRun[] = [];
   const removed: LineSpan[] = [];
   const added: LineSpan[] = [];
+  // The lines that hold a value, as the alignment paired them, and its neighbours kept in order.
+  const anchors: [number, number][] = [];
   oldTokens.forEach((t, i) => {
     const j = aligned.oldPartner[i]!;
-    if (j === -1) { removed.push({ start: t.start, length: t.length }); return; }
+    if (t.line === undefined || j === -1) return;
     const u = newTokens[j]!;
-    const length = Math.min(t.length, u.length);
-    runs.push({ old: t.start, new: u.start, length, moved: aligned.moved[i] === 1 });
-    if (t.length > length) removed.push({ start: t.start + length, length: t.length - length });
+    if (u.line === undefined) return;
+    const moved = aligned.moved[i] === 1;
+    runs.push({ old: t.start, new: u.start, length: 1, moved });
+    if (!moved) anchors.push([i, j]);
   });
-  newTokens.forEach((u, j) => {
-    const i = aligned.newPartner[j]!;
-    if (i === -1) { added.push({ start: u.start, length: u.length }); return; }
-    const t = oldTokens[i]!;
-    if (u.length > t.length) added.push({ start: u.start + t.length, length: u.length - t.length });
-  });
+  let lastOld = oldLast;
+  let lastNew = newLast;
+  /**
+   * The lines between two neighbours, as spans in order: its empty lines and its lines with a value
+   * in no pair (a line with a value paired elsewhere, a moved one, is not among them). Spans, so an
+   * empty stretch of a million rows is one span and costs nothing more.
+   */
+  const between = (tokens: readonly Token[], from: number, to: number, partner: Int32Array): { spans: Span[]; lines: number; values: number } => {
+    const spans: Span[] = [];
+    let lines = 0;
+    let values = 0;
+    for (let k = from; k < to; k++) {
+      const t = tokens[k]!;
+      if (t.line !== undefined && partner[k] !== -1) continue;
+      spans.push({ start: t.start, length: t.length, empty: t.line === undefined });
+      lines += t.length;
+      if (t.line !== undefined) values++;
+    }
+    return { spans, lines, values };
+  };
+  /** Pairs the lines of two lists of spans in order, as far as the shorter goes; returns what is left of each. */
+  const pairInOrder = (olds: readonly Span[], news: readonly Span[]): [Span[], Span[]] => {
+    let i = 0;
+    let j = 0;
+    let usedOld = 0;
+    let usedNew = 0;
+    while (i < olds.length && j < news.length) {
+      const x = olds[i]!;
+      const y = news[j]!;
+      const length = Math.min(x.length - usedOld, y.length - usedNew);
+      runs.push({ old: x.start + usedOld, new: y.start + usedNew, length, moved: false });
+      usedOld += length;
+      usedNew += length;
+      if (usedOld === x.length) { i++; usedOld = 0; }
+      if (usedNew === y.length) { j++; usedNew = 0; }
+    }
+    const rest = (spans: readonly Span[], k: number, used: number): Span[] =>
+      spans.slice(k).map((span, n) => (n === 0 ? { start: span.start + used, length: span.length - used, empty: span.empty } : span));
+    return [rest(olds, i, usedOld), rest(news, j, usedNew)];
+  };
+  for (let a = 0; a <= anchors.length; a++) {
+    const tail = a === anchors.length;
+    const fromOld = a === 0 ? 0 : anchors[a - 1]![0] + 1;
+    const fromNew = a === 0 ? 0 : anchors[a - 1]![1] + 1;
+    const toOld = tail ? oldTokens.length : anchors[a]![0];
+    const toNew = tail ? newTokens.length : anchors[a]![1];
+    const before = between(oldTokens, fromOld, toOld, aligned.oldPartner);
+    const after = between(newTokens, fromNew, toNew, aligned.newPartner);
+    if (before.lines === 0 && after.lines === 0) continue;
+    if (before.lines === after.lines && (before.values === 0 || after.values === 0)) {
+      // As many lines on both sides, one side with no value: the lines keep their places.
+      pairInOrder(before.spans, after.spans);
+      continue;
+    }
+    for (const span of before.spans) if (!span.empty) removed.push({ start: span.start, length: span.length });
+    for (const span of after.spans) if (!span.empty) added.push({ start: span.start, length: span.length });
+    const [oldRest, newRest] = pairInOrder(before.spans.filter((x) => x.empty), after.spans.filter((x) => x.empty));
+    for (const span of oldRest) {
+      // Past the new side's last line there are as many empty lines as needed.
+      if (tail) { runs.push({ old: span.start, new: lastNew + 1, length: span.length, moved: false }); lastNew += span.length; }
+      else removed.push({ start: span.start, length: span.length });
+    }
+    for (const span of newRest) {
+      if (tail) { runs.push({ old: lastOld + 1, new: span.start, length: span.length, moved: false }); lastOld += span.length; }
+      else added.push({ start: span.start, length: span.length });
+    }
+  }
   runs.sort((x, y) => x.new - y.new);
   const merged: LineRun[] = [];
   for (const run of runs) {
@@ -234,7 +314,7 @@ function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], a
       merged[merged.length - 1] = { ...last, length: last.length + run.length };
     } else merged.push(run);
   }
-  return { runs: merged, removed: mergeSpans(removed), added: mergeSpans(added), last: { old: oldLast, new: newLast }, byPlace: aligned.byPlace };
+  return { runs: merged, removed: mergeSpans(removed), added: mergeSpans(added), last: { old: lastOld, new: lastNew }, byPlace: aligned.byPlace };
 }
 
 function mergeSpans(spans: LineSpan[]): LineSpan[] {
@@ -412,12 +492,6 @@ export function pairLines(a: SheetIndex, b: SheetIndex, signal?: AbortSignal): {
 export function lineMap(pairing: LinePairing): LineMap & { back(line: number): number | undefined } {
   const byOld = [...pairing.runs].sort((x, y) => x.old - y.old);
   const byNew = pairing.runs;
-  const oldCount: number[] = [];
-  const newCount: number[] = [];
-  let total = 0;
-  for (const run of byOld) { oldCount.push(total); total += run.length; }
-  total = 0;
-  for (const run of byNew) { newCount.push(total); total += run.length; }
   const shift = pairing.last.new - pairing.last.old;
   /** The last run that starts at or before `line`, by `at`. */
   const runAt = (runs: readonly LineRun[], line: number, at: (run: LineRun) => number): number => {
@@ -430,24 +504,6 @@ export function lineMap(pairing: LinePairing): LineMap & { back(line: number): n
     }
     return found;
   };
-  /** How many paired old lines are before `line` (or at it, with `atToo`). */
-  const pairedBefore = (line: number, atToo: boolean): number => {
-    const k = runAt(byOld, atToo ? line : line - 1, (r) => r.old);
-    if (k < 0) return 0;
-    const run = byOld[k]!;
-    return oldCount[k]! + Math.min(run.length, (atToo ? line : line - 1) - run.old + 1);
-  };
-  /** The new line of the paired lines' `rank`-th smallest new line (from 0). */
-  const nthNew = (rank: number): number | undefined => {
-    if (rank < 0 || rank >= total) return undefined;
-    let lo = 0;
-    let hi = byNew.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (newCount[mid]! <= rank) lo = mid; else hi = mid - 1;
-    }
-    return byNew[lo]!.new + (rank - newCount[lo]!);
-  };
   return {
     one(line) {
       if (line > pairing.last.old) return line + shift;
@@ -458,12 +514,20 @@ export function lineMap(pairing: LinePairing): LineMap & { back(line: number): n
     },
     first(line) {
       if (line > pairing.last.old) return line + shift;
-      const found = nthNew(pairedBefore(line, false));
-      return found ?? pairing.last.new + 1;
+      // A paired line goes where its pair is, a moved one too; else the first paired line after it.
+      const k = runAt(byOld, line, (r) => r.old);
+      const run = k < 0 ? undefined : byOld[k]!;
+      if (run !== undefined && line < run.old + run.length) return run.new + (line - run.old);
+      const next = byOld[k + 1];
+      return next === undefined ? pairing.last.new + 1 : next.new;
     },
     last(line) {
       if (line > pairing.last.old) return line + shift;
-      return nthNew(pairedBefore(line, true) - 1);
+      // A paired line goes where its pair is; else the last paired line before it.
+      const k = runAt(byOld, line, (r) => r.old);
+      if (k < 0) return undefined;
+      const run = byOld[k]!;
+      return run.new + Math.min(line - run.old, run.length - 1);
     },
     back(line) {
       if (line > pairing.last.new) return line - shift;
