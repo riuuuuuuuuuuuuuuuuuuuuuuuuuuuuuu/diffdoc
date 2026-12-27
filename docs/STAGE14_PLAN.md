@@ -74,7 +74,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.75 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-24, 2026-12-25 and 2026-12-27 (section 1a); no question is open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.77 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-24, 2026-12-25 and 2026-12-27 (section 1a); no question is open.**
 
 ---
 
@@ -126,6 +126,8 @@ Word for word, as the owner gave them:
 - 14.73 A formula of an XLS that cannot be read with certainty is compared by the codes the file stores, and a Known limits line will say so (Part I).
 - 14.74 A CSV or a TSV has no sheet, so the place of a change names none: "Cell B7", "Row 12", "Column C".
 - 14.75 When the first line of a CSV or a TSV is "sep=" and one character, it is an instruction and not data, as in Excel: that character is the separator, and row 1 is the line after it.
+- 14.76 When a CSV or a TSV has no "sep=" line, its separator is chosen from its first 100 lines that are not blank, not from the first one alone, so a title or a comment above the table does not decide it.
+- 14.77 The copy of a linked workbook's sheet that LibreOffice keeps hidden inside an ODS is not read, because LibreOffice never shows it as a sheet. The formula that uses the link and its result are compared as always.
 
 Each answer as section 12 recommends it, copied and not reworded:
 
@@ -1531,12 +1533,11 @@ no existing pair's answer changes.
 - Every value of a CSV or a TSV is text (14.9), so "1" against "1.0" and "02/01/2025" against
   "2025-01-02" are changes of text.
 - The reader has no column limit: one line of a million fields is one row of a million columns,
-  and a cell may hold the whole file (LibreOffice cuts a cell at 65,535 characters).
+  and a cell may hold the whole file (LibreOffice cuts a cell at 65,535 characters). The owner's
+  answer of 2026-12-27: no limit in the reader, for the columns or for the size of a cell; a sheet
+  of a million columns must not hang the comparer.
 - A value that repeats is one object shared by its cells, so a comparer must not change a cell's
   value in place.
-- An XLSX, an ODS or an XLS made by hand can name a sheet '' (an XLSX `name=""`, an ODS
-  `table:name=""`, an XLS name of no characters), and its places would then be written "Cell B7"
-  too, as a CSV's are (14.74).
 - An expected answer built from LibreOffice's reading of a CSV differs from the reader's in five
   kinds (the Part F report): a field with spaces and a quote that never closes, the "sep=" line,
   the cut at 65,535 characters, LibreOffice's joining of lines at a quote it cannot pair, and one
@@ -1556,6 +1557,13 @@ no existing pair's answer changes.
 
 **Done when:** a spreadsheet result shows the four views and jumps to a change in each; the four
 exports carry the same changes as the screen; the privacy check sees no request leave the origin.
+
+**Notes from Part F** (to settle there; no decision in them):
+
+- A cell of a CSV or a TSV may hold the whole file, and the reader has no limit on the size of a
+  cell (the owner's answer of 2026-12-27): how a very long cell is drawn.
+- The reader has no column limit (the owner's answer of 2026-12-27): a sheet of a million columns
+  must not hang the page.
 
 ### Part I: the limits and the wording
 
