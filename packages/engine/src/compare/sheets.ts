@@ -28,6 +28,7 @@ import type { CellLocation } from '../model/location.ts';
 import type { SheetModel } from '../model/sheet.ts';
 import { onlyMinorDifferences, type CompareOptions } from './options.ts';
 import { diffWords } from './words.ts';
+import { compareProperties } from './properties.ts';
 import { sameValue, showValue } from './sheetValues.ts';
 import { formulaKey, rewrite, type FormulaPairing, type SheetMap } from './sheetFormulas.ts';
 import {
@@ -429,7 +430,8 @@ export function compareSheets(oldModel: SheetModel, newModel: SheetModel, option
   const { pairs, oldIndex, newIndex } = pairSheets(oldModel, newModel, options, signal);
   const { pairing: formulas, maps } = formulaPairing(pairs, oldIndex, newIndex);
   const ctx: Context = { oldModel, newModel, options, signal, formulas };
-  const cards: ChangeCard[] = [];
+  // The file's properties first, by the one function every format uses.
+  const cards: ChangeCard[] = compareProperties(oldModel.workbook, newModel.workbook);
 
   // The sheets in the new file's order, a removed sheet just after the sheet it followed in the old file.
   const order: { pair: SheetPair; at: number }[] = [];

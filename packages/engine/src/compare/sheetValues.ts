@@ -91,8 +91,8 @@ export function valueHash(value: CellValue | undefined, system: DateSystem | und
  * - Two dates are the same moment (`sameMoment`); two dates written out are the same text.
  * - A number and a date are the same when the date stores that number, at 15 digits: the date is
  *   the number shown as a date, so the change is its number format (a Formatting changed card).
- * - Two texts are the same as the switches see them, for a cell with no formula, and as stored for
- *   a cell with one.
+ * - Two texts are the same as the switches see them when neither cell has a formula, and as stored
+ *   when either has one.
  * - Any other two kinds are different: "12" the text against 12 the number is a change.
  */
 export function sameValue(
@@ -112,7 +112,11 @@ export function sameValue(
   }
   if (x.kind === 'number' && y.kind === 'date') return sameStoredNumber(x.number, y.stored);
   if (x.kind === 'date' && y.kind === 'number') return sameStoredNumber(y.number, x.stored);
-  if (x.kind === 'text' && y.kind === 'text') return textAsSeen(x.text, aFormula, options) === textAsSeen(y.text, bFormula, options);
+  if (x.kind === 'text' && y.kind === 'text') {
+    // The switches see the two texts only when neither came from a formula.
+    const stored = aFormula || bFormula;
+    return textAsSeen(x.text, stored, options) === textAsSeen(y.text, stored, options);
+  }
   if (x.kind === 'boolean' && y.kind === 'boolean') return x.boolean === y.boolean;
   if (x.kind === 'error' && y.kind === 'error') return x.error === y.error;
   return false;
