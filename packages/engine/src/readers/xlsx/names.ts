@@ -5,9 +5,10 @@
 // relationships name, the document properties (through the package's own relationships), the
 // theme part the workbook's relationships name, for its colours only (the owner's answer of
 // 2026-12-24, 14.57), and the relationships of each external link part the workbook lists, for the
-// linked file's name only (14.69, links.ts). Every other part (a macro, an outside link's own part,
-// an embedded object, a control, a drawing, the calculation chain, `docProps/app.xml`) is never
-// unpacked.
+// linked file's name only (14.69, links.ts), with the link part itself only when its relationships
+// name more than one path, for its `<externalBook>`'s `r:id` only (its cached values are never kept).
+// Every other part (a macro, an embedded object, a control, a drawing, the calculation chain,
+// `docProps/app.xml`) is never unpacked.
 //
 // Elements are matched by their local name, never by their namespace, so a Strict Open XML file
 // (which uses the `purl.oclc.org/ooxml` namespaces) is read like a Transitional one. The two places

@@ -42,7 +42,8 @@
 // kept, and again, as the backstop, before the keeping walk expands a row.
 //
 // The formula is kept as the file stores it: the text of `table:formula`, the "of:=" prefix
-// included, with nothing calculated. A cell covered by a merged range (`table:covered-table-cell`)
+// included, with nothing calculated; only another document it uses is named by its file name, not
+// its whole address (14.69, links.ts). A cell covered by a merged range (`table:covered-table-cell`)
 // is dropped, so a merged range is one cell in its top-left corner; it still counts as the cell
 // the file holds.
 //
@@ -55,6 +56,7 @@ import { MESSAGES } from '../../model/messages.ts';
 import type { Package } from '../docx/package.ts';
 import { parsePart, type XmlHandlers } from '../docx/xml.ts';
 import { ReadRefusal, damaged } from '../refusal.ts';
+import { linkedFormula } from './links.ts';
 import { DRAW, OFFICE, TABLE, TEXT, attribute, type Tag } from './names.ts';
 import type { StyleTable } from './styles.ts';
 
@@ -377,7 +379,8 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
       if (keep && !covered) {
         kept.push({
           column, repeat, value: valueOf(holdsValue),
-          ...(formula !== undefined ? { formula } : {}),
+          // 14.69: another document the formula uses is named by its file name only (links.ts).
+          ...(formula !== undefined ? { formula: linkedFormula(formula) } : {}),
           ...(format !== undefined ? { format } : {}),
           ...(byColumn ? { byColumn } : {}),
         });

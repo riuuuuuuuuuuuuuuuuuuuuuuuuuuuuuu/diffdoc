@@ -1728,7 +1728,9 @@ test('14.69: kept as the formula writes it, and never damaged: [0], a number wit
     { relationship: `<Relationship Id="rIdLink7" Type="${REL_NS}/worksheet" Target="externalLinks/externalLink7.xml"/>`, rels: linkRels(pathTo('Seven.xlsx')) },
     // 8: the link's relationships file is not well-formed.
     { rels: `<Relationships xmlns="${PACKAGE_RELS_NS}"><Relationship Id="rId1" Type="${LINK_PATH}" Target="Eight.xlsx" TargetMode="External"` },
-    // 9: two relationships of a path type.
+    // 9: two relationships of a path type, and a part whose externalBook names the first: read since
+    // the owner's answer of 2026-12-27 to the review of 14.69 ("The right one is the one the
+    // externalBook element names with its r:id"), so it is no longer kept as written.
     { rels: linkRels(pathTo('NineA.xlsx'), pathTo('NineB.xlsx', LINK_PATH, 'rId2')) },
     // 10: a relationship of a path type that points inside the file.
     { rels: linkRels(`<Relationship Id="rId1" Type="${LINK_PATH}" Target="../Ten.xlsx"/>`) },
@@ -1746,7 +1748,8 @@ test('14.69: kept as the formula writes it, and never damaged: [0], a number wit
   const bytes = linkedWorkbook(formulaColumn([...kept, '"[13]Sheet1!A1"&[13]Sheet1!A1']), entries);
   assert.equal(outcome(() => readXlsx(bytes, 'l.xlsx')), 'read');
   const formulas = columnFormulas(readXlsx(bytes, 'l.xlsx'), kept.length + 1);
-  assert.deepEqual(formulas, [...kept, '"[13]Sheet1!A1"&[Good.xlsx]Sheet1!A1']);
+  // Entry 9 is read by the relationship its externalBook names (the owner's answer of 2026-12-27).
+  assert.deepEqual(formulas, [...kept.map((formula) => (formula === '[9]Sheet1!A1' ? '[NineA.xlsx]Sheet1!A1' : formula)), '"[13]Sheet1!A1"&[Good.xlsx]Sheet1!A1']);
 });
 
 test('14.69: the part of a link is never unpacked, so the values it keeps are never read; only its relationships are, and only when the workbook lists it', () => {
@@ -1796,4 +1799,77 @@ test('14.69: the characters a long file name writes out in many cells are counte
   // or one formula that the cells share.
   const shared = [giving('A1', 0, '[1]Sheet1!A1', `A1:A${fits + 1}`), ...Array.from({ length: fits }, (_, k) => sharing(`A${k + 2}`, 0))];
   assert.equal(outcome(() => readXlsx(linkedWorkbook(sheetOf(shared), [entry]), 'l.xlsx')), UNSAFE);
+});
+
+// ---------------------------------------------------------------------------
+// A link whose part's relationships name more than one path (the owner's answer of 2026-12-27 to the
+// review of 14.69): newer Excel often writes two of the same type for one link, the file's own
+// Target and the same file by its whole address ([MS-XLSX] 2.6.228, alternateUrls; openpyxl's issue
+// 2019 shows such a file). The one that counts is the one the part's externalBook names with its r:id.
+
+/** A link's own part whose externalBook names `id` (none when undefined), with an alternateUrls naming the other address. */
+const bookNaming = (id: string | undefined, inside = ''): string =>
+  `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><externalLink xmlns="${MAIN_NS}" xmlns:xxl21="http://schemas.microsoft.com/office/spreadsheetml/2021/extlinks2021">`
+  + `<externalBook xmlns:r="${REL_NS}"${id === undefined ? '' : ` r:id="${id}"`}><xxl21:alternateUrls absoluteUrl="rId2"/>${inside}`
+  + '<sheetNames><sheetName val="Sheet1"/></sheetNames><sheetDataSet><sheetData sheetId="0"><row r="1"><cell r="A1"><v>999</v></cell></row></sheetData></sheetDataSet>'
+  + '</externalBook></externalLink>';
+/** The link of the review: rId1 the file's own Target, rId2 the same file by its whole address, both of the type externalLinkPath. */
+const twoPaths = (name: string, folder = 'C:\\Work'): string => linkRels(pathTo(`file:///${folder}\\${name}`, LINK_PATH, 'rId2'), pathTo(name));
+
+test('14.69: a link whose relationships name two paths is read by the one its externalBook names, so Budget2025 against Budget2026 is another formula', () => {
+  const formulas = ['[1]Sheet1!A1*2', "'[1]Sheet 1'!A1"];
+  // On 206f507 both read "[1]Sheet1!A1*2", so the change of the linked workbook was missed.
+  assert.deepEqual(linkedFormulas(formulas, [{ rels: twoPaths('Budget2025.xlsx'), part: bookNaming('rId1') }]),
+    ['[Budget2025.xlsx]Sheet1!A1*2', "'[Budget2025.xlsx]Sheet 1'!A1"]);
+  assert.deepEqual(linkedFormulas(formulas, [{ rels: twoPaths('Budget2026.xlsx'), part: bookNaming('rId1') }]),
+    ['[Budget2026.xlsx]Sheet1!A1*2', "'[Budget2026.xlsx]Sheet 1'!A1"]);
+  // The same file in another folder is the same formula, and so is the same file named by its whole address.
+  assert.deepEqual(linkedFormulas(formulas, [{ rels: twoPaths('Budget2026.xlsx', 'D:\\Archive\\2026'), part: bookNaming('rId1') }]),
+    ['[Budget2026.xlsx]Sheet1!A1*2', "'[Budget2026.xlsx]Sheet 1'!A1"]);
+  assert.deepEqual(linkedFormulas(formulas, [{ rels: twoPaths('Budget2026.xlsx'), part: bookNaming('rId2') }]),
+    ['[Budget2026.xlsx]Sheet1!A1*2', "'[Budget2026.xlsx]Sheet 1'!A1"]);
+  // Two paths that name two files: the one the externalBook names counts, whatever the order of the relationships.
+  const other = linkRels(pathTo('Old.xlsx', LINK_PATH, 'rId2'), pathTo('New.xlsx'));
+  assert.deepEqual(linkedFormulas(['[1]Sheet1!A1'], [{ rels: other, part: bookNaming('rId1') }]), ['[New.xlsx]Sheet1!A1']);
+  assert.deepEqual(linkedFormulas(['[1]Sheet1!A1'], [{ rels: other, part: bookNaming('rId2') }]), ['[Old.xlsx]Sheet1!A1']);
+  // Three paths, and the Strict namespace of the r:id.
+  const three = linkRels(pathTo('A.xlsx'), pathTo('B.xlsx', LINK_PATH, 'rId2'), pathTo('C.xlsx', LINK_PATH, 'rId3'));
+  const strict = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><externalLink xmlns="http://purl.oclc.org/ooxml/spreadsheetml/main">`
+    + '<externalBook xmlns:r="http://purl.oclc.org/ooxml/officeDocument/relationships" r:id="rId3"/></externalLink>';
+  assert.deepEqual(linkedFormulas(['[1]Sheet1!A1'], [{ rels: three, part: strict }]), ['[C.xlsx]Sheet1!A1']);
+});
+
+test('14.69: with more than one path, the link is kept as written when the externalBook names no path that points outside the file', () => {
+  const rels = twoPaths('Budget2026.xlsx');
+  const cases: readonly (readonly [string, LinkEntry])[] = [
+    ['no r:id', { rels, part: bookNaming(undefined) }],
+    ['an r:id that names no relationship', { rels, part: bookNaming('rIdNone') }],
+    ['an r:id that names a relationship of another type', { rels: linkRels(pathTo('A.xlsx'), pathTo('B.xlsx', LINK_PATH, 'rId2'), `<Relationship Id="rId3" Type="${REL_NS}/oleObject" Target="file:///C:/x.docx" TargetMode="External"/>`), part: bookNaming('rId3') }],
+    ['an r:id that names a path inside the file', { rels: linkRels(pathTo('A.xlsx'), `<Relationship Id="rId2" Type="${LINK_PATH}" Target="../B.xlsx"/>`), part: bookNaming('rId2') }],
+    ['no externalBook', { rels, part: `<externalLink xmlns="${MAIN_NS}"><ddeLink ddeService="x" ddeTopic="y"/></externalLink>` }],
+    ['an externalBook that is not the root\'s child', { rels, part: `<externalLink xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><extLst><externalBook r:id="rId1"/></extLst></externalLink>` }],
+    ['a root that is not externalLink', { rels, part: `<other xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><externalBook r:id="rId1"/></other>` }],
+    ['a part that is not well-formed', { rels, part: `<externalLink xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><externalBook r:id="rId1">` }],
+    ['no part in the package', { rels, part: null }],
+  ];
+  for (const [what, entry] of cases) {
+    assert.deepEqual(linkedFormulas(['[1]Sheet1!A1', '[2]Sheet1!A1'], [entry, 'Good.xlsx']), ['[1]Sheet1!A1', '[Good.xlsx]Sheet1!A1'], what);
+  }
+});
+
+test('14.69: with one path the link\'s part is not unpacked; with more than one it is, for its externalBook\'s r:id, and its cached values are never kept', () => {
+  const sheet = formulaColumn(['[1]Sheet1!A1', '[2]Sheet1!A1', '[3]Sheet1!A1']);
+  const parts: string[] = [];
+  const bytes = linkedWorkbook(sheet, [
+    '../One.xlsx',
+    { rels: twoPaths('Two.xlsx'), part: bookNaming('rId1') },
+    { reference: '<externalReference r:id="rIdLink2"/>' },
+  ]);
+  const model = readXlsx(bytes, 'l.xlsx', (part) => parts.push(part));
+  assert.deepEqual(columnFormulas(model, 3), ['[One.xlsx]Sheet1!A1', '[Two.xlsx]Sheet1!A1', '[Two.xlsx]Sheet1!A1']);
+  assert.deepEqual(parts.sort(), ['_rels/.rels', 'xl/_rels/workbook.xml.rels', 'xl/externalLinks/_rels/externalLink1.xml.rels',
+    'xl/externalLinks/_rels/externalLink2.xml.rels', 'xl/externalLinks/externalLink2.xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml']);
+  // The value the link keeps of the linked file (999) is nowhere in the model: the one sheet holds the three formulas and nothing else.
+  assert.equal(model.workbook.sheets.length, 1);
+  assert.deepEqual(model.workbook.sheets[0]!.cells.map((cell) => [cell.row, cell.column, cell.value.kind]), [[1, 1, 'empty'], [2, 1, 'empty'], [3, 1, 'empty']]);
 });

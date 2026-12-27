@@ -86,7 +86,10 @@ export interface SheetCell {
    * shares its formula with another cell keeps its own full formula: the shared text with its
    * relative references moved to the cell, as Excel and LibreOffice show it (14.62). A formula of
    * an XLSX that uses another workbook names it by its file name, as Excel shows it
-   * ("[Budget2026.xlsx]Sheet1!A1" where the file stores "[1]Sheet1!A1"; 14.69).
+   * ("[Budget2026.xlsx]Sheet1!A1" where the file stores "[1]Sheet1!A1"; 14.69); so does a formula of
+   * an ODS, which names it by its file name only and not by its whole address
+   * ("of:=['Budget2025.ods'#$Sheet1.A1]" where the file stores
+   * "of:=['file:///tmp/a/Budget2025.ods'#$Sheet1.A1]"), and one of an XLS ("[Budget.xls]Sheet1!A1").
    */
   readonly formula?: string;
   readonly format?: CellFormat;

@@ -8,13 +8,25 @@
 // workbook's relationships, an external link part (xl/externalLinks/externalLink1.xml), and the
 // part's own relationship names the file (Target="../Budget2026.xlsx" TargetMode="External").
 //
-// The cheapest right way, and the one taken: the external link part itself is never unpacked, so
-// the values it keeps of the linked file (its sheetData) are never read. Only the part's
-// relationships file is read, and the link's kind is told by the relationship's type: a link to a
-// workbook names its file with one relationship of a path type (names.ts, LINK_PATH_TYPES); a DDE
-// link names none, and an OLE link names an object. An entry whose part has exactly one relationship
-// of a path type, pointing outside the file, is a linked workbook; any other entry is kept as the
-// formula writes it. The linked file is never opened and never looked for.
+// The cheapest right way, and the one taken: the external link part itself is unpacked only when
+// its relationships cannot say which file it links to, and the values it keeps of the linked file
+// (its sheetData) are never kept. The part's relationships file is read first, and the link's kind
+// is told by the relationship's type: a link to a workbook names its file with a relationship of a
+// path type (names.ts, LINK_PATH_TYPES); a DDE link names none, and an OLE link names an object.
+//
+// - An entry whose part has exactly one relationship of a path type, pointing outside the file, is a
+//   linked workbook, and its part is not unpacked.
+// - Newer Excel often writes two relationships of a path type for one link: the file's own Target
+//   ("Budget2026.xlsx") and the same file by its whole address ("file:///C:\Work\Budget2026.xlsx",
+//   [MS-XLSX] 2.6.228 alternateUrls). The one that counts is the one the part's `<externalBook>`
+//   names with its `r:id` (the owner's answer of 2026-12-27 to the review of 14.69: "The right one
+//   is the one the externalBook element names with its r:id"). So with more than one, the part is
+//   unpacked and only that `r:id` is taken from it, from the `<externalBook>` that is the root's
+//   child; nothing else of the part is kept. An `<externalBook>` with no `r:id`, or one whose `r:id`
+//   names no relationship of a path type pointing outside the file, keeps the entry as written.
+// - Any other entry is kept as the formula writes it.
+//
+// The linked file is never opened and never looked for.
 //
 // "[N]" becomes the file's name: the Target after its last "/" or "\", with "%20" and the other
 // escapes decoded (kept as written when it cannot be decoded, or when it decodes to a control
@@ -39,8 +51,9 @@ import { MESSAGES } from '../../model/messages.ts';
 import type { SheetCell } from '../../model/sheet.ts';
 import { relationships, type Relationship } from '../docx/opc.ts';
 import type { Package } from '../docx/package.ts';
+import { parsePart } from '../docx/xml.ts';
 import { ReadRefusal, unsafe } from '../refusal.ts';
-import { EXTERNAL_LINK_TYPES, LINK_PATH_TYPES } from './names.ts';
+import { EXTERNAL_LINK_TYPES, LINK_PATH_TYPES, relationshipId } from './names.ts';
 import { afterBracket, afterQuoted, isWordChar, sheetsBang, type FormulaBudget } from './sharedFormula.ts';
 
 /** The file name of each `<externalReference>`, in order ([1] is the first); undefined for one kept as written. */
@@ -97,8 +110,42 @@ function linkOf(pkg: Package, part: (wanted: string) => string, rel: Relationshi
     throw error;
   }
   const paths = own.filter((r) => LINK_PATH_TYPES.includes(r.type));
-  if (paths.length !== 1 || paths[0]!.external === undefined) return undefined;
-  return fileName(paths[0]!.external);
+  if (paths.length === 0) return undefined;
+  // One path names the file, and the part is not unpacked; with more than one, the one the part's
+  // `<externalBook>` names with its `r:id` does (14.69, [MS-XLSX] 2.6.228).
+  let chosen: Relationship | undefined = paths[0];
+  if (paths.length > 1) {
+    const id = bookId(pkg, part, rel.part);
+    chosen = id === undefined ? undefined : paths.find((r) => r.id === id);
+  }
+  if (chosen === undefined || chosen.external === undefined) return undefined;
+  return fileName(chosen.external);
+}
+
+/**
+ * The `r:id` of the `<externalBook>` that is the child of an external link part's root, or undefined
+ * when there is none or it has none. Only that attribute is taken: the part's cached values (its
+ * `sheetDataSet`) stream past and are never kept. A part that is not well-formed gives undefined, so
+ * the entry is kept as written; a bound of the package (the unsafe message) still refuses the file.
+ */
+function bookId(pkg: Package, part: (wanted: string) => string, linkPart: string): string | undefined {
+  let id: string | undefined;
+  let root: string | undefined;
+  let found = false;
+  try {
+    parsePart(pkg, part(linkPart), {
+      open(tag, depth) {
+        if (depth === 1) root = tag.local;
+        if (found || depth !== 2 || root !== 'externalLink' || tag.local !== 'externalBook') return;
+        found = true;
+        id = relationshipId(tag);
+      },
+    });
+  } catch (error) {
+    if (error instanceof ReadRefusal && error.refusal === MESSAGES.damaged) return undefined;
+    throw error;
+  }
+  return id;
 }
 
 /**

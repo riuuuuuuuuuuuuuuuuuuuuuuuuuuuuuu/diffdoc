@@ -13,14 +13,16 @@
 // by a guessed path; 14.42), the theme part the workbook's relationships name, for its colour
 // scheme only (theme.ts; the owner's answer of 2026-12-24, 14.57), and the relationships file of
 // each outside link the workbook lists, for the linked file's name only (links.ts; the owner's
-// answer of 2026-12-25, 14.69). A macro (`xl/vbaProject.bin`),
-// an outside link's own part (`xl/externalLinks/externalLink1.xml`), an embedded object
+// answer of 2026-12-25, 14.69), with the outside link's own part
+// (`xl/externalLinks/externalLink1.xml`) only when its relationships name more than one path, for
+// the `r:id` of its `<externalBook>` only (its cached values are never kept). A macro
+// (`xl/vbaProject.bin`), an embedded object
 // (`xl/embeddings/*`), a control (`xl/activeX/*`, `xl/ctrlProps/*`), a drawing, a picture, the
 // calculation chain and `docProps/app.xml` are never unpacked, so nothing in them can ever run or be
 // read. A formula is kept as the text the file stores (14.5) and is never calculated; a cell that
 // shares its formula with another cell keeps the shared text with its relative references moved to
 // it (14.62, sharedFormula.ts), and a formula that uses another workbook names it by its file name,
-// read from the relationships of the outside link's part and never from the part (14.69, links.ts).
+// read from the relationships of the outside link's part (14.69, links.ts).
 //
 // The bounds (14.17, 14.18, 14.36, 14.41 and 14.62):
 // - more than LIMITS.sheetCount sheets is refused before any sheet part is unpacked;

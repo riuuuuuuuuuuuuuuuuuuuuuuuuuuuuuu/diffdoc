@@ -1519,3 +1519,25 @@ test('an ODS fraction that names no integer digits has no integer part, "?/?", a
   // The style LibreOffice saves for "?/?" is the same number format as the one it was.
   assert.ok(sameLook(formatAt(1), formatAt(6)), `${formatAt(1).numberFormat} and ${formatAt(6).numberFormat}`);
 });
+
+// ---------------------------------------------------------------------------
+// A formula that uses another document (the owner's answer of 2026-12-25, 14.69, and of 2026-12-27 to
+// its review): an ODS keeps the whole address, of:=['file:///tmp/a/Budget2025.ods'#$Sheet1.A1]*2, and
+// is read with the file name only, so the same workbook in another folder is not a change.
+
+test('14.69: an ODS formula that uses another workbook is read with its file name only: one folder or another is one formula, another file is another', () => {
+  const linking = (address: string) => readOds(buildOds({
+    tables: [{ name: 'Sheet1', rows: row(cell(`table:formula="of:=[&apos;${address}&apos;#$Sheet1.A1]*2" office:value-type="float" office:value="42"`)) }],
+  }), 'l.ods');
+  const formula = (address: string) => cellOf(linking(address), 0, 1, 1)!.formula;
+  assert.equal(formula('file:///tmp/a/Budget2025.ods'), "of:=['Budget2025.ods'#$Sheet1.A1]*2");
+  assert.equal(formula('file:///tmp/b/Budget2025.ods'), "of:=['Budget2025.ods'#$Sheet1.A1]*2");
+  assert.equal(formula('file:///tmp/a/Budget2026.ods'), "of:=['Budget2026.ods'#$Sheet1.A1]*2");
+  // The value beside it is the one the file stored, and the cell is otherwise read as before.
+  assert.deepEqual(cellOf(linking('file:///tmp/a/Budget2025.ods'), 0, 1, 1)!.value, { kind: 'number', number: 42 });
+  // A repeated cell keeps the same formula in every column, and a sheet's name in apostrophes stays as written.
+  const repeated = readOds(buildOds({
+    tables: [{ name: 'S', rows: row(cell('table:number-columns-repeated="3" table:formula="of:=[&apos;file:///x/B.ods&apos;#$S.A1]+[$&apos;Sheet 2&apos;.A1]"')) }],
+  }), 'r.ods');
+  assert.deepEqual([1, 2, 3].map((column) => cellOf(repeated, 0, 1, column)!.formula), Array(3).fill("of:=['B.ods'#$S.A1]+[$'Sheet 2'.A1]"));
+});
