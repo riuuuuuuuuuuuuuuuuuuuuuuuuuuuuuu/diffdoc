@@ -78,3 +78,75 @@ export function linkedFormula(formula: string): string {
   }
   return from === 0 ? formula : out + formula.slice(from);
 }
+
+// The copy LibreOffice keeps of a linked workbook's sheet (the owner's answer of 2026-12-27, 14.77:
+// "The copy of a linked workbook's sheet that LibreOffice keeps hidden inside an ODS is not read,
+// because LibreOffice never shows it as a sheet. The formula that uses the link and its result are
+// compared as always."). LibreOffice writes it as one more table of the spreadsheet, named with the
+// link's whole address and the sheet's name, `'file:///tmp/a/Budget2025.ods'#Sheet1`, and when it
+// opens the file it tells that table by its NAME alone and keeps it as the link's cache, never as a
+// sheet (sc/source/filter/xml/xmltabi.cxx, lcl_isExternalRefCache). A sheet a person linked with
+// Sheet > Insert Sheet from File has a table:table-source too, but an ordinary name, and it is shown.
+
+/**
+ * The prefixes LibreOffice reads as a URL's scheme (tools/source/fsys/urlobj.cxx, the table of
+ * INetURLObject::getPrefix), each with the length of its scheme as INetURLObject::GetScheme writes
+ * it (the table of getSchemeInfo): "file:" is written "file://", seven characters. LibreOffice's
+ * own comment says why there is more than "file:" (#i114504): "Other schemes besides "file:" are
+ * also allowed."
+ */
+const SCHEMES: readonly (readonly [string, number])[] = [
+  ['.component:', 11], ['.uno:', 5], ['cid:', 4], ['data:', 5], ['db:', 3], ['file:', 7], ['ftp:', 6],
+  ['hid:', 4], ['http:', 7], ['https:', 8], ['javascript:', 11], ['ldap:', 7], ['macro:', 6],
+  ['mailto:', 7], ['private:', 8], ['private:factory/', 8], ['private:helpid/', 8], ['private:java/', 8],
+  ['private:searchfolder:', 8], ['private:trashcan:', 8], ['sftp:', 7], ['smb:', 6],
+  ['staroffice.component:', 11], ['staroffice.db:', 3], ['staroffice.factory:', 8], ['staroffice.helpid:', 8],
+  ['staroffice.hid:', 4], ['staroffice.java:', 8], ['staroffice.macro:', 6], ['staroffice.private:', 8],
+  ['staroffice.searchfolder:', 8], ['staroffice.trashcan:', 8], ['staroffice.uno:', 5], ['staroffice:', 8],
+  ['telnet:', 9], ['vnd.libreoffice.cmis:', 23], ['vnd.sun.star.cmd:', 17], ['vnd.sun.star.expand:', 20],
+  ['vnd.sun.star.help:', 20], ['vnd.sun.star.hier:', 18], ['vnd.sun.star.pkg:', 19], ['vnd.sun.star.tdoc:', 18],
+  ['vnd.sun.star.webdav:', 22],
+];
+
+/** Whether `text` starts at `at` with `prefix`, the letters A to Z read as a to z (rtl::toAsciiLowerCase). */
+function startsWithScheme(text: string, at: number, prefix: string): boolean {
+  if (text.length - at < prefix.length) return false;
+  for (let k = 0; k < prefix.length; k++) {
+    let c = text.charCodeAt(at + k);
+    if (c >= 0x41 && c <= 0x5a) c += 0x20;
+    if (c !== prefix.charCodeAt(k)) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether a table of the spreadsheet named `name` is the copy LibreOffice keeps of a linked
+ * workbook's sheet (14.77), by LibreOffice's own rule, step for step:
+ * - the name starts with an apostrophe, and a scheme LibreOffice knows follows it (any case);
+ * - the scheme's own length, as LibreOffice writes it, is passed over ("file:" counts as
+ *   "file://", so the two characters after "file:" are passed over too);
+ * - in the rest, the first "#" stands right after an apostrophe that is also in the rest (that
+ *   apostrophe closes the address; an apostrophe before it is a letter of the address, as in
+ *   `'file:///it's.ods'#Sheet1`);
+ * - and a sheet's name of at least one character follows that "#" ("#" and apostrophes in it
+ *   included).
+ * Anything else is an ordinary sheet: `It's #1`, `'Sheet'#1`, `'abc:///x.ods'#Sheet1` (no scheme
+ * LibreOffice knows), `'file:///x.ods'#` (no sheet's name) and `'file:///x#y.ods'#S` (a "#" in the
+ * address).
+ */
+export function isLinkedSheetCopy(name: string): boolean {
+  if (name.charCodeAt(0) !== APOSTROPHE) return false;
+  // getPrefix takes the longest prefix that matches; every prefix that matches one name names the
+  // same scheme, so the longest gives the length.
+  let skip = -1;
+  let matched = 0;
+  for (const [prefix, length] of SCHEMES) {
+    if (prefix.length > matched && startsWithScheme(name, 1, prefix)) { matched = prefix.length; skip = length; }
+  }
+  if (skip < 0) return false;
+  const from = skip + 1;
+  const hash = name.indexOf('#', from);
+  // The "#" must follow a character of the rest, and that character must be an apostrophe.
+  if (hash <= from || name.charCodeAt(hash - 1) !== APOSTROPHE) return false;
+  return hash + 1 < name.length;
+}

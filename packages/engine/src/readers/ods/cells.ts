@@ -47,6 +47,13 @@
 // is dropped, so a merged range is one cell in its top-left corner; it still counts as the cell
 // the file holds.
 //
+// THE COPY OF A LINKED SHEET (the owner's answer of 2026-12-27, 14.77). LibreOffice keeps a copy of
+// the sheet a formula links to as one more table of the spreadsheet, and never shows it as a sheet;
+// it tells that table by its name alone (links.ts, isLinkedSheetCopy). Such a table is no sheet: it
+// takes no position, its cells are neither kept nor counted, and its rows, columns and styles are
+// not read. Its XML is still parsed under the same bounds as the rest of the part. A sheet linked
+// with Insert Sheet from File has an ordinary name and is read like any other.
+//
 // The walk is written for a sheet of a million cells: nothing is allocated per element, and a
 // cell's attributes are read in one pass over them.
 
@@ -56,7 +63,7 @@ import { MESSAGES } from '../../model/messages.ts';
 import type { Package } from '../docx/package.ts';
 import { parsePart, type XmlHandlers } from '../docx/xml.ts';
 import { ReadRefusal, damaged } from '../refusal.ts';
-import { linkedFormula } from './links.ts';
+import { isLinkedSheetCopy, linkedFormula } from './links.ts';
 import { DRAW, OFFICE, TABLE, TEXT, attribute, type Tag } from './names.ts';
 import type { StyleTable } from './styles.ts';
 
@@ -243,6 +250,8 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
   let skip = 0;
   /** The local names of the table-namespace elements that are open, by depth. */
   const names: string[] = [];
+  /** The depth of the copy of a linked workbook's sheet the walk is inside (14.77); 0 when it is in none. */
+  let linkedCopyDepth = 0;
 
   /** A piece of the text a cell shows. The walk that only counts notes that there is one. */
   const add = (piece: string): void => {
@@ -462,6 +471,7 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
       const local = tag.local;
       names[depth - 1] = tag.uri === TABLE ? local : '';
       names.length = depth;
+      if (linkedCopyDepth !== 0) return;
       if (cellDepth !== 0) {
         // Inside a cell: only the text of its own paragraphs is the text of the cell.
         if (notText(tag)) { skip++; return; }
@@ -487,6 +497,9 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
           if (spreadsheetDepth !== 0 && depth === spreadsheetDepth + 1) {
             const name = tableAttribute(tag, 'name');
             if (name === undefined) throw damaged();
+            // 14.77: the copy LibreOffice keeps of a linked workbook's sheet is no sheet. It takes
+            // no position and nothing inside it is read or counted (links.ts, isLinkedSheetCopy).
+            if (isLinkedSheetCopy(name)) { linkedCopyDepth = depth; return; }
             tables++;
             sheetName = name;
             sheetDepth = depth;
@@ -546,6 +559,10 @@ export function walkTables(pkg: Package, part: string, styles: StyleTable, keep:
     close(tag, depth) {
       feed?.close?.(tag, depth);
       names.length = depth - 1;
+      if (linkedCopyDepth !== 0) {
+        if (depth === linkedCopyDepth) linkedCopyDepth = 0;
+        return;
+      }
       if (cellDepth !== 0) {
         if (depth === cellDepth) { cellDepth = 0; finishCell(); return; }
         const local = tag.local;

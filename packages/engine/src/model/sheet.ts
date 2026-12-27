@@ -101,7 +101,10 @@ export interface UsedRange {
   readonly columns: number;
 }
 
-/** One sheet of a workbook (the plan's section 3.1). */
+/**
+ * One sheet of a workbook (the plan's section 3.1). The copy LibreOffice keeps inside an ODS of a
+ * linked workbook's sheet is not one (14.77): LibreOffice never shows it as a sheet.
+ */
 export interface Sheet {
   /** The name the user sees in the tab. */
   readonly name: string;

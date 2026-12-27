@@ -1541,3 +1541,99 @@ test('14.69: an ODS formula that uses another workbook is read with its file nam
   }), 'r.ods');
   assert.deepEqual([1, 2, 3].map((column) => cellOf(repeated, 0, 1, column)!.formula), Array(3).fill("of:=['B.ods'#$S.A1]+[$'Sheet 2'.A1]"));
 });
+
+// ---------------------------------------------------------------------------
+// The copy of a linked workbook's sheet (the owner's answer of 2026-12-27, 14.77): LibreOffice keeps
+// it as one more table, named with the link's address and the sheet's name, and never shows it as a
+// sheet; it tells that table by its name alone (sc/source/filter/xml/xmltabi.cxx,
+// lcl_isExternalRefCache). The tables below are the shapes LibreOffice 26.2 writes.
+
+/** The copy LibreOffice 26.2 wrote for a formula that links to Budget2025.ods, with the cells given. */
+const linkedCopy = (rows: string, name = "'file:///tmp/a/Budget2025.ods'#Sheet1") =>
+  `<table:table table:name="${name.replaceAll("'", '&apos;')}" table:print="false" table:style-name="ta_extref">`
+  + '<table:table-source xlink:type="simple" xlink:href="../a/Budget2025.ods" table:table-name="Sheet1" table:filter-name="calc8" table:mode="copy-results-only"/>'
+  + `<table:table-column/>${rows}</table:table>`;
+/** A content.xml whose spreadsheet holds the tables given, as they are written. */
+const spreadsheetOf = (...tables: readonly string[]) => `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${NS_ODS} office:version="1.2">`
+  + `<office:body><office:spreadsheet>${tables.join('')}</office:spreadsheet></office:body></office:document-content>`;
+/** An ordinary sheet named `name` that holds one string in A1. */
+const sheetWith = (name: string, text: string, rows = '') =>
+  `<table:table table:name="${name.replaceAll('&', '&amp;').replaceAll("'", '&apos;')}">${row(cell('office:value-type="string"', shown(text)))}${rows}</table:table>`;
+const sheetsOf = (model: SheetModel) => model.workbook.sheets.map((sheet) => [sheet.position, sheet.name, sheet.cells.length]);
+
+test('14.77: the copy LibreOffice keeps of a linked workbook\'s sheet is no sheet, and the formula that uses the link and its result are read as always', () => {
+  // The file LibreOffice 26.2 wrote: Sheet1 links to Budget2025.ods, Later is an ordinary sheet, and
+  // the copy of Budget2025's Sheet1 comes last. LibreOffice opens it with two sheets.
+  const model = readOds(buildOds({
+    contentXml: spreadsheetOf(
+      '<table:table table:name="Sheet1" table:style-name="ta1"><table:table-column table:style-name="co1" table:default-cell-style-name="Default"/>'
+        + row(cell('table:formula="of:=[&apos;file:///tmp/a/Budget2025.ods&apos;#$Sheet1.A1]*2" office:value-type="float" office:value="20"', shown('20')))
+        + row(cell('office:value-type="string"', shown('after'))) + '</table:table>',
+      sheetWith('Later', 'later sheet'),
+      linkedCopy(row(cell('table:style-name="ce1" office:value-type="float" office:value="10"', shown('10')))),
+    ),
+  }), 'main.ods');
+  assert.deepEqual(sheetsOf(model), [[1, 'Sheet1', 2], [2, 'Later', 1]]);
+  assert.deepEqual(cellOf(model, 0, 1, 1), {
+    row: 1, column: 1, value: { kind: 'number', number: 20 }, formula: "of:=['Budget2025.ods'#$Sheet1.A1]*2",
+  });
+  // Its cells are not counted: a copy of more cells than the limit is read, where a sheet is refused.
+  const over = row(cell('table:number-columns-repeated="1000" office:value-type="float" office:value="1"'), 1_001);
+  assert.equal(outcome(() => readOds(buildOds({ contentXml: spreadsheetOf(sheetWith('S', 'a', over)) }), 'big.ods')),
+    MESSAGES.spreadsheetTooManyCells(1_001_001, LIMITS.fileCells));
+  assert.deepEqual(sheetsOf(readOds(buildOds({ contentXml: spreadsheetOf(sheetWith('S', 'a'), linkedCopy(over)) }), 'big.ods')), [[1, 'S', 1]]);
+  // Nor are its sheets: a file of LIMITS.sheetCount sheets and one copy is inside the limit.
+  const sheets = Array.from({ length: LIMITS.sheetCount }, (_, k) => sheetWith(`S${k + 1}`, 'x'));
+  assert.equal(readOds(buildOds({ contentXml: spreadsheetOf(...sheets, linkedCopy('')) }), 'many.ods').workbook.sheets.length, LIMITS.sheetCount);
+  // Nothing inside it is read: a number cell with no number, damaged in a sheet, is passed over.
+  assert.deepEqual(sheetsOf(readOds(buildOds({ contentXml: spreadsheetOf(sheetWith('S', 'a'), linkedCopy(row(cell('office:value-type="float"')))) }), 'x.ods')), [[1, 'S', 1]]);
+  // The bounds of the XML still hold inside it: nesting deeper than the limit is unsafe.
+  const deep = `${'<text:span>'.repeat(LIMITS.xmlMaxDepth + 4)}${'</text:span>'.repeat(LIMITS.xmlMaxDepth + 4)}`;
+  assert.equal(outcome(() => readOds(buildOds({ contentXml: spreadsheetOf(sheetWith('S', 'a'), linkedCopy(row(cell('', deep)))) }), 'deep.ods')), UNSAFE);
+});
+
+test('14.77: a sheet linked with Insert Sheet from File has an ordinary name and is read, beside the copy of a link, which is not', () => {
+  // LibreOffice 26.2 wrote the linked sheet with a table:table-source and showed it as a sheet.
+  const linked = '<table:table table:name="Linked" table:style-name="ta1">'
+    + '<table:table-source xlink:type="simple" xlink:href="../a/Budget2025.ods" table:table-name="Sheet1" table:filter-name="calc8"/>'
+    + '<table:table-column table:style-name="co1" table:number-columns-repeated="2" table:default-cell-style-name="Default"/>'
+    + row(cell('office:value-type="float" office:value="10"', shown('10')) + cell('office:value-type="string"', shown('Budget'))) + '</table:table>';
+  const model = readOds(buildOds({
+    contentXml: spreadsheetOf(sheetWith('Sheet1', 'first'), linked, sheetWith('After', 'after sheet'), linkedCopy(row(cell('office:value-type="float" office:value="10"')))),
+  }), 'linked.ods');
+  assert.deepEqual(sheetsOf(model), [[1, 'Sheet1', 1], [2, 'Linked', 2], [3, 'After', 1]]);
+  assert.deepEqual(model.workbook.sheets[1]!.cells.map((c) => c.value), [{ kind: 'number', number: 10 }, { kind: 'text', text: 'Budget' }]);
+});
+
+test('14.77: an ordinary sheet after the copy of a link keeps its own position and its own data area', () => {
+  // The copy first (a file LibreOffice opens with Sheet1 and Later), with a data area of 10 rows and 10 columns.
+  const copy = linkedCopy(row(cell('office:value-type="float" office:value="1" table:number-columns-repeated="10"'), 10));
+  // Sheet1's data area is A1 alone, so its formatted empty cell in B1 is no cell (14.48), whatever the copy holds.
+  const sheet1 = '<table:table table:name="Sheet1">'
+    + row(cell('office:value-type="string"', shown('one')) + cell('table:style-name="Bold"')) + '</table:table>';
+  const model = readOds(buildOds({
+    contentXml: spreadsheetOf(copy, sheet1, sheetWith('Later', 'later')).replace('<office:body>', '<office:automatic-styles><style:style style:name="Bold" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles><office:body>'),
+  }), 'first.ods');
+  assert.deepEqual(sheetsOf(model), [[1, 'Sheet1', 1], [2, 'Later', 1]]);
+  assert.deepEqual(model.workbook.sheets[0]!.range, { rows: 1, columns: 1 });
+});
+
+test('14.77: a sheet whose name has an apostrophe or a "#" in another form is an ordinary sheet; LibreOffice\'s own rule tells the copies', () => {
+  // Each name was put in a file LibreOffice 26.2 opened: these it showed as sheets...
+  const shownNames = ["It's #1", "'Sheet'#1", "'abc:///x.ods'#Sheet1", "'file:///x.ods'#", "'file:///x#y.ods'#S", "'file:///x.ods'",
+    "file:///x.ods'#S", "'#Sheet1", "''#Sheet1", "#1",
+    // ... these too, because LibreOffice passes over "file:" as "file://" and "ftp:" as "ftp://", seven and six characters.
+    "'file:'#Sheet1", "'ftp:'#S", "'ftp:x'#S"];
+  // ... and these it kept as copies of a link: any scheme it knows, in any case, an apostrophe in the
+  // address, and a "#" in the sheet's name.
+  const copies = ["'https://example.com/b.ods'#Sheet1", "'FILE:///tmp/x.ods'#Sheet1", "'file:///x.ods'#S#2", "'file:///it's.ods'#S",
+    "'private:factory/x'#S", "'staroffice:x'#S", "'ftp:xy'#S"];
+  const model = readOds(buildOds({
+    contentXml: spreadsheetOf(...[...shownNames, ...copies].map((name, k) => (k < shownNames.length ? sheetWith(name, `sheet ${k + 1}`) : linkedCopy('', name)))),
+  }), 'names.ods');
+  assert.deepEqual(model.workbook.sheets.map((sheet) => sheet.name), shownNames);
+  assert.deepEqual(model.workbook.sheets.map((sheet) => sheet.position), shownNames.map((_, k) => k + 1));
+  // A copy's name on a table with no table:table-source is a copy too: LibreOffice goes by the name alone.
+  const bare = `<table:table table:name="&apos;file:///tmp/a/B.ods&apos;#Sheet1">${row(cell('office:value-type="string"', shown('cached')))}</table:table>`;
+  assert.deepEqual(sheetsOf(readOds(buildOds({ contentXml: spreadsheetOf(sheetWith('S', 'a'), bare) }), 'bare.ods')), [[1, 'S', 1]]);
+});
