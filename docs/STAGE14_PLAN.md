@@ -1522,6 +1522,26 @@ no existing pair's answer changes.
 - The cells of a sheet are not always in row order (a merged range's new top-left cell may come
   after a cell of its row).
 
+**Notes from Part F** (to settle there; no decision in them):
+
+- The separator of each file is chosen from that file's own bytes, so the two files of one pair
+  can be read with different separators: one file has a title line, a comment line or a header
+  line with another separator and the other has not (the made files m01, m02, m04, m07, m12 and
+  m17 of the Part F report, where the first-line rule chooses the wrong separator).
+- Every value of a CSV or a TSV is text (14.9), so "1" against "1.0" and "02/01/2025" against
+  "2025-01-02" are changes of text.
+- The reader has no column limit: one line of a million fields is one row of a million columns,
+  and a cell may hold the whole file (LibreOffice cuts a cell at 65,535 characters).
+- A value that repeats is one object shared by its cells, so a comparer must not change a cell's
+  value in place.
+- An XLSX, an ODS or an XLS made by hand can name a sheet '' (an XLSX `name=""`, an ODS
+  `table:name=""`, an XLS name of no characters), and its places would then be written "Cell B7"
+  too, as a CSV's are (14.74).
+- An expected answer built from LibreOffice's reading of a CSV differs from the reader's in five
+  kinds (the Part F report): a field with spaces and a quote that never closes, the "sep=" line,
+  the cut at 65,535 characters, LibreOffice's joining of lines at a quote it cannot pair, and one
+  line break at the end of a quoted cell.
+
 ### Part H: the views, the exports and the home screen
 
 **Goal:** a spreadsheet result is drawn, exported and listed on the home screen.
@@ -1565,6 +1585,17 @@ number.
 - 14.69: the folder of a linked workbook is not read.
 - 14.71: a date in an ODS that names no date format is read with no number format.
 - 14.73: a formula of an XLS that cannot be read with certainty is compared by the codes the file stores.
+
+**Notes from Part F** (no decision in them): what a Known limits line could say about CSV and TSV.
+
+- The separator is chosen from the first line that is not blank, unless the first line is "sep="
+  and one character (14.75), so a file whose first line is a title or a comment may be read with
+  the wrong separator.
+- A file that starts with a UTF-32 byte order mark is read as UTF-16 (14.10 names UTF-8 and
+  UTF-16 alone).
+- The cell limit of a CSV or a TSV is checked against `LIMITS.sheetCells` and `LIMITS.fileCells`,
+  and its message is `MESSAGES.spreadsheetTooManyCells` with the file's real number, so it reads
+  its number from `LIMITS`.
 
 ### Part J: the answer key
 
