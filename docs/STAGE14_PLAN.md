@@ -1,6 +1,6 @@
 # Stage 14 plan: Spreadsheets (XLSX, XLS, ODS, CSV, TSV)
 
-**State (2026-12-25): Parts A to D are done and merged (master a13c60f); Part E is built on claude/s14-e and under review; Part F (the CSV and TSV reader) is next.** The plan itself was written on branch
+**State (2026-12-27): Parts A to D are done and merged (master a13c60f); Part E is done on claude/s14-e; Part F (the CSV and TSV reader) is built on claude/s14-f and under review; Part G (the comparer) is next.** The plan itself was written on branch
 `claude/s14-plan` from `origin/claude/s13-k` (`85fc348`); what each part built is in that part's
 report. Every probe was run in `/tmp`
 (`/tmp/s14-probe`, outside the repository, with its own `node_modules`); the raw output is in
@@ -74,7 +74,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.71 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-24 and 2026-12-25 (section 1a); no question is open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.75 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-24, 2026-12-25 and 2026-12-27 (section 1a); no question is open.**
 
 ---
 
@@ -122,6 +122,10 @@ Word for word, as the owner gave them:
 - 14.69 A formula that uses another workbook is read with that workbook's file name, as Excel shows it ("[Budget2026.xlsx]Sheet1!A1"), so a changed link is a change of the formula. The folder is not read, and a Known limits line will say so (Part I). The linked file is never opened.
 - 14.70 14.66's last sentence is corrected: when the row and the column both name a default cell style, LibreOffice shows the row's style alone, and so does DiffDoc.
 - 14.71 A date in an ODS that names no date format is read with no number format, although LibreOffice shows it in a format of its own; the date itself is compared as always. A Known limits line will say so (Part I).
+- 14.72 The time-bound test "two files of 100,000 elements are compared in a sane time" (svg.test.ts) is left out of the check that runs before a commit on the owner's computer. GitHub's Check still runs it on every push. The test and its bound do not change.
+- 14.73 A formula of an XLS that cannot be read with certainty is compared by the codes the file stores, and a Known limits line will say so (Part I).
+- 14.74 A CSV or a TSV has no sheet, so the place of a change names none: "Cell B7", "Row 12", "Column C".
+- 14.75 When the first line of a CSV or a TSV is "sep=" and one character, it is an instruction and not data, as in Excel: that character is the separator, and row 1 is the line after it.
 
 Each answer as section 12 recommends it, copied and not reworded:
 
@@ -1560,6 +1564,7 @@ number.
 - 14.67: the look a program gives to the output of a pivot table is not read.
 - 14.69: the folder of a linked workbook is not read.
 - 14.71: a date in an ODS that names no date format is read with no number format.
+- 14.73: a formula of an XLS that cannot be read with certainty is compared by the codes the file stores.
 
 ### Part J: the answer key
 

@@ -221,7 +221,10 @@ content ever leaves the device in V1 (PRV-1 to PRV-3).
 - A pre-commit hook (`.githooks/pre-commit`, enabled by `npm install`) runs
   the typecheck (all three parts), the engine and script tests and the answer
   key, and no web test (the owner's answer of 2026-12-25, 14.68, which changes
-  decision 207), and blocks the commit if it fails. `npm run check` by hand
+  decision 207), and blocks the commit if it fails. Its engine tests leave out
+  one test by its whole name, the time-bound "two files of 100,000 elements are
+  compared in a sane time" (`svg.test.ts`), the owner's answer of 2026-12-27
+  (14.72); GitHub's Check still runs it. `npm run check` by hand
   still runs everything, the web tests included. GitHub's Check
   (`.github/workflows/check.yml`) runs everything on every push, and so does
   the Nightly; no branch is merged until GitHub's Check is green. Do not

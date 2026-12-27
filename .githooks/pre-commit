@@ -7,11 +7,18 @@
 # (14.68), which changes 14.39 and SPEC decision 207. `npm run check`, run by hand, still runs
 # everything, the web tests included, and GitHub's Check (.github/workflows/check.yml) runs
 # everything on every push; nothing is merged until it is green.
+#
+# The engine and script tests leave out exactly one test, by its whole name: the time-bound "two
+# files of 100,000 elements are compared in a sane time" (packages/engine/src/compare/svg.test.ts),
+# the owner's answer of 2026-12-27 (14.72). The pattern is anchored at both ends, so no other test
+# is left out. The test and its bound do not change, and `npm run check` by hand and GitHub's Check
+# still run it.
 
 echo "Local hook: the web tests are left to GitHub's Check, which runs them on every push (14.68)."
+echo "Local hook: one engine test is left out, \"two files of 100,000 elements are compared in a sane time\" (svg.test.ts); GitHub's Check runs it on every push (14.72)."
 
 if ! npm run --silent typecheck \
-  || ! node --test "packages/engine/src/**/*.test.ts" "scripts/*.test.mjs" \
+  || ! node --test --test-skip-pattern='^two files of 100,000 elements are compared in a sane time$' "packages/engine/src/**/*.test.ts" "scripts/*.test.mjs" \
   || ! npm run --silent eval; then
   echo ""
   echo "=================================================================="

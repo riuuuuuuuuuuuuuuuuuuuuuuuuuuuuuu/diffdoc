@@ -2470,6 +2470,8 @@ decisions here are written as the parts are built: Part A's is 196.
 
   Since 14.68 (2026-12-25), the local hook runs no web test; GitHub's Check runs them on every push.
 
+  Since 14.72 (2026-12-27), the local hook's engine tests leave out one test by its whole name, "two files of 100,000 elements are compared in a sane time" (`packages/engine/src/compare/svg.test.ts`); `npm run check` by hand and GitHub's Check still run it, and the test and its bound do not change.
+
 - **208. ODT, RTF and DOC: the three formats, their readers, the front desk's rules, the wording, the
   answer key, the safety and the WebKit window fix (Stage 13, 2026-12-16).**
   Stage 13 is the second of the four new-format stages (the owner's order of 2026-11-24). Its plan is
