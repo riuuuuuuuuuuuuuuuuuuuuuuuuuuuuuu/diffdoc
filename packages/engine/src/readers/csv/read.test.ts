@@ -229,7 +229,7 @@ test('spaces after a closing quote stay in the value; spaces before an opening q
   // With no quote to close it, the field is read as it stands, its spaces kept.
   assert.deepEqual(cells('a, "bc,d\n'), [['A1', 'a'], ['B1', ' "bc'], ['C1', 'd']]);
   // A tab is not a space.
-  assert.deepEqual(cells('a,\t"b",c'), [['A1', 'a'], ['B1', '\t"b"'], ['C1', 'c']]);
+  assert.deepEqual(cells('a,\t"b",c\nd,e,f'), [['A1', 'a'], ['B1', '\t"b"'], ['C1', 'c'], ['A2', 'd'], ['B2', 'e'], ['C2', 'f']]);
   assert.deepEqual(cells('a\t"b" \tc', 'f.tsv'), [['A1', 'a'], ['B1', 'b '], ['C1', 'c']]);
 });
 
@@ -267,7 +267,7 @@ test('a first line of "sep=" and one character is an instruction: that character
   assert.deepEqual(cells(' sep=;\na;b'), [['A1', ' sep='], ['A2', 'a'], ['B2', 'b']]);
 });
 
-test('otherwise the bytes decide the separator: the first record that is not blank, split into the most fields (14.11)', () => {
+test('otherwise the bytes decide the separator: the first 100 records that are not blank, or the first of them when no candidate has a share of 60% (14.11, 14.76)', () => {
   assert.deepEqual(cells('a;b;c\n1,5;2,5;3\n'), [['A1', 'a'], ['B1', 'b'], ['C1', 'c'], ['A2', '1,5'], ['B2', '2,5'], ['C2', '3']]);
   // A tab-separated file named .csv is a CSV read with a tab (testTdf82254), and a comma-separated
   // file named .tsv a TSV read with a comma.
@@ -281,11 +281,121 @@ test('otherwise the bytes decide the separator: the first record that is not bla
   // No candidate on that record: a TSV is read with a tab, anything else with a comma.
   assert.deepEqual(cells('hello\na,b\n'), [['A1', 'hello'], ['A2', 'a'], ['B2', 'b']]);
   assert.deepEqual(cells('hello\na,b\n', 'f.tsv'), [['A1', 'hello'], ['A2', 'a,b']]);
-  // A tie goes to the ending's default when it is among the tied, else to comma, tab, semicolon, pipe in that order.
-  assert.deepEqual(cells('a,b\tc\n'), [['A1', 'a'], ['B1', 'b\tc']]);
+  // A tie of shares goes to tab, semicolon, pipe and comma in that order, for both endings.
+  assert.deepEqual(cells('a,b\tc\n'), [['A1', 'a,b'], ['B1', 'c']]);
   assert.deepEqual(cells('a,b\tc\n', 'f.tsv'), [['A1', 'a,b'], ['B1', 'c']]);
   assert.deepEqual(cells('a;b|c\n'), [['A1', 'a'], ['B1', 'b|c']]);
   assert.deepEqual(cells('a;b|c\n', 'f.tsv'), [['A1', 'a'], ['B1', 'b|c']]);
+});
+
+// The separator of a file with no "sep=" line (14.76): it is chosen from the first 100 records that
+// are not blank. A candidate's share is the number of records that hold it at its most common count
+// (once or more), out of the records looked at; the highest share wins at 60% or more, and a tie
+// goes to tab, then semicolon, then pipe, then comma. Below 60% the first record alone decides.
+
+test('14.76 (a): the first 100 records that are not blank decide, so a title above the table does not, and the records after them do not count', () => {
+  // A title with a semicolon, 99 rows of commas, then 300 rows of semicolons.
+  const titled = grid(readCsv(bytes('Report; 2026\n' + 'a,b\n'.repeat(99) + 'x;y;z\n'.repeat(300)), 'f.csv'));
+  assert.deepEqual(titled.slice(0, 3), [['A1', 'Report; 2026'], ['A2', 'a'], ['B2', 'b']]);
+  assert.deepEqual(titled.at(-1), ['A400', 'x;y;z']);
+  assert.equal(titled.length, 1 + 99 * 2 + 300);
+  // Blank records, of spaces and tabs, are not among the 100 and hold no tab that counts.
+  assert.deepEqual(cells('x;y\n' + '\n'.repeat(200) + 'a,b\n'.repeat(5)).slice(0, 3), [['A1', 'x;y'], ['A202', 'a'], ['B202', 'b']]);
+  assert.deepEqual(cells('\t\t\na;b\n \t \nc;d\n\t\ne;f\n'), [
+    ['A1', '\t\t'], ['A2', 'a'], ['B2', 'b'], ['A3', ' \t '], ['A4', 'c'], ['B4', 'd'], ['A5', '\t'], ['A6', 'e'], ['B6', 'f'],
+  ]);
+});
+
+test('14.76 (a): the four candidates are counted in one scan, with the reader\'s rule for the quotes, so any of them may stand before an opening quote and after a closing one', () => {
+  assert.deepEqual(cells('"a, b, c, d";2\n"e, f";3\n'), [['A1', 'a, b, c, d'], ['B1', '2'], ['A2', 'e, f'], ['B2', '3']]);
+  // An inch mark is a letter of its field, and the quoted field after the semicolon closes before
+  // the next one, so the commas are inside quotes.
+  assert.deepEqual(cells('12" pipe;"Size, large";3\nCable;"Size, small";4\n'), [
+    ['A1', '12" pipe'], ['B1', 'Size, large'], ['C1', '3'], ['A2', 'Cable'], ['B2', 'Size, small'], ['C2', '4'],
+  ]);
+  // A tab before an opening quote, in a file named .csv.
+  assert.deepEqual(cells('x\t"a,b"\ny\t"c,d"\n'), [['A1', 'x'], ['B1', 'a,b'], ['A2', 'y'], ['B2', 'c,d']]);
+});
+
+test('14.76 (b): a candidate\'s share is the records that hold it at its most common count, not the records that hold it at all', () => {
+  // Every record holds a comma, each a different number of times: one record in five at its most
+  // common count, 20%. Three records in five hold one semicolon: 60%.
+  assert.deepEqual(cells('a,b;c\na,b,c;d\na,b,c,d;e\na,b,c,d,e\na,b,c,d,e,f\n'), [
+    ['A1', 'a,b'], ['B1', 'c'], ['A2', 'a,b,c'], ['B2', 'd'], ['A3', 'a,b,c,d'], ['B3', 'e'], ['A4', 'a,b,c,d,e'], ['A5', 'a,b,c,d,e,f'],
+  ]);
+});
+
+test('14.76 (c): the highest share wins at 60% or more, and a tie goes to tab, then semicolon, then pipe, then comma, for both endings', () => {
+  // 60 of 100 records hold one semicolon, so the semicolon wins over the comma of the first record;
+  // with 59 of 100 no share reaches 60%, and the first record decides.
+  const sixty = grid(readCsv(bytes('x,y\n' + 'a;b\n'.repeat(60) + 'c\n'.repeat(39)), 'f.csv'));
+  assert.deepEqual(sixty.slice(0, 3), [['A1', 'x,y'], ['A2', 'a'], ['B2', 'b']]);
+  const fiftyNine = grid(readCsv(bytes('x,y\n' + 'a;b\n'.repeat(59) + 'c\n'.repeat(40)), 'f.csv'));
+  assert.deepEqual(fiftyNine.slice(0, 3), [['A1', 'x'], ['B1', 'y'], ['A2', 'a;b']]);
+  // Three records in five.
+  assert.deepEqual(cells('a|b\nc|d\ne|f\ng,h,i\nj;k;l;m\n'), [
+    ['A1', 'a'], ['B1', 'b'], ['A2', 'c'], ['B2', 'd'], ['A3', 'e'], ['B3', 'f'], ['A4', 'g,h,i'], ['A5', 'j;k;l;m'],
+  ]);
+  // Ties: pipe before comma in a TSV, semicolon before comma in a CSV, tab before semicolon.
+  assert.deepEqual(cells('a,b|c\nd,e|f\n', 'f.tsv'), [['A1', 'a,b'], ['B1', 'c'], ['A2', 'd,e'], ['B2', 'f']]);
+  assert.deepEqual(cells('a,b;c\nd,e;f\n'), [['A1', 'a,b'], ['B1', 'c'], ['A2', 'd,e'], ['B2', 'f']]);
+  assert.deepEqual(cells('a;b\tc\nd;e\tf\n'), [['A1', 'a;b'], ['B1', 'c'], ['A2', 'd;e'], ['B2', 'f']]);
+});
+
+test('14.76 (d): below 60% the first record alone decides, counted with the reader\'s rule for the quotes; a tie goes to the ending\'s default, and no candidate means the default', () => {
+  // Each candidate is on one record in five, 20%. On the first record the inch mark is a letter,
+  // and two semicolons stand outside quotes.
+  assert.deepEqual(cells('Monitor 24";5;6\na,b\nc|d\ne\tf\ng h\n'), [
+    ['A1', 'Monitor 24"'], ['B1', '5'], ['C1', '6'], ['A2', 'a,b'], ['A3', 'c|d'], ['A4', 'e\tf'], ['A5', 'g h'],
+  ]);
+  // A tie on the first record goes to the ending's default when it is one of the tied, else to
+  // comma, tab, semicolon and pipe in that order.
+  assert.deepEqual(cells('a\tb,c\nd|e\nf;g\nh\n', 'f.tsv'), [['A1', 'a'], ['B1', 'b,c'], ['A2', 'd|e'], ['A3', 'f;g'], ['A4', 'h']]);
+  assert.deepEqual(cells('a;b|c\nd\ne\nf\n'), [['A1', 'a'], ['B1', 'b|c'], ['A2', 'd'], ['A3', 'e'], ['A4', 'f']]);
+  // No candidate on the first record.
+  assert.deepEqual(cells('hello\na,b\nc\nd\n', 'f.tsv'), [['A1', 'hello'], ['A2', 'a,b'], ['A3', 'c'], ['A4', 'd']]);
+  assert.deepEqual(cells('hello\na\tb\nc\nd\n'), [['A1', 'hello'], ['A2', 'a\tb'], ['A3', 'c'], ['A4', 'd']]);
+});
+
+test('14.76: an inch mark in a header, "Monitor 24"", in a semicolon file', () => {
+  assert.deepEqual(cells('Monitor 24";199;5\nCable 2m;5,50;10\nMouse;9,90;3\n'), [
+    ['A1', 'Monitor 24"'], ['B1', '199'], ['C1', '5'], ['A2', 'Cable 2m'], ['B2', '5,50'], ['C2', '10'], ['A3', 'Mouse'], ['B3', '9,90'], ['C3', '3'],
+  ]);
+});
+
+test('14.76: an inch mark in brackets in a header, "Size (")", in a semicolon file with decimal commas', () => {
+  assert.deepEqual(cells('Size (");Qty;Price\n5;10;1,5\n7;3;2,5\n'), [
+    ['A1', 'Size (")'], ['B1', 'Qty'], ['C1', 'Price'], ['A2', '5'], ['B2', '10'], ['C2', '1,5'], ['A3', '7'], ['B3', '3'], ['C3', '2,5'],
+  ]);
+});
+
+test('14.76: an inch mark in a tab-separated file named .csv', () => {
+  assert.deepEqual(cells('Monitor 24"\t199\t5\nCable\t5\t10\n'), [
+    ['A1', 'Monitor 24"'], ['B1', '199'], ['C1', '5'], ['A2', 'Cable'], ['B2', '5'], ['C2', '10'],
+  ]);
+});
+
+test('14.76: names written "Smith, John" in a semicolon file', () => {
+  assert.deepEqual(cells('Smith, John;35\nDoe, Jane;41\n'), [['A1', 'Smith, John'], ['B1', '35'], ['A2', 'Doe, Jane'], ['B2', '41']]);
+});
+
+test('14.76: dates and decimal commas in a semicolon file, as many commas as semicolons on every line', () => {
+  assert.deepEqual(cells('01.01.2026;10,50;3,20\n02.01.2026;9,10;1,00\n'), [
+    ['A1', '01.01.2026'], ['B1', '10,50'], ['C1', '3,20'], ['A2', '02.01.2026'], ['B2', '9,10'], ['C2', '1,00'],
+  ]);
+});
+
+test('14.76: a bank statement, two lines of account details with commas above a semicolon table', () => {
+  const text = 'Account, DE12 3456\nFrom, 01.01.2026\n\nDate;Text;Amount\n01.01.2026;Shop, Berlin;-1,50\n'
+    + '02.01.2026;Rent;-900,00\n03.01.2026;Bakery;-4,20\n04.01.2026;Salary;2500,00\n';
+  assert.deepEqual(cells(text), [
+    ['A1', 'Account, DE12 3456'], ['A2', 'From, 01.01.2026'],
+    ['A4', 'Date'], ['B4', 'Text'], ['C4', 'Amount'],
+    ['A5', '01.01.2026'], ['B5', 'Shop, Berlin'], ['C5', '-1,50'],
+    ['A6', '02.01.2026'], ['B6', 'Rent'], ['C6', '-900,00'],
+    ['A7', '03.01.2026'], ['B7', 'Bakery'], ['C7', '-4,20'],
+    ['A8', '04.01.2026'], ['B8', 'Salary'], ['C8', '2500,00'],
+  ]);
 });
 
 test('the encoding: UTF-8, or UTF-16LE or UTF-16BE behind its byte order mark, and the mark is not part of the text (14.10)', () => {

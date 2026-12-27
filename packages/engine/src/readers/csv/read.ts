@@ -1,5 +1,5 @@
 // The CSV and TSV reader (Stage 14 Part F: the plan's section 6.4 and Part F, and the owner's
-// answers 14.9, 14.10, 14.11, 14.16, 14.41, 14.74 and 14.75).
+// answers 14.9, 14.10, 14.11, 14.16, 14.41, 14.74, 14.75 and 14.76).
 //
 // One reader for both formats. The ending says which format a file is (14.11) and the bytes say
 // which character separates its fields. The file becomes a SheetModel of one sheet with no name (a
@@ -10,7 +10,8 @@
 // - The encoding (14.10): UTF-8, or UTF-16LE or UTF-16BE when the file starts with that byte
 //   order mark. The mark is not part of the text, and no other encoding is guessed.
 // - The separator: when the first line is "sep=" and one character, that character, and row 1 is
-//   the line after it (14.75). Otherwise the bytes decide (`detectSeparator`).
+//   the line after it (14.75). Otherwise the bytes of the first 100 records that are not blank
+//   decide (14.76, `detectSeparator`).
 // - Every value is text exactly as the file holds it: nothing is turned into a number or a date,
 //   and the first row is row 1 like any other (14.9).
 // - A field that holds nothing is not a cell, quoted ("") or not. A row's number is its place
@@ -44,8 +45,14 @@ const LF = 0x0a;
 const SPACE = 0x20;
 const TAB = 0x09;
 
-/** The characters the bytes can choose as a separator, in the order a tie is settled by. */
+/**
+ * The characters the bytes can choose as a separator, in the order a tie on the first record is
+ * settled by.
+ */
 const CANDIDATES = [',', '\t', ';', '|'] as const;
+
+/** In place of a separator: any of the four candidates (`recordCounts`). No character is -1. */
+const ANY = -1;
 
 /**
  * The text of the file (14.10): UTF-8, or UTF-16LE or UTF-16BE when the file starts with that
@@ -81,51 +88,128 @@ export function separatorInstruction(text: string): { readonly separator: string
   return undefined;
 }
 
+/** The records the separator is chosen from (14.76): at most this many that are not blank. */
+const SEPARATOR_RECORDS = 100;
+
+/** The place of a candidate separator in `CANDIDATES`, or -1 when the character is none of them. */
+function candidateIndex(c: number): number {
+  return c === 0x2c ? 0 : c === TAB ? 1 : c === 0x3b ? 2 : c === 0x7c ? 3 : -1;
+}
+
 /**
- * On the first record that is not blank, how many of each candidate separator stand outside
- * quotes (a quote turns "inside" on and off, so a doubled quote changes nothing), or undefined
- * when every record is blank. A record ends at a line break outside quotes; a blank record holds
- * only spaces and tabs. One scan, which stops at the end of that record.
+ * On each of the first records that are not blank, at most `SEPARATOR_RECORDS` of them, how many
+ * of each candidate separator stand outside quotes: [comma, tab, semicolon, pipe], one list for
+ * each record. A blank record holds only spaces and tabs, and is passed over.
+ *
+ * One scan, for the four candidates at once, with the reader's own rule for the quotes
+ * (`closingQuote`, the stray quote and the line break included), as if each of the four were the
+ * separator: a field starts at the start of a record or after any candidate, it is quoted when it
+ * starts with a quote or with spaces and a quote, and a quote closes it only when a candidate, a
+ * line break or the end follows, after nothing or only spaces. A field no quote closes is read as
+ * if it had no quotes, to the next candidate or line break. So in `"a, b, c, d";2` the commas are
+ * inside the quotes and the semicolon is the one candidate outside them; a scan for one candidate
+ * at a time would read the quoted field as closing at no comma, and count the three commas.
+ *
+ * Linear, as the reader is: the scans for a closing quote share one `Walked`.
  */
-function firstRecordCounts(text: string): number[] | undefined {
-  let comma = 0;
-  let tab = 0;
-  let semicolon = 0;
-  let pipe = 0;
+function recordCounts(text: string): number[][] {
+  const n = text.length;
+  const records: number[][] = [];
+  const walked: Walked = { from: 0, to: 0 };
+  let counts = [0, 0, 0, 0];
   let filled = false;
-  let inside = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c === QUOTE) { inside = !inside; filled = true; continue; }
-    if (inside) { filled = true; continue; }
-    if (c === CR || c === LF) {
-      if (filled) break;
-      comma = tab = semicolon = pipe = 0;
+  let i = 0;
+  while (i < n) {
+    let open = i;
+    while (open < n && text.charCodeAt(open) === SPACE) open++;
+    let end = open;
+    if (open < n && text.charCodeAt(open) === QUOTE) {
+      filled = true;
+      const close = closingQuote(text, open, ANY, walked);
+      if (close >= 0) {
+        end = close + 1;
+        while (end < n && text.charCodeAt(end) === SPACE) end++;
+      }
+    }
+    if (end === open) {
+      while (end < n) {
+        const d = text.charCodeAt(end);
+        if (d === CR || d === LF || candidateIndex(d) >= 0) break;
+        if (d !== SPACE) filled = true;
+        end++;
+      }
+    }
+    i = end;
+    if (i >= n) break;
+    const d = text.charCodeAt(i);
+    const k = candidateIndex(d);
+    if (k >= 0) {
+      counts[k]!++;
+      if (d !== TAB) filled = true;
+      i++;
       continue;
     }
-    if (c === 0x2c) comma++;
-    else if (c === TAB) tab++;
-    else if (c === 0x3b) semicolon++;
-    else if (c === 0x7c) pipe++;
-    if (c !== SPACE && c !== TAB) filled = true;
+    i += d === CR && text.charCodeAt(i + 1) === LF ? 2 : 1;
+    if (filled) {
+      records.push(counts);
+      if (records.length === SEPARATOR_RECORDS) return records;
+    }
+    counts = [0, 0, 0, 0];
+    filled = false;
   }
-  return filled ? [comma, tab, semicolon, pipe] : undefined;
+  if (filled) records.push(counts);
+  return records;
 }
+
+/**
+ * How many records hold the candidate at `k` the same number of times, at the count most of them
+ * hold it (once or more), or 0 when no record holds it.
+ */
+function shareOf(records: readonly number[][], k: number): number {
+  const tally = new Map<number, number>();
+  let most = 0;
+  for (const record of records) {
+    const count = record[k]!;
+    if (count === 0) continue;
+    const t = (tally.get(count) ?? 0) + 1;
+    tally.set(count, t);
+    if (t > most) most = t;
+  }
+  return most;
+}
+
+/** The order a tie between shares is settled by (14.76), for both endings: tab, semicolon, pipe, comma. */
+const SHARE_TIES = [1, 2, 3, 0] as const;
 
 /** The separator a CSV or a TSV is read with when the bytes give no sign: tab for a TSV, comma for a CSV. */
 const defaultSeparator = (format: 'csv' | 'tsv') => (format === 'tsv' ? '\t' : ',');
 
 /**
- * The separator the bytes decide when the file gives no instruction (14.11's sub-question): the
- * plan's first-line rule (section 5.2). On the first record that is not blank, the candidate that
- * splits it into the most fields; a tie goes to the ending's default when it is one of the tied,
- * else to the first of comma, tab, semicolon and pipe. When no candidate is on that record, the
- * ending's default. It was measured against two rules that look at the first 100 records, and
- * each of them is wrong on a file the first-line rule reads right (review-shots/s14-f.md).
+ * The separator the bytes decide when the file gives no instruction (14.11's sub-question and
+ * 14.76): it is chosen from the first 100 records that are not blank (`recordCounts`), so a title
+ * or a comment above the table does not decide it.
+ *
+ * A candidate's share is the number of records that hold it at its most common count, once or
+ * more, out of the records looked at: a separator stands the same number of times on most lines of
+ * a table, and a comma or a semicolon in the text does not. The highest share wins when it is 60%
+ * or more, and a tie goes to tab, then semicolon, then pipe, then comma, for both endings (a comma
+ * is the one most often in the text of a value, as a decimal comma or in a name).
+ *
+ * When no share reaches 60%, the first record alone decides: the candidate on it the most times;
+ * a tie goes to the ending's default when it is one of the tied, else to the first of comma, tab,
+ * semicolon and pipe; and when no candidate is on it, or every record is blank, the ending's
+ * default.
  */
 export function detectSeparator(text: string, format: 'csv' | 'tsv'): string {
-  const first = firstRecordCounts(text);
-  if (first === undefined) return defaultSeparator(format);
+  const records = recordCounts(text);
+  if (records.length === 0) return defaultSeparator(format);
+  const shares = CANDIDATES.map((_, k) => shareOf(records, k));
+  const best = Math.max(...shares);
+  // 60% or more, counted in whole records: best / records >= 3 / 5.
+  if (best > 0 && best * 5 >= records.length * 3) {
+    for (const k of SHARE_TIES) if (shares[k] === best) return CANDIDATES[k];
+  }
+  const first = records[0]!;
   const most = Math.max(...first);
   if (most === 0) return defaultSeparator(format);
   const tied = first.flatMap((count, k) => (count === most ? [k] : []));
@@ -141,14 +225,17 @@ interface Parsed {
   readonly columns: number;
 }
 
-/** Whether a field may end at `at`: the separator `s`, a line break or the end, after any spaces. */
+/**
+ * Whether a field may end at `at`: the separator `s`, a line break or the end, after any spaces.
+ * With `s` = `ANY`, any of the four candidates is a separator (`recordCounts`).
+ */
 function endsField(text: string, at: number, s: number): boolean {
   const n = text.length;
   let e = at;
   if (s !== SPACE) while (e < n && text.charCodeAt(e) === SPACE) e++;
   if (e >= n) return true;
   const d = text.charCodeAt(e);
-  return d === s || d === CR || d === LF;
+  return d === s || d === CR || d === LF || (s === ANY && candidateIndex(d) >= 0);
 }
 
 /** The end of a run of quotes that starts at `from`. */

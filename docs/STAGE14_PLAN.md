@@ -1526,10 +1526,11 @@ no existing pair's answer changes.
 
 **Notes from Part F** (to settle there; no decision in them):
 
-- The separator of each file is chosen from that file's own bytes, so the two files of one pair
-  can be read with different separators: one file has a title line, a comment line or a header
-  line with another separator and the other has not (the made files m01, m02, m04, m07, m12 and
-  m17 of the Part F report, where the first-line rule chooses the wrong separator).
+- The separator of each file is chosen from that file's own bytes (14.76), so the two files of one
+  pair can be read with different separators: one file holds a comma or a semicolon in its text
+  as often as the separator and the other has not (the made files m07, m18 and m25 and a TSV of
+  one column of text with commas, of the Part F report's round 2, where the rule of 14.76 chooses
+  the wrong separator).
 - Every value of a CSV or a TSV is text (14.9), so "1" against "1.0" and "02/01/2025" against
   "2025-01-02" are changes of text.
 - The reader has no column limit: one line of a million fields is one row of a million columns,
@@ -1601,9 +1602,11 @@ number.
 
 **Notes from Part F** (no decision in them): what a Known limits line could say about CSV and TSV.
 
-- The separator is chosen from the first line that is not blank, unless the first line is "sep="
-  and one character (14.75), so a file whose first line is a title or a comment may be read with
-  the wrong separator.
+- The separator is chosen from the first 100 lines that are not blank, unless the first line is
+  "sep=" and one character (14.75, 14.76): the one that stands the same number of times on the
+  most of those lines wins when it does on 60% of them, and otherwise the first line decides, so a
+  file whose lines hold a comma or a semicolon in their text as often as the separator may be read
+  with the wrong separator.
 - A file that starts with a UTF-32 byte order mark is read as UTF-16 (14.10 names UTF-8 and
   UTF-16 alone).
 - The cell limit of a CSV or a TSV is checked against `LIMITS.sheetCells` and `LIMITS.fileCells`,
