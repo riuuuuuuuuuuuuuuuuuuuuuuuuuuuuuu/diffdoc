@@ -1538,10 +1538,15 @@ no existing pair's answer changes.
   of a million columns must not hang the comparer.
 - A value that repeats is one object shared by its cells, so a comparer must not change a cell's
   value in place.
-- An expected answer built from LibreOffice's reading of a CSV differs from the reader's in five
-  kinds (the Part F report): a field with spaces and a quote that never closes, the "sep=" line,
-  the cut at 65,535 characters, LibreOffice's joining of lines at a quote it cannot pair, and one
-  line break at the end of a quoted cell.
+- An expected answer built from LibreOffice's reading of a CSV differs from the reader's in these
+  kinds (the Part F report and its round 2): a field with spaces and a quote that never closes,
+  the "sep=" line, the cut at 65,535 characters, and a stray quote that LibreOffice carries on to
+  the next fields of its line, where the reader keeps it inside its own field. LibreOffice's
+  joining of lines at a quote it cannot pair is the reader's rule since round 2 (a stray quote and
+  then a line break). One line break at the end of a quoted cell: LibreOffice 26.2.7.3 cuts it
+  (sc/source/ui/docshell/impex.cxx, "some dodgy CSVs have a trailing linefeed in each token"), read
+  through cell.String as well as getDataArray, and the reviewer's LibreOffice, read through
+  cell.String, keeps it, as the reader does.
 
 ### Part H: the views, the exports and the home screen
 

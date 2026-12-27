@@ -157,6 +157,70 @@ test('a field that no quote closes is read as if it had no quotes, to the next s
   assert.deepEqual(cells('"a\n"",x\n"""",y\n"b"c'), [['A1', '"a'], ['B2', 'x'], ['A3', '"'], ['B3', 'y'], ['A4', '"b"c']]);
 });
 
+// A stray quote and then a line break (LibreOffice's ReadCsvLine, sc/source/ui/docshell/impex.cxx: "A
+// single unescaped quote somewhere in a quote started field, most likely that was not meant to have
+// embedded linefeeds either"): when the last run of quotes a quoted field saw is a stray one, a line
+// break ends it with no close, and it is read as if it had no quotes.
+
+test('a stray quote and then a line break: the field is one field of its line, and the rows after it are rows', () => {
+  assert.deepEqual(cells('name,note\nAnn,"Hi" she said\nBo,"ok, fine"\nCy,end\n'), [
+    ['A1', 'name'], ['B1', 'note'], ['A2', 'Ann'], ['B2', '"Hi" she said'], ['A3', 'Bo'], ['B3', 'ok, fine'], ['A4', 'Cy'], ['B4', 'end'],
+  ]);
+});
+
+test('a stray quote and then a line break: an inch mark, "24" monitor, above a quoted field', () => {
+  assert.deepEqual(cells('item,price\n"24" monitor,199\n"Desk, oak",250\n'), [
+    ['A1', 'item'], ['B1', 'price'], ['A2', '"24" monitor'], ['B2', '199'], ['A3', 'Desk, oak'], ['B3', '250'],
+  ]);
+});
+
+test('a stray quote and then a line break: a quoted word, "Large" size, above a quoted field', () => {
+  assert.deepEqual(cells('"Large" size,5\n"Small, blue",3\n'), [['A1', '"Large" size'], ['B1', '5'], ['A2', 'Small, blue'], ['B2', '3']]);
+});
+
+test('a stray quote and then an escaped pair, then a line break: the field goes on past the line break', () => {
+  // The pair clears the stray quote, so the field runs on to the quote that closes it; the rows
+  // after it are read with the rule, a stray quote ending its own line.
+  assert.deepEqual(cells('a,"x"y""\nz",b\nc,"p"q\nr,"s"\n'), [
+    ['A1', 'a'], ['B1', 'x"y"\nz'], ['C1', 'b'], ['A2', 'c'], ['B2', '"p"q'], ['A3', 'r'], ['B3', 's'],
+  ]);
+  // The run of the opening quote is a pair after it ("""), so the field goes on too.
+  assert.deepEqual(cells('a,"""\nb",c\nd,"e"f\ng,"h"\n'), [
+    ['A1', 'a'], ['B1', '"\nb'], ['C1', 'c'], ['A2', 'd'], ['B2', '"e"f'], ['A3', 'g'], ['B3', 'h'],
+  ]);
+});
+
+test('two stray fields on one line: each is a field of its line, and the quoted field after them is read', () => {
+  assert.deepEqual(cells('a,"x"y,"p"q\nr,"s, t"\n'), [['A1', 'a'], ['B1', '"x"y'], ['C1', '"p"q'], ['A2', 'r'], ['B2', 's, t']]);
+});
+
+test('a stray quote and then a line break, with CRLF and with CR', () => {
+  const expected = [['A1', 'a'], ['B1', '"x"y'], ['C1', '"p"q'], ['A2', 'r'], ['B2', 's, t'], ['A3', 'Ann'], ['B3', '"Hi" she said'], ['A4', 'Bo'], ['B4', 'ok, fine']];
+  assert.deepEqual(cells('a,"x"y,"p"q\r\nr,"s, t"\r\nAnn,"Hi" she said\r\nBo,"ok, fine"\r\n'), expected);
+  assert.deepEqual(cells('a,"x"y,"p"q\rr,"s, t"\rAnn,"Hi" she said\rBo,"ok, fine"\r'), expected);
+});
+
+test('a stray quote and then a line break, in a file whose last line has no line break', () => {
+  assert.deepEqual(cells('Ann,"Hi" she said\nBo,"ok, fine"'), [['A1', 'Ann'], ['B1', '"Hi" she said'], ['A2', 'Bo'], ['B2', 'ok, fine']]);
+  // A stray quote on that last line is read as it stands.
+  assert.deepEqual(cells('Ann,"Hi" she said\nBo,"ok, fine"\nCy,"5" tall'), [
+    ['A1', 'Ann'], ['B1', '"Hi" she said'], ['A2', 'Bo'], ['B2', 'ok, fine'], ['A3', 'Cy'], ['B3', '"5" tall'],
+  ]);
+});
+
+test('the work grows with the file when stray quotes end the lines: a line of 20,000 stray fields is walked once', () => {
+  // Each field opens a quote and then holds a stray one, and the line ends: a scan from each field to
+  // the end of the line would be 20,000 scans of up to 100,000 characters for each line (measured: the
+  // plain rule takes 58 s for one such line; this reader reads ten of them in about a second).
+  const line = `${'"a"b,'.repeat(20_000)}\n`;
+  const started = performance.now();
+  const model = readCsv(bytes(line.repeat(10)), 'f.csv');
+  const elapsed = performance.now() - started;
+  assert.equal(model.workbook.sheets[0]!.cells.length, 200_000);
+  assert.deepEqual(model.workbook.sheets[0]!.cells[199_999], { row: 10, column: 20_000, value: { kind: 'text', text: '"a"b' } });
+  assert.ok(elapsed < 5_000, `10 lines of 20,000 stray fields were read in ${elapsed.toFixed(1)} ms`);
+});
+
 test('spaces after a closing quote stay in the value; spaces before an opening quote do not, as LibreOffice reads them (tdf80149)', () => {
   assert.deepEqual(cells('a,"bc" ,d\n'), [['A1', 'a'], ['B1', 'bc '], ['C1', 'd']]);
   assert.deepEqual(cells('a,"bc"  \nx'), [['A1', 'a'], ['B1', 'bc  '], ['A2', 'x']]);

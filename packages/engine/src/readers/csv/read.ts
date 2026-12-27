@@ -160,39 +160,98 @@ function runEnd(text: string, from: number): number {
 }
 
 /**
- * The quote that closes the quoted field opened at `open`, or -1 when no quote closes it before
- * the end of the text.
+ * The runs of quotes the last scan with no close walked over: every run of quotes that starts at
+ * `from` or after it and before `to` leads that scan, and any other, to the same end with no close
+ * (see `closingQuote`). `to` is the line break the scan stopped at, or the end of the text. Empty
+ * (`from` = `to`) while no scan has ended so.
+ */
+interface Walked {
+  from: number;
+  to: number;
+}
+
+/** The first quote, CR or LF at `from` or after it; the length of the text when there is none. */
+function nextQuoteOrBreak(text: string, from: number): number {
+  const n = text.length;
+  let k = from;
+  while (k < n) {
+    const c = text.charCodeAt(k);
+    if (c === QUOTE || c === CR || c === LF) break;
+    k++;
+  }
+  return k;
+}
+
+/**
+ * The quote that closes the quoted field opened at `open`, or -1 when no quote closes it.
  *
  * The rule (RFC 4180, lenient; LibreOffice's own rule for its file of broken quotes, fdo48621):
  * inside a quoted field two quotes are one quote. A quote closes the field only when it is
  * followed by the separator, a line break or the end of the file, with nothing or only spaces in
  * between; the spaces stay in the value. Any other quote is a quote of the value, so
  * `"abc" d "ef"` is the text `abc" d "ef`. Within a run of quotes the pairs are taken from its
- * left, and a run of odd length closes the field when what follows it may end a field. A field
- * that no quote closes before the end of the file is read as if it had no quotes, to the next
- * separator or line break, so one stray quote never takes in the rest of the file.
+ * left, and a run of odd length closes the field when what follows it may end a field; a run of
+ * odd length that does not is a stray quote, and a run of even length is only pairs.
+ *
+ * A stray quote and then a line break (LibreOffice's ReadCsvLine, sc/source/ui/docshell/impex.cxx:
+ * "A single unescaped quote somewhere in a quote started field, most likely that was not meant to
+ * have embedded linefeeds either"): when a line break comes and the LAST run of quotes the scan saw
+ * was a stray one, no quote closes the field. A run of even length after the stray one clears it,
+ * and when the last run was not a stray one (or the scan has seen none), the field goes on past the
+ * line break. So `"Hi" she said` and then a line break is one field of its line, and the rows after
+ * it are rows. The run that holds the opening quote counts as a run one quote shorter (it is `"""`
+ * an opening quote and a pair).
+ *
+ * A field that no quote closes, at a stray line break or at the end of the file, is read as if it
+ * had no quotes, to the next separator or line break, so one stray quote never takes in the rest
+ * of the file.
+ *
+ * Linear. After a run of quotes the scan's state (stray or not) is that run's alone, so two scans
+ * that reach the same run of quotes go on the same way from it, to the same end. A scan with no
+ * close walks from the first whole run of quotes after its opening run to the line break it
+ * stopped at, or to the end; `walked` keeps that stretch, and a later scan whose first whole run
+ * is in it has no close either, and walks nothing more. A later scan's first whole run is never
+ * before the stretch (its opening quote is a quote after the stretch's first run), so one stretch
+ * is all that needs keeping, and the stretches walked never overlap. What a scan walks besides is
+ * the rest of its own opening run and the gap of letters and line breaks after it, up to the next
+ * quote, and no later scan opens in that gap. So each character is looked at a bounded number of
+ * times, however the quotes and the line breaks fall.
  */
-function closingQuote(text: string, open: number, s: number): number {
-  let k = open + 1;
+function closingQuote(text: string, open: number, s: number, walked: Walked): number {
+  const n = text.length;
+  // The rest of the opening quote's own run, one quote shorter than the run.
+  let r = runEnd(text, open + 1);
+  let stray = false;
+  if ((r - open - 1) % 2 === 1) {
+    if (endsField(text, r, s)) return r - 1;
+    stray = true;
+  }
+  let k = r;
+  let first = -1;
   for (;;) {
-    const q = text.indexOf('"', k);
-    if (q < 0) return -1;
-    const r = runEnd(text, q);
-    if ((r - q) % 2 === 1 && endsField(text, r, s)) return r - 1;
+    k = nextQuoteOrBreak(text, k);
+    if (k >= n) break;
+    if (text.charCodeAt(k) !== QUOTE) {
+      if (stray) break;
+      k++;
+      continue;
+    }
+    if (first < 0) {
+      if (k >= walked.from && k < walked.to) return -1;
+      first = k;
+    }
+    r = runEnd(text, k);
+    if ((r - k) % 2 === 1) {
+      if (endsField(text, r, s)) return r - 1;
+      stray = true;
+    } else stray = false;
     k = r;
   }
-}
-
-/**
- * `closingQuote` for an opening quote that stands after one whose scan reached the end of the text
- * without a close. That scan saw every run of quotes after it, and none could close a field; the
- * one run it saw differently is the run that holds this opening quote, because the character
- * before an opening quote is never a quote. So only the run right after this opening quote, one
- * quote shorter, can close it, and nothing is scanned again.
- */
-function closingQuoteAfterNone(text: string, open: number, s: number): number {
-  const r = runEnd(text, open + 1);
-  return (r - open - 1) % 2 === 1 && endsField(text, r, s) ? r - 1 : -1;
+  if (first >= 0) {
+    walked.from = first;
+    walked.to = k;
+  }
+  return -1;
 }
 
 /** The value of a quoted field between its quotes: two quotes are one, and CRLF, LF and CR are one "\n". */
@@ -263,9 +322,9 @@ const HELD_CHECK = 65_536;
  * Read the records of `text` from `start`, with `separator`. Only fields that hold something are
  * counted, and only the first `keep` of them are kept.
  *
- * Linear: each character is looked at a bounded number of times. A scan for a closing quote that
- * reaches the end of the text without one is never made again (`closingQuoteAfterNone`), so a
- * file of a million quotes that close nothing costs one scan and not a million.
+ * Linear: each character is looked at a bounded number of times. A stretch a scan for a closing
+ * quote walked without finding one is never walked again (`closingQuote`, `Walked`), so a file of a
+ * million quotes that close nothing costs about one scan and not a million.
  */
 export function parseCsv(text: string, start: number, separator: string, keep: number): Parsed {
   const s = separator.charCodeAt(0);
@@ -282,8 +341,8 @@ export function parseCsv(text: string, start: number, separator: string, keep: n
   let columns = 0;
   let row = 1;
   let column = 1;
-  // From the first opening quote whose scan reached the end of the text with no close. n while none has.
-  let noCloseAfter = n;
+  // The runs of quotes the last scan with no close walked over (closingQuote).
+  const walked: Walked = { from: 0, to: 0 };
   let i = start;
   while (i < n) {
     let c = text.charCodeAt(i);
@@ -298,12 +357,7 @@ export function parseCsv(text: string, start: number, separator: string, keep: n
     let value = '';
     let end = open;
     if (c === QUOTE) {
-      let close: number;
-      if (open > noCloseAfter) close = closingQuoteAfterNone(text, open, s);
-      else {
-        close = closingQuote(text, open, s);
-        if (close < 0) noCloseAfter = open;
-      }
+      const close = closingQuote(text, open, s, walked);
       if (close >= 0) {
         end = close + 1;
         if (s !== SPACE) while (end < n && text.charCodeAt(end) === SPACE) end++;
