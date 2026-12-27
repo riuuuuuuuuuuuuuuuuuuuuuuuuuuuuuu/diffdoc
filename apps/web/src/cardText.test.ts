@@ -25,6 +25,11 @@ describe('the words of a Formatting changed card', () => {
     expect(explain(card('fill colour', '1,400'))).toBe('Fill colour changed: “1,400”');
   });
 
+  it('writes the two names of 14.83 in full', () => {
+    expect(explain(card('border', '1,400'))).toBe('Border changed: “1,400”');
+    expect(explain(card('alignment', '1,400'))).toBe('Alignment changed: “1,400”');
+  });
+
   it('is the detail line of the card, on screen and in every export', () => {
     expect(detailLine(card('number format', '1,400'))).toBe('Number format changed: “1,400”');
     expect(detailLine(card('fill colour', '1,400'))).toBe('Fill colour changed: “1,400”');

@@ -1,6 +1,6 @@
 # Stage 14 plan: Spreadsheets (XLSX, XLS, ODS, CSV, TSV)
 
-**State (2026-12-27): Parts A to D are done and merged (master a13c60f); Part E is done on claude/s14-e; Part F (the CSV and TSV reader) is built on claude/s14-f and under review; Part G (the comparer) is next.** The plan itself was written on branch
+**State (2026-12-28): Parts A to D are done and merged (master a13c60f); Part E is done on claude/s14-e; Part F is done on claude/s14-f; Part G is in two steps, G1 (the comparer, on claude/s14-g, under review) and G2 (the formats turned on), and G2 is next.** The plan itself was written on branch
 `claude/s14-plan` from `origin/claude/s13-k` (`85fc348`); what each part built is in that part's
 report. Every probe was run in `/tmp`
 (`/tmp/s14-probe`, outside the repository, with its own `node_modules`); the raw output is in
@@ -74,7 +74,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.77 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-24, 2026-12-25 and 2026-12-27 (section 1a); no question is open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.84 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-24, 2026-12-25, 2026-12-27 and 2026-12-28 (section 1a); no question is open.**
 
 ---
 
@@ -128,6 +128,13 @@ Word for word, as the owner gave them:
 - 14.75 When the first line of a CSV or a TSV is "sep=" and one character, it is an instruction and not data, as in Excel: that character is the separator, and row 1 is the line after it.
 - 14.76 When a CSV or a TSV has no "sep=" line, its separator is chosen from its first 100 lines that are not blank, not from the first one alone, so a title or a comment above the table does not decide it.
 - 14.77 The copy of a linked workbook's sheet that LibreOffice keeps hidden inside an ODS is not read, because LibreOffice never shows it as a sheet. The formula that uses the link and its result are compared as always.
+- 14.78 A whole row, column or sheet that is added, removed or moved is one change with a label of its own: "Row added", "Row removed", "Row moved", "Column added", "Column removed", "Column moved", "Sheet added", "Sheet removed", "Sheet moved". Each counts as 1. This replaces 14.34, and the part of 14.3 that reports a column or a sheet as a group of cells.
+- 14.79 A sheet whose tab got another name is "Sheet renamed", and a sheet that stands at another place among the tabs is "Sheet moved", one change each. The cells inside are still compared.
+- 14.80 Changes of one kind that touch many cells at once are one line in the change list that can be opened, for example "Cell changed · 300 places": the results one edit recalculated, the same formatting given to many cells, the rows a sort moved. Every change is still there and still counted.
+- 14.81 A change of the whole file's standard look (its default font, for example) is one "Formatting changed" for the whole file. A cell that changed in another way still gets its own.
+- 14.82 A change shows a date as a date ("2026-12-24", with the time only when there is one) and not as the number the file stores. This replaces the last sentence of 14.43 and of 14.44.
+- 14.83 A change of a cell's border or alignment alone is a "Formatting changed" too, Minor, and hidden by "Ignore formatting". The names of 14.40 grow by "border" and "alignment".
+- 14.84 Two numbers are the same when they are the same at 15 digits, as in Excel. A number and the same characters stored as a text are different, and the change says which one is the text.
 
 Each answer as section 12 recommends it, copied and not reworded:
 
@@ -1534,7 +1541,7 @@ no existing pair's answer changes.
 - Every value of a CSV or a TSV is text (14.9), so "1" against "1.0" and "02/01/2025" against
   "2025-01-02" are changes of text.
 - The reader has no column limit: one line of a million fields is one row of a million columns,
-  and a cell may hold the whole file (LibreOffice cuts a cell at 65,535 characters). The owner's
+  and a cell may hold the whole file (LibreOffice cuts a cell at 65,535 characters). The reviewer's
   answer of 2026-12-27: no limit in the reader, for the columns or for the size of a cell; a sheet
   of a million columns must not hang the comparer.
 - A value that repeats is one object shared by its cells, so a comparer must not change a cell's
@@ -1567,8 +1574,8 @@ exports carry the same changes as the screen; the privacy check sees no request 
 **Notes from Part F** (to settle there; no decision in them):
 
 - A cell of a CSV or a TSV may hold the whole file, and the reader has no limit on the size of a
-  cell (the owner's answer of 2026-12-27): how a very long cell is drawn.
-- The reader has no column limit (the owner's answer of 2026-12-27): a sheet of a million columns
+  cell (the reviewer's answer of 2026-12-27): how a very long cell is drawn.
+- The reader has no column limit (the reviewer's answer of 2026-12-27): a sheet of a million columns
   must not hang the page.
 
 ### Part I: the limits and the wording

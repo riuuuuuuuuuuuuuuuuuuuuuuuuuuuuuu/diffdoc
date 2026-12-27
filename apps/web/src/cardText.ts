@@ -9,9 +9,10 @@ export const SYMBOL: Record<ChangeCard['type'], string> = { Added: '+', Removed:
 
 /**
  * The words of each property a Formatting changed card may name (3.2): the six of a document's
- * run, and the two more of the owner's answer of 2026-12-16, 14.40, for a cell's number format and
- * its fill colour. The record is exhaustive, so a property added to FormattingProperty without its
- * words here does not compile.
+ * run, the two more of the owner's answer of 2026-12-16, 14.40, for a cell's number format and
+ * its fill colour, and the two of the owner's answer of 2026-12-28, 14.83, for a cell's border and
+ * its alignment (no spreadsheet card reaches the site before the formats are turned on). The record
+ * is exhaustive, so a property added to FormattingProperty without its words here does not compile.
  */
 const PROPERTY_WORDS: Record<FormattingProperty, string> = {
   bold: 'Bold',
@@ -22,6 +23,8 @@ const PROPERTY_WORDS: Record<FormattingProperty, string> = {
   colour: 'Colour',
   'number format': 'Number format',
   'fill colour': 'Fill colour',
+  border: 'Border',
+  alignment: 'Alignment',
 };
 
 /**

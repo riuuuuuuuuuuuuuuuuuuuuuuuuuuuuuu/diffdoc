@@ -60,22 +60,22 @@ export const CATALOGUE = {
 
   // 3.2 Formatting. Stage 14 Part B, the owner's answer of 2026-12-16 (evening) to 14.35: a change
   // of a cell's formatting only is a "Formatting changed" card at the cell's location, with the
-  // content type Formatting, Minor, and hidden by "Ignore formatting", as in a Word file. Nothing
-  // else about the label changes.
-  'Formatting changed': { type: 'Modified', section: '3.2', contentTypes: ['Formatting'], locations: [...IN_DOCUMENT, 'cell'] },
+  // content type Formatting, Minor, and hidden by "Ignore formatting", as in a Word file. Stage 14
+  // Part G, the owner's answer of 2026-12-28 to 14.81: a change of the whole file's standard look
+  // (its default font, for example) is one "Formatting changed" for the whole file, so the label
+  // may also stand at Whole file. Nothing else about the label changes.
+  'Formatting changed': { type: 'Modified', section: '3.2', contentTypes: ['Formatting'], locations: [...IN_DOCUMENT, 'cell', 'wholeFile'] },
   'Style changed': { type: 'Modified', section: '3.2', contentTypes: ['Formatting'], locations: IN_DOCUMENT },
 
-  // 3.3 Tables. Stage 14 Part B, the owner's answer of 2026-12-16 (evening) to 14.34: a whole row
-  // added, removed or moved in a sheet is ONE card with these three existing labels, at the row
-  // form of the cell location (`Sheet "Sales", row 12`) and with the content type "Cell", so it
-  // counts as one change, as a row of a Word table does. "Table row changed" is not widened: a
-  // cell's value or formula is a "Cell changed" card, never a row card.
+  // 3.3 Tables: a table's rows only. Stage 14 Part B had widened the three row labels to a sheet's
+  // rows (14.34); the owner's answer of 2026-12-28 to 14.78 replaces 14.34 with labels of their
+  // own (3.12), so these are back to what they were before it.
   'Table added': { type: 'Added', section: '3.3', contentTypes: ['Table'], locations: IN_DOCUMENT },
   'Table removed': { type: 'Removed', section: '3.3', contentTypes: ['Table'], locations: IN_DOCUMENT },
-  'Table row added': { type: 'Added', section: '3.3', contentTypes: ['Table', 'Cell'], locations: ['tableRow', 'cell'] },
-  'Table row removed': { type: 'Removed', section: '3.3', contentTypes: ['Table', 'Cell'], locations: ['tableRow', 'cell'] },
+  'Table row added': { type: 'Added', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] },
+  'Table row removed': { type: 'Removed', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] },
   'Table row changed': { type: 'Modified', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] },
-  'Table row moved': { type: 'Modified', section: '3.3', contentTypes: ['Table', 'Cell'], locations: ['tableRow', 'cell'] },
+  'Table row moved': { type: 'Modified', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] },
 
   // 3.4 Images inside documents
   'Image added': { type: 'Added', section: '3.4', contentTypes: ['Image'], locations: IMAGE_IN_DOCUMENT },
@@ -120,13 +120,29 @@ export const CATALOGUE = {
   'Element moved': { type: 'Modified', section: '3.9', contentTypes: ['SVG element'], locations: ['svgElement'] },
 
   // 3.12 Spreadsheets (Stage 14 Part B, the owner's answers of 2026-12-16 to 14.1, 14.3 and 14.4):
-  // the three cell labels only, each with the new content type "Cell" and the new location form of
-  // a cell. A column or a sheet is reported through these same three labels, as a group (14.3); a
-  // whole row is one card with the three row labels above (14.34). No other label's allowed
-  // content types or locations were widened here.
+  // the three cell labels, each with the content type "Cell" and the location form of a cell.
+  //
+  // Stage 14 Part G, the owner's answers of 2026-12-28: "A whole row, column or sheet that is
+  // added, removed or moved is one change with a label of its own: "Row added", "Row removed",
+  // "Row moved", "Column added", "Column removed", "Column moved", "Sheet added", "Sheet removed",
+  // "Sheet moved". Each counts as 1. This replaces 14.34, and the part of 14.3 that reports a
+  // column or a sheet as a group of cells." (14.78), and "A sheet whose tab got another name is
+  // "Sheet renamed", and a sheet that stands at another place among the tabs is "Sheet moved", one
+  // change each. The cells inside are still compared." (14.79). Each has the content type "Cell"
+  // and the cell location in the form that names it: the row, the column or the sheet (14.4).
   'Cell added': { type: 'Added', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
   'Cell removed': { type: 'Removed', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
   'Cell changed': { type: 'Modified', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Row added': { type: 'Added', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Row removed': { type: 'Removed', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Row moved': { type: 'Modified', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Column added': { type: 'Added', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Column removed': { type: 'Removed', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Column moved': { type: 'Modified', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Sheet added': { type: 'Added', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Sheet removed': { type: 'Removed', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Sheet renamed': { type: 'Modified', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
+  'Sheet moved': { type: 'Modified', section: '3.12', contentTypes: ['Cell'], locations: ['cell'] },
 } as const satisfies Record<string, LabelSpec>;
 
 export type ChangeLabel = keyof typeof CATALOGUE;
@@ -134,10 +150,13 @@ export type TypeOf<L extends ChangeLabel> = (typeof CATALOGUE)[L]['type'];
 export type ContentTypeOf<L extends ChangeLabel> = (typeof CATALOGUE)[L]['contentTypes'][number];
 export type LocationKindOf<L extends ChangeLabel> = (typeof CATALOGUE)[L]['locations'][number];
 
-/** Labels whose card links an old and a new position (locked decision 1, DOC-3). */
+/**
+ * Labels whose card links an old and a new position (locked decision 1, DOC-3). A sheet's row,
+ * column and sheet moves link both places too (Stage 14 Part G, 14.78).
+ */
 export type MovedLabel =
   | 'Paragraph moved' | 'Line moved' | 'Heading moved' | 'List item moved' | 'Table row moved'
-  | 'Image moved' | 'Page moved' | 'Element moved';
+  | 'Image moved' | 'Page moved' | 'Element moved' | 'Row moved' | 'Column moved' | 'Sheet moved';
 
 /** Labels drawn as numbered areas on a picture (3.8). */
 export type AreaLabel = 'Area added' | 'Area removed' | 'Area changed';

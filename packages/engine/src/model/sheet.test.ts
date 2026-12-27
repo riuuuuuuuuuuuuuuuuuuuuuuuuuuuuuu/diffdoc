@@ -1,5 +1,6 @@
 // The shared language a spreadsheet needs (Stage 14 Part B; the owner's answers of 2026-12-16 to
-// 14.1 to 14.5, 14.12, 14.17 to 14.19 and 14.25, and of the evening to 14.34, 14.35 and 14.36).
+// 14.1 to 14.5, 14.12, 14.17 to 14.19 and 14.25, and of the evening to 14.35 and 14.36; Stage 14
+// Part G, the owner's answers of 2026-12-28 to 14.78 to 14.84, of which 14.78 replaces 14.34).
 //
 // Nothing here reads a file: Part B is the language only. The cards are typed by the catalogue, so
 // the compile-time half of this file (the `@ts-expect-error` lines) is checked by `npm run
@@ -25,26 +26,38 @@ test('the three cell labels are in the catalogue, each with the Cell content typ
   assert.equal((Object.keys(CATALOGUE) as ChangeLabel[]).filter((label) => label.startsWith('Cell ')).length, 3);
 });
 
-test('14.34 and 14.35: exactly seven labels may carry a cell location, and exactly six the Cell content type', () => {
-  // 14.34: a whole row added, removed or moved is one card with the three existing row labels, at
-  // the row form of the cell location and with the content type "Cell". "Table row changed" is not
-  // widened.
-  assert.deepEqual(CATALOGUE['Table row added'], { type: 'Added', section: '3.3', contentTypes: ['Table', 'Cell'], locations: ['tableRow', 'cell'] });
-  assert.deepEqual(CATALOGUE['Table row removed'], { type: 'Removed', section: '3.3', contentTypes: ['Table', 'Cell'], locations: ['tableRow', 'cell'] });
-  assert.deepEqual(CATALOGUE['Table row moved'], { type: 'Modified', section: '3.3', contentTypes: ['Table', 'Cell'], locations: ['tableRow', 'cell'] });
+test('14.78, 14.79 and 14.35: exactly fourteen labels may carry a cell location, and exactly thirteen the Cell content type', () => {
+  // 14.78 replaces 14.34: a whole row, column or sheet added, removed or moved is one change with a
+  // label of its own, and 14.79 adds "Sheet renamed". Each has the content type "Cell" and the cell
+  // location (the row, the column or the sheet form of 14.4).
+  for (const [label, type] of [
+    ['Row added', 'Added'], ['Row removed', 'Removed'], ['Row moved', 'Modified'],
+    ['Column added', 'Added'], ['Column removed', 'Removed'], ['Column moved', 'Modified'],
+    ['Sheet added', 'Added'], ['Sheet removed', 'Removed'], ['Sheet renamed', 'Modified'], ['Sheet moved', 'Modified'],
+  ] as const) {
+    assert.deepEqual(CATALOGUE[label], { type, section: '3.12', contentTypes: ['Cell'], locations: ['cell'] }, label);
+  }
+  // The rows of a table are a table's rows only again, as before 14.34.
+  assert.deepEqual(CATALOGUE['Table row added'], { type: 'Added', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] });
+  assert.deepEqual(CATALOGUE['Table row removed'], { type: 'Removed', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] });
+  assert.deepEqual(CATALOGUE['Table row moved'], { type: 'Modified', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] });
   assert.deepEqual(CATALOGUE['Table row changed'], { type: 'Modified', section: '3.3', contentTypes: ['Table'], locations: ['tableRow'] });
   // 14.35: a change of a cell's formatting only is a "Formatting changed" card at the cell's
-  // location, with its own content type, Formatting.
-  assert.deepEqual(CATALOGUE['Formatting changed'], { type: 'Modified', section: '3.2', contentTypes: ['Formatting'], locations: ['page', 'underHeading', 'startOfDocument', 'line', 'cell'] });
+  // location, with its own content type, Formatting; 14.81: the whole file's look is one at Whole file.
+  assert.deepEqual(CATALOGUE['Formatting changed'], { type: 'Modified', section: '3.2', contentTypes: ['Formatting'], locations: ['page', 'underHeading', 'startOfDocument', 'line', 'cell', 'wholeFile'] });
   // Nothing else was widened.
-  const withCellLocation = ['Cell added', 'Cell removed', 'Cell changed', 'Table row added', 'Table row removed', 'Table row moved', 'Formatting changed'];
-  const withCellContent = ['Cell added', 'Cell removed', 'Cell changed', 'Table row added', 'Table row removed', 'Table row moved'];
+  const sheetLabels = ['Cell added', 'Cell removed', 'Cell changed', 'Row added', 'Row removed', 'Row moved',
+    'Column added', 'Column removed', 'Column moved', 'Sheet added', 'Sheet removed', 'Sheet renamed', 'Sheet moved'];
+  const withCellLocation = [...sheetLabels, 'Formatting changed'];
+  const withCellContent = sheetLabels;
   const labels = Object.keys(CATALOGUE) as ChangeLabel[];
   for (const label of labels) {
     const spec: { contentTypes: readonly string[]; locations: readonly string[] } = CATALOGUE[label];
     assert.equal(spec.locations.includes('cell'), withCellLocation.includes(label), `${label}: the cell location`);
     assert.equal(spec.contentTypes.includes('Cell'), withCellContent.includes(label), `${label}: the Cell content type`);
   }
+  assert.equal(withCellLocation.length, 14);
+  assert.equal(withCellContent.length, 13);
 });
 
 test('the content type and the location form are the ones the answers name', () => {
@@ -93,15 +106,30 @@ test('a Cell changed card carries its values and, beside them, the formula only 
   assert.equal('numberFormat' in detail, false);
 });
 
-test("14.34 and 14.35: the cards a sheet's rows and a cell's format write", () => {
+test("14.78, 14.79, 14.81 and 14.35: the cards a sheet's rows, columns and sheets, and a cell's format, write", () => {
   const cards: ChangeCard[] = [
-    // One card for a whole row added, removed or moved, at the row form of the cell location, with
-    // the content type "Cell" (14.34).
-    { type: 'Added', label: 'Table row added', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 12 }, newValue: 'Ada | 36' },
-    { type: 'Removed', label: 'Table row removed', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 12 }, oldValue: 'Ada | 36' },
+    // One card for a whole row, column or sheet added, removed or moved (14.78), at the form of the
+    // cell location that names it, with the content type "Cell"; a move links both places.
+    { type: 'Added', label: 'Row added', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 12 }, newValue: 'Ada | 36' },
+    { type: 'Removed', label: 'Row removed', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 12 }, oldValue: 'Ada | 36' },
     {
-      type: 'Modified', label: 'Table row moved', contentType: 'Cell', significance: 'Major',
+      type: 'Modified', label: 'Row moved', contentType: 'Cell', significance: 'Major',
       location: { kind: 'cell', sheet: 'Sales', row: 30 }, oldLocation: { kind: 'cell', sheet: 'Sales', row: 12 },
+    },
+    { type: 'Added', label: 'Column added', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', column: 3 } },
+    { type: 'Removed', label: 'Column removed', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', column: 3 } },
+    {
+      type: 'Modified', label: 'Column moved', contentType: 'Cell', significance: 'Major',
+      location: { kind: 'cell', sheet: 'Sales', column: 2 }, oldLocation: { kind: 'cell', sheet: 'Sales', column: 3 },
+    },
+    { type: 'Added', label: 'Sheet added', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Q4' } },
+    { type: 'Removed', label: 'Sheet removed', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Q3' } },
+    // 14.79: a renamed sheet and a sheet at another place among the tabs, one change each.
+    { type: 'Modified', label: 'Sheet renamed', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales 2026' }, oldValue: 'Sales', newValue: 'Sales 2026' },
+    {
+      type: 'Modified', label: 'Sheet moved', contentType: 'Cell', significance: 'Major',
+      location: { kind: 'cell', sheet: 'Sales' }, oldLocation: { kind: 'cell', sheet: 'Sales' },
+      detail: { oldPosition: 1, newPosition: 3 },
     },
     // A cell's formatting alone (14.35): Formatting changed at the cell's location, content type
     // Formatting, Minor.
@@ -110,19 +138,47 @@ test("14.34 and 14.35: the cards a sheet's rows and a cell's format write", () =
       location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 },
       detail: { property: 'bold', text: '1,450' },
     },
+    // 14.81: the whole file's standard look, one card for the whole file.
+    {
+      type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor',
+      location: { kind: 'wholeFile' }, oldValue: 'Calibri', newValue: 'Arial',
+      detail: { property: 'font', text: '' },
+    },
   ];
-  assert.equal(cards.length, 4);
+  assert.equal(cards.length, 12);
   assert.equal(formatLocation(cards[0]!.location), 'Sheet "Sales", row 12');
   assert.equal(formatLocation(cards[2]!.oldLocation!), 'Sheet "Sales", row 12');
+  assert.equal(formatLocation(cards[3]!.location), 'Sheet "Sales", column C');
+  assert.equal(formatLocation(cards[6]!.location), 'Sheet "Q4"');
+  assert.equal(formatLocation(cards[11]!.location), 'Whole file');
+  // A CSV or a TSV has no sheet (14.74): its row and its column name none.
+  assert.equal(formatLocation({ kind: 'cell', sheet: '', row: 12 }), 'Row 12');
+  assert.equal(formatLocation({ kind: 'cell', sheet: '', column: 3 }), 'Column C');
   // A row of a Word table keeps its own location and its own content type.
   const wordRow: ChangeCard = { type: 'Added', label: 'Table row added', contentType: 'Table', significance: 'Major', location: { kind: 'tableRow', table: 2, row: 5 }, newValue: 'Q4 | 1,400' };
   assert.equal(formatLocation(wordRow.location), 'Table 2, row 5');
 });
 
-test('14.40: a Formatting changed card may name "number format" and "fill colour", and the six other names are unchanged', () => {
-  // The eight names a card may carry: the six of 3.2 and the two of 14.40.
-  const names: readonly FormattingProperty[] = ['bold', 'italic', 'underline', 'font', 'size', 'colour', 'number format', 'fill colour'];
-  assert.deepEqual([...names], ['bold', 'italic', 'underline', 'font', 'size', 'colour', 'number format', 'fill colour']);
+test('14.84: a Cell changed card says what each value is, and holds the words of a text and the three texts of a formula', () => {
+  const card: ChangeCard = {
+    type: 'Modified', label: 'Cell changed', contentType: 'Cell', significance: 'Major',
+    location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 },
+    oldValue: '12', newValue: '12',
+    detail: { kinds: { old: 'number', new: 'text' } },
+  };
+  assert.deepEqual(card.label === 'Cell changed' && card.detail.kinds, { old: 'number', new: 'text' });
+  const text: CellDetail = { kinds: { old: 'text', new: 'text' }, words: [{ op: 'same', text: 'Total ' }, { op: 'removed', text: 'Q3' }, { op: 'added', text: 'Q4' }] };
+  assert.equal(text.words!.length, 3);
+  // A program inserted a row above and did not adjust the formula: the text is the same and the
+  // rewritten one is not, so the formula points at other cells.
+  const pointsElsewhere: CellDetail = { kinds: { old: 'number', new: 'number' }, formula: { old: 'B12*2', new: 'B12*2', rewritten: 'B13*2' } };
+  assert.equal(pointsElsewhere.formula!.rewritten, 'B13*2');
+});
+
+test('14.40 and 14.83: a Formatting changed card may name "number format", "fill colour", "border" and "alignment", and the six other names are unchanged', () => {
+  // The ten names a card may carry: the six of 3.2, the two of 14.40 and the two of 14.83.
+  const names: readonly FormattingProperty[] = ['bold', 'italic', 'underline', 'font', 'size', 'colour', 'number format', 'fill colour', 'border', 'alignment'];
+  assert.deepEqual([...names], ['bold', 'italic', 'underline', 'font', 'size', 'colour', 'number format', 'fill colour', 'border', 'alignment']);
   // A cell's number format (1000 against 1,000) and its fill colour, each a Formatting changed card
   // at the cell's location, with the content type Formatting and Minor (14.35).
   const numberFormat: ChangeCard = {
@@ -139,6 +195,14 @@ test('14.40: a Formatting changed card may name "number format" and "fill colour
   };
   assert.equal(numberFormat.label === 'Formatting changed' && numberFormat.detail.property, 'number format');
   assert.equal(fill.label === 'Formatting changed' && fill.detail.property, 'fill colour');
+  // 14.83: a cell's border or alignment alone, each a Formatting changed card at the cell, Minor.
+  for (const property of ['border', 'alignment'] as const) {
+    const card: ChangeCard = {
+      type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor',
+      location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { property, text: '1,400' },
+    };
+    assert.equal(card.label === 'Formatting changed' && card.detail.property, property);
+  }
   // The six other names still work at a cell, and in a document.
   for (const property of names.slice(0, 6)) {
     const card: ChangeCard = {
@@ -161,14 +225,22 @@ export const invalid: ChangeCard[] = [
   { type: 'Modified', label: 'Cell moved', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 1, column: 1 } },
   // @ts-expect-error: an Added change has no old value
   { type: 'Added', label: 'Cell added', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 1, column: 1 }, oldValue: 'x' },
-  // @ts-expect-error: 14.34 widened the three row labels only, so Table row changed is not a sheet's row
+  // @ts-expect-error: 14.78: a sheet's row has labels of its own, so Table row changed is not a sheet's row
   { type: 'Modified', label: 'Table row changed', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 12 }, detail: { cells: [] } },
+  // @ts-expect-error: 14.78 replaces 14.34: Table row added is a table's row only again
+  { type: 'Added', label: 'Table row added', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 12 }, newValue: 'x' },
+  // @ts-expect-error: 14.78: a Row moved card links both places
+  { type: 'Modified', label: 'Row moved', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 30 } },
+  // @ts-expect-error: 14.78: a Row added card has no old value
+  { type: 'Added', label: 'Row added', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 12 }, oldValue: 'x' },
+  // @ts-expect-error: 14.78: a sheet's row is not a table row
+  { type: 'Added', label: 'Row added', contentType: 'Cell', significance: 'Major', location: { kind: 'tableRow', table: 1, row: 12 } },
   // @ts-expect-error: 14.35: Formatting changed at a cell keeps its own content type, Formatting
   { type: 'Modified', label: 'Formatting changed', contentType: 'Cell', significance: 'Minor', location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { property: 'bold', text: 'x' } },
   // @ts-expect-error: 14.35: a Cell changed card holds no number format
   { type: 'Modified', label: 'Cell changed', contentType: 'Cell', significance: 'Major', location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { numberFormat: { old: '#,##0', new: '#,##0.00' } } },
-  // @ts-expect-error: 14.40 names eight properties; a border is not one of them
-  { type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor', location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { property: 'border', text: 'x' } },
+  // @ts-expect-error: 14.40 and 14.83 name ten properties; a width is not one of them
+  { type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor', location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { property: 'width', text: 'x' } },
   // @ts-expect-error: 14.40 names the two new properties in full ("number format", not "numberFormat")
   { type: 'Modified', label: 'Formatting changed', contentType: 'Formatting', significance: 'Minor', location: { kind: 'cell', sheet: 'Sales', row: 7, column: 2 }, detail: { property: 'numberFormat', text: 'x' } },
 ];

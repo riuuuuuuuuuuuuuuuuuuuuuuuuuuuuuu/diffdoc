@@ -10,6 +10,7 @@ import type {
 } from './catalogue.ts';
 import type { LocationOfKind } from './location.ts';
 import type { Box, Raster } from './file.ts';
+import type { CellValue } from './sheet.ts';
 import { MESSAGES } from './messages.ts';
 
 /** SPEC section 4. Minor changes are what the "ignore minor differences" switches hide. */
@@ -34,11 +35,13 @@ export interface WordPart {
  * The properties a Formatting changed card can name (3.2). Stage 14 Part C, the owner's answer of
  * 2026-12-16, 14.40: a card may name two more properties, "number format" and "fill colour", for a
  * cell's number format (1000 against 1,000) and its fill colour (14.35). The other six names are
- * unchanged.
+ * unchanged. Stage 14 Part G, the owner's answer of 2026-12-28, 14.83: "A change of a cell's border
+ * or alignment alone is a "Formatting changed" too, Minor, and hidden by "Ignore formatting". The
+ * names of 14.40 grow by "border" and "alignment"."
  */
 export type FormattingProperty =
   | 'bold' | 'italic' | 'underline' | 'font' | 'size' | 'colour'
-  | 'number format' | 'fill colour';
+  | 'number format' | 'fill colour' | 'border' | 'alignment';
 
 /**
  * The kinds of block a Style changed card moves between (3.2). A heading
@@ -76,9 +79,32 @@ export interface ElementPropertyChange {
  * the stored value differs (14.6). **"Cell changed" is for the value and the formula only** (14.35): a change of a cell's
  * formatting alone is a "Formatting changed" card at the cell's location, so this detail holds no
  * number format.
+ *
+ * Stage 14 Part G (the owner's answers of 2026-12-28):
+ * - `kinds`: what each value is (14.84: "A number and the same characters stored as a text are
+ *   different, and the change says which one is the text"), so "12" the text against 12 the number
+ *   says which one is the text, although the two values are written the same.
+ * - `words`: for a text that became another text, the words that changed, as a "Text changed" card
+ *   shows them.
+ * - `formula.rewritten`: the old formula with its references moved to where their cells went (the
+ *   rows, the columns and the sheets the comparison paired), written only when it is not the old
+ *   formula itself. When the old and the new text are the same and the rewritten one is not (a
+ *   program inserted a row and did not adjust the formula), the formula now points at other cells,
+ *   and the three texts are kept.
  */
 export interface CellDetail {
-  readonly formula?: { readonly old?: string; readonly new?: string };
+  readonly kinds?: { readonly old: CellValueKind; readonly new: CellValueKind };
+  readonly words?: readonly WordPart[];
+  readonly formula?: { readonly old?: string; readonly new?: string; readonly rewritten?: string };
+}
+
+/** What a cell holds, by kind (model/sheet.ts): a text, a number, a boolean, an error, a date, or nothing. */
+export type CellValueKind = CellValue['kind'];
+
+/** Where a sheet stands among the tabs, before and after (14.79), counted from 1. */
+export interface SheetMoveDetail {
+  readonly oldPosition: number;
+  readonly newPosition: number;
 }
 
 /** A numbered area: its box (IMG-3) and a crop from each image (IMG-4). */
@@ -118,6 +144,8 @@ interface DetailByLabel {
   'Element changed': { readonly changed: readonly [ElementPropertyChange, ...ElementPropertyChange[]] };
   /** The formula of a changed cell (Stage 14 Part B, 14.5, 14.6 and 14.35: the value and the formula only). */
   'Cell changed': CellDetail;
+  /** Where the sheet stood among the tabs and where it stands now (Stage 14 Part G, 14.79). */
+  'Sheet moved': SheetMoveDetail;
 }
 
 type DetailOf<L extends ChangeLabel> = L extends keyof DetailByLabel
