@@ -190,3 +190,36 @@ test('the limits of 14.17 to 14.19 are in LIMITS', () => {
   assert.equal(LIMITS.fileCells, 1_000_000);
   assert.equal(LIMITS.sheetCount, 200);
 });
+
+test('a CSV or a TSV in UTF-16 is recognised by its byte order mark, and is refused as before (Stage 14 Part F, 14.10)', async () => {
+  /** UTF-16 bytes of the text, with or without the mark. */
+  const utf16 = (text: string, order: 'le' | 'be', mark = true) => {
+    const out: number[] = mark ? (order === 'le' ? [0xff, 0xfe] : [0xfe, 0xff]) : [];
+    for (const c of text) {
+      const code = c.charCodeAt(0);
+      out.push(...(order === 'le' ? [code & 0xff, code >> 8] : [code >> 8, code & 0xff]));
+    }
+    return new Uint8Array(out);
+  };
+  const le = utf16('name,age\r\nAda,36\r\n', 'le');
+  const be = utf16('name\tage\r\nAda\t36\r\n', 'be');
+  assert.equal(recogniseSpreadsheet(le, 'x.csv'), 'csv');
+  assert.equal(recogniseSpreadsheet(be, 'x.csv'), 'csv');
+  assert.equal(recogniseSpreadsheet(le, 'x.tsv'), 'tsv');
+  assert.equal(recogniseSpreadsheet(be, 'x.tsv'), 'tsv');
+  // Without the mark the zero bytes are not text, and a zero byte anywhere else stays as before.
+  assert.equal(recogniseSpreadsheet(utf16('name,age\r\n', 'le', false), 'x.csv'), undefined);
+  assert.equal(recogniseSpreadsheet(utf16('name,age\r\n', 'be', false), 'x.tsv'), undefined);
+  assert.equal(recogniseSpreadsheet(new Uint8Array([0x61, 0xff, 0xfe, 0x00, 0x62]), 'x.csv'), undefined);
+  assert.equal(recogniseSpreadsheet(new Uint8Array([0xef, 0xbb, 0xbf, 0x61, 0x00]), 'x.csv'), undefined);
+  // The mark lets only a CSV or a TSV through.
+  for (const name of ['x.xlsx', 'x.ods', 'x.xls']) assert.equal(recogniseSpreadsheet(le, name), undefined, name);
+  // The front desk's answer is the one it gave before, word for word: CSV and TSV stay refused
+  // until Part G, and a UTF-16 file under another ending keeps its own answer.
+  for (const [name, content, ending] of [['x.csv', le, 'csv'], ['x.tsv', be, 'tsv']] as const) {
+    const refusal = { kind: 'refused', file: 'old', message: unsupportedToday(ending) } as const;
+    assert.deepEqual(checkFiles({ name, bytes: content }, { name, bytes: content }), refusal, name);
+    assert.deepEqual(await readFile(source(name, content), 'old'), refusal, name);
+  }
+  assert.deepEqual(checkFiles({ name: 'x.txt', bytes: le }, { name: 'x.txt', bytes: le }), { kind: 'refused', file: 'old', message: MESSAGES.damaged });
+});

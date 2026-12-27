@@ -39,7 +39,9 @@ export interface SectionLocation { readonly kind: 'section'; readonly section: n
  * name, which is what the user sees in its tab, and the cell's A1 address. A row, a column or the
  * sheet itself is the same form with only the part that names it (`Sheet "Sales", row 12`,
  * `Sheet "Sales", column C`, `Sheet "Sales"`). When two sheets of one file share a name, the
- * second one carries its position among them: `Sheet "Sales" (2nd)`.
+ * second one carries its position among them: `Sheet "Sales" (2nd)`. A CSV or a TSV has no sheet:
+ * its one sheet's name is empty, and a place in it names none (`Cell B7`, `Row 12`, `Column C`;
+ * the owner's answer of 2026-12-27, 14.74).
  */
 export interface CellLocation {
   readonly kind: 'cell';
@@ -95,7 +97,14 @@ export function formatLocation(location: Location): string {
     case 'wholeFile': return 'Whole file';
     case 'section': return `Section ${location.section}`;
     case 'cell': {
-      const sheet = `Sheet "${location.sheet}"${location.ordinal !== undefined && location.ordinal > 1 ? ` (${ordinal(location.ordinal)})` : ''}`;
+      // A CSV or a TSV has no sheet, so its one sheet has no name and the place names none (the
+      // owner's answer of 2026-12-27, 14.74). The sheet itself keeps the form below.
+      if (location.sheet === '') {
+        if (location.row !== undefined && location.column !== undefined) return `Cell ${columnLetters(location.column)}${location.row}`;
+        if (location.row !== undefined) return `Row ${location.row}`;
+        if (location.column !== undefined) return `Column ${columnLetters(location.column)}`;
+      }
+      const sheet =`Sheet "${location.sheet}"${location.ordinal !== undefined && location.ordinal > 1 ? ` (${ordinal(location.ordinal)})` : ''}`;
       if (location.row !== undefined && location.column !== undefined) return `${sheet}, cell ${columnLetters(location.column)}${location.row}`;
       if (location.row !== undefined) return `${sheet}, row ${location.row}`;
       if (location.column !== undefined) return `${sheet}, column ${columnLetters(location.column)}`;

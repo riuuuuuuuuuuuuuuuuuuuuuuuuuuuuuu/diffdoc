@@ -9,7 +9,8 @@
 //   is a BIFF `BOF`;
 // - **CSV** and **TSV** have no signature: their ending says what they are, and their bytes must be
 //   text (14.11's sub-question: the ending decides the format and the bytes decide the delimiter,
-//   which is the reader's own work in Part F).
+//   which is the reader's own work in Part F), or start with a UTF-16 byte order mark (Part F,
+//   14.10).
 //
 // Nothing here reads a cell, unpacks a part or opens a container with a library: the container is
 // vouched for by `inspectContainer` and the one stream this needs is read by our own code. No
@@ -79,6 +80,19 @@ function isText(bytes: Uint8Array): boolean {
 }
 
 /**
+ * Whether the bytes start with a UTF-16 byte order mark, little-endian (FF FE) or big-endian
+ * (FE FF). A CSV or a TSV in UTF-16 has a zero byte beside every ASCII character, so the binary
+ * check would refuse it; its mark lets it through (Stage 14 Part F, 14.10: the encodings a mark
+ * names). A zero byte anywhere else is still not text.
+ */
+function startsWithUtf16Mark(bytes: Uint8Array): boolean {
+  return (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+}
+
+/** Whether a CSV or a TSV has text bytes: text, or text in UTF-16 behind its byte order mark. */
+const isDelimitedText = (bytes: Uint8Array) => startsWithUtf16Mark(bytes) || isText(bytes);
+
+/**
  * The spreadsheet format of a file, from its ending and its bytes, or undefined when the name does
  * not claim one of the five endings or the bytes are not that format (the plan's Part B: "a file
  * of each format is recognised under its own ending").
@@ -93,8 +107,8 @@ export function recogniseSpreadsheet(bytes: Uint8Array, name: string): Spreadshe
     case 'xlsx': return isXlsxPackage(bytes) ? 'xlsx' : undefined;
     case 'ods': return isOdsPackage(bytes) ? 'ods' : undefined;
     case 'xls': return isWorkbookContainer(bytes) ? 'xls' : undefined;
-    case 'csv': return isText(bytes) ? 'csv' : undefined;
-    case 'tsv': return isText(bytes) ? 'tsv' : undefined;
+    case 'csv': return isDelimitedText(bytes) ? 'csv' : undefined;
+    case 'tsv': return isDelimitedText(bytes) ? 'tsv' : undefined;
     default: return undefined;
   }
 }
