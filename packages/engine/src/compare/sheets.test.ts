@@ -328,3 +328,144 @@ test('u. every number of a sheet changed: one Cell changed for each, more cards 
   assert.equal(line(cards[0]!), 'Cell changed · Sheet "Sheet1", cell B2 · old "0" new "0.5"');
   assert.equal(line(cards.at(-1)!), 'Cell changed · Sheet "Sheet1", cell AO4001 · old "159999" new "159999.5"');
 });
+
+// Round 2 of Part G1 (the reviewer's several edits at once, 2026-12-29): when two rows are the same
+// row. A row's typed values are its values that come from no formula, and "held by no other row" is
+// counted over the whole sheet, on both sides.
+
+/** A row of an item list: the item, its quantity, its price, and a Total formula of its own row. */
+const itemRow = (r: number, [item, qty, price]: readonly [string, number, number]): CellSpec[] =>
+  [item, qty, price, { f: `B${r}*C${r}`, v: qty * price }];
+const itemSheet = (items: readonly (readonly [string, number, number])[]): CellSpec[][] =>
+  [['Item', 'Qty', 'Price', 'Total'], ...items.map((it, k) => itemRow(k + 2, it))];
+
+test('v. Item, Qty, Price, Total: a row removed and a row added further down, or at the very end: Row removed and Row added, nothing else', () => {
+  // On 4c27236: the two rows left over shared the shape of their Total formula, held "only by them",
+  // so the added row was read as the removed one moved, with every cell changed.
+  const items = [['Pen', 10, 1.5], ['Desk', 1, 250], ['Lamp', 3, 40], ['Chair', 4, 85], ['Mug', 6, 7.25], ['Book', 5, 12], ['Bag', 7, 30]] as const;
+  const printer = ['Printer', 2, 120] as const;
+  const without = items.filter((it) => it[0] !== 'Desk');
+  const further = [...without.slice(0, 4), printer, ...without.slice(4)];
+  assert.deepEqual(lines(compareSheets(oneSheet(itemSheet(items)), oneSheet(itemSheet(further))).cards), [
+    'Row removed · Sheet "Sheet1", row 3 · old "Desk | 1 | 250 | 250"',
+    'Row added · Sheet "Sheet1", row 6 · new "Printer | 2 | 120 | 240"',
+  ]);
+  const atEnd = [...without, printer];
+  assert.deepEqual(lines(compareSheets(oneSheet(itemSheet(items)), oneSheet(itemSheet(atEnd))).cards), [
+    'Row removed · Sheet "Sheet1", row 3 · old "Desk | 1 | 250 | 250"',
+    'Row added · Sheet "Sheet1", row 8 · new "Printer | 2 | 120 | 240"',
+  ]);
+});
+
+test('w. Name, Paid, City, OK: a row removed and a row with three of its four values added elsewhere are two rows; the row itself moved with its city edited is one', () => {
+  const people: CellSpec[][] = [
+    ['Name', 'Paid', 'City', 'OK'],
+    ['Ann', 'yes', 'Pune', 'x'], ['Bo', 'no', 'Delhi', 'x'], ['Cy', 'yes', 'Delhi', 'x'], ['Di', 'no', 'Lima', 'x'],
+    ['Ed', 'no', 'Delhi', 'x'], ['Flo', 'yes', 'Pune', 'x'], ['Gus', 'no', 'Oslo', 'x'],
+  ];
+  const bo = people[2]!;
+  const others = people.filter((r) => r !== bo);
+  // "no", "Delhi" and "x" are held by other rows too, so the three values Bo and Zed share are no proof.
+  const zed = [...others.slice(0, 6), ['Zed', 'no', 'Delhi', 'x'], ...others.slice(6)];
+  assert.deepEqual(lines(compareSheets(oneSheet(people), oneSheet(zed)).cards), [
+    'Row removed · Sheet "Sheet1", row 3 · old "Bo | no | Delhi | x"',
+    'Row added · Sheet "Sheet1", row 7 · new "Zed | no | Delhi | x"',
+  ]);
+  // Bo's own row: three of its four values the same, and "Bo" held by no other row.
+  const moved = [...others.slice(0, 6), ['Bo', 'no', 'Lima', 'x'], ...others.slice(6)];
+  const cards = compareSheets(oneSheet(people), oneSheet(moved)).cards;
+  assert.deepEqual(lines(cards), [
+    'Row moved · Sheet "Sheet1", row 7 from Sheet "Sheet1", row 3',
+    'Cell changed · Sheet "Sheet1", cell C7 · old "Delhi" new "Lima"',
+  ]);
+  assert.ok(cards[0]!.group !== undefined && cards[0]!.group === cards[1]!.group);
+});
+
+test('x. a report: a title, an empty row, a heading row, 20 items with a Total each and a Sum row; one quantity edited, one item removed, one added and a Discount column put in', () => {
+  const items = Array.from({ length: 20 }, (_, k) => [`Item ${k + 1}`, (k % 7) + 1, 10 + k] as const);
+  const report = (list: readonly (readonly [string, number, number])[], discount: boolean): CellSpec[][] => {
+    const top = 4;
+    const body = list.map(([item, qty, price], k): CellSpec[] => {
+      const r = top + k;
+      const total: CellSpec = { f: `B${r}*C${r}`, v: qty * price };
+      return discount ? [item, qty, price, (k % 3) * 5, total] : [item, qty, price, total];
+    });
+    const last = top + list.length - 1;
+    const totalColumn = discount ? 'E' : 'D';
+    const sum = list.reduce((s, [, qty, price]) => s + qty * price, 0);
+    const sumRow: CellSpec[] = discount
+      ? ['Sum', null, null, null, { f: `SUM(${totalColumn}4:${totalColumn}${last})`, v: sum }]
+      : ['Sum', null, null, { f: `SUM(${totalColumn}4:${totalColumn}${last})`, v: sum }];
+    return [
+      ['Sales report 2026'], [],
+      discount ? ['Item', 'Qty', 'Price', 'Discount', 'Total'] : ['Item', 'Qty', 'Price', 'Total'],
+      ...body, sumRow,
+    ];
+  };
+  // Item 3 (row 6) gets a quantity of 5 for 3; Item 9 (row 12) is removed; Extra is put in before Item 16.
+  const edited = items.map((it) => (it[0] === 'Item 3' ? [it[0], 5, it[2]] as const : it)).filter((it) => it[0] !== 'Item 9');
+  const extra = ['Extra', 9, 99.5] as const;
+  const neu = [...edited.slice(0, 14), extra, ...edited.slice(14)];
+  const old = report(items, false);
+  const now = report(neu, true);
+  const discounts = neu.map((_, k) => (k % 3) * 5).join(' | ');
+  const sum = (list: readonly (readonly [string, number, number])[]): number => list.reduce((s, [, q, p]) => s + q * p, 0);
+  assert.deepEqual(lines(compareSheets(oneSheet(old), oneSheet(now)).cards), [
+    // The column put in: its heading and a value in each item's row.
+    `Column added · Sheet "Sheet1", column D · new "Discount | ${discounts}"`,
+    // The quantity edited, and the Total of its row, which the program computed again (14.6).
+    'Cell changed · Sheet "Sheet1", cell B6 · old "3" new "5"',
+    'Cell changed · Sheet "Sheet1", cell E6 · old "36" new "60"',
+    // Item 9 removed: it shares no typed value with Extra, so the two are two rows.
+    'Row removed · Sheet "Sheet1", row 12 · old "Item 9 | 2 | 18 | 36"',
+    // Extra, where it was put in, with its Discount and its Total.
+    `Row added · Sheet "Sheet1", row 18 · new "Extra | 9 | 99.5 | ${(14 % 3) * 5} | 895.5"`,
+    // The Sum's formula is the same formula (its range follows the rows and the column), and its
+    // stored result is another (14.6).
+    `Cell changed · Sheet "Sheet1", cell E24 · old "${sum(items)}" new "${sum(neu)}"`,
+  ]);
+});
+
+test('y. columns left over between the same neighbours, as many on each side: by their place when other columns line up the rows, unless their headings differ', () => {
+  // On 4c27236: three Column removed and three Column added, because no number column shares a value.
+  const numbers = (shift: number): CellSpec[][] => Array.from({ length: 6 }, (_, k) => [`n${k + 1}`, k + 1 + shift, 2 * (k + 1) + shift, 3 * (k + 1) + shift]);
+  const cards = lines(compareSheets(oneSheet(numbers(0)), oneSheet(numbers(0.5))).cards);
+  assert.deepEqual(cards, Array.from({ length: 6 }, (_, k) => ['B', 'C', 'D'].map((c, m) =>
+    `Cell changed · Sheet "Sheet1", cell ${c}${k + 1} · old "${(m + 1) * (k + 1)}" new "${(m + 1) * (k + 1) + 0.5}"`)).flat());
+  // Two columns with a heading each, and different headings, at the same place are two columns.
+  const named = (heading: string, values: readonly CellSpec[]): CellSpec[][] =>
+    [['Name', heading], ...values.map((v, k): CellSpec[] => [`n${k + 1}`, v])];
+  assert.deepEqual(lines(compareSheets(oneSheet(named('Amount', [1, 2, 3])), oneSheet(named('Notes', ['a', 'b', 'c']))).cards), [
+    'Column removed · Sheet "Sheet1", column B · old "Amount | 1 | 2 | 3"',
+    'Column added · Sheet "Sheet1", column B · new "Notes | a | b | c"',
+  ]);
+  // The same heading and other values: the same column.
+  assert.deepEqual(lines(compareSheets(oneSheet(named('Amount', [1, 2, 3])), oneSheet(named('Amount', [4, 5, 6]))).cards), [
+    'Cell changed · Sheet "Sheet1", cell B2 · old "1" new "4"',
+    'Cell changed · Sheet "Sheet1", cell B3 · old "2" new "5"',
+    'Cell changed · Sheet "Sheet1", cell B4 · old "3" new "6"',
+  ]);
+});
+
+test('z. a Row moved or Column moved card is never written for a line whose number did not change', () => {
+  // On 4c27236: three rows reversed gave "row 2 from row 2".
+  const three: CellSpec[][] = [['a', 1], ['b', 2], ['c', 3]];
+  assert.deepEqual(lines(compareSheets(oneSheet(three), oneSheet([...three].reverse())).cards), [
+    'Row moved · Sheet "Sheet1", row 1 from Sheet "Sheet1", row 3',
+    'Row moved · Sheet "Sheet1", row 3 from Sheet "Sheet1", row 1',
+  ]);
+  const columns: CellSpec[][] = [['a', 'b', 'c'], ['a1', 'b1', 'c1']];
+  const reversed = columns.map((r) => [...r].reverse());
+  assert.deepEqual(lines(compareSheets(oneSheet(columns), oneSheet(reversed)).cards), [
+    'Column moved · Sheet "Sheet1", column A from Sheet "Sheet1", column C',
+    'Column moved · Sheet "Sheet1", column C from Sheet "Sheet1", column A',
+  ]);
+  // Rows A to E become D, E, C, A, B: C stays at row 3, though the fewest moves move it with one
+  // of the two blocks; it gets no card.
+  const five: CellSpec[][] = ['A', 'B', 'C', 'D', 'E'].map((x, k) => [x, k]);
+  const shuffled = [3, 4, 2, 0, 1].map((k) => five[k]!);
+  const cards = lines(compareSheets(oneSheet(five), oneSheet(shuffled)).cards);
+  assert.equal(cards.length, 2);
+  assert.ok(cards.every((c) => c.startsWith('Row moved')));
+  assert.ok(!cards.some((c) => c.includes('row 3 from')));
+});

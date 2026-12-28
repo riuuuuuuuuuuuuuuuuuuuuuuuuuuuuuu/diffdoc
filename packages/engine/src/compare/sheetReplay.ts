@@ -198,8 +198,9 @@ export function replay(oldModel: SheetModel, newModel: SheetModel, result: Sheet
     };
     const rowCells = (sheet: Sheet, row: number): SheetCell[] => sheet.cells.filter((c) => c.row === row);
     const columnCells = (sheet: Sheet, column: number): SheetCell[] => sheet.cells.filter((c) => c.column === column);
-    for (const run of rows.runs) if (run.moved) for (let k = 0; k < run.length; k++) take(`Row moved · ${at(newSheets, pair.new, { row: run.new + k })} from ${at(oldSheets, pair.old, { row: run.old + k })}`, 'a moved row');
-    for (const run of columns.runs) if (run.moved) for (let k = 0; k < run.length; k++) take(`Column moved · ${at(newSheets, pair.new, { column: run.new + k })} from ${at(oldSheets, pair.old, { column: run.old + k })}`, 'a moved column');
+    // A line moved with the same number on both sides has no card (rule f of the review of 2026-12-29).
+    for (const run of rows.runs) if (run.moved && run.old !== run.new) for (let k = 0; k < run.length; k++) take(`Row moved · ${at(newSheets, pair.new, { row: run.new + k })} from ${at(oldSheets, pair.old, { row: run.old + k })}`, 'a moved row');
+    for (const run of columns.runs) if (run.moved && run.old !== run.new) for (let k = 0; k < run.length; k++) take(`Column moved · ${at(newSheets, pair.new, { column: run.new + k })} from ${at(oldSheets, pair.old, { column: run.old + k })}`, 'a moved column');
     for (const span of rows.added) for (let k = 0; k < span.length; k++) {
       const row = span.start + k;
       lineCard(rowCells(b, row), `Row added · ${at(newSheets, pair.new, { row })}`, 'a row of the new sheet only');

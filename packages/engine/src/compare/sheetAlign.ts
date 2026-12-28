@@ -11,14 +11,37 @@
 //   2. Exact and moved: a token left over whose key a token left over on the other side has.
 //   3. The pairs so far that keep the most in the same order are the backbone; every other one is
 //      moved. Between two pairs of the backbone is a gap.
-//   4. In each gap, the tokens most alike (they share cells, a rare value counting more), the pairs
-//      kept in the same order; and then one old and one new token standing alone between the same
-//      neighbours are the same token.
-//   5. Over the whole sheet, a token left over and the one most alike on the other side: moved.
-//   6. Last, for a gap whose tokens could not be compared because every value they share is too
+//   4. In each gap, the tokens alike (the rules below), the pairs kept in the same order; and then,
+//      for rows, one old and one new token standing alone between the same neighbours are the same
+//      token, whatever changed.
+//   5. Over the whole sheet, a token left over and the one most alike on the other side: moved,
+//      under a stricter rule than in a gap (the place is no proof any more).
+//   6. For columns: the columns left over between the same neighbours, as many on both sides, pair
+//      by their place when the rows are lined up by other columns, unless both have a heading and
+//      the headings differ.
+//   7. Last, for a gap whose tokens could not be compared because every value they share is too
 //      common (or the bound of the work ran out): the tokens by their place (the owner's answer to
 //      14.7). How often this is done is counted.
-// An empty run is paired only in order (steps 1, 4 and 6) and never moved.
+// An empty run is paired only in order (steps 1, 4, 6 and 7) and never moved.
+//
+// When two tokens are alike (the reviewer's rules of 2026-12-29, round 2 of Part G1). A row's TYPED
+// values are the values of its cells that come from no formula; its results are the values its
+// formulas stored. A value "held by no other row" is held by no other line of the WHOLE sheet in
+// that column, on both sides (Side.count), never only among the lines left over: with one row left
+// on each side, every value two rows share was held "only by them", so any two rows were the same
+// row, moved (the reviewer's case: a row removed, a row added elsewhere, every cell changed).
+// - Rows in a gap (step 4): at least half of the typed values of the one that holds more are the
+//   same, or one typed value they share is held by no other row. Two rows with no typed value: as
+//   before, by their results and their formulas (at least half of them, or a weight of 1 or more,
+//   each value shared counting 1 over the most tokens left over that hold it on one side).
+// - Rows moved (step 5): all their typed values are the same (one or more), or at least half of the
+//   typed values of the one that holds more are the same and one of these is held by no other row.
+//   Two rows with no typed value: the same with their results. A formula's shape is no proof here.
+// - Columns, in a gap and moved: the same heading, held by no other column, or at least half of the
+//   values of the one that holds more (rule d). A column left over in a gap is settled by step 6.
+// Among the pairings with the fewest moves, the lines whose number did not change keep their place
+// (the backbone weighs them more), and a Row moved or Column moved card is never written for a line
+// whose old and new numbers are the same (compare/sheets.ts).
 //
 // The work grows with the tokens and the cells they hold, never with the square of the lines: the
 // difference of step 1 is bounded, every list of a value's tokens longer than COMMON is not read in
@@ -36,15 +59,37 @@ const DIFF_EDITS = 2_000;
 /** The most work steps 4 and 5 may do together, counted in the values they look at. */
 const LIKENESS_WORK = 60_000_000;
 
+/**
+ * What the alignment reads of a token left over after the exact steps, each value as a number: a
+ * token may hold a value more than once (a column holds the same value in many rows).
+ */
+export interface Features {
+  /** A row: the values of its cells that come from no formula, each with its column. A column: its values (sampled). */
+  readonly typed: readonly number[];
+  /** A row: the values its formulas stored, each with its column. A column: none. */
+  readonly results: readonly number[];
+  /** A row: the shapes of its formulas, each with its column. A column: none. */
+  readonly formulas: readonly number[];
+  /** A column: its heading, when it has one (compare/sheetPairing.ts). A row: none. */
+  readonly heading?: number;
+}
+
+/** Which lines the tokens are: the rules of likeness differ (the top of this file). */
+export type Axis = 'rows' | 'columns';
+
 /** What the alignment is given for one side. */
 export interface Side {
   /** Each token's key: whole numbers below 2^53, 0 for an empty run. */
   readonly keys: Float64Array;
+  /** Each token's first line, so a line that keeps its number keeps its place when it can. */
+  readonly lines: ArrayLike<number>;
+  /** The values of a token. Asked only for tokens left over after the exact steps. */
+  features(index: number): Features;
   /**
-   * The values of a token, as numbers: a token's value may be given more than once (a column holds
-   * the same value in many rows). Asked only for tokens left over after the exact steps.
+   * How many tokens of this side, over the WHOLE sheet, hold this value (a typed value, a result or
+   * a heading, as `features` gives it). Asked only when two tokens are judged.
    */
-  features(index: number): readonly number[];
+  count(value: number): number;
 }
 
 export interface Aligned {
@@ -54,7 +99,7 @@ export interface Aligned {
   readonly newPartner: Int32Array;
   /** For each old token, whether its pair is moved. */
   readonly moved: Uint8Array;
-  /** How many pairs were made by their place (step 6). */
+  /** How many pairs were made by their place because the values were too common (step 7). */
   readonly byPlace: number;
 }
 
@@ -68,8 +113,12 @@ interface State {
   readonly whereB: Int32Array;
   readonly pa: Int32Array;
   readonly pb: Int32Array;
-  /** 1 for a pair made in order (steps 1, 4 and 6), which the backbone keeps when it can. */
+  /** 1 for a pair made in order (steps 1, 4, 6 and 7), which the backbone keeps when it can. */
   readonly ordered: Uint8Array;
+  /** Each token's first line, old and new (Side.lines). */
+  readonly oldLines: ArrayLike<number>;
+  readonly newLines: ArrayLike<number>;
+  readonly axis: Axis;
   readonly signal: AbortSignal | undefined;
   ticks: number;
   likenessWork: number;
@@ -240,7 +289,8 @@ function exactMoves(s: State): void {
 }
 
 // ---------------------------------------------------------------------------
-// Step 3: the backbone, the most pairs in the same order (a pair made in order counts a little more).
+// Step 3: the backbone, the most pairs in the same order (a pair whose line keeps its number counts a
+// little more, and a pair made in order a little more again, both far less than one pair).
 
 /** A tree of the best value up to each place (a Fenwick tree for the largest value). */
 class BestUpTo {
@@ -312,14 +362,18 @@ function backbone(s: State, moved: Uint8Array): void {
   const olds = new Int32Array(count);
   const news = new Int32Array(count);
   const weights = new Float64Array(count);
-  const base = s.a.length + 1;
+  // Each pair counts `base`, more than all the small parts of every pair together (at most 3 each),
+  // so the fewest moves always win; among them, the lines that keep their numbers stay in place
+  // (rule f of the review: three rows reversed move rows 1 and 3, never "row 2 from row 2").
+  const base = 3 * s.a.length + 1;
   let at = 0;
   for (let i = 0; i < s.a.length; i++) {
     tick(s);
     if (s.pa[i] === -1) continue;
+    const j = s.pa[i]!;
     olds[at] = i;
-    news[at] = s.pa[i]!;
-    weights[at++] = base + s.ordered[i]!;
+    news[at] = j;
+    weights[at++] = base + s.ordered[i]! + (s.oldLines[i] === s.newLines[j] ? 2 : 0);
   }
   tick(s, count);
   const keptSet = new Uint8Array(count);
@@ -339,8 +393,9 @@ function backbone(s: State, moved: Uint8Array): void {
   }
 }
 
+
 // ---------------------------------------------------------------------------
-// Steps 4 to 6.
+// Steps 4 to 7.
 
 interface Gap { readonly olds: number[]; readonly news: number[] }
 
@@ -367,52 +422,133 @@ function gaps(s: State, moved: Uint8Array): Gap[] {
 
 interface Candidate { readonly i: number; readonly j: number; readonly score: number }
 
-/** The values of tokens as counts: each value and how many times the token holds it. */
-function counted(values: readonly number[]): Map<number, number> {
-  const out = new Map<number, number>();
-  for (const v of values) out.set(v, (out.get(v) ?? 0) + 1);
-  return out;
+/** What a value is to a token, in the low bits of its entry in Read.all: one of its typed values, a result, or neither. */
+const TYPED = 1;
+const RESULT = 2;
+/** The entry of a value is its count times KINDS, plus the kinds it is to the token. */
+const KINDS = 4;
+
+/** A token's values as the likeness reads them: one map, so a gap of many tokens costs one map a token. */
+interface Read {
+  /** Every value it holds (the typed values, the results, the formulas' shapes and a heading): count * KINDS + kinds. */
+  readonly all: Map<number, number>;
+  readonly total: number;
+  readonly typedTotal: number;
+  readonly resultsTotal: number;
+  readonly heading: number | undefined;
+}
+
+function read(f: Features): Read {
+  const all = new Map<number, number>();
+  const add = (values: readonly number[], kind: number): void => {
+    for (const v of values) all.set(v, ((all.get(v) ?? 0) | kind) + KINDS);
+  };
+  add(f.typed, TYPED);
+  add(f.results, RESULT);
+  add(f.formulas, 0);
+  if (f.heading !== undefined) add([f.heading], 0);
+  const total = f.typed.length + f.results.length + f.formulas.length + (f.heading !== undefined ? 1 : 0);
+  return { all, total, typedTotal: f.typed.length, resultsTotal: f.results.length, heading: f.heading };
+}
+
+/** How many times a token holds a value, from its entry. */
+const timesOf = (entry: number): number => Math.floor(entry / KINDS);
+
+/** How many values of one kind two tokens share, each value as many times as both hold it. */
+function sharedOf(kind: number, x: ReadonlyMap<number, number>, y: ReadonlyMap<number, number>): number {
+  const [small, large] = x.size <= y.size ? [x, y] : [y, x];
+  let shared = 0;
+  for (const [v, c] of small) {
+    if ((c & kind) === 0) continue;
+    const other = large.get(v);
+    if (other !== undefined && (other & kind) !== 0) shared += Math.min(timesOf(c), timesOf(other));
+  }
+  return shared;
+}
+
+/** Whether a value of one kind two tokens share is held by no other token of the whole sheet, on both sides. */
+function uniqueShared(kind: number, x: ReadonlyMap<number, number>, y: ReadonlyMap<number, number>, oldSide: Side, newSide: Side): boolean {
+  for (const [v, c] of x) {
+    if ((c & kind) === 0) continue;
+    const other = y.get(v);
+    if (other !== undefined && (other & kind) !== 0 && oldSide.count(v) === 1 && newSide.count(v) === 1) return true;
+  }
+  return false;
 }
 
 /**
- * The pairs of tokens alike enough between the old tokens and the new ones: they share at least
- * half of the values of the one that holds more, or a value that only they hold (a weight of 1 or
- * more, each value shared counting 1 over the most tokens that hold it on one side). `skipped` is
- * set when a value they share was too common to look at, or when the work ran out.
+ * Whether the values of one kind two tokens hold are the proof the rules ask for (the top of this
+ * file): in a gap at least half of the values of the one that holds more, or one value they share
+ * that no other token holds; moved, all of them the same, or at least half of them with one that no
+ * other token holds.
  */
-function alike(s: State, olds: readonly number[], news: readonly number[], oldSide: Side, newSide: Side): { candidates: Candidate[]; skipped: boolean } {
+function proof(mode: 'gap' | 'moved', kind: number, o: Read, n: Read, oldSide: Side, newSide: Side): boolean {
+  const shared = sharedOf(kind, o.all, n.all);
+  if (shared === 0) return false;
+  const oTotal = kind === TYPED ? o.typedTotal : o.resultsTotal;
+  const nTotal = kind === TYPED ? n.typedTotal : n.resultsTotal;
+  const half = shared * 2 >= Math.max(oTotal, nTotal);
+  if (mode === 'gap') return half || uniqueShared(kind, o.all, n.all, oldSide, newSide);
+  if (shared === oTotal && shared === nTotal) return true;
+  return half && uniqueShared(kind, o.all, n.all, oldSide, newSide);
+}
+
+/** Whether two tokens are alike, by the rules at the top of this file. `shared` and `score` are of all their values. */
+function judge(
+  s: State, mode: 'gap' | 'moved', o: Read, n: Read, shared: number, score: number, oldSide: Side, newSide: Side,
+): boolean {
+  if (s.axis === 'columns') {
+    if (o.heading !== undefined && o.heading === n.heading && oldSide.count(o.heading) === 1 && newSide.count(n.heading) === 1) return true;
+    // The same in a gap and moved: one value a column shares with another is no proof (a column of
+    // ids and a column of discounts share 5, 10 and 15), and step 6 pairs by place what is left.
+    return sharedOf(TYPED, o.all, n.all) * 2 >= Math.max(1, o.typedTotal, n.typedTotal);
+  }
+  if (o.typedTotal > 0 || n.typedTotal > 0) return proof(mode, TYPED, o, n, oldSide, newSide);
+  // Two rows with no typed value.
+  if (mode === 'gap') return shared * 2 >= Math.max(o.total, n.total) || score >= 1;
+  return proof(mode, RESULT, o, n, oldSide, newSide);
+}
+
+/**
+ * The pairs of tokens alike between the old tokens and the new ones (the rules at the top of this
+ * file). A token is looked for by the values it holds that are not too common among the tokens left
+ * over, and then compared with this one value by value. Each candidate's score is its values shared,
+ * each counting 1 over the most tokens left over that hold it on one side, and the part of its values
+ * it shares. `skipped` is set when a value they share was too common to look at, or when the work ran
+ * out.
+ */
+function alike(
+  s: State, olds: readonly number[], news: readonly number[], oldSide: Side, newSide: Side, mode: 'gap' | 'moved',
+): { candidates: Candidate[]; skipped: boolean } {
   const candidates: Candidate[] = [];
   let skipped = false;
   if (olds.length === 0 || news.length === 0) return { candidates, skipped };
   if (s.likenessWork > LIKENESS_WORK) return { candidates, skipped: true };
-  const newValues = news.map((j) => { tick(s); return counted(newSide.features(j)); });
-  const oldValues = olds.map((i) => { tick(s); return counted(oldSide.features(i)); });
+  const newReads = news.map((j) => { tick(s); return read(newSide.features(j)); });
+  const oldReads = olds.map((i) => { tick(s); return read(oldSide.features(i)); });
   const postings = new Map<number, number[]>();
-  newValues.forEach((values, k) => {
+  newReads.forEach((values, k) => {
     tick(s);
-    for (const v of values.keys()) {
+    for (const v of values.all.keys()) {
       const list = postings.get(v);
       if (list === undefined) postings.set(v, [k]); else list.push(k);
     }
   });
   const oldCount = new Map<number, number>();
-  for (const values of oldValues) {
+  for (const values of oldReads) {
     tick(s);
-    for (const v of values.keys()) oldCount.set(v, (oldCount.get(v) ?? 0) + 1);
+    for (const v of values.all.keys()) oldCount.set(v, (oldCount.get(v) ?? 0) + 1);
   }
-  const newTotal = newValues.map((values) => { let t = 0; for (const c of values.values()) t += c; return t; });
-  /** How many tokens hold a value, on the side where more do. */
+  /** How many tokens left over hold a value, on the side where more do. */
   const most = (v: number): number => Math.max(postings.get(v)?.length ?? 0, oldCount.get(v) ?? 0);
   const seen = new Uint8Array(news.length);
   const touched: number[] = [];
   for (let k = 0; k < olds.length; k++) {
     tick(s);
-    const mine = oldValues[k]!;
-    let total = 0;
+    const mine = oldReads[k]!;
     // A value this token shares that was too common to look for its tokens by.
     let common = false;
-    for (const [v, c] of mine) {
-      total += c;
+    for (const v of mine.all.keys()) {
       const list = postings.get(v);
       if (list === undefined) continue;
       if (most(v) > COMMON) { common = true; continue; }
@@ -425,21 +561,20 @@ function alike(s: State, olds: readonly number[], news: readonly number[], oldSi
     let found = false;
     for (const kk of touched) {
       seen[kk] = 0;
-      const theirs = newValues[kk]!;
-      const [small, large] = mine.size <= theirs.size ? [mine, theirs] : [theirs, mine];
+      const theirs = newReads[kk]!;
+      const [small, large] = mine.all.size <= theirs.all.size ? [mine.all, theirs.all] : [theirs.all, mine.all];
       s.likenessWork += small.size;
       let shared = 0;
       let score = 0;
       for (const [v, c] of small) {
         const other = large.get(v);
         if (other === undefined) continue;
-        const both = Math.min(c, other);
+        const both = Math.min(timesOf(c), timesOf(other));
         shared += both;
         score += both / most(v);
       }
-      const larger = Math.max(total, newTotal[kk]!);
-      if (shared * 2 >= larger || score >= 1) {
-        candidates.push({ i: olds[k]!, j: news[kk]!, score: score + shared / Math.max(1, larger) });
+      if (judge(s, mode, mine, theirs, shared, score, oldSide, newSide)) {
+        candidates.push({ i: olds[k]!, j: news[kk]!, score: score + shared / Math.max(1, mine.total, theirs.total) });
         found = true;
       }
     }
@@ -453,10 +588,11 @@ function alike(s: State, olds: readonly number[], news: readonly number[], oldSi
 }
 
 /**
- * One old and one new token standing alone between the same neighbours are the same token (both
- * empty runs, or both not); the empty runs left beside them are paired in order, on each side of it.
+ * The empty runs of a stretch paired in order; and, when `singles` is set, one old and one new token
+ * standing alone between the same neighbours are the same token (both empty runs, or both not), the
+ * empty runs left beside them paired in order on each side of it.
  */
-function standing(s: State, olds: readonly number[], news: readonly number[]): void {
+function standing(s: State, olds: readonly number[], news: readonly number[], singles: boolean): void {
   const o = olds.filter((i) => s.pa[i] === -1);
   const n = news.filter((j) => s.pb[j] === -1);
   const of = o.filter((i) => s.a[i] !== EMPTY_KEY);
@@ -464,7 +600,7 @@ function standing(s: State, olds: readonly number[], news: readonly number[]): v
   const empties = (oe: readonly number[], ne: readonly number[]): void => {
     for (let k = 0; k < Math.min(oe.length, ne.length); k++) pair(s, oe[k]!, ne[k]!, true);
   };
-  if (of.length === 1 && nf.length === 1) {
+  if (singles && of.length === 1 && nf.length === 1) {
     const i = of[0]!;
     const j = nf[0]!;
     pair(s, i, j, true);
@@ -495,13 +631,18 @@ function stretches(s: State, gap: Gap): Gap[] {
   return out;
 }
 
-/** Steps 4 and 6 in one gap. */
+/**
+ * Steps 4 and 7 in one gap. Rows: the tokens alike, then one old and one new row standing alone, then
+ * the empty runs in order. Columns: the tokens alike, a single pair too (a column is not the same
+ * column by its place alone here: step 6 settles what is left).
+ */
 function inGap(s: State, gap: Gap, oldSide: Side, newSide: Side): number {
+  const rows = s.axis === 'rows';
   const oldFull = gap.olds.filter((i) => s.a[i] !== EMPTY_KEY);
   const newFull = gap.news.filter((j) => s.b[j] !== EMPTY_KEY);
   let skipped = false;
-  if (oldFull.length > 0 && newFull.length > 0 && !(oldFull.length === 1 && newFull.length === 1)) {
-    const found = alike(s, oldFull, newFull, oldSide, newSide);
+  if (oldFull.length > 0 && newFull.length > 0 && !(rows && oldFull.length === 1 && newFull.length === 1)) {
+    const found = alike(s, oldFull, newFull, oldSide, newSide, 'gap');
     skipped = found.skipped;
     const c = found.candidates;
     // Between two pairings of the same weight, the one whose tokens keep their places in the gap
@@ -511,9 +652,9 @@ function inGap(s: State, gap: Gap, oldSide: Side, newSide: Side): number {
     const weights = c.map((x) => x.score + 1e-9 / (1 + Math.abs(oldRank.get(x.i)! - newRank.get(x.j)!)));
     for (const k of heaviestInOrder(c.map((x) => x.i), c.map((x) => x.j), weights, s.b.length, false, s.signal)) pair(s, c[k]!.i, c[k]!.j, true);
   }
-  for (const part of stretches(s, gap)) standing(s, part.olds, part.news);
+  if (rows) for (const part of stretches(s, gap)) standing(s, part.olds, part.news, true);
   if (!skipped) return 0;
-  // Step 6: what is left of a gap that could not be compared, paired by its place.
+  // Step 7: what is left of a gap that could not be compared, paired by its place.
   let byPlace = 0;
   for (const part of stretches(s, gap)) {
     const o = part.olds.filter((i) => s.pa[i] === -1);
@@ -536,7 +677,7 @@ function likeMoves(s: State, oldSide: Side, newSide: Side): void {
   for (let i = 0; i < s.a.length; i++) { tick(s); if (s.pa[i] === -1 && s.a[i] !== EMPTY_KEY) olds.push(i); }
   for (let j = 0; j < s.b.length; j++) { tick(s); if (s.pb[j] === -1 && s.b[j] !== EMPTY_KEY) news.push(j); }
   if (olds.length === 0 || news.length === 0) return;
-  const { candidates } = alike(s, olds, news, oldSide, newSide);
+  const { candidates } = alike(s, olds, news, oldSide, newSide, 'moved');
   // The most alike first; between two as alike, the one nearer its own place.
   candidates.sort((x, y) => y.score - x.score || Math.abs(x.i - x.j) - Math.abs(y.i - y.j) || x.i - y.i || x.j - y.j);
   for (const c of candidates) {
@@ -546,8 +687,33 @@ function likeMoves(s: State, oldSide: Side, newSide: Side): void {
   }
 }
 
+/**
+ * Step 6, for columns: in each gap, the columns left over, as many on both sides, pair by their
+ * place, when the rows can be lined up by other columns (a column paired by what it holds) or when
+ * one stands alone on each side (as before this rule); a pair whose two columns both have a heading,
+ * and different ones, is not made. Then the empty runs of each stretch pair in order.
+ */
+function columnsByPlace(s: State, moved: Uint8Array, oldSide: Side, newSide: Side): void {
+  let held = 0;
+  for (let i = 0; i < s.a.length; i++) { tick(s); if (s.pa[i] !== -1 && s.a[i] !== EMPTY_KEY) held++; }
+  for (const gap of gaps(s, moved)) {
+    const o = gap.olds.filter((i) => s.a[i] !== EMPTY_KEY);
+    const n = gap.news.filter((j) => s.b[j] !== EMPTY_KEY);
+    if (o.length > 0 && o.length === n.length && (held > 0 || o.length === 1)) {
+      for (let k = 0; k < o.length; k++) {
+        tick(s);
+        const x = oldSide.features(o[k]!).heading;
+        const y = newSide.features(n[k]!).heading;
+        if (x !== undefined && y !== undefined && x !== y) continue;
+        pair(s, o[k]!, n[k]!, true);
+      }
+    }
+    for (const part of stretches(s, gap)) standing(s, part.olds, part.news, false);
+  }
+}
+
 /** Lines up the tokens of two sides (the steps at the top of this file). */
-export function alignLines(oldSide: Side, newSide: Side, signal?: AbortSignal): Aligned {
+export function alignLines(oldSide: Side, newSide: Side, axis: Axis, signal?: AbortSignal): Aligned {
   const n = oldSide.keys.length;
   const m = newSide.keys.length;
   // The keys as small numbers, so they can be counted in arrays.
@@ -569,6 +735,7 @@ export function alignLines(oldSide: Side, newSide: Side, signal?: AbortSignal): 
   const s: State = {
     a, b, countA: new Int32Array(ids.size + 1), countB: new Int32Array(ids.size + 1), whereB: new Int32Array(ids.size + 1),
     pa: new Int32Array(n).fill(-1), pb: new Int32Array(m).fill(-1), ordered: new Uint8Array(n),
+    oldLines: oldSide.lines, newLines: newSide.lines, axis,
     signal, ticks: 0, likenessWork: 0,
   };
   signal?.throwIfAborted();
@@ -580,6 +747,10 @@ export function alignLines(oldSide: Side, newSide: Side, signal?: AbortSignal): 
   const found = gaps(s, moved);
   for (const gap of found) byPlace += inGap(s, gap, oldSide, newSide);
   likeMoves(s, oldSide, newSide);
+  if (axis === 'columns') {
+    backbone(s, moved);
+    columnsByPlace(s, moved, oldSide, newSide);
+  }
   // The moved pairs, last: the fewest pairs that leave every other one in the same order.
   backbone(s, moved);
   signal?.throwIfAborted();

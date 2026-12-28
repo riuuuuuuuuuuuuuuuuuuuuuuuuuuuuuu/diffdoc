@@ -7,7 +7,8 @@
 // - A sheet, a row or a column that is added, removed or moved is one card with a label of its own
 //   (14.78), and a sheet whose tab got another name is "Sheet renamed" (14.79); the cells inside a
 //   renamed or moved sheet, row or column are still compared. An added or removed row, column or
-//   sheet brings no card for its cells.
+//   sheet brings no card for its cells. A row or a column the pairing moved whose old and new
+//   numbers are the same gets no Row moved or Column moved card (the review of 2026-12-29, rule f).
 // - Each paired cell (a paired row and a paired column) is compared by its value (compare/
 //   sheetValues.ts: numbers at 15 digits, dates as moments, the text switches on a text cell with no
 //   formula) and its formula, by its place (compare/sheetFormulas.ts). One "Cell changed" card for
@@ -424,8 +425,10 @@ function lineCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pai
   const columnMap = lineMap(columns, ctx.signal);
   let lines = 0;
   const tick = (): void => { if ((++lines & 1023) === 0) ctx.signal?.throwIfAborted(); };
+  // A line moved whose old and new numbers are the same gets no card (the review's rule f of
+  // 2026-12-29): "column B from column B" says nothing the user can see.
   for (const run of columns.runs) {
-    if (!run.moved) continue;
+    if (!run.moved || run.old === run.new) continue;
     for (let k = 0; k < run.length; k++) {
       tick();
       out.push({
@@ -462,7 +465,7 @@ function lineCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pai
     });
   }
   for (const run of rows.runs) {
-    if (!run.moved) continue;
+    if (!run.moved || run.old === run.new) continue;
     for (let k = 0; k < run.length; k++) {
       tick();
       out.push({

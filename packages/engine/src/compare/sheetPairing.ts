@@ -22,7 +22,7 @@
 
 import type { CompareOptions } from './options.ts';
 import type { Sheet, SheetCell, SheetModel } from '../model/sheet.ts';
-import { EMPTY_KEY, alignLines, heaviestInOrder, type Aligned, type Side } from './sheetAlign.ts';
+import { EMPTY_KEY, alignLines, heaviestInOrder, type Aligned, type Features, type Side } from './sheetAlign.ts';
 import { holdsNoValue, valueHash } from './sheetValues.ts';
 import { formulaShape, notationOf, parseFormula, type LineMap, type Notation, type ParsedFormula } from './sheetFormulas.ts';
 import { Mixer } from './sheetHash.ts';
@@ -356,26 +356,79 @@ function mergeSpans(spans: LineSpan[], tick: () => void): LineSpan[] {
   return out;
 }
 
-/** The side of an axis for the alignment: its tokens' keys, and their values asked when needed. */
-function sideOf(tokens: readonly Token[], key: (line: number) => number, features: (line: number) => readonly number[], signal: AbortSignal | undefined): Side {
+/**
+ * The side of an axis for the alignment: its tokens' keys and first lines, their values asked when
+ * needed, and how many tokens of the whole sheet hold a value, counted once, the first time it is
+ * asked (a sheet whose lines all pair exactly never counts).
+ */
+function sideOf(tokens: readonly Token[], key: (line: number) => number, features: (line: number) => Features, signal: AbortSignal | undefined): Side {
   const keys = new Float64Array(tokens.length);
+  const lines = new Float64Array(tokens.length);
   for (let k = 0; k < tokens.length; k++) {
     if ((k & 8191) === 8191) signal?.throwIfAborted();
-    const line = tokens[k]!.line;
-    keys[k] = line === undefined ? EMPTY_KEY : key(line);
+    const token = tokens[k]!;
+    keys[k] = token.line === undefined ? EMPTY_KEY : key(token.line);
+    lines[k] = token.start;
   }
-  return { keys, features: (k) => { const line = tokens[k]!.line; return line === undefined ? [] : features(line); } };
+  let counts: Map<number, number> | undefined;
+  const build = (): Map<number, number> => {
+    const out = new Map<number, number>();
+    const here = new Set<number>();
+    let seen = 0;
+    const add = (v: number): void => {
+      if ((++seen & 8191) === 0) signal?.throwIfAborted();
+      if (here.has(v)) return;
+      here.add(v);
+      out.set(v, (out.get(v) ?? 0) + 1);
+    };
+    for (const token of tokens) {
+      if (token.line === undefined) continue;
+      const f = features(token.line);
+      here.clear();
+      for (const v of f.typed) add(v);
+      for (const v of f.results) add(v);
+      if (f.heading !== undefined) add(f.heading);
+    }
+    return out;
+  };
+  return {
+    keys,
+    lines,
+    features: (k) => { const line = tokens[k]!.line; return line === undefined ? NO_FEATURES : features(line); },
+    count: (value) => (counts ??= build()).get(value) ?? 0,
+  };
 }
+
+const NO_FEATURES: Features = { typed: [], results: [], formulas: [] };
 
 /** Values a column holds, at most about this many of them, for telling columns apart (step 4 of compare/sheetAlign.ts). */
 const COLUMN_VALUES = 2048;
 
 /**
- * The columns of two sheets, paired from their headers and their values. A column's key is all its
- * values and formulas in order, its rows left out (so an empty row inserted changes no column); its
- * values for telling it apart are its header (the cell of the sheet's top row that holds a value)
- * and its values, of a long column only the values whose key falls on one of every M keys, with the
- * same M on both sides, so the same values are taken from both.
+ * The row of a sheet's headings: the row where most columns have their first value (the topmost of
+ * two such rows), or undefined for a sheet with no value.
+ */
+function headingRow(index: SheetIndex, columns: readonly number[], signal: AbortSignal | undefined): number | undefined {
+  const firsts = new Map<number, number>();
+  let seen = 0;
+  for (const column of columns) {
+    if ((++seen & 8191) === 0) signal?.throwIfAborted();
+    const first = index.cells[index.presentByColumn.get(column)![0]!]!.row;
+    firsts.set(first, (firsts.get(first) ?? 0) + 1);
+  }
+  let best: number | undefined;
+  let most = 0;
+  for (const [row, count] of firsts) if (count > most || (count === most && row < best!)) { best = row; most = count; }
+  return best;
+}
+
+/**
+ * The columns of two sheets, paired from their headings and their values. A column's key is all its
+ * values and formulas in order, its rows left out (so an empty row inserted changes no column). What
+ * tells it apart: its heading (a text in the row where most columns have their first value, with a
+ * value under it; the review's rule e of 2026-12-29), its values and its formulas' shapes, of a long
+ * column only the values whose key falls on one of every M keys, with the same M on both sides, so
+ * the same values are taken from both.
  */
 function pairColumns(a: SheetIndex, b: SheetIndex, signal: AbortSignal | undefined, skipOld: ReadonlySet<number> = NO_LINES, skipNew: ReadonlySet<number> = NO_LINES): LinePairing {
   let tallest = 0;
@@ -387,7 +440,7 @@ function pairColumns(a: SheetIndex, b: SheetIndex, signal: AbortSignal | undefin
   const sideFor = (index: SheetIndex, skip: ReadonlySet<number>): [Token[], Side, number] => {
     const columns = columnsOf(index, skip);
     const tokens = tokensOf(columns, signal);
-    const top = index.presentRows[0];
+    const top = headingRow(index, columns, signal);
     const side = sideOf(tokens,
       (column) => {
         mix.reset();
@@ -402,26 +455,32 @@ function pairColumns(a: SheetIndex, b: SheetIndex, signal: AbortSignal | undefin
         return mix.value;
       },
       (column) => {
-        const out: number[] = [];
+        const typed: number[] = [];
+        const formulas: number[] = [];
+        let heading: number | undefined;
+        const list = index.presentByColumn.get(column)!;
         let seen = 0;
-        for (const i of index.presentByColumn.get(column)!) {
+        for (let k = 0; k < list.length; k++) {
           if ((++seen & 8191) === 0) signal?.throwIfAborted();
+          const i = list[k]!;
           const key = index.key[i]!;
           const shape = index.shape[i]!;
-          if (index.cells[i]!.row === top) out.push(mix.reset().int(1).num(key).value);
-          if (key !== 0 && key % every === 0) out.push(mix.reset().int(2).num(key).value);
-          if (shape !== 0 && shape % every === 0) out.push(mix.reset().int(3).num(shape).value);
+          const cell = index.cells[i]!;
+          if (cell.row === top && cell.value.kind === 'text' && key !== 0 && k < list.length - 1) heading = mix.reset().int(1).num(key).value;
+          if (key !== 0 && key % every === 0) typed.push(mix.reset().int(2).num(key).value);
+          if (shape !== 0 && shape % every === 0) formulas.push(mix.reset().int(3).num(shape).value);
         }
-        return out;
+        return heading === undefined ? { typed, results: NO_VALUES, formulas } : { typed, results: NO_VALUES, formulas, heading };
       }, signal);
     return [tokens, side, columns.at(-1) ?? 0];
   };
   const [oldTokens, oldSide, oldLast] = sideFor(a, skipOld);
   const [newTokens, newSide, newLast] = sideFor(b, skipNew);
-  const aligned = alignLines(oldSide, newSide, signal);
+  const aligned = alignLines(oldSide, newSide, 'columns', signal);
   return linePairing(oldTokens, newTokens, aligned, oldLast, newLast, signal);
 }
 
+const NO_VALUES: readonly number[] = [];
 const NO_LINES: ReadonlySet<number> = new Set();
 
 /** Whether a line stands in one of the spans, sorted by their start. */
@@ -576,24 +635,28 @@ function pairRows(a: SheetIndex, b: SheetIndex, columns: LinePairing, signal: Ab
     const side = sideOf(tokens,
       (row) => keyOf.get(row)!,
       (row) => {
-        const out: number[] = [];
+        const typed: number[] = [];
+        const results: number[] = [];
+        const formulas: number[] = [];
         let seen = 0;
         for (const [column, i] of cellsOf(index, row, old)) {
           if ((++seen & 8191) === 0) signal?.throwIfAborted();
-          if (index.key[i] !== 0) out.push(mix.reset().int(column).int(1).num(index.key[i]!).value);
-          if (index.formula.has(i)) {
+          const formula = index.formula.has(i);
+          // A typed value and a result of the same value in the same column are the same value.
+          if (index.key[i] !== 0) (formula ? results : typed).push(mix.reset().int(column).int(1).num(index.key[i]!).value);
+          if (formula) {
             // The shape first: shapeOf uses the same mixer, so it must not run while a value is being mixed.
             const shape = shapeOf(index, i, old);
-            out.push(mix.reset().int(column).int(2).num(shape).value);
+            formulas.push(mix.reset().int(column).int(2).num(shape).value);
           }
         }
-        return out;
+        return { typed, results, formulas };
       }, signal);
     return [tokens, side, lines.at(-1) ?? 0];
   };
   const [oldTokens, oldSide, oldLast] = sideFor(a, true);
   const [newTokens, newSide, newLast] = sideFor(b, false);
-  const aligned = alignLines(oldSide, newSide, signal);
+  const aligned = alignLines(oldSide, newSide, 'rows', signal);
   return linePairing(oldTokens, newTokens, aligned, oldLast, newLast, signal);
 }
 
