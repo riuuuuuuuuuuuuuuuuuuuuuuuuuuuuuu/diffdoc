@@ -230,6 +230,7 @@ export function randomEdit(random: Random, b: GenBook, format: SpreadsheetFormat
   switch (k) {
     case 'insertRow': {
       const at = random.between(1, h + 1);
+      if (careful && typedOrInserted(sheet, 'row', at, false)) return undefined;
       const row: (Cell | undefined)[] = Array.from({ length: Math.max(1, w) }, (_, c) => (c === 0 || !careful ? { value: { kind: 'text', text: unique() } } : undefined));
       insertLine(b, sheet, 'row', at);
       sheet.rows.splice(at - 1, 0, row);
@@ -240,7 +241,7 @@ export function randomEdit(random: Random, b: GenBook, format: SpreadsheetFormat
       const at = random.between(1, h);
       // A careful edit leaves every column that held a value with one, so the edit is a row's.
       // Nor a row whose values another row holds too: which of the two went is then anybody's guess.
-      if (careful && (!rowHolds(sheet, at - 1) || emptiesALine(sheet, 'row', at - 1) || sameRowExists(sheet, at - 1))) return undefined;
+      if (careful && (!rowHolds(sheet, at - 1) || emptiesALine(sheet, 'row', at - 1) || sameRowExists(sheet, at - 1) || typedOrInserted(sheet, 'row', at, true))) return undefined;
       removeLine(b, sheet, 'row', at, effect);
       sheet.rows.splice(at - 1, 1);
       return { kind: k, sheet: s, text: `remove row ${at} in sheet ${s + 1}`, expected: ['Row removed', ...lost()], removedRow: { row: at, height: h } };
@@ -260,6 +261,7 @@ export function randomEdit(random: Random, b: GenBook, format: SpreadsheetFormat
     case 'insertColumn': {
       if (h === 0) return undefined;
       const at = random.between(1, w + 1);
+      if (careful && typedOrInserted(sheet, 'column', at, false)) return undefined;
       insertLine(b, sheet, 'column', at);
       sheet.rows.forEach((row, r) => {
         while (row.length < at - 1) row.push(undefined);
@@ -270,7 +272,7 @@ export function randomEdit(random: Random, b: GenBook, format: SpreadsheetFormat
     case 'removeColumn': {
       if (w < 2) return undefined;
       const at = random.between(1, w);
-      if (careful && (!columnHolds(sheet, at - 1) || emptiesALine(sheet, 'column', at - 1) || sameColumnExists(sheet, at - 1))) return undefined;
+      if (careful && (!columnHolds(sheet, at - 1) || emptiesALine(sheet, 'column', at - 1) || sameColumnExists(sheet, at - 1) || typedOrInserted(sheet, 'column', at, true))) return undefined;
       removeLine(b, sheet, 'column', at, effect);
       for (const row of sheet.rows) if (row.length >= at) row.splice(at - 1, 1);
       return { kind: k, sheet: s, text: `remove column ${columnLetters(at)} in sheet ${s + 1}`, expected: ['Column removed', ...lost()] };
@@ -367,6 +369,24 @@ const SINGLE: readonly { name: string; set: (f: CellFormat | undefined) => CellF
   { name: 'border', set: (f) => ({ border: f?.border === 'top:thick' ? 'bottom:thick' : 'top:thick' }) },
   { name: 'alignment', set: (f) => ({ alignment: f?.alignment === 'right' ? 'left' : 'right' }) },
 ];
+
+/**
+ * Whether a line inserted at `at` (or the line `at` removed) stands past every line that holds a
+ * value and before a cell of the sheet that holds none (a format). A program that inserts (or
+ * deletes) the line there moves that cell; typed (or cleared) there, nothing moves. The comparer
+ * reads the second way (the review of 2026-12-29, rule 3a: lines typed or cleared at the end move
+ * nothing), so the cards depend on how the edit was made and a careful edit leaves it alone.
+ */
+function typedOrInserted(sheet: GenSheet, axis: 'row' | 'column', at: number, removing: boolean): boolean {
+  const first = removing ? at : at - 1;
+  const lines = axis === 'row' ? sheet.rows.length : width(sheet);
+  let cell = false;
+  for (let k = first; k < lines; k++) {
+    if (axis === 'row' ? rowHolds(sheet, k) : columnHolds(sheet, k)) return false;
+    if (axis === 'row' ? (sheet.rows[k] ?? []).some((c) => c !== undefined) : sheet.rows.some((row) => row[k] !== undefined)) cell = true;
+  }
+  return cell;
+}
 
 /** Whether a line is the end of a range (a careful move leaves it alone: where a moved end goes is the program's choice). */
 function rangeEnd(b: GenBook, target: GenSheet, row: number): boolean {

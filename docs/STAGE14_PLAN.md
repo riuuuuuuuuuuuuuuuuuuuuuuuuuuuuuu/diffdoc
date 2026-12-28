@@ -1582,19 +1582,16 @@ no existing pair's answer changes.
   because the columns lose their header and half or a third of their values with it and can then
   be paired another way (4 of the 2,000 random rows taken out in the last run of the random
   proof, `review-shots/s14-g.md`).
-- The end of a sheet: a row or a column added or removed after the last line the two sides share
-  moves the lines past it by one. A column of values added after the last column of a sheet whose
-  cell C1 holds `COUNTA($A5:$Z5)` gives a Column added and a Cell changed on C1, whose old formula
-  rewritten reads `COUNTA($A5:$AA5)` (`review-shots/s14-g/c5-tail-case.txt`), and the looks of the
-  cells past the end are compared one place off.
 - What LibreOffice changes when it saves a file again (the real files of G1): it drops the
   author and writes a new date (a Document property changed card), computes `NOW()`, `TODAY()`,
   `INDIRECT` and the like again, turns a reference past column IV of an XLS into `#REF!`, writes an
   error or a boolean constant as a formula, writes the number formats an ODS formula borrows, and
   writes `_xlfn.` before some function names, which the XLS reader keeps
-  (`FormulaEvalTestData.xls`: `_xlfn.ERROR.TYPE`).
+  (`FormulaEvalTestData.xls`: `_xlfn.ERROR.TYPE`); since G1's round 2 the comparison reads `_xlfn.`
+  and `_xlws.` before a function's name as no part of the formula.
 - `TAX2026` in an XLSX formula is read as the cell in column 13,570, as Excel reads it, and in an
-  XLS or an ODS as a name.
+  XLS or an ODS as a name. The owner's answer of 2026-12-29: TAX2026 is a cell in Excel, so no name
+  can be written like that.
 - A row or a column added or removed that holds only spaces or punctuation is Minor and is hidden
   by the switch that leaves it empty; one that holds nothing at all is Minor and is hidden by Ignore
   spacing alone (12.9).
@@ -1689,9 +1686,6 @@ number.
 **Notes from Part G1** (no decision in them): what a Known limits line could say about the
 comparison of spreadsheets.
 
-- A row or a column added or removed after the last line the two sheets share moves the lines past
-  it, so a formula over a whole row or column next to the end, and the looks past the end, may show
-  as changed.
 - Taking out the first row of a sheet of two or three rows may pair the columns another way.
 - The rows (or the columns) of a gap whose values are each held by more than 64 lines are paired by
   their place (14.7).

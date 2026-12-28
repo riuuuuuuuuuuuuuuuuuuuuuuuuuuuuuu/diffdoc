@@ -40,9 +40,9 @@ import { diffWords } from './words.ts';
 import { compareProperties } from './properties.ts';
 import { cellLook, differingProperties, LOOK_PROPERTIES, lookValue } from './sheetLook.ts';
 import { holdsNoValue, sameValue, showValue } from './sheetValues.ts';
-import { formulaKey, rewrite, type FormulaPairing, type SheetMap } from './sheetFormulas.ts';
+import { formulaMatches, rewrite, type FormulaPairing, type SheetMap } from './sheetFormulas.ts';
 import {
-  lineMap, pairSheets, type LineSpan, type SheetIndex, type SheetPair, type WorkbookPairing,
+  formulaMap, lineMap, pairSheets, type LineSpan, type SheetIndex, type SheetPair, type WorkbookPairing,
 } from './sheetPairing.ts';
 
 export type { WorkbookPairing, SheetPair, LinePairing, LineRun, LineSpan } from './sheetPairing.ts';
@@ -125,7 +125,7 @@ function formulaPairing(
     const name = oldIndex[pair.old]!.sheet.name;
     let found: SheetMap | 'removed' = 'removed';
     if (pair.new !== undefined) {
-      const map: SheetMap = { name: newIndex[pair.new]!.sheet.name, rows: lineMap(pair.rows!, signal), columns: lineMap(pair.columns!, signal) };
+      const map: SheetMap = { name: newIndex[pair.new]!.sheet.name, rows: formulaMap(pair.rows!, signal), columns: formulaMap(pair.columns!, signal) };
       maps.set(pair.old, map);
       found = map;
     }
@@ -193,19 +193,17 @@ function cellCard(
     b.value, newModel.workbook.dateSystem, b.formula !== undefined, options,
   );
   let sameFormula = a.formula === undefined && b.formula === undefined;
-  let rewritten: string | undefined;
+  const byPlace = a.formula !== undefined && b.formula !== undefined && oldIndex.notation !== undefined && oldIndex.notation === newIndex.notation;
   if (a.formula !== undefined && b.formula !== undefined) {
-    const oldFormula = oldIndex.formula.get(oi)!;
-    const newFormula = newIndex.formula.get(ni)!;
-    if (oldIndex.notation !== undefined && oldIndex.notation === newIndex.notation) {
-      const moved = rewrite(oldFormula, oldIndex.notation, map, ctx.formulas);
-      sameFormula = moved.key === formulaKey(newFormula);
-      if (moved.text !== a.formula) rewritten = moved.text;
-    } else {
-      sameFormula = a.formula === b.formula;
-    }
+    sameFormula = byPlace ? formulaMatches(oldIndex.formula.get(oi)!, map, ctx.formulas, newIndex.formula.get(ni)!) : a.formula === b.formula;
   }
   if (sameValues && sameFormula) return undefined;
+  // The old formula with its references moved, for the card, when it reads otherwise than as written.
+  let rewritten: string | undefined;
+  if (byPlace) {
+    const moved = rewrite(oldIndex.formula.get(oi)!, oldIndex.notation!, map, ctx.formulas);
+    if (moved.text !== a.formula) rewritten = moved.text;
+  }
   const oldValue = shown(oldIndex, oi, oldModel);
   const newValue = shown(newIndex, ni, newModel);
   const texts = a.value.kind === 'text' && b.value.kind === 'text';

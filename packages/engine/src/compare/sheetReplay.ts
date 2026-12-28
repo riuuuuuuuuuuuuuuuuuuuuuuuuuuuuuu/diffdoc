@@ -16,10 +16,10 @@ import { formatLocation, type CellLocation } from '../model/location.ts';
 import type { CellFormat, Sheet, SheetCell, SheetModel } from '../model/sheet.ts';
 import type { CompareOptions } from './options.ts';
 import type { SheetComparison } from './sheets.ts';
-import { lineMap, type LinePairing } from './sheetPairing.ts';
+import { formulaMap, type LinePairing } from './sheetPairing.ts';
 import { holdsNoValue, sameValue, showValue } from './sheetValues.ts';
 import { cellLook, differingProperties, lookValue, withProperty } from './sheetLook.ts';
-import { formulaKey, notationOf, parseFormula, rewrite, type FormulaPairing, type SheetMap } from './sheetFormulas.ts';
+import { formulaKey, formulaMatches, notationOf, parseFormula, type FormulaPairing, type ParsedFormula, type SheetMap } from './sheetFormulas.ts';
 import { compareProperties } from './properties.ts';
 
 /** A card as words, to find it and to name it. */
@@ -50,7 +50,8 @@ class Cards {
 
 interface Place {
   /** What the replay has at this place. */
-  cell: { value: SheetCell['value'] | undefined; formula: string | undefined; hasFormula: boolean; system: SheetModel['workbook']['dateSystem']; look: CellFormat };
+  /** `formula`: the formula's key, or for the old cell's own formula until a card replaces it, `old` and its sheet's map. */
+  cell: { value: SheetCell['value'] | undefined; formula: string | undefined; old?: { formula: ParsedFormula; own: SheetMap }; hasFormula: boolean; system: SheetModel['workbook']['dateSystem']; look: CellFormat };
   /** The cell the new model has at this place, or undefined. */
   now: SheetCell | undefined;
   oldCell: SheetCell | undefined;
@@ -89,23 +90,45 @@ function lines(pairing: LinePairing, problems: string[], what: string): { toNew:
 
 const inSpans = (spans: LinePairing['removed'], line: number): boolean => spans.some((s) => line >= s.start && line < s.start + s.length);
 
-/** The new line of an old line: its pair, or past the last lined-up line its place; undefined when removed. */
-function forward(map: ReturnType<typeof lines>, pairing: LinePairing, line: number, problems: string[], what: string): number | undefined {
+/**
+ * Where a line of one side is on the other: its pair, or past the last lined-up line its place
+ * (`line`); `gone` when it was removed (or added), so its line's card speaks for its cells; `hole`
+ * for an empty line past the lines the two sides lined up that is in no pair (LinePairing.lined),
+ * which must hold no value; and `stray` for a line in no pair before them, which is a problem.
+ */
+type Where = { readonly kind: 'line'; readonly line: number } | { readonly kind: 'gone' | 'hole' | 'stray' };
+
+function forward(map: ReturnType<typeof lines>, pairing: LinePairing, line: number): Where {
   const paired = map.toNew.get(line);
-  if (paired !== undefined) return paired;
-  if (inSpans(pairing.removed, line)) return undefined;
-  if (line > map.last.old) return line + map.tail;
-  problems.push(`${what}: old line ${line} is in no pair and not removed`);
-  return undefined;
+  if (paired !== undefined) return { kind: 'line', line: paired };
+  if (inSpans(pairing.removed, line)) return { kind: 'gone' };
+  if (line > map.last.old) return { kind: 'line', line: line + map.tail };
+  return { kind: line > pairing.lined.old ? 'hole' : 'stray' };
 }
 
-function backward(map: ReturnType<typeof lines>, pairing: LinePairing, line: number, problems: string[], what: string): number | undefined {
+function backward(map: ReturnType<typeof lines>, pairing: LinePairing, line: number): Where {
   const paired = map.toOld.get(line);
-  if (paired !== undefined) return paired;
-  if (inSpans(pairing.added, line)) return undefined;
-  if (line > map.last.new) return line - map.tail;
-  problems.push(`${what}: new line ${line} is in no pair and not added`);
-  return undefined;
+  if (paired !== undefined) return { kind: 'line', line: paired };
+  if (inSpans(pairing.added, line)) return { kind: 'gone' };
+  if (line > map.last.new) return { kind: 'line', line: line - map.tail };
+  return { kind: line > pairing.lined.new ? 'hole' : 'stray' };
+}
+
+/**
+ * The place of a cell on the other side, or undefined. A cell in a line removed or added is its
+ * line's; a cell in an empty line in no pair must hold no value (as the switches given see it), or a
+ * value went with no card.
+ */
+function placeOf(row: Where, column: Where, present: boolean, side: 'old' | 'new', at: { row: number; column: number }, problems: string[], what: string): { row: number; column: number } | undefined {
+  if (row.kind === 'stray') problems.push(`${what} rows: ${side} line ${at.row} is in no pair and not ${side === 'old' ? 'removed' : 'added'}`);
+  if (column.kind === 'stray') problems.push(`${what} columns: ${side} line ${at.column} is in no pair and not ${side === 'old' ? 'removed' : 'added'}`);
+  if (row.kind !== 'line' || column.kind !== 'line') {
+    if (row.kind !== 'gone' && column.kind !== 'gone' && (row.kind === 'hole' || column.kind === 'hole') && present) {
+      problems.push(`${what}: ${side} cell ${at.row},${at.column} stands in a line in no pair and holds a value`);
+    }
+    return undefined;
+  }
+  return { row: row.line, column: column.line };
 }
 
 const isPresent = (cell: SheetCell | undefined, options: CompareOptions): boolean =>
@@ -161,7 +184,7 @@ export function replay(oldModel: SheetModel, newModel: SheetModel, result: Sheet
     if (pair.old === undefined) continue;
     const key = oldSheets[pair.old]!.name.toLowerCase();
     if (byName.has(key)) continue;
-    byName.set(key, pair.new === undefined ? 'removed' : { name: newSheets[pair.new]!.name, rows: lineMap(pair.rows!), columns: lineMap(pair.columns!) });
+    byName.set(key, pair.new === undefined ? 'removed' : { name: newSheets[pair.new]!.name, rows: formulaMap(pair.rows!), columns: formulaMap(pair.columns!) });
   }
   const formulas: FormulaPairing = { sheet: (name) => byName.get(name.toLowerCase()) };
   const notation = notationOf(oldModel.format);
@@ -222,20 +245,23 @@ export function replay(oldModel: SheetModel, newModel: SheetModel, result: Sheet
     const places = new Map<string, Place>();
     const own: SheetMap = byName.get(a.name.toLowerCase()) as SheetMap;
     for (const cell of a.cells) {
-      const row = forward(rowMap, rows, cell.row, problems, `${what} rows`);
-      const column = forward(columnMap, columns, cell.column, problems, `${what} columns`);
-      if (row === undefined || column === undefined) continue;
-      const formula = cell.formula === undefined ? undefined
-        : notation !== undefined && notationOf(newModel.format) === notation ? rewrite(parseFormula(cell.formula, notation), notation, own, formulas).key : `as written ${cell.formula}`;
+      const at = placeOf(forward(rowMap, rows, cell.row), forward(columnMap, columns, cell.column), isPresent(cell, options), 'old', cell, problems, what);
+      if (at === undefined) continue;
+      const { row, column } = at;
+      const byPlace = cell.formula !== undefined && notation !== undefined && notationOf(newModel.format) === notation;
+      const formula = cell.formula === undefined || byPlace ? undefined : `as written ${cell.formula}`;
       places.set(`${row},${column}`, {
-        cell: { value: cell.value, formula, hasFormula: cell.formula !== undefined, system: oldModel.workbook.dateSystem, look: cellLook(oldModel.workbook.defaultFormat, cell.format) },
+        cell: {
+          value: cell.value, formula, ...(byPlace ? { old: { formula: parseFormula(cell.formula!, notation!), own } } : {}),
+          hasFormula: cell.formula !== undefined, system: oldModel.workbook.dateSystem, look: cellLook(oldModel.workbook.defaultFormat, cell.format),
+        },
         now: undefined, oldCell: cell, row, column, oldRow: cell.row, oldColumn: cell.column,
       });
     }
     for (const cell of b.cells) {
-      const oldRow = backward(rowMap, rows, cell.row, problems, `${what} rows`);
-      const oldColumn = backward(columnMap, columns, cell.column, problems, `${what} columns`);
-      if (oldRow === undefined || oldColumn === undefined) continue;
+      const at = placeOf(backward(rowMap, rows, cell.row), backward(columnMap, columns, cell.column), isPresent(cell, options), 'new', cell, problems, what);
+      if (at === undefined) continue;
+      const { row: oldRow, column: oldColumn } = at;
       const key = `${cell.row},${cell.column}`;
       const place = places.get(key);
       if (place) { place.now = cell; continue; }
@@ -250,7 +276,13 @@ export function replay(oldModel: SheetModel, newModel: SheetModel, result: Sheet
       const nowFormula = now?.formula === undefined ? undefined
         : notation !== undefined && notationOf(newModel.format) === notation ? formulaKey(parseFormula(now.formula, notation)) : `as written ${now.formula}`;
       const cell = place.cell;
-      const sameNow = (): boolean => sameValue(cell.value, cell.system, cell.hasFormula, now?.value, newModel.workbook.dateSystem, now?.formula !== undefined, options) && cell.formula === nowFormula;
+      const sameFormula = (): boolean => {
+        if (cell.old === undefined) return cell.formula === nowFormula;
+        // The old formula by its place, as the comparer reads it (compare/sheetFormulas.ts, formulaMatches).
+        return now?.formula !== undefined && nowFormula !== undefined && !nowFormula.startsWith('as written')
+          && formulaMatches(cell.old.formula, cell.old.own, formulas, parseFormula(now.formula, notation!));
+      };
+      const sameNow = (): boolean => sameValue(cell.value, cell.system, cell.hasFormula, now?.value, newModel.workbook.dateSystem, now?.formula !== undefined, options) && sameFormula();
       // The cell cards.
       if (!sameNow()) {
         const oldPresent = isPresent(place.oldCell, options);
@@ -266,6 +298,7 @@ export function replay(oldModel: SheetModel, newModel: SheetModel, result: Sheet
           if (card.label !== 'Cell removed' && card.newValue !== shownNew) problems.push(`${named(card)}: new value "${card.newValue}" where the new cell shows "${shownNew}"`);
           cell.value = now?.value;
           cell.formula = nowFormula;
+          delete cell.old;
           cell.hasFormula = now?.formula !== undefined;
           cell.system = newModel.workbook.dateSystem;
         }

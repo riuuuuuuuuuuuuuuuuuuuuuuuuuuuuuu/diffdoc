@@ -54,8 +54,16 @@ export interface LinePairing {
   /** The new lines in no pair, in order. */
   readonly added: readonly LineSpan[];
   /**
-   * The last line each side lined up (its last line that holds a value or a formula, or 0): a line
-   * past it pairs by its place, old `last.old + k` with new `last.new + k`.
+   * The last line the two sides lined up: the last pair of lines that hold a value and are not
+   * moved, or 0 and 0. Past it a line moves as that line did, by the lines put in or taken out above
+   * it, and lines typed or cleared at the end move nothing (the review of 2026-12-29, rule 3a). An
+   * empty line past it whose place on the other side is taken by a line added or removed is in no
+   * pair, and neither added nor removed: a row typed under a list stands where an empty row stood.
+   */
+  readonly lined: { readonly old: number; readonly new: number };
+  /**
+   * The lines from which every line pairs by its place: old `last.old + k` with new `last.new + k`,
+   * for k of 1 or more (`last.new - last.old` is the shift of the lines past `lined`).
    */
   readonly last: { readonly old: number; readonly new: number };
   /** How many lines were paired by their place, because the lines around them could not be compared (14.7). */
@@ -240,9 +248,12 @@ interface Span { readonly start: number; readonly length: number; readonly empty
  *   the same row, for an empty row too);
  * - else the empty lines pair in order, and an empty line left over is added or removed (an empty
  *   row inserted between two full rows is a Row added, 12.9);
- * - after the last neighbour, past each side's last line, a side has as many empty lines as it
- *   needs, so an empty line left over there pairs with one of them: empty rows at the bottom are
- *   nothing, and an empty row above a row removed from the bottom stays.
+ * - after the last neighbour (the last line lined up), the lines that hold a value and are in no
+ *   pair are added or removed, and every empty line moves as the last line lined up did, by the
+ *   lines put in or taken out above it (LinePairing.lined): old x with new x + d, when the line x + d
+ *   of the new side is empty too (past the new side's last line every line is); an empty line whose
+ *   place is taken is in no pair. Empty rows at the bottom are nothing, and a row typed under a list
+ *   moves no row past it (the review of 2026-12-29, rule 3a).
  */
 function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], aligned: Aligned, oldLast: number, newLast: number, signal: AbortSignal | undefined): LinePairing {
   let seen = 0;
@@ -262,8 +273,6 @@ function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], a
     runs.push({ old: t.start, new: u.start, length: 1, moved });
     if (!moved) anchors.push([i, j]);
   });
-  let lastOld = oldLast;
-  let lastNew = newLast;
   /**
    * The lines between two neighbours, as spans in order: its empty lines and its lines with a value
    * in no pair (a line with a value paired elsewhere, a moved one, is not among them). Spans, so an
@@ -304,15 +313,12 @@ function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], a
       spans.slice(k).map((span, n) => (n === 0 ? { start: span.start + used, length: span.length - used, empty: span.empty } : span));
     return [rest(olds, i, usedOld), rest(news, j, usedNew)];
   };
-  for (let a = 0; a <= anchors.length; a++) {
+  for (let a = 0; a < anchors.length; a++) {
     tick();
-    const tail = a === anchors.length;
     const fromOld = a === 0 ? 0 : anchors[a - 1]![0] + 1;
     const fromNew = a === 0 ? 0 : anchors[a - 1]![1] + 1;
-    const toOld = tail ? oldTokens.length : anchors[a]![0];
-    const toNew = tail ? newTokens.length : anchors[a]![1];
-    const before = between(oldTokens, fromOld, toOld, aligned.oldPartner);
-    const after = between(newTokens, fromNew, toNew, aligned.newPartner);
+    const before = between(oldTokens, fromOld, anchors[a]![0], aligned.oldPartner);
+    const after = between(newTokens, fromNew, anchors[a]![1], aligned.newPartner);
     if (before.lines === 0 && after.lines === 0) continue;
     if (before.lines === after.lines && (before.values === 0 || after.values === 0)) {
       // As many lines on both sides, one side with no value: the lines keep their places.
@@ -322,15 +328,34 @@ function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], a
     for (const span of before.spans) if (!span.empty) removed.push({ start: span.start, length: span.length });
     for (const span of after.spans) if (!span.empty) added.push({ start: span.start, length: span.length });
     const [oldRest, newRest] = pairInOrder(before.spans.filter((x) => x.empty), after.spans.filter((x) => x.empty));
-    for (const span of oldRest) {
-      // Past the new side's last line there are as many empty lines as needed.
-      if (tail) { runs.push({ old: span.start, new: lastNew + 1, length: span.length, moved: false }); lastNew += span.length; }
-      else removed.push({ start: span.start, length: span.length });
-    }
-    for (const span of newRest) {
-      if (tail) { runs.push({ old: lastOld + 1, new: span.start, length: span.length, moved: false }); lastOld += span.length; }
-      else added.push({ start: span.start, length: span.length });
-    }
+    for (const span of oldRest) removed.push({ start: span.start, length: span.length });
+    for (const span of newRest) added.push({ start: span.start, length: span.length });
+  }
+  // Past the last line lined up: its shift is the lines added less the lines removed above it.
+  const lastAnchor = anchors[anchors.length - 1];
+  const lined = lastAnchor === undefined ? { old: 0, new: 0 } : { old: oldTokens[lastAnchor[0]]!.start, new: newTokens[lastAnchor[1]]!.start };
+  let shift = 0;
+  for (const span of added) shift += span.length;
+  for (const span of removed) shift -= span.length;
+  const before = between(oldTokens, lastAnchor === undefined ? 0 : lastAnchor[0] + 1, oldTokens.length, aligned.oldPartner);
+  const after = between(newTokens, lastAnchor === undefined ? 0 : lastAnchor[1] + 1, newTokens.length, aligned.newPartner);
+  for (const span of before.spans) if (!span.empty) removed.push({ start: span.start, length: span.length });
+  for (const span of after.spans) if (!span.empty) added.push({ start: span.start, length: span.length });
+  // The empty lines of each side past it, and past each side's last line every line.
+  const lastOld = Math.max(oldLast, newLast - shift, lined.old);
+  const freeOld = before.spans.filter((x) => x.empty);
+  if (lastOld > oldLast) freeOld.push({ start: oldLast + 1, length: lastOld - oldLast, empty: true });
+  const freeNew = after.spans.filter((x) => x.empty);
+  if (lastOld + shift > newLast) freeNew.push({ start: newLast + 1, length: lastOld + shift - newLast, empty: true });
+  // Old x with new x + shift, where both are empty.
+  for (let i = 0, j = 0; i < freeOld.length && j < freeNew.length;) {
+    tick();
+    const x = freeOld[i]!;
+    const y = freeNew[j]!;
+    const from = Math.max(x.start + shift, y.start);
+    const to = Math.min(x.start + x.length + shift, y.start + y.length);
+    if (to > from) runs.push({ old: from - shift, new: from, length: to - from, moved: false });
+    if (x.start + x.length + shift <= y.start + y.length) i++; else j++;
   }
   runs.sort((x, y) => { tick(); return x.new - y.new; });
   const merged: LineRun[] = [];
@@ -341,7 +366,10 @@ function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], a
       merged[merged.length - 1] = { ...last, length: last.length + run.length };
     } else merged.push(run);
   }
-  return { runs: merged, removed: mergeSpans(removed, tick), added: mergeSpans(added, tick), last: { old: lastOld, new: lastNew }, byPlace: aligned.byPlace };
+  return {
+    runs: merged, removed: mergeSpans(removed, tick), added: mergeSpans(added, tick),
+    lined, last: { old: lastOld, new: lastOld + shift }, byPlace: aligned.byPlace,
+  };
 }
 
 function mergeSpans(spans: LineSpan[], tick: () => void): LineSpan[] {
@@ -736,6 +764,85 @@ export function lineMap(pairing: LinePairing, signal?: AbortSignal): LineMap & {
       if (k < 0) return undefined;
       const run = byNew[k]!;
       return line < run.new + run.length ? run.old + (line - run.new) : undefined;
+    },
+  };
+}
+
+/**
+ * The lines of spans counted below a line (or at it too, with `atToo`): the spans sorted by their
+ * start and apart, and `before[k]` the lines of the spans before span k.
+ */
+function countBelow(spans: readonly LineSpan[], before: readonly number[], line: number, atToo: boolean): number {
+  let lo = 0;
+  let hi = spans.length;
+  const limit = atToo ? line + 1 : line;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (spans[mid]!.start < limit) lo = mid + 1; else hi = mid;
+  }
+  if (lo === 0) return 0;
+  const span = spans[lo - 1]!;
+  return before[lo - 1]! + Math.min(span.length, limit - span.start);
+}
+
+/**
+ * The map of an axis for the formulas (compare/sheetFormulas.ts): the lines as lineMap gives them,
+ * and past the last line the two sides lined up (LinePairing.lined) every line goes where it moved
+ * by the lines put in or taken out above it, as a value typed under a list leaves the references
+ * below it. A reference there may also be written as it was, or moved by the lines put in or taken
+ * out at the end as well, as a program writes it when the rows were inserted or deleted there
+ * (B1000 becomes B1001 when a row is inserted under the list); an end that stands on a line
+ * removed at the end may also have shrunk, as a deleted row shrinks a range (the review of
+ * 2026-12-29, rule 3b). Inside the lined-up lines nothing else is allowed: SUM(B2:B10) against
+ * SUM(B2:B11) after a row typed at row 11 is still a change.
+ */
+export function formulaMap(pairing: LinePairing, signal?: AbortSignal): LineMap {
+  const map = lineMap(pairing, signal);
+  const { lined } = pairing;
+  const shift = pairing.last.new - pairing.last.old;
+  const endRemoved = pairing.removed.filter((span) => span.start > lined.old);
+  const endAdded = pairing.added.filter((span) => span.start > lined.new);
+  /** For each span, the lines of the spans before it. */
+  const before = (spans: readonly LineSpan[]): number[] => {
+    const out: number[] = [];
+    let total = 0;
+    for (const span of spans) { out.push(total); total += span.length; }
+    return out;
+  };
+  const removedBefore = before(endRemoved);
+  const addedBefore = before(endAdded);
+  const addedTotal = endAdded.reduce((total, span) => total + span.length, 0);
+  const base = lined.old + shift;
+  /** The new line of the `rank`-th old line past `lined` that is not removed, when the lines added at the end were inserted. */
+  const inserted = (rank: number): number => {
+    // The fewest lines added at the end that stand at or above it.
+    let lo = 0;
+    let hi = addedTotal;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (countBelow(endAdded, addedBefore, base + rank + mid, true) <= mid) hi = mid; else lo = mid + 1;
+    }
+    return base + rank + lo;
+  };
+  const isRemoved = (line: number): boolean => countBelow(endRemoved, removedBefore, line, true) > countBelow(endRemoved, removedBefore, line, false);
+  /** Whether a line past `lined` goes where its own pair is (a line moved there). */
+  const ownPair = (line: number): number | undefined => {
+    const paired = map.one(line);
+    return paired !== undefined && paired !== line + shift ? paired : undefined;
+  };
+  return {
+    one: (line) => (line <= lined.old ? map.one(line) : ownPair(line) ?? line + shift),
+    first: (line) => (line <= lined.old ? map.first(line) : ownPair(line) ?? line + shift),
+    last: (line) => (line <= lined.old ? map.last(line) : ownPair(line) ?? line + shift),
+    others(line, end) {
+      if (line <= lined.old || ownPair(line) !== undefined) return [];
+      const removedAbove = countBelow(endRemoved, removedBefore, line, false);
+      if (!isRemoved(line)) return [line, inserted(line - lined.old - removedAbove)];
+      // An end on a line removed at the end: as written (the line was cleared), or shrunk (deleted).
+      if (end === 'one') return [line];
+      if (end === 'first') return [line, inserted(line - lined.old - removedAbove)];
+      const rank = line - lined.old - 1 - removedAbove;
+      return [line, rank === 0 ? lined.new : inserted(rank)];
     },
   };
 }

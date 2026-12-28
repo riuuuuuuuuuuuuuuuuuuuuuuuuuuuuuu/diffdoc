@@ -394,6 +394,33 @@ export function parseFormula(text: string, notation: Notation): ParsedFormula {
   return { pieces: notation === 'ods' ? parseOds(text, notation) : parseA1(text, notation) };
 }
 
+/**
+ * A formula's text with "_xlfn." and "_xlws." taken off the front of each function's name, outside
+ * the texts in quotes: an XLSX writes them before a function newer than the file format
+ * (_xlfn.XLOOKUP), and they are not part of the formula (the review of 2026-12-29, rule 3c).
+ */
+export function withoutPrefixes(text: string): string {
+  if (!PREFIX_ANYWHERE.test(text)) return text;
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    if (text.charCodeAt(i) === 34) {
+      const end = stringEnd(text, i);
+      out += text.slice(i, end);
+      i = end;
+      continue;
+    }
+    const quote = text.indexOf('"', i);
+    const stop = quote === -1 ? text.length : quote;
+    out += text.slice(i, stop).replace(PREFIX, '');
+    i = stop;
+  }
+  return out;
+}
+
+const PREFIX = /_xl(?:fn|ws)\./gi;
+const PREFIX_ANYWHERE = /_xl(?:fn|ws)\./i;
+
 // ---------------------------------------------------------------------------
 // The shape of a formula, for lining up rows and columns.
 
@@ -405,11 +432,11 @@ export function parseFormula(text: string, notation: Notation): ParsedFormula {
  * the cell pass compares the formulas by `rewrite`.
  */
 export function formulaShape(formula: ParsedFormula, row: number, column: number, mapColumn?: (column: number) => number | undefined): string {
-  if (formula.pieces.length === 1 && typeof formula.pieces[0] === 'string') return formula.pieces[0];
+  if (formula.pieces.length === 1 && typeof formula.pieces[0] === 'string') return withoutPrefixes(formula.pieces[0]);
   const own = mapColumn ? mapColumn(column) : column;
   let key = '';
   for (const piece of formula.pieces) {
-    if (typeof piece === 'string') { key += `${piece.length}'${piece}`; continue; }
+    if (typeof piece === 'string') { const plain = withoutPrefixes(piece); key += `${plain.length}'${plain}`; continue; }
     key += '\u0001';
     if (piece.sheet) key += `${piece.sheet.absolute ? '$' : ''}${piece.sheet.first}\u0002${piece.sheet.last ?? ''}\u0002`;
     // A reference to another sheet keeps its columns as written, counted from the cell's own column as written.
@@ -441,6 +468,12 @@ export interface LineMap {
   first(line: number): number | undefined;
   /** The new line a range's last end goes to: its own pair, else the last paired line before it in the old order. */
   last(line: number): number | undefined;
+  /**
+   * The other new lines a reference to this old line may name and still be the same reference
+   * (past the last line the two sheets lined up: as written, or moved by the lines put in or taken
+   * out at the end as well), or none.
+   */
+  others?(line: number, end: 'one' | 'first' | 'last'): readonly number[];
 }
 
 /** What a sheet of the old file became: its new name and where its rows and columns went. */
@@ -507,7 +540,7 @@ function rewriteReference(reference: Reference, own: SheetMap, pairing: FormulaP
 /** A key of one piece, written so no two different pieces share it. */
 function pieceKey(piece: Piece | 'ref'): string {
   if (piece === 'ref') return '\u0003';
-  if (typeof piece === 'string') return `${piece.length}'${piece}`;
+  if (typeof piece === 'string') { const plain = withoutPrefixes(piece); return `${plain.length}'${plain}`; }
   const corner = (c: Corner): string =>
     `${c.column === undefined ? '' : `${c.columnAbsolute ? '$' : ''}C${c.column}`}${c.row === undefined ? '' : `${c.rowAbsolute ? '$' : ''}R${c.row}`}`;
   const sheet = piece.sheet ? `${piece.sheet.absolute ? '$' : ''}${piece.sheet.first.length}'${piece.sheet.first}${piece.sheet.last === undefined ? '' : `:${piece.sheet.last.length}'${piece.sheet.last}`}` : '';
@@ -583,4 +616,94 @@ export function rewrite(formula: ParsedFormula, notation: Notation, own: SheetMa
     text += unchanged(piece, after) ? piece.text : referenceText(after, notation);
   }
   return { key, text };
+}
+
+/** The key of the sheet part of a reference, as pieceKey writes it. */
+function sheetKey(part: SheetPart | undefined): string {
+  return part ? `${part.absolute ? '$' : ''}${part.first.length}'${part.first}${part.last === undefined ? '' : `:${part.last.length}'${part.last}`}` : '';
+}
+
+/** The new lines an old line may become at one end of a reference: its own first, then the others. */
+function accepted(lines: LineMap, line: number, end: 'one' | 'first' | 'last'): { primary: number | undefined; all: readonly number[]; others: boolean } {
+  const primary = lines[end](line);
+  const others = lines.others?.(line, end) ?? [];
+  const all = primary === undefined ? others : [primary, ...others];
+  return { primary, all, others: others.length > 0 };
+}
+
+/** Whether a reference of the new formula is the old reference moved to where its cells went. */
+function sameReference(reference: Reference, own: SheetMap, pairing: FormulaPairing, now: Reference): boolean {
+  let map: SheetMap = own;
+  let sheet: SheetPart | undefined;
+  if (reference.sheet) {
+    const first = pairing.sheet(reference.sheet.first);
+    // A sheet the old file does not have: the reference is kept as written.
+    if (first === undefined) return pieceKey(reference) === pieceKey(now);
+    if (first === 'removed') return false;
+    let last: string | undefined;
+    if (reference.sheet.last !== undefined) {
+      const lastMap = pairing.sheet(reference.sheet.last);
+      if (lastMap === 'removed') return false;
+      last = lastMap === undefined ? reference.sheet.last : lastMap.name;
+    }
+    map = first;
+    sheet = { first: first.name, ...(last !== undefined ? { last } : {}), ...(reference.sheet.absolute ? { absolute: true } : {}) };
+  }
+  if (sheetKey(sheet) !== sheetKey(now.sheet) || reference.area !== now.area || (reference.end === undefined) !== (now.end === undefined)) return false;
+  const startEnd = reference.end ? 'first' : 'one';
+  /** One axis of one corner: the line the new formula names is one the old line may become. */
+  const fits = (lines: LineMap, old: number | undefined, line: number | undefined, end: 'one' | 'first' | 'last'): ReturnType<typeof accepted> | undefined | false => {
+    if (old === undefined || line === undefined) return old === line ? undefined : false;
+    const found = accepted(lines, old, end);
+    return found.all.includes(line) ? found : false;
+  };
+  const corner = (c: Corner, n: Corner, end: 'one' | 'first' | 'last') => {
+    if (c.rowAbsolute !== n.rowAbsolute || c.columnAbsolute !== n.columnAbsolute) return false;
+    const row = fits(map.rows, c.row, n.row, end);
+    const column = fits(map.columns, c.column, n.column, end);
+    if (row === false || column === false) return false;
+    return { row, column };
+  };
+  const start = corner(reference.start, now.start, startEnd);
+  if (start === false) return false;
+  if (!reference.end) return true;
+  const end = corner(reference.end, now.end!, 'last');
+  if (end === false) return false;
+  // A range whose ends came out reversed is #REF! (as rewriteReference says), unless another reading of an end was taken.
+  const reversed = (x: ReturnType<typeof accepted> | undefined, y: ReturnType<typeof accepted> | undefined): boolean =>
+    x !== undefined && y !== undefined && !x.others && !y.others && x.primary !== undefined && y.primary !== undefined && x.primary > y.primary;
+  return !reversed(start.row, end.row) && !reversed(start.column, end.column);
+}
+
+/** Two formulas' text pieces as one list: a text next to a text is one text. */
+function joined(pieces: readonly Piece[]): Piece[] {
+  const out: Piece[] = [];
+  for (const piece of pieces) {
+    const last = out[out.length - 1];
+    if (typeof piece === 'string' && typeof last === 'string') out[out.length - 1] = last + piece;
+    else out.push(piece);
+  }
+  return out;
+}
+
+/**
+ * Whether the new formula is the old one with every reference moved to where its cells went (the
+ * comparison of a formula by its place): each text the same, "_xlfn." and "_xlws." left out, and
+ * each reference's ends the new lines the pairing gives, or past the last line the two sheets lined
+ * up one of the other lines the maps allow (LineMap.others).
+ */
+export function formulaMatches(formula: ParsedFormula, own: SheetMap, pairing: FormulaPairing, now: ParsedFormula): boolean {
+  const before = joined(formula.pieces);
+  const after = joined(now.pieces);
+  if (before.length !== after.length) return false;
+  for (let k = 0; k < before.length; k++) {
+    const x = before[k]!;
+    const y = after[k]!;
+    if (typeof x === 'string' || typeof y === 'string') {
+      if (typeof x !== 'string' || typeof y !== 'string' || withoutPrefixes(x) !== withoutPrefixes(y)) return false;
+      continue;
+    }
+    if (!sameReference(x, own, pairing, y)) return false;
+  }
+  return true;
 }
