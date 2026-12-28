@@ -1,6 +1,6 @@
 # Stage 14 plan: Spreadsheets (XLSX, XLS, ODS, CSV, TSV)
 
-**State (2026-12-28): Parts A to D are done and merged (master a13c60f); Part E is done on claude/s14-e; Part F is done on claude/s14-f; Part G is in two steps, G1 (the comparer, on claude/s14-g, under review) and G2 (the formats turned on), and G2 is next.** The plan itself was written on branch
+**State (2026-12-28): Parts A to D are done and merged (master a13c60f); Part E is done on claude/s14-e; Part F is done on claude/s14-f; Part G is in two steps, G1 (the comparer, on claude/s14-g, under review; its round 2, the fixes of the reviewer's several edits at once and the owner's answer 14.85, is on the same branch) and G2 (the formats turned on), and G2 is next.** The plan itself was written on branch
 `claude/s14-plan` from `origin/claude/s13-k` (`85fc348`); what each part built is in that part's
 report. Every probe was run in `/tmp`
 (`/tmp/s14-probe`, outside the repository, with its own `node_modules`); the raw output is in
@@ -74,7 +74,7 @@ are built; and the launch items wait until after Stage 15.
 **1.5 What is still the owner's to decide.** Everything in section 12: the labels, content types
 and location forms a spreadsheet needs; the pairing rule; the readers and whether any library is
 used; the limits; the views; the switches; the wording; how the answer key's files are made; and
-whether `.xlsm` is read. **The owner answered 14.1 to 14.84 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-24, 2026-12-25, 2026-12-27 and 2026-12-28 (section 1a); no question is open.**
+whether `.xlsm` is read. **The owner answered 14.1 to 14.85 on 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-24, 2026-12-25, 2026-12-27, 2026-12-28 and 2026-12-29 (section 1a); no question is open.**
 
 ---
 
@@ -135,6 +135,7 @@ Word for word, as the owner gave them:
 - 14.82 A change shows a date as a date ("2026-12-24", with the time only when there is one) and not as the number the file stores. This replaces the last sentence of 14.43 and of 14.44.
 - 14.83 A change of a cell's border or alignment alone is a "Formatting changed" too, Minor, and hidden by "Ignore formatting". The names of 14.40 grow by "border" and "alignment".
 - 14.84 Two numbers are the same when they are the same at 15 digits, as in Excel. A number and the same characters stored as a text are different, and the change says which one is the text.
+- 14.85 A value typed in a column that was empty is "Cell added". "Column added" is for a real new column: one put between others, or one with a heading and values, or one at least half full. The same for removed.
 
 Each answer as section 12 recommends it, copied and not reworded:
 
