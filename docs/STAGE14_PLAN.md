@@ -1556,6 +1556,48 @@ no existing pair's answer changes.
   through cell.String as well as getDataArray, and the reviewer's LibreOffice, read through
   cell.String, keeps it, as the reader does.
 
+**Notes from Part G1 for G2** (to settle there; no decision in them):
+
+- The separators of a CSV pair (the first note from Part F above):
+  when the two files of a CSV pair are read with different separators, try both files with each of the two and take the reading in which the most rows are the same.
+- Nothing calls `compareSheets` yet (`packages/engine/src/compare/sheets.ts`): G2 joins it to
+  `compare.ts` and the worker, with the cancel signal (the comparer checks it in every long loop),
+  the hidden counts of the switches and the kept files of a comparison again (decision 170).
+- The speed of the comparer alone on eleven cases of a million cells, three runs each, each run
+  started when a fixed piece of work took 1.3 s or less on the machine (`review-shots/s14-g.md`):
+  every run is under 30 s (the slowest 14.50 s); every value of one column changed is over the 5 s
+  aim in all three runs (6.81, 6.04 and 5.28 s); one row of a million columns, a million rows of one
+  column and a million formulas with a row inserted at the top peak at 1,211 to 1,350 MiB, over the
+  1 GB aim, of which the process holds 225 to 423 MiB before the comparison starts (the two models
+  and Node itself). The comparer alone was measured, not the readers or the worker.
+- The cancel: the comparer looks at the signal at least every 8,192 cells, lines, tokens or cards
+  in each long loop, and every 65,536 comparisons in its sorts. In three runs of the eleven cases
+  and of a sheet whose every number changed, every time over 1 s between two looks held a pause of
+  the garbage collector of nearly its length, and outside the pauses the longest time between two
+  looks was 686 ms, on a slow minute of the machine; a single pause was up to 6,118.23 ms, and
+  nothing can look at the signal during it. Of 120 cancels at ten moments of each case, one stopped
+  2,000.7 ms late (`review-shots/s14-g.md`).
+- The known kind: the first row taken out of a sheet of two or three rows can give other cards,
+  because the columns lose their header and half or a third of their values with it and can then
+  be paired another way (4 of the 2,000 random rows taken out in the last run of the random
+  proof, `review-shots/s14-g.md`).
+- The end of a sheet: a row or a column added or removed after the last line the two sides share
+  moves the lines past it by one. A column of values added after the last column of a sheet whose
+  cell C1 holds `COUNTA($A5:$Z5)` gives a Column added and a Cell changed on C1, whose old formula
+  rewritten reads `COUNTA($A5:$AA5)` (`review-shots/s14-g/c5-tail-case.txt`), and the looks of the
+  cells past the end are compared one place off.
+- What LibreOffice changes when it saves a file again (the real files of G1): it drops the
+  author and writes a new date (a Document property changed card), computes `NOW()`, `TODAY()`,
+  `INDIRECT` and the like again, turns a reference past column IV of an XLS into `#REF!`, writes an
+  error or a boolean constant as a formula, writes the number formats an ODS formula borrows, and
+  writes `_xlfn.` before some function names, which the XLS reader keeps
+  (`FormulaEvalTestData.xls`: `_xlfn.ERROR.TYPE`).
+- `TAX2026` in an XLSX formula is read as the cell in column 13,570, as Excel reads it, and in an
+  XLS or an ODS as a name.
+- A row or a column added or removed that holds only spaces or punctuation is Minor and is hidden
+  by the switch that leaves it empty; one that holds nothing at all is Minor and is hidden by Ignore
+  spacing alone (12.9).
+
 ### Part H: the views, the exports and the home screen
 
 **Goal:** a spreadsheet result is drawn, exported and listed on the home screen.
@@ -1577,6 +1619,29 @@ exports carry the same changes as the screen; the privacy check sees no request 
   cell (the reviewer's answer of 2026-12-27): how a very long cell is drawn.
 - The reader has no column limit (the reviewer's answer of 2026-12-27): a sheet of a million columns
   must not hang the page.
+
+**Notes from Part G1** (to settle there; no decision in them):
+
+- `compareSheets` gives the pairing as plain data beside the cards (`WorkbookPairing`: the sheets
+  paired, and for each pair its rows and its columns as runs, lines added, lines removed, the last
+  line each side lined up and the lines paired by their place), for the grid that shows the two
+  sheets side by side.
+- The group ids are written `sheet N · ` and what the group is (`row 6 moved and changed`, `rows
+  moved`, `columns moved`, `results recalculated`, `same change 1`, `same formatting 1`, `rowAdded
+  4`).
+- A Row or Column added or removed card's value is the line's values joined with " | ", the cells
+  with no value left out; a line with no value has no value on its card.
+- The Cell changed detail holds the kind of each value, the words of a text that became another
+  text, and the old formula, the new formula and the old formula rewritten through the pairing.
+- A Sheet moved card holds the old and the new place among the tabs.
+- The words "Border" and "Alignment" in the web's list of property words were added only so that
+  the site compiles; no spreadsheet card reaches the site in G1.
+- The values of a Formatting changed card on a cell are the words of `lookValue`
+  (`compare/sheetLook.ts`: "bold" and "not bold", "italic" and "not italic", a colour as its code):
+  they reach the site as they are.
+- The whole file's Formatting changed card (14.81) has an empty detail text.
+- The order of the cards: the sheets in the new file's order, a removed sheet at its old place, and
+  in each sheet its own card, its columns and then its rows one by one.
 
 ### Part I: the limits and the wording
 
@@ -1619,6 +1684,21 @@ number.
 - The cell limit of a CSV or a TSV is checked against `LIMITS.sheetCells` and `LIMITS.fileCells`,
   and its message is `MESSAGES.spreadsheetTooManyCells` with the file's real number, so it reads
   its number from `LIMITS`.
+
+**Notes from Part G1** (no decision in them): what a Known limits line could say about the
+comparison of spreadsheets.
+
+- A row or a column added or removed after the last line the two sheets share moves the lines past
+  it, so a formula over a whole row or column next to the end, and the looks past the end, may show
+  as changed.
+- Taking out the first row of a sheet of two or three rows may pair the columns another way.
+- The rows (or the columns) of a gap whose values are each held by more than 64 lines are paired by
+  their place (14.7).
+- Two numbers are the same when they are the same at 15 digits (14.84), and a number is the same as
+  a date that stores it.
+- What LibreOffice changes when it saves a file again (the note about LibreOffice's saves among
+  the notes from Part G1 under Part G) shows as changes when its copy is compared with the file it
+  was saved from.
 
 ### Part J: the answer key
 

@@ -169,11 +169,29 @@ export function indexSheet(sheet: Sheet, ordinal: number, model: SheetModel, opt
   // The cells of a sheet are not always in row order (the note from Part E).
   const byColumn = (x: number, y: number): number => cells[x]!.column - cells[y]!.column;
   const byRowOrder = (x: number, y: number): number => cells[x]!.row - cells[y]!.row;
-  for (const list of byRow.values()) if (!isSorted(list, (i) => cells[i]!.column)) list.sort(byColumn);
-  for (const list of presentByColumn.values()) if (!isSorted(list, (i) => cells[i]!.row)) list.sort(byRowOrder);
+  // The cancel signal is read every 8,192 cells looked at here as well.
+  let looked = 0;
+  const tick = (cells: number): void => {
+    looked += cells;
+    if (looked >= 8192) { looked = 0; signal?.throwIfAborted(); }
+  };
+  for (const list of byRow.values()) {
+    tick(list.length);
+    if (!isSorted(list, (i) => cells[i]!.column)) list.sort(byColumn);
+  }
+  for (const list of presentByColumn.values()) {
+    tick(list.length);
+    if (!isSorted(list, (i) => cells[i]!.row)) list.sort(byRowOrder);
+  }
   const numbers = (keys: Iterable<number>): number[] => Array.from(keys).sort((x, y) => x - y);
   const rows = numbers(byRow.keys());
-  const presentRows = rows.filter((row) => byRow.get(row)!.some((i) => present[i] === 1));
+  signal?.throwIfAborted();
+  const presentRows: number[] = [];
+  for (const row of rows) {
+    const list = byRow.get(row)!;
+    tick(list.length);
+    if (list.some((i) => present[i] === 1)) presentRows.push(row);
+  }
   return {
     sheet, cells, ordinal, notation, key, shape, present, formula, byRow, rows,
     presentByColumn, presentColumns: numbers(presentByColumn.keys()), presentRows, presentCount,
@@ -196,10 +214,12 @@ interface Token {
 }
 
 /** The tokens of an axis: each line that holds a value or a formula, and each run of lines between them. */
-function tokensOf(lines: readonly number[]): Token[] {
+function tokensOf(lines: readonly number[], signal: AbortSignal | undefined): Token[] {
   const tokens: Token[] = [];
   let next = 1;
+  let seen = 0;
   for (const line of lines) {
+    if ((++seen & 8191) === 0) signal?.throwIfAborted();
     if (line > next) tokens.push({ start: next, length: line - next });
     tokens.push({ start: line, length: 1, line });
     next = line + 1;
@@ -224,13 +244,16 @@ interface Span { readonly start: number; readonly length: number; readonly empty
  *   needs, so an empty line left over there pairs with one of them: empty rows at the bottom are
  *   nothing, and an empty row above a row removed from the bottom stays.
  */
-function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], aligned: Aligned, oldLast: number, newLast: number): LinePairing {
+function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], aligned: Aligned, oldLast: number, newLast: number, signal: AbortSignal | undefined): LinePairing {
+  let seen = 0;
+  const tick = (): void => { if ((++seen & 8191) === 0) signal?.throwIfAborted(); };
   const runs: LineRun[] = [];
   const removed: LineSpan[] = [];
   const added: LineSpan[] = [];
   // The lines that hold a value, as the alignment paired them, and its neighbours kept in order.
   const anchors: [number, number][] = [];
   oldTokens.forEach((t, i) => {
+    tick();
     const j = aligned.oldPartner[i]!;
     if (t.line === undefined || j === -1) return;
     const u = newTokens[j]!;
@@ -251,6 +274,7 @@ function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], a
     let lines = 0;
     let values = 0;
     for (let k = from; k < to; k++) {
+      tick();
       const t = tokens[k]!;
       if (t.line !== undefined && partner[k] !== -1) continue;
       spans.push({ start: t.start, length: t.length, empty: t.line === undefined });
@@ -266,6 +290,7 @@ function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], a
     let usedOld = 0;
     let usedNew = 0;
     while (i < olds.length && j < news.length) {
+      tick();
       const x = olds[i]!;
       const y = news[j]!;
       const length = Math.min(x.length - usedOld, y.length - usedNew);
@@ -280,6 +305,7 @@ function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], a
     return [rest(olds, i, usedOld), rest(news, j, usedNew)];
   };
   for (let a = 0; a <= anchors.length; a++) {
+    tick();
     const tail = a === anchors.length;
     const fromOld = a === 0 ? 0 : anchors[a - 1]![0] + 1;
     const fromNew = a === 0 ? 0 : anchors[a - 1]![1] + 1;
@@ -306,21 +332,23 @@ function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], a
       else added.push({ start: span.start, length: span.length });
     }
   }
-  runs.sort((x, y) => x.new - y.new);
+  runs.sort((x, y) => { tick(); return x.new - y.new; });
   const merged: LineRun[] = [];
   for (const run of runs) {
+    tick();
     const last = merged[merged.length - 1];
     if (last !== undefined && !last.moved && !run.moved && last.old + last.length === run.old && last.new + last.length === run.new) {
       merged[merged.length - 1] = { ...last, length: last.length + run.length };
     } else merged.push(run);
   }
-  return { runs: merged, removed: mergeSpans(removed), added: mergeSpans(added), last: { old: lastOld, new: lastNew }, byPlace: aligned.byPlace };
+  return { runs: merged, removed: mergeSpans(removed, tick), added: mergeSpans(added, tick), last: { old: lastOld, new: lastNew }, byPlace: aligned.byPlace };
 }
 
-function mergeSpans(spans: LineSpan[]): LineSpan[] {
-  spans.sort((x, y) => x.start - y.start);
+function mergeSpans(spans: LineSpan[], tick: () => void): LineSpan[] {
+  spans.sort((x, y) => { tick(); return x.start - y.start; });
   const out: LineSpan[] = [];
   for (const span of spans) {
+    tick();
     const last = out[out.length - 1];
     if (last !== undefined && last.start + last.length === span.start) out[out.length - 1] = { start: last.start, length: last.length + span.length };
     else out.push(span);
@@ -329,9 +357,13 @@ function mergeSpans(spans: LineSpan[]): LineSpan[] {
 }
 
 /** The side of an axis for the alignment: its tokens' keys, and their values asked when needed. */
-function sideOf(tokens: readonly Token[], key: (line: number) => number, features: (line: number) => readonly number[]): Side {
+function sideOf(tokens: readonly Token[], key: (line: number) => number, features: (line: number) => readonly number[], signal: AbortSignal | undefined): Side {
   const keys = new Float64Array(tokens.length);
-  tokens.forEach((t, k) => { keys[k] = t.line === undefined ? EMPTY_KEY : key(t.line); });
+  for (let k = 0; k < tokens.length; k++) {
+    if ((k & 8191) === 8191) signal?.throwIfAborted();
+    const line = tokens[k]!.line;
+    keys[k] = line === undefined ? EMPTY_KEY : key(line);
+  }
   return { keys, features: (k) => { const line = tokens[k]!.line; return line === undefined ? [] : features(line); } };
 }
 
@@ -345,18 +377,24 @@ const COLUMN_VALUES = 2048;
  * and its values, of a long column only the values whose key falls on one of every M keys, with the
  * same M on both sides, so the same values are taken from both.
  */
-function pairColumns(a: SheetIndex, b: SheetIndex, signal: AbortSignal | undefined): LinePairing {
+function pairColumns(a: SheetIndex, b: SheetIndex, signal: AbortSignal | undefined, skipOld: ReadonlySet<number> = NO_LINES, skipNew: ReadonlySet<number> = NO_LINES): LinePairing {
   let tallest = 0;
   for (const index of [a, b]) for (const column of index.presentByColumn.values()) tallest = Math.max(tallest, column.length);
   const every = Math.max(1, Math.ceil(tallest / COLUMN_VALUES));
   const mix = new Mixer();
-  const sideFor = (index: SheetIndex): [Token[], Side] => {
-    const tokens = tokensOf(index.presentColumns);
+  const columnsOf = (index: SheetIndex, skip: ReadonlySet<number>): readonly number[] =>
+    skip.size === 0 ? index.presentColumns : index.presentColumns.filter((column) => !skip.has(column));
+  const sideFor = (index: SheetIndex, skip: ReadonlySet<number>): [Token[], Side, number] => {
+    const columns = columnsOf(index, skip);
+    const tokens = tokensOf(columns, signal);
     const top = index.presentRows[0];
     const side = sideOf(tokens,
       (column) => {
         mix.reset();
+        let seen = 0;
         for (const i of index.presentByColumn.get(column)!) {
+          // One column may hold every cell of the sheet, so the stop is looked at by the cells.
+          if ((++seen & 8191) === 0) signal?.throwIfAborted();
           mix.num(index.key[i]!);
           const shape = index.shape[i]!;
           if (shape !== 0) mix.num(shape);
@@ -365,7 +403,9 @@ function pairColumns(a: SheetIndex, b: SheetIndex, signal: AbortSignal | undefin
       },
       (column) => {
         const out: number[] = [];
+        let seen = 0;
         for (const i of index.presentByColumn.get(column)!) {
+          if ((++seen & 8191) === 0) signal?.throwIfAborted();
           const key = index.key[i]!;
           const shape = index.shape[i]!;
           if (index.cells[i]!.row === top) out.push(mix.reset().int(1).num(key).value);
@@ -373,13 +413,70 @@ function pairColumns(a: SheetIndex, b: SheetIndex, signal: AbortSignal | undefin
           if (shape !== 0 && shape % every === 0) out.push(mix.reset().int(3).num(shape).value);
         }
         return out;
-      });
-    return [tokens, side];
+      }, signal);
+    return [tokens, side, columns.at(-1) ?? 0];
   };
-  const [oldTokens, oldSide] = sideFor(a);
-  const [newTokens, newSide] = sideFor(b);
+  const [oldTokens, oldSide, oldLast] = sideFor(a, skipOld);
+  const [newTokens, newSide, newLast] = sideFor(b, skipNew);
   const aligned = alignLines(oldSide, newSide, signal);
-  return linePairing(oldTokens, newTokens, aligned, a.presentColumns.at(-1) ?? 0, b.presentColumns.at(-1) ?? 0);
+  return linePairing(oldTokens, newTokens, aligned, oldLast, newLast, signal);
+}
+
+const NO_LINES: ReadonlySet<number> = new Set();
+
+/** Whether a line stands in one of the spans, sorted by their start. */
+function inSpans(spans: readonly LineSpan[], line: number): boolean {
+  let lo = 0;
+  let hi = spans.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const span = spans[mid]!;
+    if (line < span.start) hi = mid - 1;
+    else if (line >= span.start + span.length) lo = mid + 1;
+    else return true;
+  }
+  return false;
+}
+
+/** Whether every value of a column stands in one of the rows. */
+const onlyInRows = (index: SheetIndex, column: number, rows: readonly LineSpan[]): boolean =>
+  (index.presentByColumn.get(column) ?? []).every((i) => inSpans(rows, index.cells[i]!.row));
+
+/**
+ * The columns of one side added (or removed) at its end, past the last column it pairs that holds a
+ * value and past every other column that holds one, whose every value stands in a row added (or
+ * removed): those values are the row's, so the column is no column added (or removed). Such a column
+ * holds no value in any row the two sides share, and past the others it moves no column, so it is
+ * read as an empty column and pairs by its place.
+ */
+function rowsOnly(index: SheetIndex, columns: readonly LineSpan[], runs: readonly LineRun[], side: 'old' | 'new', rows: readonly LineSpan[]): Set<number> {
+  const out = new Set<number>();
+  if (columns.length === 0 || rows.length === 0) return out;
+  let lastPaired = 0;
+  for (const run of runs) {
+    const start = side === 'old' ? run.old : run.new;
+    for (let k = run.length - 1; k >= 0; k--) {
+      if (index.presentByColumn.has(start + k)) { lastPaired = Math.max(lastPaired, start + k); break; }
+    }
+  }
+  // From the last column that holds a value back, while each is such a column.
+  const present = index.presentColumns;
+  for (let k = present.length - 1; k >= 0; k--) {
+    const column = present[k]!;
+    if (column <= lastPaired || !inSpans(columns, column) || !onlyInRows(index, column, rows)) break;
+    out.add(column);
+  }
+  return out;
+}
+
+/**
+ * Whether the second pairing keeps what the first one saw: each column read as empty pairs by its
+ * place (it is in no span of lines of one side only) and its values still stand in rows of that
+ * side only.
+ */
+function keptAsEmpty(index: SheetIndex, skipped: ReadonlySet<number>, columns: readonly LineSpan[], rows: readonly LineSpan[]): boolean {
+  for (const column of skipped) if (inSpans(columns, column) || !onlyInRows(index, column, rows)) return false;
+  return true;
 }
 
 /** Whether every paired column stands at the same column on both sides. */
@@ -394,10 +491,16 @@ function sameColumns(columns: LinePairing): boolean {
  * keeps its key.
  */
 function pairRows(a: SheetIndex, b: SheetIndex, columns: LinePairing, signal: AbortSignal | undefined): LinePairing {
-  const toNew = lineMap(columns).one;
+  const toNew = lineMap(columns, signal).one;
   const identity = sameColumns(columns);
   const newColumns = new Set<number>();
-  for (const run of columns.runs) for (let k = 0; k < run.length; k++) newColumns.add(run.new + k);
+  let seen = 0;
+  for (const run of columns.runs) {
+    for (let k = 0; k < run.length; k++) {
+      if ((++seen & 8191) === 0) signal?.throwIfAborted();
+      newColumns.add(run.new + k);
+    }
+  }
   const NONE: readonly number[] = [];
   const mix = new Mixer();
   /** The column on the new side of a cell, or undefined for a column in no pair. */
@@ -416,7 +519,10 @@ function pairRows(a: SheetIndex, b: SheetIndex, columns: LinePairing, signal: Ab
   /** The cells of a row in the paired columns, each with its column on the new side, in that order. */
   const cellsOf = (index: SheetIndex, row: number, old: boolean): [number, number][] => {
     const out: [number, number][] = [];
+    let seen = 0;
     for (const i of index.byRow.get(row) ?? NONE) {
+      // One row may hold every cell of the sheet, so the stop is looked at by the cells.
+      if ((++seen & 8191) === 0) signal?.throwIfAborted();
       if (index.present[i] !== 1) continue;
       const column = columnOf(index, i, old);
       if (column !== undefined) out.push([column, i]);
@@ -428,12 +534,18 @@ function pairRows(a: SheetIndex, b: SheetIndex, columns: LinePairing, signal: Ab
     const lines: number[] = [];
     const keys: number[] = [];
     const key = new Mixer();
-    for (const row of index.presentRows) {
+    const rows = index.presentRows;
+    let seen = 0;
+    for (let k = 0; k < rows.length; k++) {
+      if ((k & 8191) === 8191) signal?.throwIfAborted();
+      const row = rows[k]!;
       key.reset();
       let any = false;
       let previous = 0;
       let ordered = true;
       for (const i of index.byRow.get(row) ?? NONE) {
+        // One row may hold every cell of the sheet, so the stop is looked at by the cells too.
+        if ((++seen & 8191) === 0) signal?.throwIfAborted();
         if (index.present[i] !== 1) continue;
         const column = columnOf(index, i, old);
         if (column === undefined) continue;
@@ -445,7 +557,10 @@ function pairRows(a: SheetIndex, b: SheetIndex, columns: LinePairing, signal: Ab
       if (!ordered) {
         key.reset();
         const sorted = cellsOf(index, row, old);
-        for (const [column, i] of sorted) key.int(column).num(index.key[i]!).num(shapeOf(index, i, old));
+        for (const [column, i] of sorted) {
+          if ((++seen & 8191) === 0) signal?.throwIfAborted();
+          key.int(column).num(index.key[i]!).num(shapeOf(index, i, old));
+        }
         any = sorted.length > 0;
       }
       if (!any) continue;
@@ -453,31 +568,49 @@ function pairRows(a: SheetIndex, b: SheetIndex, columns: LinePairing, signal: Ab
       keys.push(key.value);
     }
     const keyOf = new Map<number, number>();
-    lines.forEach((row, k) => keyOf.set(row, keys[k]!));
-    const tokens = tokensOf(lines);
+    lines.forEach((row, k) => {
+      if ((k & 8191) === 8191) signal?.throwIfAborted();
+      keyOf.set(row, keys[k]!);
+    });
+    const tokens = tokensOf(lines, signal);
     const side = sideOf(tokens,
       (row) => keyOf.get(row)!,
       (row) => {
         const out: number[] = [];
+        let seen = 0;
         for (const [column, i] of cellsOf(index, row, old)) {
+          if ((++seen & 8191) === 0) signal?.throwIfAborted();
           if (index.key[i] !== 0) out.push(mix.reset().int(column).int(1).num(index.key[i]!).value);
-          if (index.formula.has(i)) out.push(mix.reset().int(column).int(2).num(shapeOf(index, i, old)).value);
+          if (index.formula.has(i)) {
+            // The shape first: shapeOf uses the same mixer, so it must not run while a value is being mixed.
+            const shape = shapeOf(index, i, old);
+            out.push(mix.reset().int(column).int(2).num(shape).value);
+          }
         }
         return out;
-      });
+      }, signal);
     return [tokens, side, lines.at(-1) ?? 0];
   };
   const [oldTokens, oldSide, oldLast] = sideFor(a, true);
   const [newTokens, newSide, newLast] = sideFor(b, false);
   const aligned = alignLines(oldSide, newSide, signal);
-  return linePairing(oldTokens, newTokens, aligned, oldLast, newLast);
+  return linePairing(oldTokens, newTokens, aligned, oldLast, newLast, signal);
 }
 
 /** The rows and the columns of two sheets. */
 export function pairLines(a: SheetIndex, b: SheetIndex, signal?: AbortSignal): { rows: LinePairing; columns: LinePairing } {
   const columns = pairColumns(a, b, signal);
   const rows = pairRows(a, b, columns, signal);
-  return { rows, columns };
+  // A column at the end that holds only the values of a row added (or removed) is that row's: the
+  // columns are paired again with it read as empty, and the rows on them.
+  const skipOld = rowsOnly(a, columns.removed, columns.runs, 'old', rows.removed);
+  const skipNew = rowsOnly(b, columns.added, columns.runs, 'new', rows.added);
+  if (skipOld.size === 0 && skipNew.size === 0) return { rows, columns };
+  const again = pairColumns(a, b, signal, skipOld, skipNew);
+  const rowsAgain = pairRows(a, b, again, signal);
+  // The second pairing is taken only when it reads those columns as the first one saw them.
+  if (!keptAsEmpty(a, skipOld, again.removed, rowsAgain.removed) || !keptAsEmpty(b, skipNew, again.added, rowsAgain.added)) return { rows, columns };
+  return { rows: rowsAgain, columns: again };
 }
 
 // ---------------------------------------------------------------------------
@@ -485,12 +618,17 @@ export function pairLines(a: SheetIndex, b: SheetIndex, signal?: AbortSignal): {
 
 /**
  * The map of an axis's lines, old to new (compare/sheetFormulas.ts reads it for the formulas):
- * a line follows its pair, a range's ends go to the first and the last paired line inside it
- * (counted among the paired lines in order on each side), and a line past the lined-up lines goes
- * by the difference of the two sides' last lines.
+ * a line follows its pair; a range's first end that stands on no paired line goes to the first
+ * paired line after it in the old sheet, and its last end to the last paired line before it, each
+ * where that line stands in the new sheet (a moved line too); and a line past the lined-up lines
+ * goes by the difference of the two sides' last lines.
  */
-export function lineMap(pairing: LinePairing): LineMap & { back(line: number): number | undefined } {
-  const byOld = [...pairing.runs].sort((x, y) => x.old - y.old);
+export function lineMap(pairing: LinePairing, signal?: AbortSignal): LineMap & { back(line: number): number | undefined } {
+  let compared = 0;
+  const byOld = [...pairing.runs].sort((x, y) => {
+    if ((++compared & 65535) === 0) signal?.throwIfAborted();
+    return x.old - y.old;
+  });
   const byNew = pairing.runs;
   const shift = pairing.last.new - pairing.last.old;
   /** The last run that starts at or before `line`, by `at`. */
@@ -556,26 +694,30 @@ function ordinals(sheets: readonly Sheet[]): number[] {
 const RENAME_WORK = 20_000_000;
 
 /** How alike two sheets left over are: the larger of the share of cells the same at the same place and the share of rows the same. */
-function likeness(a: SheetIndex, b: SheetIndex): number {
+function likeness(a: SheetIndex, b: SheetIndex, signal: AbortSignal | undefined): number {
   const larger = Math.max(a.presentCount, b.presentCount);
   if (larger === 0) return 0;
+  let seen = 0;
+  const tick = (): void => { if ((++seen & 8191) === 0) signal?.throwIfAborted(); };
   const cellKey = (index: SheetIndex, i: number): number => mixer.reset().num(index.key[i]!).num(index.shape[i]!).value;
   const at = (index: SheetIndex, i: number): number => index.cells[i]!.row * 16_385 + index.cells[i]!.column;
   const place = new Map<number, number>();
-  for (const column of b.presentByColumn.values()) for (const i of column) place.set(at(b, i), cellKey(b, i));
+  for (const column of b.presentByColumn.values()) for (const i of column) { tick(); place.set(at(b, i), cellKey(b, i)); }
   let same = 0;
-  for (const column of a.presentByColumn.values()) for (const i of column) if (place.get(at(a, i)) === cellKey(a, i)) same++;
+  for (const column of a.presentByColumn.values()) for (const i of column) { tick(); if (place.get(at(a, i)) === cellKey(a, i)) same++; }
   const rowKeys = (index: SheetIndex): number[] => index.presentRows.map((row) => {
     mixer.reset();
     for (const i of index.byRow.get(row)!) {
+      tick();
       if (index.present[i] === 1) mixer.int(index.cells[i]!.column).num(index.key[i]!).num(index.shape[i]!);
     }
     return mixer.value;
   });
   const newRows = new Map<number, number>();
-  for (const key of rowKeys(b)) newRows.set(key, (newRows.get(key) ?? 0) + 1);
+  for (const key of rowKeys(b)) { tick(); newRows.set(key, (newRows.get(key) ?? 0) + 1); }
   let rows = 0;
   for (const key of rowKeys(a)) {
+    tick();
     const left = newRows.get(key) ?? 0;
     if (left > 0) { rows++; newRows.set(key, left - 1); }
   }
@@ -622,7 +764,7 @@ export function pairSheets(
       for (const i of olds) {
         for (const j of news) {
           signal?.throwIfAborted();
-          const score = likeness(oldIndex[i]!, newIndex[j]!);
+          const score = likeness(oldIndex[i]!, newIndex[j]!, signal);
           if (score >= 0.5) found.push([i, j, score]);
         }
       }

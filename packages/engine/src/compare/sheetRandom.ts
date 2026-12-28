@@ -62,7 +62,8 @@ export interface GenBook {
   sheets: GenSheet[];
 }
 
-const WORDS = ['apple', 'pear', 'fig', 'kiwi', 'plum', 'lime', 'date', 'nut', 'Apple', 'pear '];
+// Two of them hold only a space or only a punctuation mark, which the switches can leave empty.
+const WORDS = ['apple', 'pear', 'fig', 'kiwi', 'plum', 'lime', 'date', 'nut', 'Apple', 'pear ', '  ', '-'];
 const FORMATS: readonly CellFormat[] = [
   { bold: true }, { italic: true }, { fill: '#FFFF00' }, { numberFormat: '0.00' }, { font: 'Arial' },
   { size: 14 }, { colour: '#FF0000' }, { border: 'left:thin' }, { alignment: 'centre' }, { bold: true, fill: '#00FF00' },

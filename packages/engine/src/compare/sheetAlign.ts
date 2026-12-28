@@ -94,11 +94,12 @@ function tick(s: State, count = 1): void {
 // Step 1.
 
 /** The longest run of anchors in the same order: anchor k is old `olds[k]` with new `news[k]`, sorted by old. */
-function longestIncreasing(olds: readonly number[], news: readonly number[]): number[] {
+function longestIncreasing(s: State, olds: readonly number[], news: readonly number[]): number[] {
   const tails: number[] = [];
   const tailIndex: number[] = [];
   const previous = new Int32Array(olds.length).fill(-1);
   for (let k = 0; k < olds.length; k++) {
+    tick(s);
     const value = news[k]!;
     let lo = 0;
     let hi = tails.length;
@@ -111,7 +112,7 @@ function longestIncreasing(olds: readonly number[], news: readonly number[]): nu
     tailIndex[lo] = k;
   }
   const out: number[] = [];
-  for (let k = tails.length > 0 ? tailIndex[tails.length - 1]! : -1; k >= 0; k = previous[k]!) out.push(k);
+  for (let k = tails.length > 0 ? tailIndex[tails.length - 1]! : -1; k >= 0; k = previous[k]!) { tick(s); out.push(k); }
   return out.reverse();
 }
 
@@ -184,6 +185,7 @@ function inOrder(s: State, aLo0: number, aHi0: number, bLo0: number, bHi0: numbe
     const anchorOld: number[] = [];
     const anchorNew: number[] = [];
     for (let i = aLo; i < aHi; i++) {
+      tick(s);
       const key = s.a[i]!;
       if (key !== EMPTY_KEY && countA[key] === 1 && countB[key] === 1) { anchorOld.push(i); anchorNew.push(whereB[key]!); }
     }
@@ -192,7 +194,8 @@ function inOrder(s: State, aLo0: number, aHi0: number, bLo0: number, bHi0: numbe
     if (anchorOld.length > 0) {
       let pi = aLo;
       let pj = bLo;
-      for (const k of longestIncreasing(anchorOld, anchorNew)) {
+      for (const k of longestIncreasing(s, anchorOld, anchorNew)) {
+        tick(s);
         const i = anchorOld[k]!;
         const j = anchorNew[k]!;
         pair(s, i, j, true);
@@ -216,6 +219,7 @@ function inOrder(s: State, aLo0: number, aHi0: number, bLo0: number, bHi0: numbe
 function exactMoves(s: State): void {
   const waiting = new Map<number, number[]>();
   for (let i = 0; i < s.a.length; i++) {
+    tick(s);
     if (s.pa[i] !== -1 || s.a[i] === EMPTY_KEY) continue;
     const key = s.a[i]!;
     const list = waiting.get(key);
@@ -224,6 +228,7 @@ function exactMoves(s: State): void {
   if (waiting.size === 0) return;
   const next = new Map<number, number>();
   for (let j = 0; j < s.b.length; j++) {
+    tick(s);
     if (s.pb[j] !== -1 || s.b[j] === EMPTY_KEY) continue;
     const list = waiting.get(s.b[j]!);
     if (list === undefined) continue;
@@ -231,7 +236,6 @@ function exactMoves(s: State): void {
     if (at >= list.length) continue;
     next.set(s.b[j]!, at + 1);
     pair(s, list[at]!, j, false);
-    tick(s);
   }
 }
 
@@ -269,7 +273,7 @@ class BestUpTo {
  * to an old index.
  */
 export function heaviestInOrder(
-  olds: ArrayLike<number>, news: ArrayLike<number>, weights: ArrayLike<number>, size: number, sorted = false,
+  olds: ArrayLike<number>, news: ArrayLike<number>, weights: ArrayLike<number>, size: number, sorted = false, signal?: AbortSignal,
 ): number[] {
   const count = olds.length;
   let order: ArrayLike<number>;
@@ -287,6 +291,7 @@ export function heaviestInOrder(
   let bestTotal = 0;
   let bestEnd = -1;
   for (let q = 0; q < count; q++) {
+    if ((q & 8191) === 8191) signal?.throwIfAborted();
     const k = order[q]!;
     const j = news[k]!;
     const [value, from] = tree.best(j);
@@ -303,13 +308,14 @@ export function heaviestInOrder(
 function backbone(s: State, moved: Uint8Array): void {
   moved.fill(0);
   let count = 0;
-  for (let i = 0; i < s.a.length; i++) if (s.pa[i] !== -1) count++;
+  for (let i = 0; i < s.a.length; i++) { tick(s); if (s.pa[i] !== -1) count++; }
   const olds = new Int32Array(count);
   const news = new Int32Array(count);
   const weights = new Float64Array(count);
   const base = s.a.length + 1;
   let at = 0;
   for (let i = 0; i < s.a.length; i++) {
+    tick(s);
     if (s.pa[i] === -1) continue;
     olds[at] = i;
     news[at] = s.pa[i]!;
@@ -317,8 +323,9 @@ function backbone(s: State, moved: Uint8Array): void {
   }
   tick(s, count);
   const keptSet = new Uint8Array(count);
-  for (const k of heaviestInOrder(olds, news, weights, s.b.length, true)) keptSet[k] = 1;
+  for (const k of heaviestInOrder(olds, news, weights, s.b.length, true, s.signal)) keptSet[k] = 1;
   for (let k = 0; k < count; k++) {
+    tick(s);
     if (keptSet[k]) continue;
     const i = olds[k]!;
     const j = news[k]!;
@@ -347,8 +354,9 @@ function gaps(s: State, moved: Uint8Array): Gap[] {
   while (i < n || j < m) {
     const olds: number[] = [];
     const news: number[] = [];
-    while (i < n && (s.pa[i] === -1 || moved[i])) { if (s.pa[i] === -1) olds.push(i); i++; }
-    while (j < m && (s.pb[j] === -1 || moved[s.pb[j]!])) { if (s.pb[j] === -1) news.push(j); j++; }
+    while (i < n && (s.pa[i] === -1 || moved[i])) { tick(s); if (s.pa[i] === -1) olds.push(i); i++; }
+    while (j < m && (s.pb[j] === -1 || moved[s.pb[j]!])) { tick(s); if (s.pb[j] === -1) news.push(j); j++; }
+    tick(s);
     if (olds.length > 0 || news.length > 0) out.push({ olds, news });
     // Both now stand on a pair of the backbone (the same pair), or at the end.
     i++;
@@ -377,17 +385,21 @@ function alike(s: State, olds: readonly number[], news: readonly number[], oldSi
   let skipped = false;
   if (olds.length === 0 || news.length === 0) return { candidates, skipped };
   if (s.likenessWork > LIKENESS_WORK) return { candidates, skipped: true };
-  const newValues = news.map((j) => counted(newSide.features(j)));
-  const oldValues = olds.map((i) => counted(oldSide.features(i)));
+  const newValues = news.map((j) => { tick(s); return counted(newSide.features(j)); });
+  const oldValues = olds.map((i) => { tick(s); return counted(oldSide.features(i)); });
   const postings = new Map<number, number[]>();
   newValues.forEach((values, k) => {
+    tick(s);
     for (const v of values.keys()) {
       const list = postings.get(v);
       if (list === undefined) postings.set(v, [k]); else list.push(k);
     }
   });
   const oldCount = new Map<number, number>();
-  for (const values of oldValues) for (const v of values.keys()) oldCount.set(v, (oldCount.get(v) ?? 0) + 1);
+  for (const values of oldValues) {
+    tick(s);
+    for (const v of values.keys()) oldCount.set(v, (oldCount.get(v) ?? 0) + 1);
+  }
   const newTotal = newValues.map((values) => { let t = 0; for (const c of values.values()) t += c; return t; });
   /** How many tokens hold a value, on the side where more do. */
   const most = (v: number): number => Math.max(postings.get(v)?.length ?? 0, oldCount.get(v) ?? 0);
@@ -431,6 +443,7 @@ function alike(s: State, olds: readonly number[], news: readonly number[], oldSi
         found = true;
       }
     }
+    tick(s, touched.length);
     touched.length = 0;
     // Only a token that found nothing alike because what it shares is too common leaves the gap to its place.
     if (common && !found) skipped = true;
@@ -496,7 +509,7 @@ function inGap(s: State, gap: Gap, oldSide: Side, newSide: Side): number {
     const oldRank = new Map<number, number>(oldFull.map((i, k) => [i, k]));
     const newRank = new Map<number, number>(newFull.map((j, k) => [j, k]));
     const weights = c.map((x) => x.score + 1e-9 / (1 + Math.abs(oldRank.get(x.i)! - newRank.get(x.j)!)));
-    for (const k of heaviestInOrder(c.map((x) => x.i), c.map((x) => x.j), weights, s.b.length)) pair(s, c[k]!.i, c[k]!.j, true);
+    for (const k of heaviestInOrder(c.map((x) => x.i), c.map((x) => x.j), weights, s.b.length, false, s.signal)) pair(s, c[k]!.i, c[k]!.j, true);
   }
   for (const part of stretches(s, gap)) standing(s, part.olds, part.news);
   if (!skipped) return 0;
@@ -520,13 +533,14 @@ function inGap(s: State, gap: Gap, oldSide: Side, newSide: Side): number {
 function likeMoves(s: State, oldSide: Side, newSide: Side): void {
   const olds: number[] = [];
   const news: number[] = [];
-  for (let i = 0; i < s.a.length; i++) if (s.pa[i] === -1 && s.a[i] !== EMPTY_KEY) olds.push(i);
-  for (let j = 0; j < s.b.length; j++) if (s.pb[j] === -1 && s.b[j] !== EMPTY_KEY) news.push(j);
+  for (let i = 0; i < s.a.length; i++) { tick(s); if (s.pa[i] === -1 && s.a[i] !== EMPTY_KEY) olds.push(i); }
+  for (let j = 0; j < s.b.length; j++) { tick(s); if (s.pb[j] === -1 && s.b[j] !== EMPTY_KEY) news.push(j); }
   if (olds.length === 0 || news.length === 0) return;
   const { candidates } = alike(s, olds, news, oldSide, newSide);
   // The most alike first; between two as alike, the one nearer its own place.
   candidates.sort((x, y) => y.score - x.score || Math.abs(x.i - x.j) - Math.abs(y.i - y.j) || x.i - y.i || x.j - y.j);
   for (const c of candidates) {
+    tick(s);
     if (s.pa[c.i] !== -1 || s.pb[c.j] !== -1) continue;
     pair(s, c.i, c.j, false);
   }
@@ -541,6 +555,7 @@ export function alignLines(oldSide: Side, newSide: Side, signal?: AbortSignal): 
   const small = (keys: Float64Array): Int32Array => {
     const out = new Int32Array(keys.length);
     for (let k = 0; k < keys.length; k++) {
+      if ((k & 8191) === 8191) signal?.throwIfAborted();
       const key = keys[k]!;
       if (key === EMPTY_KEY) continue;
       let id = ids.get(key);

@@ -16,8 +16,9 @@
 //   formula on one side only. A cell with only a format holds no value.
 // - A change is Minor only when it is a text cell's text, with no formula on either side, that
 //   differs in spacing, capitals or punctuation alone (SPEC section 4), and for a row or a column
-//   that holds nothing: an empty row added or removed is Minor and is hidden by Ignore spacing
-//   (12.9).
+//   added or removed whose values the three switches leave empty (only spaces or punctuation, or
+//   nothing at all): the switches that leave it empty hide it, and one that holds nothing at all is
+//   hidden by Ignore spacing alone (12.9).
 // - A cell's look is its own format over its own file's default look (14.56, compare/sheetLook.ts),
 //   and each property in which two paired cells' looks differ is one "Formatting changed", Minor,
 //   at the cell, and none with Ignore formatting on (14.35, 14.40, 14.83). An added or removed row
@@ -37,7 +38,7 @@ import { onlyMinorDifferences, type CompareOptions } from './options.ts';
 import { diffWords } from './words.ts';
 import { compareProperties } from './properties.ts';
 import { cellLook, differingProperties, LOOK_PROPERTIES, lookValue } from './sheetLook.ts';
-import { sameValue, showValue } from './sheetValues.ts';
+import { holdsNoValue, sameValue, showValue } from './sheetValues.ts';
 import { formulaKey, rewrite, type FormulaPairing, type SheetMap } from './sheetFormulas.ts';
 import {
   lineMap, pairSheets, type LineSpan, type SheetIndex, type SheetPair, type WorkbookPairing,
@@ -85,15 +86,24 @@ function shown(index: SheetIndex, i: number, model: SheetModel): string {
 
 const NONE: readonly number[] = [];
 
-/** A row's values, left to right, for a Row added or Row removed card. */
-function rowText(index: SheetIndex, row: number, model: SheetModel): string {
-  return (index.byRow.get(row) ?? NONE).filter((i) => index.present[i] === 1).map((i) => shown(index, i, model)).join(' | ');
+/** The values of the cells given that hold one, joined, the cancel signal read every 8,192 cells. */
+function valuesText(index: SheetIndex, cells: readonly number[], model: SheetModel, signal: AbortSignal | undefined): string {
+  const out: string[] = [];
+  for (let k = 0; k < cells.length; k++) {
+    if ((k & 8191) === 8191) signal?.throwIfAborted();
+    const i = cells[k]!;
+    if (index.present[i] === 1) out.push(shown(index, i, model));
+  }
+  return out.join(' | ');
 }
 
+/** A row's values, left to right, for a Row added or Row removed card. */
+const rowText = (index: SheetIndex, row: number, model: SheetModel, signal: AbortSignal | undefined): string =>
+  valuesText(index, index.byRow.get(row) ?? NONE, model, signal);
+
 /** A column's values, top to bottom, for a Column added or Column removed card. */
-function columnText(index: SheetIndex, column: number, model: SheetModel): string {
-  return (index.presentByColumn.get(column) ?? NONE).map((i) => shown(index, i, model)).join(' | ');
-}
+const columnText = (index: SheetIndex, column: number, model: SheetModel, signal: AbortSignal | undefined): string =>
+  valuesText(index, index.presentByColumn.get(column) ?? NONE, model, signal);
 
 /** Whether a text is only spacing and punctuation: an added or removed cell of it is Minor. */
 const onlyMinor = (text: string): boolean => onlyMinorDifferences('', text);
@@ -105,7 +115,7 @@ function* linesOf(spans: readonly LineSpan[]): Generator<number> {
 
 /** The old sheet's maps, by name, for the formulas (a sheet's name is read in any letter case, as Excel does). */
 function formulaPairing(
-  pairs: readonly SheetPair[], oldIndex: readonly SheetIndex[], newIndex: readonly SheetIndex[],
+  pairs: readonly SheetPair[], oldIndex: readonly SheetIndex[], newIndex: readonly SheetIndex[], signal: AbortSignal | undefined,
 ): { pairing: FormulaPairing; maps: Map<number, SheetMap> } {
   const maps = new Map<number, SheetMap>();
   const byName = new Map<string, SheetMap | 'removed'>();
@@ -114,7 +124,7 @@ function formulaPairing(
     const name = oldIndex[pair.old]!.sheet.name;
     let found: SheetMap | 'removed' = 'removed';
     if (pair.new !== undefined) {
-      const map: SheetMap = { name: newIndex[pair.new]!.sheet.name, rows: lineMap(pair.rows!), columns: lineMap(pair.columns!) };
+      const map: SheetMap = { name: newIndex[pair.new]!.sheet.name, rows: lineMap(pair.rows!, signal), columns: lineMap(pair.columns!, signal) };
       maps.set(pair.old, map);
       found = map;
     }
@@ -262,8 +272,8 @@ function formatCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, o
 
 /** The cards of the cells of one pair of sheets: every paired row's cells in the paired columns. */
 function cellCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pair: SheetPair, map: SheetMap): Placed[] {
-  const rows = lineMap(pair.rows!);
-  const columns = lineMap(pair.columns!);
+  const rows = lineMap(pair.rows!, ctx.signal);
+  const columns = lineMap(pair.columns!, ctx.signal);
   const out: Placed[] = [];
   const oldCells = oldIndex.cells;
   const newCells = newIndex.cells;
@@ -276,6 +286,9 @@ function cellCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pai
   };
   const mapped: number[] = [];
   const mappedColumn: number[] = [];
+  // One row may hold every cell of the sheet, so the stop is looked at by the cells too.
+  let cellsSeen = 0;
+  const tick = (): void => { if ((++cellsSeen & 8191) === 0) ctx.signal?.throwIfAborted(); };
   const compareRow = (oldRow: number, newRow: number): void => {
     const olds = oldIndex.byRow.get(oldRow) ?? NONE;
     const news = newIndex.byRow.get(newRow) ?? NONE;
@@ -284,6 +297,7 @@ function cellCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pai
     mappedColumn.length = 0;
     let ordered = true;
     for (const i of olds) {
+      tick();
       const column = columns.one(oldCells[i]!.column);
       if (column === undefined) continue;
       if (mappedColumn.length > 0 && mappedColumn[mappedColumn.length - 1]! > column) ordered = false;
@@ -294,13 +308,15 @@ function cellCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pai
       const order = mapped.map((_, k) => k).sort((x, y) => mappedColumn[x]! - mappedColumn[y]!);
       const i2 = order.map((k) => mapped[k]!);
       const c2 = order.map((k) => mappedColumn[k]!);
-      mapped.splice(0, mapped.length, ...i2);
-      mappedColumn.splice(0, mappedColumn.length, ...c2);
+      // One by one: a row may hold more cells than one call can take as its arguments.
+      for (let n = 0; n < order.length; n++) { mapped[n] = i2[n]!; mappedColumn[n] = c2[n]!; }
     }
     let k = 0;
     for (const j of news) {
+      tick();
       const column = newCells[j]!.column;
       while (k < mapped.length && mappedColumn[k]! < column) {
+        tick();
         const i = mapped[k]!;
         add(i, -1, newRow, mappedColumn[k]!, oldRow, oldCells[i]!.column);
         k++;
@@ -311,6 +327,7 @@ function cellCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pai
       add(i, j, newRow, column, oldRow, oldColumn);
     }
     for (; k < mapped.length; k++) {
+      tick();
       const i = mapped[k]!;
       add(i, -1, newRow, mappedColumn[k]!, oldRow, oldCells[i]!.column);
     }
@@ -322,18 +339,75 @@ function cellCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pai
     if (newRow !== undefined) compareRow(oldRow, newRow);
   }
   for (const newRow of newIndex.rows) {
+    if (++count % 1024 === 0) ctx.signal?.throwIfAborted();
     const oldRow = rows.back(newRow);
     // A new row whose old row holds cells was compared above.
     if (oldRow === undefined || oldIndex.byRow.has(oldRow)) continue;
-    if (++count % 1024 === 0) ctx.signal?.throwIfAborted();
     compareRow(oldRow, newRow);
   }
   return out;
 }
 
-/** Whether a row (or a column) holds no value or formula in any cell. */
-const emptyRow = (index: SheetIndex, row: number): boolean => !(index.byRow.get(row) ?? NONE).some((i) => index.present[i] === 1);
-const emptyColumn = (index: SheetIndex, column: number): boolean => !index.presentByColumn.has(column);
+/** Whether a cell holds a value or a formula, as the switches given see it. */
+const holdsValue = (index: SheetIndex, i: number, options: CompareOptions): boolean =>
+  index.cells[i]!.formula !== undefined || !holdsNoValue(index.cells[i]!.value, false, options);
+
+const NO_SWITCHES: CompareOptions = {};
+
+/** Every cell of each column of a sheet, made the first time one of its columns needs it. */
+const cellsByColumn = new WeakMap<SheetIndex, Map<number, number[]>>();
+
+function cellsOfColumn(index: SheetIndex, column: number, signal: AbortSignal | undefined): readonly number[] {
+  let map = cellsByColumn.get(index);
+  if (map === undefined) {
+    map = new Map();
+    for (let i = 0; i < index.cells.length; i++) {
+      if ((i & 8191) === 8191) signal?.throwIfAborted();
+      const at = index.cells[i]!.column;
+      const list = map.get(at);
+      if (list === undefined) map.set(at, [i]);
+      else list.push(i);
+    }
+    cellsByColumn.set(index, map);
+  }
+  return map.get(column) ?? NONE;
+}
+
+/**
+ * What a row or a column added or removed is. `empty`: it holds no value as the switches given see
+ * it, so its card has no value. `hidden`: the switches given hide it, which a line that holds nothing
+ * at all is by Ignore spacing (12.9) and a line whose values the switches turned on leave empty is by
+ * those switches. `minor`: the switches could hide it (SPEC section 4: a Minor change is what they
+ * hide), because each of its values is a text that the three leave empty (spaces or punctuation).
+ */
+function lineState(
+  index: SheetIndex, present: readonly number[], all: () => readonly number[], options: CompareOptions, signal: AbortSignal | undefined,
+): { empty: boolean; hidden: boolean; minor: boolean } {
+  // One line may hold every cell of the sheet, so the stop is looked at by the cells.
+  let seen = 0;
+  const tick = (): void => { if ((++seen & 8191) === 0) signal?.throwIfAborted(); };
+  if (present.length === 0) {
+    if (options.ignoreSpacing) return { empty: true, hidden: true, minor: true };
+    // Without Ignore spacing only Ignore punctuation can leave a text empty (Ignore capitals never does).
+    const nothing = !options.ignorePunctuation || !all().some((i) => { tick(); return holdsValue(index, i, NO_SWITCHES); });
+    return { empty: true, hidden: !nothing, minor: true };
+  }
+  const minor = present.every((i) => {
+    tick();
+    const cell = index.cells[i]!;
+    return cell.formula === undefined && cell.value?.kind === 'text' && onlyMinor(cell.value.text);
+  });
+  return { empty: false, hidden: false, minor };
+}
+
+const rowState = (index: SheetIndex, row: number, options: CompareOptions, signal: AbortSignal | undefined) => {
+  const cells = index.byRow.get(row) ?? NONE;
+  let seen = 0;
+  const present = cells.filter((i) => { if ((++seen & 8191) === 0) signal?.throwIfAborted(); return index.present[i] === 1; });
+  return lineState(index, present, () => cells, options, signal);
+};
+const columnState = (index: SheetIndex, column: number, options: CompareOptions, signal: AbortSignal | undefined) =>
+  lineState(index, index.presentByColumn.get(column) ?? NONE, () => cellsOfColumn(index, column, signal), options, signal);
 
 /** The place a line removed from the old sheet takes among the new lines: just after the line it followed. */
 function removedAt(map: ReturnType<typeof lineMap>, line: number): number {
@@ -346,11 +420,14 @@ function lineCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pai
   const out: Placed[] = [];
   const rows = pair.rows!;
   const columns = pair.columns!;
-  const rowMap = lineMap(rows);
-  const columnMap = lineMap(columns);
+  const rowMap = lineMap(rows, ctx.signal);
+  const columnMap = lineMap(columns, ctx.signal);
+  let lines = 0;
+  const tick = (): void => { if ((++lines & 1023) === 0) ctx.signal?.throwIfAborted(); };
   for (const run of columns.runs) {
     if (!run.moved) continue;
     for (let k = 0; k < run.length; k++) {
+      tick();
       out.push({
         tier: 1, at: (run.new + k) * 2, within: 0, kind: 'columnMoved', line: run.new + k,
         card: {
@@ -361,30 +438,33 @@ function lineCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pai
     }
   }
   for (const column of linesOf(columns.added)) {
-    const empty = emptyColumn(newIndex, column);
-    if (empty && options.ignoreSpacing) continue;
+    tick();
+    const state = columnState(newIndex, column, options, ctx.signal);
+    if (state.hidden) continue;
     out.push({
       tier: 1, at: column * 2, within: 0, kind: 'columnAdded', line: column,
       card: {
-        type: 'Added', label: 'Column added', contentType: 'Cell', significance: empty ? 'Minor' : 'Major',
-        location: where(newIndex, { column }), ...(empty ? {} : { newValue: columnText(newIndex, column, newModel) }),
+        type: 'Added', label: 'Column added', contentType: 'Cell', significance: state.minor ? 'Minor' : 'Major',
+        location: where(newIndex, { column }), ...(state.empty ? {} : { newValue: columnText(newIndex, column, newModel, ctx.signal) }),
       },
     });
   }
   for (const column of linesOf(columns.removed)) {
-    const empty = emptyColumn(oldIndex, column);
-    if (empty && options.ignoreSpacing) continue;
+    tick();
+    const state = columnState(oldIndex, column, options, ctx.signal);
+    if (state.hidden) continue;
     out.push({
       tier: 1, at: removedAt(columnMap, column), within: column, kind: 'columnRemoved', line: column,
       card: {
-        type: 'Removed', label: 'Column removed', contentType: 'Cell', significance: empty ? 'Minor' : 'Major',
-        location: where(oldIndex, { column }), ...(empty ? {} : { oldValue: columnText(oldIndex, column, oldModel) }),
+        type: 'Removed', label: 'Column removed', contentType: 'Cell', significance: state.minor ? 'Minor' : 'Major',
+        location: where(oldIndex, { column }), ...(state.empty ? {} : { oldValue: columnText(oldIndex, column, oldModel, ctx.signal) }),
       },
     });
   }
   for (const run of rows.runs) {
     if (!run.moved) continue;
     for (let k = 0; k < run.length; k++) {
+      tick();
       out.push({
         tier: 2, at: (run.new + k) * 2, within: -1, kind: 'rowMoved', line: run.new + k,
         card: {
@@ -395,24 +475,26 @@ function lineCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pai
     }
   }
   for (const row of linesOf(rows.added)) {
-    const empty = emptyRow(newIndex, row);
-    if (empty && options.ignoreSpacing) continue;
+    tick();
+    const state = rowState(newIndex, row, options, ctx.signal);
+    if (state.hidden) continue;
     out.push({
       tier: 2, at: row * 2, within: -1, kind: 'rowAdded', line: row,
       card: {
-        type: 'Added', label: 'Row added', contentType: 'Cell', significance: empty ? 'Minor' : 'Major',
-        location: where(newIndex, { row }), ...(empty ? {} : { newValue: rowText(newIndex, row, newModel) }),
+        type: 'Added', label: 'Row added', contentType: 'Cell', significance: state.minor ? 'Minor' : 'Major',
+        location: where(newIndex, { row }), ...(state.empty ? {} : { newValue: rowText(newIndex, row, newModel, ctx.signal) }),
       },
     });
   }
   for (const row of linesOf(rows.removed)) {
-    const empty = emptyRow(oldIndex, row);
-    if (empty && options.ignoreSpacing) continue;
+    tick();
+    const state = rowState(oldIndex, row, options, ctx.signal);
+    if (state.hidden) continue;
     out.push({
       tier: 2, at: removedAt(rowMap, row), within: -1, kind: 'rowRemoved', line: row,
       card: {
-        type: 'Removed', label: 'Row removed', contentType: 'Cell', significance: empty ? 'Minor' : 'Major',
-        location: where(oldIndex, { row }), ...(empty ? {} : { oldValue: rowText(oldIndex, row, oldModel) }),
+        type: 'Removed', label: 'Row removed', contentType: 'Cell', significance: state.minor ? 'Minor' : 'Major',
+        location: where(oldIndex, { row }), ...(state.empty ? {} : { oldValue: rowText(oldIndex, row, oldModel, ctx.signal) }),
       },
     });
   }
@@ -424,20 +506,22 @@ function lineCards(ctx: Context, oldIndex: SheetIndex, newIndex: SheetIndex, pai
 // cards or more; the order in which the kinds are taken is written here once.
 
 /** Sets the group of the cards of `members` when there are two or more of them. */
-function group(members: readonly Placed[], id: string, taken: Set<Placed>): void {
-  const free = members.filter((m) => !taken.has(m));
+function group(members: readonly Placed[], id: string, taken: Set<Placed>, tick: () => void): void {
+  const free = members.filter((m) => { tick(); return !taken.has(m); });
   if (free.length < 2) return;
   for (const m of free) {
+    tick();
     m.card = { ...m.card, group: id as GroupId };
     taken.add(m);
   }
 }
 
 /** Runs of lines next to each other, among the cards of one kind. */
-function neighbours(cards: readonly Placed[]): Placed[][] {
-  const sorted = [...cards].sort((x, y) => x.line! - y.line!);
+function neighbours(cards: readonly Placed[], tick: () => void): Placed[][] {
+  const sorted = [...cards].sort((x, y) => { tick(); return x.line! - y.line!; });
   const out: Placed[][] = [];
   for (const card of sorted) {
+    tick();
     const last = out[out.length - 1];
     if (last !== undefined && last[last.length - 1]!.line! + 1 === card.line!) last.push(card);
     else out.push([card]);
@@ -452,27 +536,35 @@ function neighbours(cards: readonly Placed[]): Placed[][] {
  * the same new value; the cells whose same property went from the same old value to the same new
  * value; the neighbouring rows added, and removed; the same for the columns.
  */
-function groups(placed: readonly Placed[], sheet: string): void {
+function groups(placed: readonly Placed[], sheet: string, signal: AbortSignal | undefined): void {
+  // A sheet may give a card for each of its cells, so the stop is looked at by the cards.
+  let seen = 0;
+  const tick = (): void => { if ((++seen & 8191) === 0) signal?.throwIfAborted(); };
+  /** The cards that pass the test, the stop looked at as they are read. */
+  const pick = (list: readonly Placed[], test: (p: Placed) => boolean): Placed[] => list.filter((p) => { tick(); return test(p); });
   const taken = new Set<Placed>();
   const id = (what: string): string => `sheet ${sheet} · ${what}`;
-  const cells = placed.filter((p) => p.kind === 'cell');
-  const movedRows = placed.filter((p) => p.kind === 'rowMoved');
+  const cells = pick(placed, (p) => p.kind === 'cell');
+  const movedRows = pick(placed, (p) => p.kind === 'rowMoved');
   const cellsByRow = new Map<number, Placed[]>();
   for (const cell of placed) {
+    tick();
     if (cell.kind !== 'cell' && cell.kind !== 'format') continue;
     const list = cellsByRow.get(cell.line!);
     if (list) list.push(cell); else cellsByRow.set(cell.line!, [cell]);
   }
   for (const row of movedRows) {
     const own = cellsByRow.get(row.line!);
-    if (own !== undefined) group([row, ...own], id(`row ${row.line} moved and changed`), taken);
+    tick();
+    if (own !== undefined) group([row, ...own], id(`row ${row.line} moved and changed`), taken, tick);
   }
-  group(movedRows, id('rows moved'), taken);
-  const movedColumns = placed.filter((p) => p.kind === 'columnMoved');
-  group(movedColumns, id('columns moved'), taken);
-  group(cells.filter((c) => c.recalculated), id('results recalculated'), taken);
+  group(movedRows, id('rows moved'), taken, tick);
+  const movedColumns = pick(placed, (p) => p.kind === 'columnMoved');
+  group(movedColumns, id('columns moved'), taken, tick);
+  group(pick(cells, (c) => c.recalculated === true), id('results recalculated'), taken, tick);
   const byChange = new Map<string, Placed[]>();
   for (const cell of cells) {
+    tick();
     if (cell.card.label !== 'Cell changed' || taken.has(cell)) continue;
     const kinds = cell.card.detail.kinds;
     const key = JSON.stringify([cell.card.oldValue, cell.card.newValue, kinds?.old, kinds?.new, cell.card.detail.formula?.old, cell.card.detail.formula?.new]);
@@ -480,17 +572,18 @@ function groups(placed: readonly Placed[], sheet: string): void {
     if (list) list.push(cell); else byChange.set(key, [cell]);
   }
   let n = 0;
-  for (const list of byChange.values()) group(list, id(`same change ${++n}`), taken);
+  for (const list of byChange.values()) group(list, id(`same change ${++n}`), taken, tick);
   const byLook = new Map<string, Placed[]>();
   for (const look of placed) {
+    tick();
     if (look.kind !== 'format' || taken.has(look)) continue;
     const list = byLook.get(look.change!);
     if (list) list.push(look); else byLook.set(look.change!, [look]);
   }
   n = 0;
-  for (const list of byLook.values()) group(list, id(`same formatting ${++n}`), taken);
+  for (const list of byLook.values()) group(list, id(`same formatting ${++n}`), taken, tick);
   for (const kind of ['rowAdded', 'rowRemoved', 'columnAdded', 'columnRemoved'] as const) {
-    for (const run of neighbours(placed.filter((p) => p.kind === kind))) group(run, id(`${kind} ${run[0]!.line}`), taken);
+    for (const run of neighbours(pick(placed, (p) => p.kind === kind), tick)) group(run, id(`${kind} ${run[0]!.line}`), taken, tick);
   }
 }
 
@@ -500,7 +593,7 @@ function groups(placed: readonly Placed[], sheet: string): void {
 export function compareSheets(oldModel: SheetModel, newModel: SheetModel, options: CompareOptions = {}, signal?: AbortSignal): SheetComparison {
   signal?.throwIfAborted();
   const { pairs, oldIndex, newIndex } = pairSheets(oldModel, newModel, options, signal);
-  const { pairing: formulas, maps } = formulaPairing(pairs, oldIndex, newIndex);
+  const { pairing: formulas, maps } = formulaPairing(pairs, oldIndex, newIndex, signal);
   const oldDefault = cellLook(undefined, oldModel.workbook.defaultFormat);
   const newDefault = cellLook(undefined, newModel.workbook.defaultFormat);
   const defaults = options.ignoreFormatting ? [] : differingProperties(oldDefault, newDefault);
@@ -551,11 +644,17 @@ export function compareSheets(oldModel: SheetModel, newModel: SheetModel, option
           },
         });
       }
-      placed.push(...lineCards(ctx, a, b, pair));
-      placed.push(...cellCards(ctx, a, b, pair, maps.get(pair.old!)!));
-      groups(placed, `${pair.new! + 1}`);
+      // One by one: a sheet may give more cards than one call can take as its arguments.
+      let pushed = 0;
+      for (const p of lineCards(ctx, a, b, pair)) { if ((++pushed & 65535) === 0) signal?.throwIfAborted(); placed.push(p); }
+      for (const p of cellCards(ctx, a, b, pair, maps.get(pair.old!)!)) { if ((++pushed & 65535) === 0) signal?.throwIfAborted(); placed.push(p); }
+      groups(placed, `${pair.new! + 1}`, signal);
     }
-    placed.sort((x, y) => x.tier - y.tier || x.at - y.at || x.within - y.within);
+    let compared = 0;
+    placed.sort((x, y) => {
+      if ((++compared & 65535) === 0) signal?.throwIfAborted();
+      return x.tier - y.tier || x.at - y.at || x.within - y.within;
+    });
     for (const p of placed) cards.push(p.card);
   }
   return { cards, pairing: { sheets: pairs } };

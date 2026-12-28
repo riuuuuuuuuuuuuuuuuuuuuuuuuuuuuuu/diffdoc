@@ -183,30 +183,38 @@ export function replay(oldModel: SheetModel, newModel: SheetModel, result: Sheet
     const rowMap = lines(rows, problems, `${what} rows`);
     const columnMap = lines(columns, problems, `${what} columns`);
 
-    // The lines.
-    const rowHolds = (sheet: Sheet, row: number): boolean => sheet.cells.some((c) => c.row === row && isPresent(c, options));
-    const columnHolds = (sheet: Sheet, column: number): boolean => sheet.cells.some((c) => c.column === column && isPresent(c, options));
+    // The lines. A line added or removed is hidden when it holds nothing at all and Ignore spacing
+    // is on (12.9), or when it holds a value and the switches given leave it none; it is Minor when
+    // the three switches leave it none.
+    const ALL: CompareOptions = { ignoreSpacing: true, ignoreCapitals: true, ignorePunctuation: true };
+    const holds = (cells: readonly SheetCell[], seenWith: CompareOptions): boolean => cells.some((c) => isPresent(c, seenWith));
+    const hidden = (cells: readonly SheetCell[]): boolean =>
+      holds(cells, {}) ? !holds(cells, options) : options.ignoreSpacing === true;
+    const lineCard = (cells: readonly SheetCell[], key: string, why: string): void => {
+      if (hidden(cells)) return;
+      const card = take(key, why);
+      const minor = !holds(cells, ALL);
+      if (card && (card.significance === 'Minor') !== minor) problems.push(`${key}: ${card.significance}, and the line ${minor ? 'holds no value the switches leave' : 'holds a value'}`);
+    };
+    const rowCells = (sheet: Sheet, row: number): SheetCell[] => sheet.cells.filter((c) => c.row === row);
+    const columnCells = (sheet: Sheet, column: number): SheetCell[] => sheet.cells.filter((c) => c.column === column);
     for (const run of rows.runs) if (run.moved) for (let k = 0; k < run.length; k++) take(`Row moved · ${at(newSheets, pair.new, { row: run.new + k })} from ${at(oldSheets, pair.old, { row: run.old + k })}`, 'a moved row');
     for (const run of columns.runs) if (run.moved) for (let k = 0; k < run.length; k++) take(`Column moved · ${at(newSheets, pair.new, { column: run.new + k })} from ${at(oldSheets, pair.old, { column: run.old + k })}`, 'a moved column');
     for (const span of rows.added) for (let k = 0; k < span.length; k++) {
       const row = span.start + k;
-      if (!rowHolds(b, row) && options.ignoreSpacing) continue;
-      take(`Row added · ${at(newSheets, pair.new, { row })}`, 'a row of the new sheet only');
+      lineCard(rowCells(b, row), `Row added · ${at(newSheets, pair.new, { row })}`, 'a row of the new sheet only');
     }
     for (const span of rows.removed) for (let k = 0; k < span.length; k++) {
       const row = span.start + k;
-      if (!rowHolds(a, row) && options.ignoreSpacing) continue;
-      take(`Row removed · ${at(oldSheets, pair.old, { row })}`, 'a row of the old sheet only');
+      lineCard(rowCells(a, row), `Row removed · ${at(oldSheets, pair.old, { row })}`, 'a row of the old sheet only');
     }
     for (const span of columns.added) for (let k = 0; k < span.length; k++) {
       const column = span.start + k;
-      if (!columnHolds(b, column) && options.ignoreSpacing) continue;
-      take(`Column added · ${at(newSheets, pair.new, { column })}`, 'a column of the new sheet only');
+      lineCard(columnCells(b, column), `Column added · ${at(newSheets, pair.new, { column })}`, 'a column of the new sheet only');
     }
     for (const span of columns.removed) for (let k = 0; k < span.length; k++) {
       const column = span.start + k;
-      if (!columnHolds(a, column) && options.ignoreSpacing) continue;
-      take(`Column removed · ${at(oldSheets, pair.old, { column })}`, 'a column of the old sheet only');
+      lineCard(columnCells(a, column), `Column removed · ${at(oldSheets, pair.old, { column })}`, 'a column of the old sheet only');
     }
 
     // The places: every cell of a paired row and a paired column, on either side.

@@ -182,3 +182,149 @@ test('o. two sheets that share nothing: no hang, and one card for each column', 
     'Column added · Sheet "Sheet1", column D',
   ]);
 });
+
+test('p. a row added whose one value stands in a column that holds no other value: one Row added, and the columns past it keep their places', () => {
+  // Found by the real files (FormulaEvalTestData.xls, LibreOffice's copy with one row inserted): the
+  // new row reached a column with no other value; read as a column added, it moved every column
+  // past it by one, so a whole-row reference ($A5:$Z5) and a look at E7 looked changed.
+  const rows: CellSpec[][] = [
+    ['Name', 'Qty', { v: 3, f: 'COUNTA($A5:$Z5)' }],
+    ...Array.from({ length: 5 }, (_, k): CellSpec[] => [`Item ${k}`, k, `x${k}`]),
+  ];
+  const look = { v: '', format: { fill: '#969696' } } as const;
+  const withLook = (r: CellSpec[][], at: number): CellSpec[][] => r.map((row, k) => (k === at ? [...row, '', look] : row));
+  const old = oneSheet(withLook(rows, 5));
+  const inserted: CellSpec[][] = [
+    ['Name', 'Qty', { v: 3, f: 'COUNTA($A6:$Z6)' }], rows[1]!, rows[2]!,
+    ['New', 9, 'n', 'only here'], ...rows.slice(3),
+  ];
+  assert.deepEqual(lines(compareSheets(old, oneSheet(withLook(inserted, 6))).cards), ['Row added · Sheet "Sheet1", row 4 · new "New | 9 | n | only here"']);
+  // The same the other way: the row removed held the one value of its column.
+  assert.deepEqual(lines(compareSheets(oneSheet(withLook(inserted, 6)), old).cards), ['Row removed · Sheet "Sheet1", row 4 · old "New | 9 | n | only here"']);
+  // A column of its own at the end, with values in rows both sides share, is still a column added.
+  const plain = list(5);
+  const appended = plain.map((row, k) => [...row, `note ${k}`]);
+  assert.deepEqual(lines(compareSheets(oneSheet(plain), oneSheet(appended)).cards), ['Column added · Sheet "Sheet1", column C · new "note 0 | note 1 | note 2 | note 3 | note 4"']);
+});
+
+test('q. a column inserted while every row\'s stored result changed: the rows are the same rows, told apart by their formulas', () => {
+  // Found by the real files (Basic_Expense_Template_2011.xls against LibreOffice's copy with one
+  // column inserted, whose formulas LibreOffice also computed again): with a column inserted, the
+  // formula of each old row was not seen as the same as the new row's, so rows that share only their
+  // formula and one text were given as removed and added.
+  const rows = (result: string, inserted: boolean): CellSpec[][] => [
+    inserted ? ['H1', 'New', 'H2', 'H3'] : ['H1', 'H2', 'H3'],
+    ...Array.from({ length: 6 }, (_, k): CellSpec[] => {
+      const r = k + 2;
+      const formula: CellSpec = { v: result, f: `TRIM(${inserted ? 'C' : 'B'}${r})` };
+      return inserted ? [formula, `new ${r}`, '', 'x'] : [formula, '', 'x'];
+    }),
+  ];
+  const cards = lines(compareSheets(oneSheet(rows('a', false)), oneSheet(rows('b', true))).cards);
+  assert.deepEqual(cards, [
+    'Column added · Sheet "Sheet1", column B · new "New | new 2 | new 3 | new 4 | new 5 | new 6 | new 7"',
+    ...Array.from({ length: 6 }, (_, k) => `Cell changed · Sheet "Sheet1", cell A${k + 2} · old "a" new "b"`),
+  ]);
+});
+
+test('r. a column that holds only the value of a row added, with a column added after it: the columns are paired as they were, and no two unrelated columns are compared', () => {
+  // Found by the review of this step: a column that holds only the value of a row added was read as
+  // empty even when a column added stood after it, so the old column C was paired with the new
+  // column D, which it shares nothing with, and six Cell changed cards came out.
+  const items = [0, 1, 2, 3, 4];
+  const old: CellSpec[][] = [['Name', 'Qty', 'Old'], ...items.map((k): CellSpec[] => [`Item ${k}`, k, `o ${k}`])];
+  const neu: CellSpec[][] = [
+    ['Name', 'Qty', '', 'New'],
+    ...items.slice(0, 2).map((k): CellSpec[] => [`Item ${k}`, k, '', `n ${k}`]),
+    ['J', 9, 'only here'],
+    ...items.slice(2).map((k): CellSpec[] => [`Item ${k}`, k, '', `n ${k}`]),
+  ];
+  assert.deepEqual(lines(compareSheets(oneSheet(old), oneSheet(neu)).cards), [
+    'Column removed · Sheet "Sheet1", column C · old "Old | o 0 | o 1 | o 2 | o 3 | o 4"',
+    'Column added · Sheet "Sheet1", column C · new "only here"',
+    'Column added · Sheet "Sheet1", column D · new "New | n 0 | n 1 | n 2 | n 3 | n 4"',
+    'Row added · Sheet "Sheet1", row 4 · new "J | 9 | only here"',
+  ]);
+  assert.deepEqual(lines(compareSheets(oneSheet(neu), oneSheet(old)).cards), [
+    'Column removed · Sheet "Sheet1", column C · old "only here"',
+    'Column removed · Sheet "Sheet1", column D · old "New | n 0 | n 1 | n 2 | n 3 | n 4"',
+    'Column added · Sheet "Sheet1", column C · new "Old | o 0 | o 1 | o 2 | o 3 | o 4"',
+    'Row removed · Sheet "Sheet1", row 4 · old "J | 9 | only here"',
+  ]);
+});
+
+test('s. a row or a column of only spaces or punctuation is Minor, and only the switch that leaves it empty hides it', () => {
+  // Found by the review of this step: such a line was Major, and Ignore spacing hid it, though a
+  // switch hides only a Minor change (SPEC section 4).
+  const up: CellSpec[][] = [['a'], ['b']];
+  const row = (text: string): CellSpec[][] => [['a'], [text], ['b']];
+  const cards = (a: CellSpec[][], b: CellSpec[][], options = {}): string[] => lines(compareSheets(oneSheet(a), oneSheet(b), options).cards);
+  assert.deepEqual(cards(up, row('   ')), ['Row added · Sheet "Sheet1", row 2 · new "   " · Minor']);
+  assert.deepEqual(cards(row('   '), up), ['Row removed · Sheet "Sheet1", row 2 · old "   " · Minor']);
+  assert.deepEqual(cards(up, row('   '), { ignoreSpacing: true }), []);
+  assert.deepEqual(cards(up, row('   '), { ignorePunctuation: true }), ['Row added · Sheet "Sheet1", row 2 · new "   " · Minor']);
+  assert.deepEqual(cards(up, row('.')), ['Row added · Sheet "Sheet1", row 2 · new "." · Minor']);
+  assert.deepEqual(cards(up, row('.'), { ignoreSpacing: true }), ['Row added · Sheet "Sheet1", row 2 · new "." · Minor']);
+  assert.deepEqual(cards(up, row('.'), { ignorePunctuation: true }), []);
+  assert.deepEqual(cards(row('.'), up, { ignorePunctuation: true }), []);
+  // Spaces and a punctuation mark: each switch alone leaves something, the two together nothing.
+  assert.deepEqual(cards(up, row(' . '), { ignoreSpacing: true }), ['Row added · Sheet "Sheet1", row 2 · new " . " · Minor']);
+  assert.deepEqual(cards(up, row(' . '), { ignorePunctuation: true }), ['Row added · Sheet "Sheet1", row 2 · new " . " · Minor']);
+  assert.deepEqual(cards(up, row(' . '), { ignoreSpacing: true, ignorePunctuation: true }), []);
+  // A row that holds nothing at all stays as 12.9 says: Minor, and Ignore spacing alone hides it.
+  const look: CellSpec = { v: '', format: { bold: true } };
+  assert.deepEqual(cards(up, [['a'], [look], ['b']]), ['Row added · Sheet "Sheet1", row 2 · Minor']);
+  assert.deepEqual(cards(up, [['a'], [look], ['b']], { ignorePunctuation: true }), ['Row added · Sheet "Sheet1", row 2 · Minor']);
+  assert.deepEqual(cards(up, [['a'], [look], ['b']], { ignoreSpacing: true }), []);
+  // A row with a value besides the spaces is Major.
+  assert.deepEqual(cards(up, [['a'], ['  ', 'x'], ['b']]), ['Row added · Sheet "Sheet1", row 2 · new "   | x"']);
+  // The same for a column.
+  const square: CellSpec[][] = [['a', 'b'], ['c', 'd']];
+  const column = (x: string, y: string): CellSpec[][] => [['a', x, 'b'], ['c', y, 'd']];
+  assert.deepEqual(cards(square, column(' ', '  ')), ['Column added · Sheet "Sheet1", column B · new "  |   " · Minor']);
+  assert.deepEqual(cards(column(' ', '  '), square), ['Column removed · Sheet "Sheet1", column B · old "  |   " · Minor']);
+  assert.deepEqual(cards(square, column(' ', '  '), { ignoreSpacing: true }), []);
+  assert.deepEqual(cards(square, column('-', '.'), { ignoreSpacing: true }), ['Column added · Sheet "Sheet1", column B · new "- | ." · Minor']);
+  assert.deepEqual(cards(square, column('-', '.'), { ignorePunctuation: true }), []);
+  assert.deepEqual(cards(square, [['a', look, 'b'], ['c', '', 'd']], { ignorePunctuation: true }), ['Column added · Sheet "Sheet1", column B · Minor']);
+  assert.deepEqual(cards(square, [['a', look, 'b'], ['c', '', 'd']], { ignoreSpacing: true }), []);
+});
+
+test('t. the cancel signal: a signal already aborted stops the comparison before it starts, and one aborted while it runs stops it soon', () => {
+  const rows = (changed: boolean): CellSpec[][] => Array.from({ length: 100_000 }, (_, k): CellSpec[] => [`Item ${k}`, changed ? k + 0.5 : k]);
+  const old = oneSheet(rows(false));
+  const neu = oneSheet(rows(true));
+  const controller = new AbortController();
+  controller.abort();
+  assert.throws(() => compareSheets(old, neu, {}, controller.signal), (error: unknown) => error instanceof DOMException && error.name === 'AbortError');
+  // The comparison runs in one go, so a signal that turns aborted at a moment is made by hand: it
+  // says it is aborted once 30 ms have gone by since the comparison started.
+  let deadline = Infinity;
+  let stopped = Infinity;
+  const signal = {
+    get aborted() { return performance.now() >= deadline; },
+    reason: new DOMException('stopped', 'AbortError'),
+    throwIfAborted() { if (performance.now() >= deadline) { stopped = performance.now(); throw new DOMException('stopped', 'AbortError'); } },
+    addEventListener() {}, removeEventListener() {}, onabort: null, dispatchEvent() { return false; },
+  } as unknown as AbortSignal;
+  deadline = performance.now() + 30;
+  assert.throws(() => compareSheets(old, neu, {}, signal), (error: unknown) => error instanceof DOMException && error.name === 'AbortError');
+  // The aim is 1 s; on this input the stops measured for Part G1 were 0.4 to 100.7 ms, on a machine
+  // that ran the whole comparison in 8.5 to 10.8 s.
+  assert.ok(stopped - deadline < 1000, `stopped ${Math.round(stopped - deadline)} ms after the deadline`);
+});
+
+test('u. every number of a sheet changed: one Cell changed for each, more cards than one call can take as its arguments', () => {
+  // Found by a probe of the cancel on a sheet whose every number changed: the cards were put in the
+  // list by one call with each card as an argument, which stops with "Maximum call stack size
+  // exceeded" past about 125,000 arguments in Node 22.
+  const rows = (shift: number): CellSpec[][] => [
+    ['id', ...Array.from({ length: 40 }, (_, c) => `h${c}`)],
+    ...Array.from({ length: 4_000 }, (_, k): CellSpec[] => [`id ${k}`, ...Array.from({ length: 40 }, (_, c) => k * 40 + c + shift)]),
+  ];
+  const cards = compareSheets(oneSheet(rows(0)), oneSheet(rows(0.5))).cards;
+  assert.equal(cards.length, 160_000);
+  assert.ok(cards.every((card) => card.label === 'Cell changed'));
+  assert.equal(line(cards[0]!), 'Cell changed · Sheet "Sheet1", cell B2 · old "0" new "0.5"');
+  assert.equal(line(cards.at(-1)!), 'Cell changed · Sheet "Sheet1", cell AO4001 · old "159999" new "159999.5"');
+});
