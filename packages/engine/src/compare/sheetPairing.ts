@@ -1019,14 +1019,13 @@ export function formulaMap(pairing: LinePairing, signal?: AbortSignal): LineMap 
       if (!isRemoved(line)) return [line, ...[readings.inserted, readings.deleted, readings.both].map((reading) => reading.lineOf(reading.rank(line)))];
       // An end on a line removed at the end: as written (the line was cleared), or, deleted, a single
       // reference is #REF! and a range shrinks: its first end to the next line, its last to the line
-      // before. Nothing else: moved by the lines added at the end it is a change (rule 3b).
+      // before, with the lines added at the end counted where they stand. Nothing else: moved by the
+      // lines added at the end, shrunk or not, it is a change (rule 3b).
       const out = [line];
       if (end === 'one') return out;
-      for (const reading of [readings.deleted, readings.both]) {
-        const rank = reading.rank(line) - (end === 'last' ? 1 : 0);
-        if (rank > 0) out.push(reading.lineOf(rank));
-        else if (lined.new > 0) out.push(lined.new);
-      }
+      const rank = readings.deleted.rank(line) - (end === 'last' ? 1 : 0);
+      if (rank > 0) out.push(readings.deleted.lineOf(rank));
+      else if (lined.new > 0) out.push(lined.new);
       return out;
     },
   };

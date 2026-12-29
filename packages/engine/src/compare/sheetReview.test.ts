@@ -328,3 +328,119 @@ test('one wide row against many narrow ones: the time grows with the cells, neve
   const large = best(8192, 4);
   assert.ok(large / small < 12, `1,024 values ${Math.round(small)} ms, 8,192 values ${Math.round(large)} ms`);
 });
+
+// The review of ab3f91c (2026-12-29): each test below but the last failed on ab3f91c; the last, a
+// bound on the time, passes on ab3f91c and fails on a copy of it whose likeness of typed values walks
+// the wide row's values for each narrow row.
+
+test('an end on a row removed at the end, with an empty row above it, grows only by hand (rule 3b)', () => {
+  // Row 5 is empty and row 6 (Mug) is removed; Clip and Pad are typed in rows 5 and 6, and Ink in row
+  // 7 in the second case. An end on row 6 is the same when it is written the same (the row was
+  // cleared) or shrunk to row 5 (it was deleted); written B7 or B8 it is a change. On ab3f91c the end
+  // could also be moved by the rows typed, so MAX(B2:B7), MAX(B2:B8) and SUM(B6:B8) gave no card.
+  const items: CellSpec[][] = [['Pen', 3], ['Desk', 250], ['Lamp', 40]];
+  const sheet = (rows: CellSpec[][], f: string): CellSpec[][] => [['Item', 'Price', null, { f, v: 250 }], ...rows];
+  const old: CellSpec[][] = [...items, [], ['Mug', 7]];
+  const two: CellSpec[][] = [...items, ['Clip', 2], ['Pad', 5]];
+  const three: CellSpec[][] = [...two, ['Ink', 1]];
+  const rows = [`Row removed · ${S}, row 6`, `Row added · ${S}, row 5`, `Row added · ${S}, row 6`];
+  const cards = (neu: CellSpec[][], from: string, to: string) => lines(compareSheets(oneSheet(sheet(old, from)), oneSheet(sheet(neu, to))).cards);
+  assert.deepEqual(cards(two, 'MAX(B2:B6)', 'MAX(B2:B6)'), rows);
+  assert.deepEqual(cards(two, 'MAX(B2:B6)', 'MAX(B2:B5)'), rows);
+  assert.deepEqual(cards(two, 'MAX(B2:B6)', 'MAX(B2:B7)'), [`Cell changed · ${S}, cell D1`, ...rows]);
+  assert.deepEqual(cards(two, 'MAX(B2:B6)', 'MAX(B2:B8)'), [`Cell changed · ${S}, cell D1`, ...rows]);
+  const rows3 = [...rows, `Row added · ${S}, row 7`];
+  assert.deepEqual(cards(three, 'SUM(B2:B6)', 'SUM(B2:B6)'), rows3);
+  assert.deepEqual(cards(three, 'SUM(B2:B6)', 'SUM(B2:B7)'), [`Cell changed · ${S}, cell D1`, ...rows3]);
+  assert.deepEqual(cards(three, 'SUM(B2:B6)', 'SUM(B2:B8)'), [`Cell changed · ${S}, cell D1`, ...rows3]);
+  assert.deepEqual(cards(three, 'SUM(B6:B6)', 'SUM(B6:B8)'), [`Cell changed · ${S}, cell D1`, ...rows3]);
+});
+
+test('a row moved out of a gap by step 5 leaves one old and one new row alone: they are the same row (rule 2c)', () => {
+  // Cup moves down by one with its shop edited (its name is held by no other row). Lamp is retyped as
+  // Desk: one value of four the same, held by other rows too, so it is no pair in the gap while Cup is
+  // there; with Cup paired, Lamp and Desk stand alone between Bag and End. On ab3f91c Lamp was a Row
+  // removed and Desk a Row added; 4c27236 gave these cards.
+  const old: CellSpec[][] = [
+    ['Item', 'Colour', 'Size', 'Shop'], ['Pen', 'red', 'small', 'North'], ['Cup', 'blue', 'small', 'North'],
+    ['Bag', 'green', 'large', 'South'], ['Lamp', 'red', 'large', 'North'], ['End', 'blue', 'small', 'South'],
+  ];
+  const neu: CellSpec[][] = [
+    ['Item', 'Colour', 'Size', 'Shop'], ['Pen', 'red', 'small', 'North'], ['Bag', 'green', 'large', 'South'],
+    ['Cup', 'blue', 'small', 'South'], ['Desk', 'green', 'small', 'North'], ['End', 'blue', 'small', 'South'],
+  ];
+  assert.deepEqual(lines(compareSheets(oneSheet(old), oneSheet(neu)).cards), [
+    `Row moved · ${S}, row 4 from ${S}, row 3`, `Cell changed · ${S}, cell D4`,
+    `Cell changed · ${S}, cell A5`, `Cell changed · ${S}, cell B5`, `Cell changed · ${S}, cell C5`,
+  ]);
+});
+
+test('a row let go may still be a row moved elsewhere (step 5 again)', () => {
+  // W0 moves to the end with its Paid edited; its name is held by no other row. In the gap Z0 took
+  // W0's place first (seven of eight values the same, each held by other rows too); the backbone
+  // keeps S0 and S1, so that pair is let go, and W0 is then a row moved, and X0 and Z0 the same row by
+  // rule 2c. On ab3f91c W0 stayed a Row removed and the new W0 a Row added.
+  const common = (name: string, paid = 'yes'): CellSpec[] => [name, paid, 'Delhi', 'x', 'c1', 'c2', 'c3', 'c4'];
+  const head: CellSpec[] = ['Name', 'Paid', 'City', 'OK', 'K1', 'K2', 'K3', 'K4'];
+  const old: CellSpec[][] = [
+    head, ['X0', 'maybe', 'Rome', 'z', 'k1', 'k2', 'k3', 'k4'],
+    ['S0', 'yes', 'P0', 'x', 'a', 'b', 'c0', 'd0'], ['S1', 'yes', 'P1', 'x', 'a', 'b', 'c1x', 'd1'],
+    common('W0'), common('R0'), common('R1'),
+  ];
+  const neu: CellSpec[][] = [
+    head, common('Z0'),
+    ['S0', 'no', 'LS0', 'x', 'a', 'b', 'e0', 'f0'], ['S1', 'no', 'LS1', 'x', 'a', 'b', 'e1', 'f1'],
+    common('R0'), common('R1'), common('W0', 'no'),
+  ];
+  assert.deepEqual(lines(compareSheets(oneSheet(old), oneSheet(neu)).cards), [
+    ...['A2', 'B2', 'C2', 'D2', 'E2', 'F2', 'G2', 'H2', 'B3', 'C3', 'G3', 'H3', 'B4', 'C4', 'G4', 'H4'].map((cell) => `Cell changed · ${S}, cell ${cell}`),
+    `Row moved · ${S}, row 7 from ${S}, row 5`, `Cell changed · ${S}, cell B7`,
+  ]);
+});
+
+test('an empty row taken out above two rows and one put in below them moves no row', () => {
+  // The two empty rows were a pair, and it counted in the backbone as much as a pair of rows that hold
+  // values, so Ann and Bo were moved past it. On ab3f91c: Row moved and Cell changed; 4c27236 gave
+  // these cards. With one row only (Bo, its quantity edited) 4c27236 gave "Row moved row 2 from row 3":
+  // a row moved only because an empty row was moved past it. An empty row is never moved, so it is now
+  // a Row removed and a Row added, as 4c27236 gives when an unchanged row stands after Bo.
+  const head: CellSpec[] = ['Name', 'Qty', 'Code'];
+  const cards = (old: CellSpec[][], neu: CellSpec[][]) => lines(compareSheets(oneSheet([head, ...old]), oneSheet([head, ...neu])).cards);
+  assert.deepEqual(cards([[], ['Ann', 'q1', 'k1'], ['Bo', 'q2', 'k2'], ['End', 'e', 'e']], [['Ann', 'q9', 'k9'], ['Bob', 'q2', 'k2'], [], ['End', 'e', 'e']]), [
+    `Row removed · ${S}, row 2`, `Cell changed · ${S}, cell B2`, `Cell changed · ${S}, cell C2`, `Cell changed · ${S}, cell A3`, `Row added · ${S}, row 4`,
+  ]);
+  assert.deepEqual(cards([[], ['Bo', 2, 'k2'], ['End', 0, 'e']], [['Bo', 3, 'k2'], [], ['End', 0, 'e']]), [
+    `Row removed · ${S}, row 2`, `Cell changed · ${S}, cell B2`, `Row added · ${S}, row 3`,
+  ]);
+  assert.deepEqual(cards([[], ['Bo', 2, 'k2'], ['Cy', 5, 'k5'], ['End', 0, 'e']], [['Bo', 3, 'k2'], ['Cy', 5, 'k5'], [], ['End', 0, 'e']]), [
+    `Row removed · ${S}, row 2`, `Cell changed · ${S}, cell B2`, `Row added · ${S}, row 4`,
+  ]);
+});
+
+test('one wide row of typed values against many narrow rows of results: the time grows with the cells, never with their square', () => {
+  // As the test above, but each narrow row's value is a formula's result, so the likeness reads the
+  // typed values of one row against the results of the other. Eight times the cells: measured 3.9
+  // times the time on this code, 34 to 38 times on a copy of ab3f91c whose likeness walks the wide
+  // row's typed values for each narrow row. The best of a few runs of each.
+  const pairOf = (W: number) => [
+    book({ sheets: [{ name: 'S', cells: Array.from({ length: W }, (_, c): [number, number, string] => [1, c + 1, `v${c + 1}`]) }] }),
+    book({ sheets: [{ name: 'S', cells: Array.from({ length: 2 * W }, (_, r): [number, number, CellSpec] => [r + 1, (r % W) + 1, { v: `v${(r % W) + 1}`, f: `"v${(r % W) + 1}"` }]) }] }),
+  ] as const;
+  const best = (W: number, runs: number): number => {
+    const [a, b] = pairOf(W);
+    let out = Infinity;
+    for (let k = 0; k < runs; k++) {
+      const start = performance.now();
+      compareSheets(a, b);
+      out = Math.min(out, performance.now() - start);
+    }
+    return out;
+  };
+  const counts = new Map<string, number>();
+  for (const card of compareSheets(...pairOf(64)).cards) counts.set(card.label, (counts.get(card.label) ?? 0) + 1);
+  assert.deepEqual([...counts], [['Row removed', 1], ['Row added', 128]]);
+  best(512, 2);
+  const small = best(1024, 5);
+  const large = best(8192, 4);
+  assert.ok(large / small < 12, `1,024 values ${Math.round(small)} ms, 8,192 values ${Math.round(large)} ms`);
+});

@@ -388,23 +388,26 @@ function backbone(s: State, moved: Uint8Array): void {
   const news = new Int32Array(count);
   const weights = new Float64Array(count);
   const minors = new Float64Array(count);
-  // The pairs kept, counted in this order, each before the next: the most pairs (the fewest moves);
-  // then the most lines that keep their numbers (rule f of the review: among the choices with the
-  // fewest moves the lines whose number did not change keep their place, so three rows reversed move
-  // rows 1 and 3, never "row 2 from row 2"); then the most pairs that are the same line only by their
-  // place (settleMoved lets go the ones left moved); then the most pairs made in order. Each part is
-  // below `base` times the one after it, and each weight a whole number below 2^53 (base squared, for
-  // a million lines, is 10^12).
+  // The pairs kept, counted in this order, each before the next: the most pairs of lines that hold a
+  // value (the fewest moves); then the most lines that keep their numbers (rule f of the review: among
+  // the choices with the fewest moves the lines whose number did not change keep their place, so three
+  // rows reversed move rows 1 and 3, never "row 2 from row 2"); then the most pairs that are the same
+  // line only by their place (settleMoved lets go the ones left moved); then the most pairs made in
+  // order. A pair of empty runs counts only at the last level: it is never moved (it is let go below),
+  // so it never moves a line that holds a value (the review of ab3f91c). Each part is below `base`
+  // times the one after it, and each weight a whole number below 2^53 (base squared, for a million
+  // lines, is 10^12).
   const base = s.a.length + 1;
   let at = 0;
   for (let i = 0; i < s.a.length; i++) {
     tick(s);
     if (s.pa[i] === -1) continue;
     const j = s.pa[i]!;
+    const empty = s.a[i] === EMPTY_KEY;
     olds[at] = i;
     news[at] = j;
-    weights[at] = base + (s.oldLines[i] === s.newLines[j] ? 1 : 0);
-    minors[at++] = base * s.fragile[i]! + s.ordered[i]!;
+    weights[at] = empty ? 0 : base + (s.oldLines[i] === s.newLines[j] ? 1 : 0);
+    minors[at++] = empty ? s.ordered[i]! : base * s.fragile[i]! + s.ordered[i]!;
   }
   tick(s, count);
   const keptSet = new Uint8Array(count);
@@ -801,8 +804,10 @@ function columnsByPlace(s: State, moved: Uint8Array, oldSide: Side, newSide: Sid
  * is still moved after that is let go, so its two lines are a line removed and a line added, never a
  * line moved with its cells changed. Steps 4 and 7 (and 6, for columns) are then done again in each
  * gap that holds a line let go, so one old and one new row left alone there between the same
- * neighbours are the same row (rule c). All of it at most three times; what the last time lets go
- * stays unpaired. The pairs made by their place again are counted, as step 7's.
+ * neighbours are the same row (rule c), and step 5 again over the whole sheet, so a line let go may
+ * still be a line moved elsewhere. All of it at most three times; what the last time lets go stays
+ * unpaired (alignLines pairs what stands alone in a gap last). The pairs made by their place again
+ * are counted, as step 7's.
  */
 function settleMoved(s: State, moved: Uint8Array, oldSide: Side, newSide: Side): number {
   let byPlace = 0;
@@ -844,6 +849,8 @@ function settleMoved(s: State, moved: Uint8Array, oldSide: Side, newSide: Side):
       backbone(s, moved);
       columnsByPlace(s, moved, oldSide, newSide, opened);
     }
+    // A line let go may be a line moved elsewhere (step 5 again), judged by the moved rule.
+    likeMoves(s, oldSide, newSide);
     backbone(s, moved);
   }
   return byPlace;
@@ -891,6 +898,10 @@ export function alignLines(oldSide: Side, newSide: Side, axis: Axis, signal?: Ab
   // The moved pairs, last: the fewest pairs that leave every other one in the same order.
   backbone(s, moved);
   byPlace += settleMoved(s, moved, oldSide, newSide);
+  // Rule c, last: a row moved out of a gap (step 5) or let go may leave one old and one new row alone
+  // between the same neighbours; they are the same row, and the empty runs beside them pair in order.
+  // Each pair made here stands in a gap of the backbone, so it is in order with every pair kept.
+  if (axis === 'rows') for (const gap of gaps(s, moved)) standing(s, gap.olds, gap.news, true);
   signal?.throwIfAborted();
   return { oldPartner: s.pa, newPartner: s.pb, moved, byPlace };
 }
