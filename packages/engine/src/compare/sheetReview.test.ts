@@ -1,5 +1,5 @@
 // The faults the review of round 2 of Stage 14 Part G1 found (2026-12-29), each with the cards it must
-// give written by hand. Each test fails on 46ab0b0 but the one of finding 9, which is about how
+// give written by hand. Of the first nine, each fails on 46ab0b0 but the one of finding 9, which is about how
 // strong a test's proof is: it passes on 46ab0b0, and fails on a comparer made wrong on purpose (one
 // that reads the formula as changed). The one of finding 10 is about the check of a sorted table.
 
@@ -85,9 +85,14 @@ test('a pair made by its place is never moved when it is not alike as a moved pa
   const rest: CellSpec[][] = [['Cy', 'no', 'Delhi', 'x'], ['Di', 'no', 'Delhi', 'x'], ['Ed', 'yes', 'Oslo', 'x']];
   const old = [head, ['Xo', 'maybe', 'Rome', 'z'], ['Ann', 'yes', 'Pune', 'x'], ['Bo', 'no', 'Delhi', 'x'], ...rest];
   const neu = [head, ['Zed', 'no', 'Delhi', 'x'], ['Ann', 'no', 'Lima', 'x'], ...rest];
-  // Bo's row stays in order as Zed's (the place is its proof), Ann's moves to the same number (no card).
+  // Ann's row keeps its number and its place (rule 2f), so Bo and Zed would be a moved pair, and
+  // they are let go; Xo and Zed are then one old and one new row alone between the same neighbours
+  // (the heading row and Ann's), the same row whatever changed (rule 2c), and Bo's row is removed.
+  // (Changed after the review of 8951d90: this test asserted Bo and Zed in order with Ann's row read
+  // as moved to the same number, which breaks rule 2f.)
   assert.deepEqual(lines(compareSheets(oneSheet(old), oneSheet(neu)).cards), [
-    `Row removed · ${S}, row 2`, `Cell changed · ${S}, cell A2`, `Cell changed · ${S}, cell B3`, `Cell changed · ${S}, cell C3`,
+    ...['A2', 'B2', 'C2', 'D2'].map((cell) => `Cell changed · ${S}, cell ${cell}`),
+    `Cell changed · ${S}, cell B3`, `Cell changed · ${S}, cell C3`, `Row removed · ${S}, row 4`,
   ]);
 });
 
@@ -218,4 +223,108 @@ test('the check of a sorted table refuses a true Row moved left out and a card w
     }
   }
   assert.ok(tried > 0);
+});
+
+// The review of 8951d90 (2026-12-29): each test below but the last failed on 8951d90; the last, a
+// bound on the time, fails on 46ab0b0 and on a copy of 8951d90 whose likeness walks the wide row's
+// values for each narrow row.
+
+test('rows that keep their number are never moved to keep rows the same only by their place in order (rule 2f)', () => {
+  // W0 and W1 share with Z0 and Z1 only values other rows hold too: the same rows only by their
+  // place. S0 keeps its number (row 4) and S1 shifts by the row N put in above it. On 8951d90 the
+  // backbone kept W0 and W1 in order as Z0 and Z1 and moved S0 and S1: "Row moved row 6 from row 5".
+  const old: CellSpec[][] = [
+    ['Name', 'Paid', 'City', 'OK'], ['X0', 'maybe', 'Rome0', 'z'], ['X1', 'maybe', 'Rome1', 'z'],
+    ['S0', 'yes', 'P0', 'x'], ['S1', 'yes', 'P1', 'z'], ['W0', 'yes', 'Delhi', 'x'], ['W1', 'no', 'Delhi', 'x'],
+    ['R0', 'no', 'Delhi', 'x'], ['R1', 'yes', 'Delhi', 'x'],
+  ];
+  const neu: CellSpec[][] = [
+    ['Name', 'Paid', 'City', 'OK'], ['Z0', 'yes', 'Delhi', 'x'], ['Z1', 'no', 'Delhi', 'x'],
+    ['S0', 'no', 'LS0', 'x'], ['N', 'maybe', 'Rome9', 'z'], ['S1', 'no', 'LS1', 'z'],
+    ['R0', 'no', 'Delhi', 'x'], ['R1', 'yes', 'Delhi', 'x'],
+  ];
+  // X0 and X1, and Z0 and Z1, are two rows on each side between the same neighbours (the heading row
+  // and S0), so rule 2c does not pair them; W0 and W1 stand where the new sheet has no row.
+  assert.deepEqual(lines(compareSheets(oneSheet(old), oneSheet(neu)).cards), [
+    `Row removed · ${S}, row 2`, `Row removed · ${S}, row 3`, `Row added · ${S}, row 2`, `Row added · ${S}, row 3`,
+    `Cell changed · ${S}, cell B4`, `Cell changed · ${S}, cell C4`, `Row added · ${S}, row 5`,
+    `Cell changed · ${S}, cell B6`, `Cell changed · ${S}, cell C6`, `Row removed · ${S}, row 6`, `Row removed · ${S}, row 7`,
+  ]);
+});
+
+test('a pair let go leaves one old and one new row alone between the same neighbours: they are the same row (rule 2c)', () => {
+  // W0 and Z0 hold seven of eight values the same, each held by other rows: in the gap they weigh more
+  // than S0 and S1, which they cross, so the backbone keeps S0 and S1 and W0 and Z0 are let go. X0 and
+  // Z0 are then alone between the heading row and S0. On 8951d90: X0 removed and Z0 added.
+  const common = (name: string): CellSpec[] => [name, 'yes', 'Delhi', 'x', 'c1', 'c2', 'c3', 'c4'];
+  const head: CellSpec[] = ['Name', 'Paid', 'City', 'OK', 'K1', 'K2', 'K3', 'K4'];
+  const old: CellSpec[][] = [
+    head, ['X0', 'maybe', 'Rome', 'z', 'k1', 'k2', 'k3', 'k4'],
+    ['S0', 'yes', 'P0', 'x', 'a', 'b', 'c0', 'd0'], ['S1', 'yes', 'P1', 'x', 'a', 'b', 'c1x', 'd1'],
+    common('W0'), common('R0'), common('R1'),
+  ];
+  const neu: CellSpec[][] = [
+    head, common('Z0'),
+    ['S0', 'no', 'LS0', 'x', 'a', 'b', 'e0', 'f0'], ['S1', 'no', 'LS1', 'x', 'a', 'b', 'e1', 'f1'],
+    common('R0'), common('R1'),
+  ];
+  assert.deepEqual(lines(compareSheets(oneSheet(old), oneSheet(neu)).cards), [
+    ...['A2', 'B2', 'C2', 'D2', 'E2', 'F2', 'G2', 'H2', 'B3', 'C3', 'G3', 'H3', 'B4', 'C4', 'G4', 'H4'].map((cell) => `Cell changed · ${S}, cell ${cell}`),
+    `Row removed · ${S}, row 5`,
+  ]);
+});
+
+test('a label typed in both beside numbers pasted as values: Cell changed for each formula, never rows removed and added', () => {
+  // The regions repeat, so no row's label is held by it alone. On 8951d90 (and 46ab0b0): Row removed
+  // and Row added for rows 2, 3, 4, 6 and 7, and only East's row (row 5) paired; 4c27236 gave the
+  // twelve Cell changed.
+  const regions = ['North', 'South', 'North', 'East', 'South', 'North'];
+  const qty = [3, 1, 4, 1, 5, 9];
+  const data: CellSpec[][] = [['Qty'], ...qty.map((q): CellSpec[] => [q])];
+  const formulas: CellSpec[][] = [['Region', 'Qty', 'Twice'], ...regions.map((r, k): CellSpec[] => [r, { v: qty[k]!, f: `Data!A${k + 2}` }, { v: 2 * qty[k]!, f: `B${k + 2}*2` }])];
+  const values: CellSpec[][] = [['Region', 'Qty', 'Twice'], ...regions.map((r, k): CellSpec[] => [r, qty[k]!, 2 * qty[k]!])];
+  const report = (rows: CellSpec[][]) => book({ sheets: [{ name: 'Data', rows: data }, { name: 'Report', rows }] });
+  const twelve = [2, 3, 4, 5, 6, 7].flatMap((r) => [`Cell changed · Sheet "Report", cell B${r}`, `Cell changed · Sheet "Report", cell C${r}`]);
+  assert.deepEqual(lines(compareSheets(report(formulas), report(values)).cards), twelve);
+  assert.deepEqual(lines(compareSheets(report(values), report(formulas)).cards), twelve);
+});
+
+test('an end on a row removed at the end, moved by the row typed there, is a change (rule 3b)', () => {
+  // Rows 5 and 6 (Chair and Mug) removed and Clip 2 typed in row 5. An end on row 6 is the same when
+  // it is written the same (the rows were cleared) or shrunk to row 4 (they were deleted); B7, moved
+  // by the row typed, is a change. On 8951d90 MAX(B2:B7) and =B7 gave no card.
+  const items: [string, number][] = [['Pen', 3], ['Desk', 250], ['Lamp', 40], ['Chair', 85], ['Mug', 7]];
+  const after: [string, number][] = [...items.slice(0, 3), ['Clip 2', 2]];
+  const sheet = (rows: [string, number][], f: string): CellSpec[][] => [['Item', 'Price', null, { f, v: 250 }], ...rows];
+  const rows = [`Row removed · ${S}, row 5`, `Row removed · ${S}, row 6`, `Row added · ${S}, row 5`];
+  const cards = (from: string, to: string) => lines(compareSheets(oneSheet(sheet(items, from)), oneSheet(sheet(after, to))).cards);
+  assert.deepEqual(cards('MAX(B2:B6)', 'MAX(B2:B6)'), rows);
+  assert.deepEqual(cards('MAX(B2:B6)', 'MAX(B2:B4)'), rows);
+  assert.deepEqual(cards('MAX(B2:B6)', 'MAX(B2:B7)'), [`Cell changed · ${S}, cell D1`, ...rows]);
+  assert.deepEqual(cards('B6', 'B6'), rows);
+  assert.deepEqual(cards('B6', 'B7'), [`Cell changed · ${S}, cell D1`, ...rows]);
+});
+
+test('one wide row against many narrow ones: the time grows with the cells, never with their square (finding 0)', () => {
+  // Eight times the cells: measured 3.6 times the time on this code, 29 times with the likeness that
+  // walked the wide row's values for each narrow row (a copy of 8951d90 with that walk), 36 times on
+  // 46ab0b0. The best of a few runs of each, so a slow moment of the machine does not count.
+  const pairOf = (W: number) => [
+    book({ sheets: [{ name: 'S', cells: Array.from({ length: W }, (_, c): [number, number, string] => [1, c + 1, `v${c + 1}`]) }] }),
+    book({ sheets: [{ name: 'S', cells: Array.from({ length: 2 * W }, (_, r): [number, number, string] => [r + 1, (r % W) + 1, `v${(r % W) + 1}`]) }] }),
+  ] as const;
+  const best = (W: number, runs: number): number => {
+    const [a, b] = pairOf(W);
+    let out = Infinity;
+    for (let k = 0; k < runs; k++) {
+      const start = performance.now();
+      compareSheets(a, b);
+      out = Math.min(out, performance.now() - start);
+    }
+    return out;
+  };
+  best(512, 2);
+  const small = best(1024, 5);
+  const large = best(8192, 4);
+  assert.ok(large / small < 12, `1,024 values ${Math.round(small)} ms, 8,192 values ${Math.round(large)} ms`);
 });

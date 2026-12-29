@@ -981,8 +981,8 @@ function countBelow(spans: readonly LineSpan[], before: readonly number[], line:
  * written as it was, or moved by the lines removed at the end, or by the lines added at the end, or
  * by both, as a program writes it when the rows were deleted or inserted there (B1000 becomes B1001
  * when a row is inserted under the list, B998 when two are deleted); an end that stands on a line
- * removed at the end may also have shrunk, as a deleted row shrinks a range (the review of
- * 2026-12-29, rule 3b). Inside the lined-up lines nothing else is allowed: SUM(B2:B10) against
+ * removed at the end may only be written as it was or have shrunk, as a deleted row shrinks a range
+ * (the review of 2026-12-29, rule 3b). Inside the lined-up lines nothing else is allowed: SUM(B2:B10) against
  * SUM(B2:B11) after a row typed at row 11 is still a change.
  */
 export function formulaMap(pairing: LinePairing, signal?: AbortSignal): LineMap {
@@ -1016,13 +1016,11 @@ export function formulaMap(pairing: LinePairing, signal?: AbortSignal): LineMap 
     last: (line) => (line <= lined.old ? map.last(line) : tail(line)),
     others(line, end) {
       if (line <= lined.old || isMoved(line)) return [];
-      const out = [line, readings.inserted.lineOf(readings.inserted.rank(line))];
-      if (!isRemoved(line)) {
-        for (const reading of [readings.deleted, readings.both]) out.push(reading.lineOf(reading.rank(line)));
-        return out;
-      }
+      if (!isRemoved(line)) return [line, ...[readings.inserted, readings.deleted, readings.both].map((reading) => reading.lineOf(reading.rank(line)))];
       // An end on a line removed at the end: as written (the line was cleared), or, deleted, a single
-      // reference is #REF! and a range shrinks: its first end to the next line, its last to the line before.
+      // reference is #REF! and a range shrinks: its first end to the next line, its last to the line
+      // before. Nothing else: moved by the lines added at the end it is a change (rule 3b).
+      const out = [line];
       if (end === 'one') return out;
       for (const reading of [readings.deleted, readings.both]) {
         const rank = reading.rank(line) - (end === 'last' ? 1 : 0);
