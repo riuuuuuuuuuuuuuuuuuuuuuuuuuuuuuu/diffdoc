@@ -37,11 +37,15 @@
 // - Rows moved (step 5): all their typed values are the same (one or more), or at least half of the
 //   typed values of the one that holds more are the same and one of these is held by no other row.
 //   Two rows with no typed value: the same with their results. A formula's shape is no proof here.
+// - A row with typed values and a row with none (every value a formula's result): the same rules,
+//   with their values, typed or results, read alike (a sheet pasted as values is the same rows).
 // - Columns, in a gap and moved: the same heading, held by no other column, or at least half of the
 //   values of the one that holds more (rule d). A column left over in a gap is settled by step 6.
 // Among the pairings with the fewest moves, the lines whose number did not change keep their place
 // (the backbone weighs them more), and a Row moved or Column moved card is never written for a line
-// whose old and new numbers are the same (compare/sheets.ts).
+// whose old and new numbers are the same (compare/sheets.ts). A pair made by its place that ends up
+// moved must be alike as a moved pair; else the backbone keeps it in place first, and one still
+// moved is let go (settleMoved).
 //
 // The work grows with the tokens and the cells they hold, never with the square of the lines: the
 // difference of step 1 is bounded, every list of a value's tokens longer than COMMON is not read in
@@ -115,6 +119,11 @@ interface State {
   readonly pb: Int32Array;
   /** 1 for a pair made in order (steps 1, 4, 6 and 7), which the backbone keeps when it can. */
   readonly ordered: Uint8Array;
+  /**
+   * 1 for a pair made by its place (in a gap, or standing alone, or by place) that is not alike as a
+   * moved pair: the backbone keeps it in order before the lines that keep their number (settleMoved).
+   */
+  readonly fragile: Uint8Array;
   /** Each token's first line, old and new (Side.lines). */
   readonly oldLines: ArrayLike<number>;
   readonly newLines: ArrayLike<number>;
@@ -128,6 +137,7 @@ function pair(s: State, i: number, j: number, ordered: boolean): void {
   s.pa[i] = j;
   s.pb[j] = i;
   s.ordered[i] = ordered ? 1 : 0;
+  s.fragile[i] = 0;
 }
 
 /** Checked between the steps and every few thousand tokens, so a Cancel ends the alignment soon. */
@@ -293,25 +303,31 @@ function exactMoves(s: State): void {
 // little more, and a pair made in order a little more again, both far less than one pair).
 
 /** A tree of the best value up to each place (a Fenwick tree for the largest value). */
+/** A value of two parts, the first counted before the second: whether (a, b) is more than (x, y). */
+const more = (a: number, b: number, x: number, y: number): boolean => a > x || (a === x && b > y);
+
 class BestUpTo {
   private readonly value: Float64Array;
+  private readonly minor: Float64Array;
   private readonly from: Int32Array;
   constructor(size: number) {
     this.value = new Float64Array(size + 1);
+    this.minor = new Float64Array(size + 1);
     this.from = new Int32Array(size + 1).fill(-1);
   }
-  /** The best value and its place among the places 0 to `at` - 1. */
-  best(at: number): [number, number] {
+  /** The best value (its two parts) and its place among the places 0 to `at` - 1. */
+  best(at: number): [number, number, number] {
     let value = 0;
+    let minor = 0;
     let from = -1;
     for (let i = at; i > 0; i -= i & -i) {
-      if (this.value[i]! > value) { value = this.value[i]!; from = this.from[i]!; }
+      if (more(this.value[i]!, this.minor[i]!, value, minor)) { value = this.value[i]!; minor = this.minor[i]!; from = this.from[i]!; }
     }
-    return [value, from];
+    return [value, minor, from];
   }
-  set(at: number, value: number, from: number): void {
+  set(at: number, value: number, minor: number, from: number): void {
     for (let i = at + 1; i < this.value.length; i += i & -i) {
-      if (value > this.value[i]!) { this.value[i] = value; this.from[i] = from; }
+      if (more(value, minor, this.value[i]!, this.minor[i]!)) { this.value[i] = value; this.minor[i] = minor; this.from[i] = from; }
     }
   }
 }
@@ -320,10 +336,12 @@ class BestUpTo {
  * The heaviest set of pairs in the same order on both sides: pair k is old `olds[k]` with new
  * `news[k]`, of `weights[k]`; the indices of the pairs kept are returned, in order. The new indices
  * are below `size`. `sorted`: the pairs already stand in the order of their old indices, one pair
- * to an old index.
+ * to an old index. `minors`: a second weight of each pair, counted only between two sets of the
+ * same weight (so each part stays a whole number a Float64 holds exactly).
  */
 export function heaviestInOrder(
   olds: ArrayLike<number>, news: ArrayLike<number>, weights: ArrayLike<number>, size: number, sorted = false, signal?: AbortSignal,
+  minors?: ArrayLike<number>,
 ): number[] {
   const count = olds.length;
   let order: ArrayLike<number>;
@@ -337,18 +355,21 @@ export function heaviestInOrder(
   }
   const tree = new BestUpTo(size);
   const total = new Float64Array(count);
+  const totalMinor = new Float64Array(count);
   const previous = new Int32Array(count).fill(-1);
   let bestTotal = 0;
+  let bestMinor = 0;
   let bestEnd = -1;
   for (let q = 0; q < count; q++) {
     if ((q & 8191) === 8191) signal?.throwIfAborted();
     const k = order[q]!;
     const j = news[k]!;
-    const [value, from] = tree.best(j);
+    const [value, minor, from] = tree.best(j);
     total[k] = value + weights[k]!;
+    totalMinor[k] = minor + (minors?.[k] ?? 0);
     previous[k] = from;
-    tree.set(j, total[k]!, k);
-    if (total[k]! > bestTotal) { bestTotal = total[k]!; bestEnd = k; }
+    tree.set(j, total[k]!, totalMinor[k]!, k);
+    if (more(total[k]!, totalMinor[k]!, bestTotal, bestMinor)) { bestTotal = total[k]!; bestMinor = totalMinor[k]!; bestEnd = k; }
   }
   const kept: number[] = [];
   for (let k = bestEnd; k >= 0; k = previous[k]!) kept.push(k);
@@ -362,10 +383,13 @@ function backbone(s: State, moved: Uint8Array): void {
   const olds = new Int32Array(count);
   const news = new Int32Array(count);
   const weights = new Float64Array(count);
-  // Each pair counts `base`, more than all the small parts of every pair together (at most 3 each),
-  // so the fewest moves always win; among them, the lines that keep their numbers stay in place
-  // (rule f of the review: three rows reversed move rows 1 and 3, never "row 2 from row 2").
-  const base = 3 * s.a.length + 1;
+  const minors = new Float64Array(count);
+  // The pairs kept, counted in this order, each before the next: the most pairs (the fewest moves);
+  // then the most pairs that are the same line only by their place (settleMoved); then the most lines
+  // that keep their numbers (rule f of the review: three rows reversed move rows 1 and 3, never "row
+  // 2 from row 2"); then the most pairs made in order. Each part is below `base` times the one after
+  // it, and each weight a whole number below 2^53 (base squared, for a million lines, is 10^12).
+  const base = s.a.length + 1;
   let at = 0;
   for (let i = 0; i < s.a.length; i++) {
     tick(s);
@@ -373,11 +397,12 @@ function backbone(s: State, moved: Uint8Array): void {
     const j = s.pa[i]!;
     olds[at] = i;
     news[at] = j;
-    weights[at++] = base + s.ordered[i]! + (s.oldLines[i] === s.newLines[j] ? 2 : 0);
+    weights[at] = base + s.fragile[i]!;
+    minors[at++] = base * (s.oldLines[i] === s.newLines[j] ? 1 : 0) + s.ordered[i]!;
   }
   tick(s, count);
   const keptSet = new Uint8Array(count);
-  for (const k of heaviestInOrder(olds, news, weights, s.b.length, true, s.signal)) keptSet[k] = 1;
+  for (const k of heaviestInOrder(olds, news, weights, s.b.length, true, s.signal, minors)) keptSet[k] = 1;
   for (let k = 0; k < count; k++) {
     tick(s);
     if (keptSet[k]) continue;
@@ -468,9 +493,11 @@ function sharedOf(kind: number, x: ReadonlyMap<number, number>, y: ReadonlyMap<n
 
 /** Whether a value of one kind two tokens share is held by no other token of the whole sheet, on both sides. */
 function uniqueShared(kind: number, x: ReadonlyMap<number, number>, y: ReadonlyMap<number, number>, oldSide: Side, newSide: Side): boolean {
-  for (const [v, c] of x) {
+  // The smaller map, as sharedOf: one wide row against many narrow ones costs the narrow ones.
+  const [small, large] = x.size <= y.size ? [x, y] : [y, x];
+  for (const [v, c] of small) {
     if ((c & kind) === 0) continue;
-    const other = y.get(v);
+    const other = large.get(v);
     if (other !== undefined && (other & kind) !== 0 && oldSide.count(v) === 1 && newSide.count(v) === 1) return true;
   }
   return false;
@@ -485,8 +512,9 @@ function uniqueShared(kind: number, x: ReadonlyMap<number, number>, y: ReadonlyM
 function proof(mode: 'gap' | 'moved', kind: number, o: Read, n: Read, oldSide: Side, newSide: Side): boolean {
   const shared = sharedOf(kind, o.all, n.all);
   if (shared === 0) return false;
-  const oTotal = kind === TYPED ? o.typedTotal : o.resultsTotal;
-  const nTotal = kind === TYPED ? n.typedTotal : n.resultsTotal;
+  const totalOf = (r: Read): number => (kind & TYPED ? r.typedTotal : 0) + (kind & RESULT ? r.resultsTotal : 0);
+  const oTotal = totalOf(o);
+  const nTotal = totalOf(n);
   const half = shared * 2 >= Math.max(oTotal, nTotal);
   if (mode === 'gap') return half || uniqueShared(kind, o.all, n.all, oldSide, newSide);
   if (shared === oTotal && shared === nTotal) return true;
@@ -503,7 +531,11 @@ function judge(
     // ids and a column of discounts share 5, 10 and 15), and step 6 pairs by place what is left.
     return sharedOf(TYPED, o.all, n.all) * 2 >= Math.max(1, o.typedTotal, n.typedTotal);
   }
-  if (o.typedTotal > 0 || n.typedTotal > 0) return proof(mode, TYPED, o, n, oldSide, newSide);
+  if (o.typedTotal > 0 && n.typedTotal > 0) return proof(mode, TYPED, o, n, oldSide, newSide);
+  // A row with typed values and a row with none, whose every value is a formula's result (a sheet
+  // pasted as values, or values turned into formulas): their values, typed or results, read alike
+  // (a typed value and a result of the same value in the same column are the same value).
+  if (o.typedTotal > 0 || n.typedTotal > 0) return proof(mode, TYPED | RESULT, o, n, oldSide, newSide);
   // Two rows with no typed value.
   if (mode === 'gap') return shared * 2 >= Math.max(o.total, n.total) || score >= 1;
   return proof(mode, RESULT, o, n, oldSide, newSide);
@@ -563,7 +595,9 @@ function alike(
       seen[kk] = 0;
       const theirs = newReads[kk]!;
       const [small, large] = mine.all.size <= theirs.all.size ? [mine.all, theirs.all] : [theirs.all, mine.all];
+      // Every walk of judge goes over the smaller map too, so this counts its work as well.
       s.likenessWork += small.size;
+      tick(s, 1 + small.size);
       let shared = 0;
       let score = 0;
       for (const [v, c] of small) {
@@ -578,7 +612,6 @@ function alike(
         found = true;
       }
     }
-    tick(s, touched.length);
     touched.length = 0;
     // Only a token that found nothing alike because what it shares is too common leaves the gap to its place.
     if (common && !found) skipped = true;
@@ -712,6 +745,39 @@ function columnsByPlace(s: State, moved: Uint8Array, oldSide: Side, newSide: Sid
   }
 }
 
+/**
+ * Last: a pair made by its place (in a gap, standing alone, or by place in steps 6 and 7) that the
+ * backbone moved is the same line only if it is alike as a moved pair (rule a of the review of
+ * 2026-12-29: the place is no proof any more). When one is not, the backbone is drawn again keeping
+ * it in order before the lines that keep their number; one that is still moved after that is let go,
+ * so its two lines are a line removed and a line added, never a line moved with its cells changed.
+ */
+function settleMoved(s: State, moved: Uint8Array, oldSide: Side, newSide: Side): void {
+  for (let round = 0; round < 4; round++) {
+    let marked = false;
+    for (let i = 0; i < s.a.length; i++) {
+      tick(s);
+      if (!moved[i] || !s.ordered[i] || s.fragile[i]) continue;
+      const j = s.pa[i]!;
+      // An exact pair (steps 1 and 2) is the same line wherever it stands.
+      if (s.a[i] === s.b[j]) continue;
+      if (judge(s, 'moved', read(oldSide.features(i)), read(newSide.features(j)), 0, 0, oldSide, newSide)) continue;
+      s.fragile[i] = 1;
+      marked = true;
+    }
+    if (!marked) break;
+    backbone(s, moved);
+  }
+  for (let i = 0; i < s.a.length; i++) {
+    tick(s);
+    if (!moved[i] || !s.fragile[i]) continue;
+    s.pb[s.pa[i]!] = -1;
+    s.pa[i] = -1;
+    s.fragile[i] = 0;
+    moved[i] = 0;
+  }
+}
+
 /** Lines up the tokens of two sides (the steps at the top of this file). */
 export function alignLines(oldSide: Side, newSide: Side, axis: Axis, signal?: AbortSignal): Aligned {
   const n = oldSide.keys.length;
@@ -734,7 +800,7 @@ export function alignLines(oldSide: Side, newSide: Side, axis: Axis, signal?: Ab
   const b = small(newSide.keys);
   const s: State = {
     a, b, countA: new Int32Array(ids.size + 1), countB: new Int32Array(ids.size + 1), whereB: new Int32Array(ids.size + 1),
-    pa: new Int32Array(n).fill(-1), pb: new Int32Array(m).fill(-1), ordered: new Uint8Array(n),
+    pa: new Int32Array(n).fill(-1), pb: new Int32Array(m).fill(-1), ordered: new Uint8Array(n), fragile: new Uint8Array(n),
     oldLines: oldSide.lines, newLines: newSide.lines, axis,
     signal, ticks: 0, likenessWork: 0,
   };
@@ -753,6 +819,7 @@ export function alignLines(oldSide: Side, newSide: Side, axis: Axis, signal?: Ab
   }
   // The moved pairs, last: the fewest pairs that leave every other one in the same order.
   backbone(s, moved);
+  settleMoved(s, moved, oldSide, newSide);
   signal?.throwIfAborted();
   return { oldPartner: s.pa, newPartner: s.pb, moved, byPlace };
 }

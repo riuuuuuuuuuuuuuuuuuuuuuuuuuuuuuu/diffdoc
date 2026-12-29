@@ -91,6 +91,38 @@ function lines(pairing: LinePairing, problems: string[], what: string): { toNew:
 const inSpans = (spans: LinePairing['removed'], line: number): boolean => spans.some((s) => line >= s.start && line < s.start + s.length);
 
 /**
+ * Rule 3a of the review of 2026-12-29, read by the replay itself: past the last line lined up
+ * (LinePairing.lined), the lines of each side in order, a moved line left out, stand at the same
+ * place one by one, up to `last`. A line paired there is paired with the line at its place, and two
+ * lines at the same place in no pair are a line in no pair and a line added or removed (or read as
+ * cells, 14.85), never two empty lines: an empty line is in no pair only where a line added or
+ * removed took its place.
+ */
+function tailCheck(pairing: LinePairing, map: ReturnType<typeof lines>, problems: string[], what: string): void {
+  const { lined, last } = pairing;
+  const movedOld = new Set<number>();
+  const movedNew = new Set<number>();
+  for (const run of pairing.runs) if (run.moved) for (let k = 0; k < run.length; k++) { movedOld.add(run.old + k); movedNew.add(run.new + k); }
+  const valueOld = (line: number): boolean => inSpans(pairing.removed, line) || inSpans(pairing.asCells?.old ?? [], line);
+  const valueNew = (line: number): boolean => inSpans(pairing.added, line) || inSpans(pairing.asCells?.new ?? [], line);
+  let x = lined.old + 1;
+  let y = lined.new + 1;
+  for (;;) {
+    while (movedOld.has(x)) x++;
+    while (movedNew.has(y)) y++;
+    if (x > last.old && y > last.new) return;
+    if (x > last.old || y > last.new) { problems.push(`${what}: past the lines lined up, old line ${x} and new line ${y} stand at the same place, and only one is past the last line`); return; }
+    const p = map.toNew.get(x);
+    const q = map.toOld.get(y);
+    if (p !== undefined && p !== y) problems.push(`${what}: old line ${x} is paired with new line ${p}, and its place is new line ${y}`);
+    else if (q !== undefined && q !== x) problems.push(`${what}: new line ${y} is paired with old line ${q}, and its place is old line ${x}`);
+    else if (p === undefined && !valueOld(x) && !valueNew(y)) problems.push(`${what}: old line ${x} and new line ${y} stand at the same place, neither added nor removed, in no pair`);
+    x++;
+    y++;
+  }
+}
+
+/**
  * Where a line of one side is on the other: its pair, or past the last lined-up line its place
  * (`line`); `gone` when it was removed (or added), so its line's card speaks for its cells; `hole`
  * for an empty line past the lines the two sides lined up that is in no pair (LinePairing.lined),
@@ -205,6 +237,8 @@ export function replay(oldModel: SheetModel, newModel: SheetModel, result: Sheet
     const columns = pair.columns!;
     const rowMap = lines(rows, problems, `${what} rows`);
     const columnMap = lines(columns, problems, `${what} columns`);
+    tailCheck(rows, rowMap, problems, `${what} rows`);
+    tailCheck(columns, columnMap, problems, `${what} columns`);
 
     // The lines. A line added or removed is hidden when it holds nothing at all and Ignore spacing
     // is on (12.9), or when it holds a value and the switches given leave it none; it is Minor when

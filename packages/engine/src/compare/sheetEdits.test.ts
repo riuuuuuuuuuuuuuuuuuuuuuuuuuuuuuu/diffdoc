@@ -61,10 +61,11 @@ test(`several edits at once: 1 to 3 rows removed, 1 to 3 added, 1 to 3 quantitie
   for (const line of result.lines) console.log(line);
   // The floors stand a little under what the proof measured (review-shots/s14-g-round2.md: of these
   // 288 tables 95, 95 and 96 of 96 with 10, 40 and 200 rows, and of 10,000 tables 99.28%, 99.04% and
-  // 99.97%); the aim is 99% with 40 rows or more and 97% with 10.
+  // 99.97%); the aim is 99% with 40 rows or more and 97% with 10. Each floor lets at least one more
+  // of the 96 tables of its size go wrong than the proof measured.
   assert.ok(share(result.byRows.get(10)) >= 0.97, '10 rows');
   assert.ok(share(result.byRows.get(40)) >= 0.97, '40 rows');
-  assert.ok(share(result.byRows.get(200)) >= 0.99, '200 rows');
+  assert.ok(share(result.byRows.get(200)) >= 0.98, '200 rows');
   assert.ok(result.right / result.all >= 0.985, 'all');
 });
 

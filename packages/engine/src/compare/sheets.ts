@@ -199,8 +199,13 @@ function cellCard(
   }
   if (sameValues && sameFormula) return undefined;
   // The old formula with its references moved, for the card, when it reads otherwise than as written.
+  // When the formula is the same by its place it is the reading that was taken: the new formula
+  // itself (model/change.ts: the same old and new text with another rewritten text would say the
+  // formula points at other cells).
   let rewritten: string | undefined;
-  if (byPlace) {
+  if (byPlace && sameFormula) {
+    if (b.formula !== a.formula) rewritten = b.formula;
+  } else if (byPlace) {
     const moved = rewrite(oldIndex.formula.get(oi)!, oldIndex.notation!, map, ctx.formulas);
     if (moved.text !== a.formula) rewritten = moved.text;
   }

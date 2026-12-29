@@ -286,11 +286,13 @@ export const valueText = (value: CellValue): string => (value.kind === 'text' ? 
 /**
  * A table sorted again by its price, and one quantity edited: the case of the brief's last line.
  * `check` says, from the two tables alone, what is wrong with the cards, or undefined: only Row
- * moved cards and the edit (its quantity, and its Total when the table has one); each Row moved
- * names a row that really went from that row to this one; and there are no more Row moved cards
- * than the fewest rows a sort can be undone by (the rows less the longest run that kept its order),
- * and no fewer than that less the rows whose number did not change (a move to the same number has no
- * card, rule f of the brief).
+ * moved cards and the edit (its quantity, and its Total when the table has one), each card once;
+ * each Row moved names a row that really went from that row to this one, to another number; the
+ * rows with no card whose number changed keep their order; and those rows, with the rows that kept
+ * their number and stand in that order, are as many as the longest run of rows that kept its order
+ * (so the rows moved are the fewest a sort can be undone by, and a row moved to the same number has
+ * no card, rule f of the brief), with as many rows that kept their number among them as such a run
+ * can hold (rule f: among the choices with the fewest moves, those rows keep their place).
  */
 export function sortedCase(seed: number, shape: Shape): { readonly format: SpreadsheetFormat; readonly old: SheetModel; readonly new: SheetModel; check(cards: readonly { readonly label: string; readonly location: unknown; readonly oldLocation?: unknown }[]): string | undefined } {
   const random = new Random(seed);
@@ -323,30 +325,59 @@ export function sortedCase(seed: number, shape: Shape): { readonly format: Sprea
     while (lo < hi) { const mid = (lo + hi) >> 1; if (tails[mid]! < value) lo = mid + 1; else hi = mid; }
     tails[lo] = value;
   }
-  const fewest = n - tails.length;
-  const sameNumber = [...newOf].filter(([o, w]) => o === w).length;
+  const kept = tails.length;
+  // Of the longest runs of rows in the same order, the most rows that keep their number (rule f:
+  // among the choices with the fewest moves, the lines whose number did not change keep their place).
+  const byOld = [...newOf].sort((x, y) => x[0] - y[0]);
+  const length: number[] = [];
+  const same: number[] = [];
+  byOld.forEach(([from, to], k) => {
+    length[k] = 1;
+    same[k] = from === to ? 1 : 0;
+    for (let j = 0; j < k; j++) {
+      if (byOld[j]![1] >= to) continue;
+      const l = length[j]! + 1;
+      const s = same[j]! + (from === to ? 1 : 0);
+      if (l > length[k]! || (l === length[k]! && s > same[k]!)) { length[k] = l; same[k] = s; }
+    }
+  });
+  const mostSame = Math.max(0, ...byOld.map((_, k) => (length[k] === kept ? same[k]! : 0)));
   return {
     format, old, new: neu,
     check(cards) {
       const seen = new Set<string>();
-      let moves = 0;
+      const movedRows = new Set<number>();
       for (const card of cards) {
         const text = cardLine(card);
         if (card.label === 'Row moved') {
-          moves++;
           const m = /row (\d+) from .*row (\d+)$/i.exec(text) ?? /^Row moved · Row (\d+) from Row (\d+)$/.exec(text);
           if (m === null) return `a Row moved card that cannot be read: ${text}`;
           const [to, from] = [Number(m[1]), Number(m[2])];
           if (newOf.get(from) !== to) return `${text}: old row ${from} went to row ${newOf.get(from)}`;
           if (from === to) return `${text}: a move to the same number`;
+          if (movedRows.has(from)) return `${text}: written twice`;
+          movedRows.add(from);
           continue;
         }
         if (!edit.has(text)) return `a card that is neither a Row moved nor the edit: ${text}`;
+        if (seen.has(text)) return `${text}: written twice`;
         seen.add(text);
       }
       if (seen.size !== edit.size) return `the edit's cards are missing: ${[...edit].filter((e) => !seen.has(e)).join(', ')}`;
-      if (moves > fewest) return `${moves} Row moved cards, more than the fewest (${fewest})`;
-      if (moves < fewest - sameNumber) return `${moves} Row moved cards, fewer than the fewest (${fewest}) less the rows that kept their number (${sameNumber})`;
+      // The rows with no Row moved card: those whose number changed must keep their order (they are
+      // the rows kept in place), and with the rows that kept their number and stand in that order they
+      // must be as many as the longest run of rows in the same order (the fewest moves; a row moved to
+      // the same number has no card, rule f).
+      const still = [...newOf].filter(([from]) => !movedRows.has(from)).sort((x, y) => x[0] - y[0]);
+      const changed = still.filter(([from, to]) => from !== to);
+      for (let k = 1; k < changed.length; k++) {
+        if (changed[k]![1] < changed[k - 1]![1]) return `old rows ${changed[k - 1]![0]} and ${changed[k]![0]} have no Row moved card, and their order changed`;
+      }
+      const fits = (from: number, to: number): boolean => changed.every(([o, w]) => (o < from) === (w < to));
+      const sameInPlace = still.filter(([from, to]) => from === to && fits(from, to)).length;
+      const inPlace = changed.length + sameInPlace;
+      if (inPlace !== kept) return `${n - inPlace} rows moved, and the fewest a sort can be undone by is ${n - kept}`;
+      if (sameInPlace !== mostSame) return `${sameInPlace} rows that kept their number stand in place, and ${mostSame} can with the fewest moves (rule f)`;
       return undefined;
     },
   };

@@ -1,6 +1,6 @@
 # Stage 14 plan: Spreadsheets (XLSX, XLS, ODS, CSV, TSV)
 
-**State (2026-12-28): Parts A to D are done and merged (master a13c60f); Part E is done on claude/s14-e; Part F is done on claude/s14-f; Part G is in two steps, G1 (the comparer, on claude/s14-g, under review; its round 2, the fixes of the reviewer's several edits at once and the owner's answer 14.85, is on the same branch) and G2 (the formats turned on), and G2 is next.** The plan itself was written on branch
+**State (2026-12-29): Parts A to D are done and merged (master a13c60f); Part E is done on claude/s14-e; Part F is done on claude/s14-f; Part G is in two steps, G1 (the comparer, on claude/s14-g, under review; its round 2, the fixes of the reviewer's several edits at once and the owner's answer 14.85, and the fixes of that round's own review, is on the same branch) and G2 (the formats turned on), and G2 is next.** The plan itself was written on branch
 `claude/s14-plan` from `origin/claude/s13-k` (`85fc348`); what each part built is in that part's
 report. Every probe was run in `/tmp`
 (`/tmp/s14-probe`, outside the repository, with its own `node_modules`); the raw output is in
