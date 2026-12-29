@@ -1582,6 +1582,14 @@ no existing pair's answer changes.
   because the columns lose their header and half or a third of their values with it and can then
   be paired another way (4 of the 2,000 random rows taken out in the last run of the random
   proof, `review-shots/s14-g.md`).
+- Several edits at once (G1's round 2, `compare/sheetEdits.test.ts`): of 10,000 tables with a
+  heading row, each with rows removed and added, quantities edited, and by the seed a row moved, a
+  column added or removed and a row typed at the end, 9,943 give exactly the cards the edits make
+  (99.28% with 10 rows, 99.04% with 40 and 99.97% with 200), and so do 10,000 of 10,000 tables
+  sorted again with one quantity edited. Every wrong answer is of one kind: a row removed and a row
+  added that hold at least half of the same typed values, one of them held by no other row (a city,
+  yes or no, and a quantity no other row has), which rule 2a of the review of 2026-12-29 reads as
+  one row moved with its other cells changed (`review-shots/s14-g-round2.md`).
 - What LibreOffice changes when it saves a file again (the real files of G1): it drops the
   author and writes a new date (a Document property changed card), computes `NOW()`, `TODAY()`,
   `INDIRECT` and the like again, turns a reference past column IV of an XLS into `#REF!`, writes an
@@ -1689,6 +1697,8 @@ number.
 comparison of spreadsheets.
 
 - Taking out the first row of a sheet of two or three rows may pair the columns another way.
+- A row removed and a row added elsewhere that hold at least half of the same values, one of them
+  held by no other row, are read as one row moved with its other cells changed.
 - The rows (or the columns) of a gap whose values are each held by more than 64 lines are paired by
   their place (14.7).
 - Two numbers are the same when they are the same at 15 digits (14.84), and a number is the same as
