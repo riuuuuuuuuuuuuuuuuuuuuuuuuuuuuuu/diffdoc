@@ -262,20 +262,30 @@ export function randomEdit(random: Random, b: GenBook, format: SpreadsheetFormat
       if (h === 0) return undefined;
       const at = random.between(1, w + 1);
       if (careful && typedOrInserted(sheet, 'column', at, false)) return undefined;
+      // A careful column holds one value: at the end, past every column that holds one, it is no real
+      // column and its value is a Cell added (14.85); put between others it is a Column added.
+      const atEnd = !Array.from({ length: Math.max(0, w - (at - 1)) }, (_, k2) => at - 1 + k2).some((c) => columnHolds(sheet, c));
       insertLine(b, sheet, 'column', at);
       sheet.rows.forEach((row, r) => {
         while (row.length < at - 1) row.push(undefined);
         row.splice(at - 1, 0, r === 0 || !careful ? { value: { kind: 'text', text: unique() } } : undefined);
       });
-      return { kind: k, sheet: s, text: `insert column ${columnLetters(at)} in sheet ${s + 1}`, expected: ['Column added'] };
+      return { kind: k, sheet: s, text: `insert column ${columnLetters(at)} in sheet ${s + 1}`, expected: [careful && atEnd ? 'Cell added' : 'Column added'] };
     }
     case 'removeColumn': {
       if (w < 2) return undefined;
       const at = random.between(1, w);
       if (careful && (!columnHolds(sheet, at - 1) || emptiesALine(sheet, 'column', at - 1) || sameColumnExists(sheet, at - 1) || typedOrInserted(sheet, 'column', at, true))) return undefined;
+      // At the end, past every column that holds a value, a column that is no real column (14.85) is
+      // its cells: each value a Cell removed, and each property its own format set a Formatting changed.
+      const atEnd = !Array.from({ length: Math.max(0, w - at) }, (_, k2) => at + k2).some((c) => columnHolds(sheet, c));
+      const cells = !careful || !atEnd || realColumn(sheet, at - 1) ? undefined : sheet.rows.flatMap((row) => {
+        const cell = row[at - 1];
+        return [...(present(cell) ? ['Cell removed'] : []), ...Object.keys(cell?.format ?? {}).map(() => 'Formatting changed')];
+      });
       removeLine(b, sheet, 'column', at, effect);
       for (const row of sheet.rows) if (row.length >= at) row.splice(at - 1, 1);
-      return { kind: k, sheet: s, text: `remove column ${columnLetters(at)} in sheet ${s + 1}`, expected: ['Column removed', ...lost()] };
+      return { kind: k, sheet: s, text: `remove column ${columnLetters(at)} in sheet ${s + 1}`, expected: [...(cells ?? ['Column removed']), ...lost()] };
     }
     case 'moveColumn': {
       if (w < 3) return undefined;
@@ -386,6 +396,29 @@ function typedOrInserted(sheet: GenSheet, axis: 'row' | 'column', at: number, re
     if (axis === 'row' ? (sheet.rows[k] ?? []).some((c) => c !== undefined) : sheet.rows.some((row) => row[k] !== undefined)) cell = true;
   }
   return cell;
+}
+
+/**
+ * Whether a column (from 0) is a real column (14.85, and the review of 2026-12-29, section 4): two
+ * values or more, and a heading or a value in at least half of the rows that hold one. Its heading
+ * is a text in the row where most columns that hold a value have their first one (the topmost of
+ * those rows on a tie), with a value under it in the column.
+ */
+function realColumn(sheet: GenSheet, column: number): boolean {
+  const values = sheet.rows.filter((row) => present(row[column])).length;
+  if (values < 2) return false;
+  const rows = sheet.rows.filter((row) => row.some(present)).length;
+  if (2 * values >= rows) return true;
+  const firsts = new Map<number, number>();
+  for (let c = 0; c < width(sheet); c++) {
+    const first = sheet.rows.findIndex((row) => present(row[c]));
+    if (first >= 0) firsts.set(first, (firsts.get(first) ?? 0) + 1);
+  }
+  let top = -1;
+  let most = 0;
+  for (const [row, count] of firsts) if (count > most || (count === most && row < top)) { top = row; most = count; }
+  const heading = sheet.rows[top]?.[column];
+  return present(heading) && heading!.value.kind === 'text' && sheet.rows.some((row, r) => r > top && present(row[column]));
 }
 
 /** Whether a line is the end of a range (a careful move leaves it alone: where a moved end goes is the program's choice). */

@@ -68,6 +68,13 @@ export interface LinePairing {
   readonly last: { readonly old: number; readonly new: number };
   /** How many lines were paired by their place, because the lines around them could not be compared (14.7). */
   readonly byPlace: number;
+  /**
+   * The columns past `lined` that hold a value on one side and are no real column (14.85), in order:
+   * each is paired by its place with an empty column of the other side, so its values are cells
+   * added (or removed), or, when that place is taken, it is in no pair and its every value stands in
+   * a row added (or removed). The formulas read them as lines added (or removed) at the end.
+   */
+  readonly asCells?: { readonly old: readonly LineSpan[]; readonly new: readonly LineSpan[] };
 }
 
 /** One pair of sheets, or a sheet of one file alone. */
@@ -357,6 +364,14 @@ function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], a
     if (to > from) runs.push({ old: from - shift, new: from, length: to - from, moved: false });
     if (x.start + x.length + shift <= y.start + y.length) i++; else j++;
   }
+  return {
+    runs: mergeRuns(runs, tick), removed: mergeSpans(removed, tick), added: mergeSpans(added, tick),
+    lined, last: { old: lastOld, new: lastOld + shift }, byPlace: aligned.byPlace,
+  };
+}
+
+/** The runs in the order of the new lines, a run that goes on where the one before it ends joined to it. */
+function mergeRuns(runs: LineRun[], tick: () => void): LineRun[] {
   runs.sort((x, y) => { tick(); return x.new - y.new; });
   const merged: LineRun[] = [];
   for (const run of runs) {
@@ -366,10 +381,7 @@ function linePairing(oldTokens: readonly Token[], newTokens: readonly Token[], a
       merged[merged.length - 1] = { ...last, length: last.length + run.length };
     } else merged.push(run);
   }
-  return {
-    runs: merged, removed: mergeSpans(removed, tick), added: mergeSpans(added, tick),
-    lined, last: { old: lastOld, new: lastOld + shift }, byPlace: aligned.byPlace,
-  };
+  return merged;
 }
 
 function mergeSpans(spans: LineSpan[], tick: () => void): LineSpan[] {
@@ -566,6 +578,116 @@ function keptAsEmpty(index: SheetIndex, skipped: ReadonlySet<number>, columns: r
   return true;
 }
 
+/**
+ * Whether a column of one side is a real column (14.85, and the review of 2026-12-29, section 4):
+ * it holds two values or more, and it has a heading (a text in the row where most columns have their
+ * first value, with a value under it, rule 2e) or a value in at least half of the rows that hold one.
+ */
+function realColumn(index: SheetIndex, column: number, top: number | undefined): boolean {
+  const list = index.presentByColumn.get(column) ?? NO_CELLS;
+  if (list.length < 2) return false;
+  if (2 * list.length >= index.presentRows.length) return true;
+  if (top === undefined) return false;
+  for (let k = 0; k < list.length - 1; k++) {
+    const i = list[k]!;
+    const row = index.cells[i]!.row;
+    if (row > top) break;
+    if (row === top) return index.cells[i]!.value.kind === 'text' && index.key[i] !== 0;
+  }
+  return false;
+}
+
+const NO_CELLS: readonly number[] = [];
+
+/**
+ * 14.85: a column added past the last column the two sides lined up (so no column after it moved
+ * because of it) that is no real column is not a Column added: it pairs by its place with the empty
+ * old column there, and each of its values is a Cell added at its place. When that place is taken
+ * by a real column removed, and every value of the column stands in a row added, it is in no pair:
+ * the rows' cards hold its values (a value typed under the list is a Row added, test p). The same
+ * for a column removed. A column of one side alone at the same place as one of the other side, both
+ * no real column, pair with each other. A column added between others stays one, and so does a
+ * real column. Undefined when no column is read this way.
+ */
+function columnsAsCells(a: SheetIndex, b: SheetIndex, columns: LinePairing, rows: LinePairing, signal: AbortSignal | undefined): { columns: LinePairing; paired: boolean } | undefined {
+  const { lined } = columns;
+  const tailRemoved = columns.removed.filter((span) => span.start > lined.old);
+  const tailAdded = columns.added.filter((span) => span.start > lined.new);
+  if (tailRemoved.length === 0 && tailAdded.length === 0) return undefined;
+  const shift = columns.last.new - columns.last.old;
+  const map = lineMap(columns, signal);
+  const oldTop = headingRow(a, a.presentColumns, signal);
+  const newTop = headingRow(b, b.presentColumns, signal);
+  let seen = 0;
+  const tick = (): void => { if ((++seen & 8191) === 0) signal?.throwIfAborted(); };
+  const lines = (spans: readonly LineSpan[]): number[] => {
+    const out: number[] = [];
+    for (const span of spans) for (let k = 0; k < span.length; k++) { tick(); out.push(span.start + k); }
+    return out;
+  };
+  const removedSet = new Set(lines(tailRemoved));
+  const addedSet = new Set(lines(tailAdded));
+  const cellsOld = new Set([...removedSet].filter((column) => !realColumn(a, column, oldTop)));
+  const cellsNew = new Set([...addedSet].filter((column) => !realColumn(b, column, newTop)));
+  if (cellsOld.size === 0 && cellsNew.size === 0) return undefined;
+  const runs: LineRun[] = [...columns.runs];
+  const goneOld = new Set<number>();
+  const goneNew = new Set<number>();
+  let paired = false;
+  const pair = (old: number, line: number): void => {
+    runs.push({ old, new: line, length: 1, moved: false });
+    goneOld.add(old);
+    goneNew.add(line);
+    paired = true;
+  };
+  /** Whether an old column is empty and in no pair (its place is free). */
+  const freeOld = (old: number): boolean => old >= 1 && old <= columns.last.old && !removedSet.has(old) && !goneOld.has(old) && map.one(old) === undefined;
+  const freeNew = (line: number): boolean => line >= 1 && line <= columns.last.new && !addedSet.has(line) && !goneNew.has(line) && map.back(line) === undefined;
+  for (const column of cellsNew) {
+    tick();
+    const old = column - shift;
+    if (freeOld(old) || (cellsOld.has(old) && !goneOld.has(old))) pair(old, column);
+  }
+  for (const column of cellsOld) {
+    tick();
+    if (goneOld.has(column)) continue;
+    const line = column + shift;
+    if (freeNew(line)) pair(column, line);
+  }
+  // A column whose place is taken stays in no pair only when the rows' cards hold all its values.
+  for (const column of cellsNew) if (!goneNew.has(column) && onlyInRows(b, column, rows.added)) goneNew.add(column);
+  for (const column of cellsOld) if (!goneOld.has(column) && onlyInRows(a, column, rows.removed)) goneOld.add(column);
+  if (goneOld.size === 0 && goneNew.size === 0) return undefined;
+  const spansOf = (set: ReadonlySet<number>): LineSpan[] => mergeSpans([...set].map((start) => ({ start, length: 1 })), tick);
+  /** The spans less the lines gone, the spans with no line gone kept as they are. */
+  const without = (spans: readonly LineSpan[], gone: ReadonlySet<number>, after: number): LineSpan[] => {
+    const out: LineSpan[] = [];
+    for (const span of spans) {
+      // The lines gone are past `lined`, and so are the spans that hold them.
+      if (span.start <= after) { out.push(span); continue; }
+      let start = span.start;
+      for (let line = span.start; line < span.start + span.length; line++) {
+        if (!gone.has(line)) continue;
+        if (line > start) out.push({ start, length: line - start });
+        start = line + 1;
+      }
+      if (span.start + span.length > start) out.push({ start, length: span.start + span.length - start });
+    }
+    return out;
+  };
+  return {
+    columns: {
+      ...columns,
+      runs: mergeRuns(runs, tick),
+      removed: without(columns.removed, goneOld, lined.old),
+      added: without(columns.added, goneNew, lined.new),
+      // Only the columns that hold a value: an empty column paired with one is no line added or removed.
+      asCells: { old: spansOf(new Set([...goneOld].filter((column) => cellsOld.has(column)))), new: spansOf(new Set([...goneNew].filter((column) => cellsNew.has(column)))) },
+    },
+    paired,
+  };
+}
+
 /** Whether every paired column stands at the same column on both sides. */
 function sameColumns(columns: LinePairing): boolean {
   return columns.runs.every((run) => run.old === run.new && !run.moved) && columns.last.old === columns.last.new;
@@ -690,6 +812,15 @@ function pairRows(a: SheetIndex, b: SheetIndex, columns: LinePairing, signal: Ab
 
 /** The rows and the columns of two sheets. */
 export function pairLines(a: SheetIndex, b: SheetIndex, signal?: AbortSignal): { rows: LinePairing; columns: LinePairing } {
+  const lines = pairRowsAndColumns(a, b, signal);
+  // 14.85: a column past the end that is no real column is cells. When such a column is paired, the
+  // rows are paired again on the paired columns, so a value typed under the list there is a Row added.
+  const cells = columnsAsCells(a, b, lines.columns, lines.rows, signal);
+  if (cells === undefined) return lines;
+  return { rows: cells.paired ? pairRows(a, b, cells.columns, signal) : lines.rows, columns: cells.columns };
+}
+
+function pairRowsAndColumns(a: SheetIndex, b: SheetIndex, signal: AbortSignal | undefined): { rows: LinePairing; columns: LinePairing } {
   const columns = pairColumns(a, b, signal);
   const rows = pairRows(a, b, columns, signal);
   // A column at the end that holds only the values of a row added (or removed) is that row's: the
@@ -800,8 +931,11 @@ export function formulaMap(pairing: LinePairing, signal?: AbortSignal): LineMap 
   const map = lineMap(pairing, signal);
   const { lined } = pairing;
   const shift = pairing.last.new - pairing.last.old;
-  const endRemoved = pairing.removed.filter((span) => span.start > lined.old);
-  const endAdded = pairing.added.filter((span) => span.start > lined.new);
+  // A column read as cells (14.85) is a line added or removed at the end for the formulas too.
+  let seen = 0;
+  const tick = (): void => { if ((++seen & 8191) === 0) signal?.throwIfAborted(); };
+  const endRemoved = mergeSpans([...pairing.removed.filter((span) => span.start > lined.old), ...(pairing.asCells?.old ?? [])], tick);
+  const endAdded = mergeSpans([...pairing.added.filter((span) => span.start > lined.new), ...(pairing.asCells?.new ?? [])], tick);
   /** For each span, the lines of the spans before it. */
   const before = (spans: readonly LineSpan[]): number[] => {
     const out: number[] = [];

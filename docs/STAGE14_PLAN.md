@@ -1623,7 +1623,9 @@ exports carry the same changes as the screen; the privacy check sees no request 
 - `compareSheets` gives the pairing as plain data beside the cards (`WorkbookPairing`: the sheets
   paired, and for each pair its rows and its columns as runs, lines added, lines removed, the last
   line each side lined up and the lines paired by their place), for the grid that shows the two
-  sheets side by side.
+  sheets side by side. Since G1's round 2 the pairing of an axis also names the last pair of lines
+  lined up that are not moved (`lined`, past which a line moves as that line did, rule 3a of the
+  review of 2026-12-29) and the columns past it read as cells (`asCells`, 14.85).
 - The group ids are written `sheet N · ` and what the group is (`row 6 moved and changed`, `rows
   moved`, `columns moved`, `results recalculated`, `same change 1`, `same formatting 1`, `rowAdded
   4`).

@@ -163,7 +163,8 @@ test('the order: properties, the whole file\'s look, the sheets in the new order
   assert.deepEqual(lines(compareSheets(old, now).cards), [
     'Document property changed · Whole file · old "A" new "B"',
     'Formatting changed (font) · Whole file · old "Calibri" new "Arial" · Minor',
-    'Column added · Sheet "One", column C · new "new"',
+    // One value in a column that was empty is a Cell added (14.85, the owner's answer of 2026-12-29).
+    'Cell added · Sheet "One", cell C1 · new "new"',
     'Sheet removed · Sheet "Gone"',
     'Cell changed · Sheet "Two", cell B1 · old "2" new "20"',
     'Formatting changed (bold) · Sheet "Two", cell B1 · old "not bold" new "bold" · Minor',

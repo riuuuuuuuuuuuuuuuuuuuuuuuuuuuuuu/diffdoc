@@ -239,14 +239,14 @@ test('r. a column that holds only the value of a row added, with a column added 
     ['J', 9, 'only here'],
     ...items.slice(2).map((k): CellSpec[] => [`Item ${k}`, k, '', `n ${k}`]),
   ];
+  // The column that holds only "only here" is no real column (14.85, the owner's answer of
+  // 2026-12-29): no Column added or removed for it, and the row's card holds its value.
   assert.deepEqual(lines(compareSheets(oneSheet(old), oneSheet(neu)).cards), [
     'Column removed · Sheet "Sheet1", column C · old "Old | o 0 | o 1 | o 2 | o 3 | o 4"',
-    'Column added · Sheet "Sheet1", column C · new "only here"',
     'Column added · Sheet "Sheet1", column D · new "New | n 0 | n 1 | n 2 | n 3 | n 4"',
     'Row added · Sheet "Sheet1", row 4 · new "J | 9 | only here"',
   ]);
   assert.deepEqual(lines(compareSheets(oneSheet(neu), oneSheet(old)).cards), [
-    'Column removed · Sheet "Sheet1", column C · old "only here"',
     'Column removed · Sheet "Sheet1", column D · old "New | n 0 | n 1 | n 2 | n 3 | n 4"',
     'Column added · Sheet "Sheet1", column C · new "Old | o 0 | o 1 | o 2 | o 3 | o 4"',
     'Row removed · Sheet "Sheet1", row 4 · old "J | 9 | only here"',
