@@ -329,7 +329,7 @@ test('one wide row against many narrow ones: the time grows with the cells, neve
   assert.ok(large / small < 12, `1,024 values ${Math.round(small)} ms, 8,192 values ${Math.round(large)} ms`);
 });
 
-// The review of ab3f91c (2026-12-29): each test below but the last failed on ab3f91c; the last, a
+// The review of ab3f91c (2026-12-29): each of the five tests below but the last failed on ab3f91c; the last, a
 // bound on the time, passes on ab3f91c and fails on a copy of it whose likeness of typed values walks
 // the wide row's values for each narrow row.
 
@@ -443,4 +443,18 @@ test('one wide row of typed values against many narrow rows of results: the time
   const small = best(1024, 5);
   const large = best(8192, 4);
   assert.ok(large / small < 12, `1,024 values ${Math.round(small)} ms, 8,192 values ${Math.round(large)} ms`);
+});
+
+// The review of 62dff5b (2026-12-29; its two reviewers stopped at the usage limit, and their probes
+// were run by hand): the test below failed on 62dff5b and passes on ab3f91c and on 4c27236.
+
+test('three empty rows in a run outweigh one row moved past them: the row is moved, the empty rows keep their places', () => {
+  // Cup moves from below three empty rows to above them, its quantity edited. The empty rows are one
+  // run (one token) of three lines; on 62dff5b a pair of empty runs counted as no line at all at the
+  // top of the backbone, so Cup kept its place and the empty rows were three Row removed and three Row
+  // added.
+  const head: CellSpec[] = ['Item', 'Qty', 'Shop'];
+  const old: CellSpec[][] = [head, ['Pen', 3, 'North'], [], [], [], ['Cup', 5, 'East'], ['End', 1, 'South']];
+  const neu: CellSpec[][] = [head, ['Pen', 3, 'North'], ['Cup', 6, 'East'], [], [], [], ['End', 1, 'South']];
+  assert.deepEqual(lines(compareSheets(oneSheet(old), oneSheet(neu)).cards), [`Row moved · ${S}, row 3 from ${S}, row 6`, `Cell changed · ${S}, cell B3`]);
 });

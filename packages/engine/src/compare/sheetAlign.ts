@@ -388,16 +388,22 @@ function backbone(s: State, moved: Uint8Array): void {
   const news = new Int32Array(count);
   const weights = new Float64Array(count);
   const minors = new Float64Array(count);
-  // The pairs kept, counted in this order, each before the next: the most pairs of lines that hold a
-  // value (the fewest moves); then the most lines that keep their numbers (rule f of the review: among
-  // the choices with the fewest moves the lines whose number did not change keep their place, so three
-  // rows reversed move rows 1 and 3, never "row 2 from row 2"); then the most pairs that are the same
-  // line only by their place (settleMoved lets go the ones left moved); then the most pairs made in
-  // order. A pair of empty runs counts only at the last level: it is never moved (it is let go below),
-  // so it never moves a line that holds a value (the review of ab3f91c). Each part is below `base`
-  // times the one after it, and each weight a whole number below 2^53 (base squared, for a million
+  // The pairs kept, counted in this order, each before the next: the most lines paired (the fewest
+  // moves; a pair of lines that hold a value is one line, a pair of empty runs the lines of the
+  // shorter run); then the most lines that keep their numbers (rule f of the review: among the
+  // choices with the fewest moves the lines whose number did not change keep their place, so three
+  // rows reversed move rows 1 and 3, never "row 2 from row 2"); then the most pairs of lines that hold
+  // a value and pairs that are the same line only by their place (settleMoved lets go the ones left
+  // moved), counted together; then the most pairs made in order. So one empty row that ties one row
+  // that holds values is let go (an empty run is never moved), and the row keeps its place (the review
+  // of ab3f91c), while three empty rows in a run still outweigh one row moved past them. A pair of
+  // empty runs is never marked (it is exact), so the third level is 0 for it, 1 for a pair that holds
+  // values and 2 for one marked. The first two are `weights` and the last two `minors`, each the part
+  // before times `base` plus the part after (the part after sums to less than `base` over any
+  // choice), so each sum is a whole number below 2^53 (base times the lines of a side, for a million
   // lines, is 10^12).
   const base = s.a.length + 1;
+  const run = (lines: ArrayLike<number>, k: number): number => (k + 1 < lines.length ? lines[k + 1]! - lines[k]! : 1);
   let at = 0;
   for (let i = 0; i < s.a.length; i++) {
     tick(s);
@@ -406,8 +412,8 @@ function backbone(s: State, moved: Uint8Array): void {
     const empty = s.a[i] === EMPTY_KEY;
     olds[at] = i;
     news[at] = j;
-    weights[at] = empty ? 0 : base + (s.oldLines[i] === s.newLines[j] ? 1 : 0);
-    minors[at++] = empty ? s.ordered[i]! : base * s.fragile[i]! + s.ordered[i]!;
+    weights[at] = base * (empty ? Math.min(run(s.oldLines, i), run(s.newLines, j)) : 1) + (s.oldLines[i] === s.newLines[j] ? 1 : 0);
+    minors[at++] = base * (s.fragile[i]! + (empty ? 0 : 1)) + s.ordered[i]!;
   }
   tick(s, count);
   const keptSet = new Uint8Array(count);
